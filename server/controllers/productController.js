@@ -1,0 +1,751 @@
+const mongoose = require('mongoose');
+const Product = require('../models/Product');
+const ProductCategory = require('../models/ProductCategory');
+const { safeAuditLog } = require('../utils/auditLog');
+const { logSuspicious } = require('../utils/suspicious');
+
+const LOW_STOCK_THRESHOLD = 26;
+const svgToDataUrl = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+const DEFAULT_CATEGORY_IMAGE = svgToDataUrl(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#EFF6FF"/><rect x="24" y="24" width="192" height="132" rx="18" fill="#DBEAFE"/><path d="M56 126h128" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round"/><path d="M72 112l28-32 24 24 32-38 28 34" fill="none" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="72" r="12" fill="#FACC15"/></svg>'
+);
+const DEFAULT_PRODUCT_IMAGE = svgToDataUrl(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#1E3A8A"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/><path d="M24 146h192" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round"/></svg>'
+);
+const normalizeCategoryImage = (image) => String(image || '').trim() || DEFAULT_CATEGORY_IMAGE;
+const normalizeProductImages = (images) => {
+  const normalized = Array.isArray(images)
+    ? images.map((image) => String(image || '').trim()).filter(Boolean)
+    : [];
+  return normalized.length ? [normalized[0]] : [DEFAULT_PRODUCT_IMAGE];
+};
+const withCategoryDefaults = (category) => ({
+  ...category,
+  image: normalizeCategoryImage(category?.image)
+});
+const withProductDefaults = (product) => ({
+  ...product,
+  productImages: normalizeProductImages(product?.productImages)
+});
+
+// Helper to normalize variants
+const normalizeVariants = (variants) => {
+  if (!Array.isArray(variants)) return [];
+  return variants
+    .filter((variant) => {
+      if (!variant) return false;
+      const name = String(variant.name || '').trim();
+      const sku = String(variant.sku || '').trim();
+      const price = variant.price;
+      return name && sku && price !== undefined && price !== null && price !== '';
+    })
+    .map((variant) => ({
+      name: String(variant.name || '').trim(),
+      sku: String(variant.sku || '').trim(),
+      price: parseFloat(variant.price) || 0
+    }));
+};
+
+const normalizeSuppliers = (suppliers) => {
+  if (!Array.isArray(suppliers)) return [];
+  return suppliers
+    .map((supplier) => {
+      if (typeof supplier === 'string') {
+        const name = supplier.trim();
+        return name ? { name, contact: '', phone: '' } : null;
+      }
+
+      if (!supplier || typeof supplier !== 'object') return null;
+
+      const name = String(supplier.name || '').trim();
+      if (!name) return null;
+
+      return {
+        name,
+        contact: String(supplier.contact || supplier.supplierContact || '').trim(),
+        phone: String(supplier.phone || supplier.supplierPhone || '').trim()
+      };
+    })
+    .filter(Boolean);
+};
+
+const sanitizeCategoryPayload = ({ name, description, image, type }) => ({
+  name: String(name || '').trim(),
+  description: String(description || '').trim(),
+  image: normalizeCategoryImage(image),
+  type: String(type || 'Default').trim() || 'Default'
+});
+
+const CATEGORY_NAME_REGEX = /^[A-Za-z\s]+$/;
+
+const getAllCategories = async (req, res, next) => {
+  try {
+    const categories = await ProductCategory.find({
+      userId: req.user.effectiveUserId
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const normalizedCategories = categories.map(withCategoryDefaults);
+
+    res.json({
+      success: true,
+      categories: normalizedCategories,
+      count: normalizedCategories.length
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const createCategory = async (req, res, next) => {
+  try {
+    const payload = sanitizeCategoryPayload(req.body || {});
+    const userId = req.user?.effectiveUserId || req.user?.id || req.user?._id;
+
+    if (!userId) {
+      return res.status(401).json({ message: 'Invalid user token' });
+    }
+
+    if (!payload.name) {
+      return res.status(400).json({ message: 'Category name is required' });
+    }
+
+    if (payload.name.length > 64) {
+      return res.status(400).json({ message: 'Category name must be 64 characters or less' });
+    }
+
+    if (!CATEGORY_NAME_REGEX.test(payload.name)) {
+      return res.status(400).json({ message: 'Category name must contain letters and spaces only' });
+    }
+
+    if (payload.description.length > 500) {
+      return res.status(400).json({ message: 'Category description must be 500 characters or less' });
+    }
+
+    if (payload.image && !/^data:image\/[a-zA-Z0-9.+-]+;base64,/.test(payload.image)) {
+      return res.status(400).json({ message: 'Category image must be a valid image data URL' });
+    }
+
+    const existingCategory = await ProductCategory.findOne({
+      userId,
+      name: new RegExp(`^${payload.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+    });
+
+    if (existingCategory) {
+      return res.status(409).json({ message: 'Category already exists' });
+    }
+
+    const category = new ProductCategory({
+      ...payload,
+      userId
+    });
+
+    const savedCategory = await category.save();
+    await safeAuditLog({
+      req,
+      entity: 'ProductCategory',
+      action: 'Create',
+      details: { category: savedCategory }
+    });
+    logSuspicious(req, 'sensitive_action', 'product_category_create', {
+      entityId: savedCategory._id?.toString?.() || null,
+      categoryName: savedCategory.name
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Category created successfully',
+      category: withCategoryDefaults(savedCategory.toObject())
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ message: 'Category already exists' });
+    }
+    next(error);
+  }
+};
+
+const deleteCategory = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid category ID' });
+    }
+
+    const category = await ProductCategory.findOneAndDelete({
+      _id: id,
+      userId: req.user.effectiveUserId
+    });
+
+    if (!category) {
+      return res.status(404).json({ message: 'Category not found' });
+    }
+
+    await safeAuditLog({
+      req,
+      entity: 'ProductCategory',
+      action: 'Delete',
+      details: { category }
+    });
+
+    res.json({
+      success: true,
+      message: 'Category removed successfully'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const updateCategory = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const payload = sanitizeCategoryPayload(req.body || {});
+    const userId = req.user?.effectiveUserId || req.user?.id || req.user?._id;
+
+    if (!userId) {
+      return res.status(401).json({ message: 'Invalid user token' });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid category ID' });
+    }
+
+    if (!payload.name) {
+      return res.status(400).json({ message: 'Category name is required' });
+    }
+
+    if (payload.name.length > 64) {
+      return res.status(400).json({ message: 'Category name must be 64 characters or less' });
+    }
+
+    if (!CATEGORY_NAME_REGEX.test(payload.name)) {
+      return res.status(400).json({ message: 'Category name must contain letters and spaces only' });
+    }
+
+    if (payload.description.length > 500) {
+      return res.status(400).json({ message: 'Category description must be 500 characters or less' });
+    }
+
+    if (payload.image && !/^data:image\/[a-zA-Z0-9.+-]+;base64,/.test(payload.image)) {
+      return res.status(400).json({ message: 'Category image must be a valid image data URL' });
+    }
+
+    const category = await ProductCategory.findOne({
+      _id: id,
+      userId
+    });
+
+    if (!category) {
+      return res.status(404).json({ message: 'Category not found' });
+    }
+
+    const existingCategory = await ProductCategory.findOne({
+      _id: { $ne: id },
+      userId,
+      name: new RegExp(`^${payload.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+    });
+
+    if (existingCategory) {
+      return res.status(409).json({ message: 'Category already exists' });
+    }
+
+    category.name = payload.name;
+    category.description = payload.description;
+    category.image = payload.image;
+    category.type = payload.type;
+
+    const savedCategory = await category.save();
+    await safeAuditLog({
+      req,
+      entity: 'ProductCategory',
+      action: 'Update',
+      details: { category: savedCategory }
+    });
+
+    res.json({
+      success: true,
+      message: 'Category updated successfully',
+      category: withCategoryDefaults(savedCategory.toObject())
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ message: 'Category already exists' });
+    }
+    next(error);
+  }
+};
+
+// Get all products
+const getAllProducts = async (req, res, next) => {
+  try {
+    const { category, status, search } = req.query;
+    
+    const filter = { userId: req.user.effectiveUserId, archived: false };
+
+    if (category && category !== 'all') {
+      filter.category = category;
+    }
+
+    if (status && status !== 'all') {
+      filter.status = status;
+    }
+
+    if (search) {
+      filter.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { sku: { $regex: search, $options: 'i' } },
+        { brand: { $regex: search, $options: 'i' } },
+        { barcode: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const products = await Product.find(filter)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const normalizedProducts = products.map(withProductDefaults);
+
+    res.json({
+      success: true,
+      products: normalizedProducts,
+      count: normalizedProducts.length
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get single product
+const getProduct = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid product ID' });
+    }
+
+    const product = await Product.findOne({
+      _id: id,
+      userId: req.user.effectiveUserId
+    });
+
+    if (!product) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+
+    res.json({
+      success: true,
+      product: withProductDefaults(product.toObject())
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Create product
+const createProduct = async (req, res, next) => {
+  try {
+    const {
+      name,
+      description,
+      category,
+      subcategory,
+      brand,
+      size,
+      weight,
+      material,
+      color,
+      sku,
+      barcode,
+      cost,
+      price,
+      stock,
+      reorderLevel,
+      reorderQuantity,
+      condition,
+      discount,
+      variants,
+      supplierName,
+      supplierContact,
+      supplierPhone,
+      suppliers,
+      batchNumber,
+      expiryDate,
+      productImages
+    } = req.body;
+
+    const userId = req.user?.effectiveUserId || req.user?.id || req.user?._id;
+    if (!userId) {
+      return res.status(401).json({ message: 'Invalid user token' });
+    }
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ message: 'Product name is required' });
+    }
+
+    if (!sku || !sku.trim()) {
+      return res.status(400).json({ message: 'SKU is required' });
+    }
+
+    if (cost === undefined || cost === null) {
+      return res.status(400).json({ message: 'Cost is required' });
+    }
+
+    if (price === undefined || price === null) {
+      return res.status(400).json({ message: 'Price is required' });
+    }
+
+    const existingSku = await Product.findOne({
+      sku: sku.trim().toUpperCase(),
+      userId
+    });
+
+    if (existingSku) {
+      return res.status(409).json({ message: 'SKU already exists for this product' });
+    }
+
+    const newProduct = new Product({
+      name: name.trim(),
+      description: description?.trim() || '',
+      category: category || 'Other',
+      subcategory: subcategory?.trim() || '',
+      brand: brand?.trim() || '',
+      size: size?.trim() || '',
+      weight: weight?.trim() || '',
+      material: material?.trim() || '',
+      color: color?.trim() || '',
+      sku: sku.trim().toUpperCase(),
+      barcode: barcode?.trim() || '',
+      cost: parseFloat(cost) || 0,
+      price: parseFloat(price) || 0,
+      stock: parseInt(stock) || 0,
+      reorderLevel: Math.max(0, parseInt(reorderLevel) || 0),
+      reorderQuantity: Math.max(0, parseInt(reorderQuantity) || 0),
+      condition: ['New', 'Damaged', 'Returned'].includes(condition) ? condition : 'New',
+      discount: parseFloat(discount) || 0,
+      variants: normalizeVariants(variants),
+      supplierName: supplierName?.trim() || '',
+      supplierContact: supplierContact?.trim() || '',
+      supplierPhone: supplierPhone?.trim() || '',
+      suppliers: normalizeSuppliers(suppliers),
+      batchNumber: batchNumber?.trim() || '',
+      expiryDate: expiryDate ? new Date(expiryDate) : null,
+      productImages: normalizeProductImages(productImages),
+      userId
+    });
+
+    const savedProduct = await newProduct.save();
+    await safeAuditLog({
+      req,
+      entity: 'Product',
+      action: 'Create',
+      details: { product: savedProduct }
+    });
+    logSuspicious(req, 'sensitive_action', 'product_create', {
+      entityId: savedProduct._id?.toString?.() || null,
+      sku: savedProduct.sku
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Product created successfully',
+      product: withProductDefaults(savedProduct.toObject())
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      const dupKey = error.keyValue && Object.keys(error.keyValue)[0];
+      let message = 'Duplicate key error';
+      if (dupKey === 'sku') message = 'SKU already exists, please use a different SKU';
+      else if (dupKey === 'productId') message = 'Product identifier conflict, please try again';
+      else if (dupKey) message = `${dupKey} already exists, please use a different value`;
+      return res.status(409).json({ message });
+    }
+    next(error);
+  }
+};
+
+// Update product
+const updateProduct = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.effectiveUserId || req.user?.id || req.user?._id;
+    if (!userId) {
+      return res.status(401).json({ message: 'Invalid user token' });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid product ID' });
+    }
+
+    const product = await Product.findOne({
+      _id: id,
+      userId
+    });
+
+    if (!product) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+
+    const {
+      name,
+      description,
+      category,
+      subcategory,
+      brand,
+      size,
+      weight,
+      material,
+      color,
+      sku,
+      barcode,
+      cost,
+      price,
+      stock,
+      reorderLevel,
+      reorderQuantity,
+      condition,
+      discount,
+      variants,
+      supplierName,
+      supplierContact,
+      supplierPhone,
+      suppliers,
+      batchNumber,
+      expiryDate,
+      productImages
+    } = req.body;
+
+    if (sku && sku.trim().toUpperCase() !== product.sku) {
+      const existingSku = await Product.findOne({
+        sku: sku.trim().toUpperCase(),
+        userId,
+        _id: { $ne: id }
+      });
+
+      if (existingSku) {
+        return res.status(409).json({ message: 'SKU already exists for another product' });
+      }
+
+      product.sku = sku.trim().toUpperCase();
+    }
+
+    if (name) product.name = name.trim();
+    if (description !== undefined) product.description = description.trim();
+    if (category) product.category = category;
+    if (subcategory !== undefined) product.subcategory = subcategory.trim();
+    if (brand !== undefined) product.brand = brand.trim();
+    if (size !== undefined) product.size = size.trim();
+    if (weight !== undefined) product.weight = weight.trim();
+    if (material !== undefined) product.material = material.trim();
+    if (color !== undefined) product.color = color.trim();
+    if (barcode !== undefined) product.barcode = barcode.trim();
+    if (cost !== undefined) product.cost = parseFloat(cost);
+    if (price !== undefined) product.price = parseFloat(price);
+    if (stock !== undefined) product.stock = parseInt(stock);
+    if (reorderLevel !== undefined) product.reorderLevel = Math.max(0, parseInt(reorderLevel) || 0);
+    if (reorderQuantity !== undefined) product.reorderQuantity = Math.max(0, parseInt(reorderQuantity) || 0);
+    if (condition !== undefined && ['New', 'Damaged', 'Returned'].includes(condition)) product.condition = condition;
+    if (discount !== undefined) product.discount = parseFloat(discount);
+    if (variants) product.variants = normalizeVariants(variants);
+    if (supplierName !== undefined) product.supplierName = supplierName.trim();
+    if (supplierContact !== undefined) product.supplierContact = supplierContact.trim();
+    if (supplierPhone !== undefined) product.supplierPhone = supplierPhone.trim();
+    if (suppliers !== undefined) product.suppliers = normalizeSuppliers(suppliers);
+    if (batchNumber !== undefined) product.batchNumber = batchNumber.trim();
+    if (expiryDate !== undefined) product.expiryDate = expiryDate ? new Date(expiryDate) : null;
+    if (productImages !== undefined) product.productImages = normalizeProductImages(productImages);
+
+    const updatedProduct = await product.save();
+    await safeAuditLog({
+      req,
+      entity: 'Product',
+      action: 'Update',
+      details: { product: updatedProduct }
+    });
+    logSuspicious(req, 'sensitive_action', 'product_update', {
+      entityId: updatedProduct._id?.toString?.() || null,
+      sku: updatedProduct.sku
+    });
+
+    res.json({
+      success: true,
+      message: 'Product updated successfully',
+      product: withProductDefaults(updatedProduct.toObject())
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      const dupKey = error.keyValue && Object.keys(error.keyValue)[0];
+      let message = 'Duplicate key error';
+      if (dupKey === 'sku') message = 'SKU already exists, please use a different SKU';
+      else if (dupKey === 'productId') message = 'Product identifier conflict, please try again';
+      else if (dupKey) message = `${dupKey} already exists, please use a different value`;
+      return res.status(409).json({ message });
+    }
+    next(error);
+  }
+};
+
+// Archive product
+const archiveProduct = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid product ID' });
+    }
+
+    const product = await Product.findOneAndUpdate(
+      {
+        _id: id,
+        userId: req.user.effectiveUserId
+      },
+      { archived: true },
+      { new: true }
+    );
+
+    if (!product) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+    
+    await safeAuditLog({
+      req,
+      entity: 'Product',
+      action: 'Archive',
+      details: { product }
+    });
+    logSuspicious(req, 'sensitive_action', 'product_archive', {
+      entityId: product._id?.toString?.() || null,
+      sku: product.sku
+    });
+
+    res.json({
+      success: true,
+      message: 'Product archived successfully',
+      product
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Delete product
+const deleteProduct = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid product ID' });
+    }
+
+    const product = await Product.findOneAndDelete({
+      _id: id,
+      userId: req.user.effectiveUserId
+    });
+
+    if (!product) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+    
+    await safeAuditLog({
+      req,
+      entity: 'Product',
+      action: 'Delete',
+      details: { product }
+    });
+    logSuspicious(req, 'sensitive_action', 'product_delete', {
+      entityId: product._id?.toString?.() || null,
+      sku: product.sku
+    });
+
+    res.json({
+      success: true,
+      message: 'Product deleted successfully'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get products by category
+const getProductsByCategory = async (req, res, next) => {
+  try {
+    const { category } = req.params;
+
+    const products = await Product.find({
+      userId: req.user.effectiveUserId,
+      category,
+      archived: false
+    }).lean();
+
+    res.json({
+      success: true,
+      products,
+      count: products.length
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get low stock products
+const getLowStockProducts = async (req, res, next) => {
+  try {
+    const products = await Product.find({
+      userId: req.user.effectiveUserId,
+        archived: false,
+        $expr: {
+          $and: [
+            { $gt: ['$stock', 0] },
+            { $lte: ['$stock', { $max: [{ $ifNull: ['$reorderLevel', LOW_STOCK_THRESHOLD] }, LOW_STOCK_THRESHOLD] }] }
+          ]
+        }
+      }).lean();
+
+    res.json({
+      success: true,
+      products,
+      count: products.length
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get out of stock products
+const getOutOfStockProducts = async (req, res, next) => {
+  try {
+    const products = await Product.find({
+      userId: req.user.effectiveUserId,
+      archived: false,
+      stock: 0
+    }).lean();
+
+    res.json({
+      success: true,
+      products,
+      count: products.length
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  getAllCategories,
+  createCategory,
+  deleteCategory,
+  updateCategory,
+  getAllProducts,
+  getProduct,
+  createProduct,
+  updateProduct,
+  archiveProduct,
+  deleteProduct,
+  getProductsByCategory,
+  getLowStockProducts,
+  getOutOfStockProducts,
+  normalizeVariants
+};

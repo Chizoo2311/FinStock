@@ -1,0 +1,49 @@
+const mongoose = require('mongoose');
+
+const purchaseOrderSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      required: true,
+      index: true
+    },
+    poNumber: {
+      type: String,
+      required: true,
+      unique: true
+    },
+    supplier: {
+      type: String,
+      required: true,
+      trim: true
+    },
+    items: {
+      type: Number,
+      required: true
+    },
+    itemDetails: [{
+      productId: { type: String },
+      productName: { type: String, required: true },
+      sku: { type: String, default: '' },
+      quantity: { type: Number, required: true, min: 1 },
+      unitCost: { type: Number, default: 0 }
+    }],
+    total: {
+      type: Number,
+      required: true
+    },
+    expectedDelivery: {
+      type: Date
+    },
+    status: {
+      type: String,
+      enum: ['Pending', 'Partial', 'Received', 'Cancelled'],
+      default: 'Pending'
+    }
+  },
+  { timestamps: true }
+);
+
+purchaseOrderSchema.index({ userId: 1, createdAt: -1 });
+
+module.exports = mongoose.model('PurchaseOrder', purchaseOrderSchema);

@@ -1,0 +1,308 @@
+const User = require('../models/User');
+const { safeAuditLog, serializeDoc } = require('../utils/auditLog');
+const { normalizeRole } = require('./authController');
+
+const NAME_REGEX = /^[A-Za-z\s]+$/;
+const hasAnyPermissionEnabled = (permissions) => (
+  permissions
+  && typeof permissions === 'object'
+  && Object.values(permissions).some((value) => Boolean(value))
+);
+
+// Get all staff users for the current owner
+const getAllUsers = async (req, res, next) => {
+  try {
+    const owner = await User.findById(req.user.id).lean();
+    if (!owner) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const staff = await User.find({ ownerId: owner._id, accountType: 'staff' }).lean();
+    res.json({ users: staff });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Create new staff user
+const createUser = async (req, res, next) => {
+  try {
+    const owner = await User.findById(req.user.id).lean();
+    if (!owner) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const { fullName, email, role, permissions, ownerContactNumber, phone, customRoleName, password } = req.body;
+    if (!fullName || !email || !role) {
+      return res.status(400).json({ message: 'Missing required fields' });
+    }
+    if (String(fullName).trim().length > 129 || !NAME_REGEX.test(String(fullName).trim())) {
+      return res.status(400).json({ message: 'Full name must contain letters and spaces only and be 129 characters or less' });
+    }
+    if (String(email).trim().length > 64) {
+      return res.status(400).json({ message: 'Email must be 64 characters or less' });
+    }
+    if (!hasAnyPermissionEnabled(permissions)) {
+      return res.status(400).json({ message: 'At least one permission module is required' });
+    }
+
+    // Generate secure random password
+    function generatePassword(length = 10) {
+      const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const lower = 'abcdefghijkmnopqrstuvwxyz';
+      const digits = '23456789';
+      const symbols = '!@#$%';
+      const all = `${upper}${lower}${digits}${symbols}`;
+      const pick = (set) => set[Math.floor(Math.random() * set.length)];
+      const passwordChars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+      while (passwordChars.length < length) {
+        passwordChars.push(pick(all));
+      }
+      return passwordChars.sort(() => Math.random() - 0.5).join('');
+    }
+    const temporaryPassword = String(password || '').trim() || generatePassword(12);
+    const normalizedEmail = String(email).trim().toLowerCase();
+
+    const existingUser = await User.findOne({
+      $or: [
+        { ownerEmailAddress: normalizedEmail },
+        { businessEmail: normalizedEmail }
+      ]
+    });
+    if (existingUser) {
+      return res.status(409).json({ message: 'User already exists with this email' });
+    }
+
+    const user = new User({
+      fullName,
+      ownerEmailAddress: normalizedEmail,
+      businessEmail: normalizedEmail,
+      ownerContactNumber: ownerContactNumber || phone || '',
+      password: temporaryPassword,
+      role: normalizeRole(role),
+      customRoleName: String(customRoleName || '').trim(),
+      accountType: 'staff',
+      ownerId: owner._id,
+      permissions: permissions || {},
+      isActive: true
+    });
+
+    await user.save();
+
+    // Send email with credentials
+    const { sendUserCredentialsEmail } = require('../utils/mailer');
+    const loginUrl = process.env.SYSTEM_LOGIN_URL || 'https://finstock.ph/login';
+    const subject = "Your Account Has Been Created – David's Home Finishing Center";
+    const html = `
+      <div style="font-family:system-ui,Segoe UI,Roboto,Arial">
+        <h2>Hello ${fullName.split(' ')[0]},</h2>
+        <p>Your staff account for the David's Home Finishing Center System has been successfully created by the administrator.</p>
+        <p>You can now log in using the credentials below:</p>
+        <p><b>Email:</b> ${normalizedEmail}<br/>
+        <b>Temporary Password:</b> ${temporaryPassword}</p>
+        <p>For security purposes, please change your password after your first login.</p>
+        <p><a href="${loginUrl}" style="color:#2563eb;text-decoration:none;font-weight:600">Login here</a></p>
+        <br/>
+        <p>Welcome to the system.</p>
+        <p>Best regards,<br/>David's Home Finishing Center<br/>System Administration</p>
+      </div>
+    `;
+    try {
+      await sendUserCredentialsEmail(normalizedEmail, temporaryPassword, subject, html);
+    } catch (mailErr) {
+      console.error('Failed to send user credentials email:', mailErr);
+    }
+
+    res.status(201).json({
+      message: 'User account created successfully. Login credentials have been sent to the user\'s email.',
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.ownerEmailAddress,
+        role: normalizeRole(user.role),
+        customRoleName: user.customRoleName || '',
+        ownerContactNumber: user.ownerContactNumber,
+        permissions: user.permissions,
+        isActive: user.isActive,
+        createdAt: user.createdAt
+      }
+    });
+
+    await safeAuditLog({
+      req,
+      entity: 'User',
+      action: 'Create',
+      details: { user: serializeDoc(user) }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update staff user
+const updateUser = async (req, res, next) => {
+  try {
+    const owner = await User.findById(req.user.id).lean();
+    if (!owner) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const { fullName, email, role, permissions, isActive, ownerContactNumber, phone, customRoleName } = req.body;
+    if (fullName !== undefined && (String(fullName).trim().length > 129 || !NAME_REGEX.test(String(fullName).trim()))) {
+      return res.status(400).json({ message: 'Full name must contain letters and spaces only and be 129 characters or less' });
+    }
+    if (email !== undefined && String(email).trim().length > 64) {
+      return res.status(400).json({ message: 'Email must be 64 characters or less' });
+    }
+    if (permissions !== undefined && !hasAnyPermissionEnabled(permissions)) {
+      return res.status(400).json({ message: 'At least one permission module is required' });
+    }
+    const updatePayload = {
+      fullName,
+      ownerEmailAddress: email,
+      ownerContactNumber: ownerContactNumber || phone,
+      role: role ? normalizeRole(role) : undefined,
+      customRoleName: customRoleName !== undefined ? String(customRoleName || '').trim() : undefined,
+      permissions,
+      isActive
+    };
+
+    Object.keys(updatePayload).forEach((key) => updatePayload[key] === undefined && delete updatePayload[key]);
+
+    const user = await User.findOneAndUpdate(
+      { _id: req.params.id, ownerId: owner._id },
+      { $set: updatePayload },
+      { new: true, runValidators: true }
+    ).lean();
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    res.json({
+      message: 'User updated successfully',
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.ownerEmailAddress,
+        role: normalizeRole(user.role),
+        customRoleName: user.customRoleName || '',
+        ownerContactNumber: user.ownerContactNumber,
+        permissions: user.permissions,
+        isActive: user.isActive,
+        lastActive: user.lastActive,
+        lastLogin: user.lastLogin
+      }
+    });
+
+    await safeAuditLog({
+      req,
+      entity: 'User',
+      action: 'Update',
+      details: { user: serializeDoc(user) }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Toggle only the isActive status for a staff user
+const updateUserStatus = async (req, res, next) => {
+  try {
+    const owner = await User.findById(req.user.id).lean();
+    if (!owner) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const { isActive } = req.body;
+    if (typeof isActive !== 'boolean') {
+      return res.status(400).json({ message: 'isActive must be a boolean' });
+    }
+
+    const user = await User.findOneAndUpdate(
+      { _id: req.params.id, ownerId: owner._id },
+      { $set: { isActive } },
+      { new: true, runValidators: true }
+    ).lean();
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    res.json({
+      message: 'User status updated successfully',
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.ownerEmailAddress,
+        role: normalizeRole(user.role),
+        customRoleName: user.customRoleName || '',
+        ownerContactNumber: user.ownerContactNumber,
+        permissions: user.permissions,
+        isActive: user.isActive,
+        lastActive: user.lastActive,
+        lastLogin: user.lastLogin,
+        createdAt: user.createdAt
+      }
+    });
+
+    await safeAuditLog({
+      req,
+      entity: 'User',
+      action: 'StatusUpdate',
+      details: { user: serializeDoc(user), isActive }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Delete staff user
+const deleteUser = async (req, res, next) => {
+  try {
+    const owner = await User.findById(req.user.id).lean();
+    if (!owner) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const user = await User.findOneAndDelete({
+      _id: req.params.id,
+      ownerId: owner._id,
+      accountType: 'staff'
+    }).lean();
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    res.json({
+      message: 'User deleted successfully',
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.ownerEmailAddress,
+        role: normalizeRole(user.role),
+        ownerContactNumber: user.ownerContactNumber,
+        permissions: user.permissions,
+        isActive: user.isActive
+      }
+    });
+
+    await safeAuditLog({
+      req,
+      entity: 'User',
+      action: 'Delete',
+      details: { user: serializeDoc(user) }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  getAllUsers,
+  createUser,
+  updateUser,
+  updateUserStatus,
+  deleteUser
+};

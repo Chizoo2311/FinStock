@@ -1,0 +1,60 @@
+const express = require('express');
+const { z } = require('zod');
+const { authenticateToken, requirePermission } = require('../middleware/auth');
+const { validateBody, validateQuery, validateParams } = require('../middleware/validation');
+const supplierController = require('../controllers/supplierController');
+const router = express.Router();
+router.use(authenticateToken, requirePermission('supplyProcurement'));
+
+const objectIdParam = z.object({
+  id: z.string().regex(/^[0-9a-fA-F]{24}$/)
+});
+
+const listQuerySchema = z.object({
+  status: z.string().optional(),
+  search: z.string().optional()
+});
+
+const supplierCreateSchema = z.object({
+  company: z.string().min(1).max(64),
+  contactPerson: z.string().trim().min(1).max(64).regex(/^[A-Za-z\s]+$/, 'Contact person must contain letters and spaces only'),
+  phone: z.string().trim().min(1).max(15).regex(/^\d+$/, 'Phone number must contain digits only'),
+  email: z.string().email().max(254),
+  address: z.string().max(200).optional(),
+  categories: z.array(z.any()).optional(),
+  notes: z.string().max(500).optional(),
+  status: z.enum(['Active', 'Inactive']).optional()
+});
+
+const supplierUpdateSchema = z.object({
+  company: z.string().max(64).optional(),
+  contactPerson: z.string().trim().max(64).regex(/^[A-Za-z\s]+$/, 'Contact person must contain letters and spaces only').optional(),
+  phone: z.string().trim().max(15).regex(/^\d+$/, 'Phone number must contain digits only').optional(),
+  email: z.string().email().max(254).optional(),
+  address: z.string().max(200).optional(),
+  categories: z.array(z.any()).optional(),
+  notes: z.string().max(500).optional(),
+  status: z.enum(['Active', 'Inactive']).optional()
+});
+
+// ===== ROUTES =====
+
+// GET all suppliers
+router.get('/', validateQuery(listQuerySchema), supplierController.getAllSuppliers);
+
+// GET single supplier
+router.get('/:id', validateParams(objectIdParam), supplierController.getSupplier);
+
+// CREATE supplier
+router.post('/', validateBody(supplierCreateSchema), supplierController.createSupplier);
+
+// UPDATE supplier
+router.put('/:id', validateParams(objectIdParam), validateBody(supplierUpdateSchema), supplierController.updateSupplier);
+
+// UPDATE supplier status
+router.patch('/:id/status', validateParams(objectIdParam), validateBody(supplierUpdateSchema), supplierController.updateSupplierStatus);
+
+// DELETE supplier
+router.delete('/:id', validateParams(objectIdParam), supplierController.deleteSupplier);
+
+module.exports = router;

@@ -1,0 +1,833 @@
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const { validationResult } = require('express-validator');
+const User = require('../models/User');
+const EmailVerification = require('../models/EmailVerification');
+const LoginOtp = require('../models/LoginOtp');
+const PasswordReset = require('../models/PasswordReset');
+const RegistrationInvite = require('../models/RegistrationInvite');
+const { sendOtpEmail } = require('../utils/mailer');
+const { safeAuditLog } = require('../utils/auditLog');
+const { logSuspicious } = require('../utils/suspicious');
+const { blacklistToken, getToken } = require('../middleware/auth');
+const winston = require('winston');
+
+const logger = winston.createLogger({
+  level: 'info',
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.json()
+  ),
+  transports: [new winston.transports.Console()]
+});
+
+const PHONE_REGEX = /^\d{1,15}$/;
+const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
+
+// Cookie options
+const cookieOptions = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production',
+  maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+};
+
+// Helper Functions
+const permissionKeys = [
+  'dashboard',
+  'productCatalog',
+  'stockManagement',
+  'inventoryStatus',
+  'supplyProcurement',
+  'inventoryReports',
+  'pointOfSale',
+  'transactions',
+  'returnsRefunds',
+  'paymentsCash',
+  'salesReports',
+  'userManagement',
+  'settings'
+];
+
+const buildAllPermissions = () =>
+  permissionKeys.reduce((acc, key) => {
+    acc[key] = true;
+    return acc;
+  }, {});
+
+const normalizeRole = (role) => {
+  if (role === 'owner') return 'admin';
+  if (role === 'staff') return 'employee';
+  return role;
+};
+
+const isStrongPassword = (value) => {
+  if (!value) return false;
+  const lengthOk = value.length >= 8;
+  const upper = /[A-Z]/.test(value);
+  const lower = /[a-z]/.test(value);
+  const number = /[0-9]/.test(value);
+  const symbol = /[^A-Za-z0-9]/.test(value);
+  return lengthOk && upper && lower && number && symbol;
+};
+
+const resolveLoginEmail = (user) => {
+  return user?.ownerEmailAddress || user?.businessEmail || '';
+};
+
+const isMfaRequired = (user) => {
+  if (process.env.MFA_ENFORCE_ALL === 'true') return true;
+  if (process.env.MFA_ENFORCE_OWNER !== 'true') return false;
+  return user?.accountType === 'owner' || normalizeRole(user?.role) === 'admin';
+};
+
+const validate = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({
+      message: 'Validation error',
+      errors: errors.array().map((err) => ({ field: err.param, message: err.msg }))
+    });
+  }
+  next();
+};
+
+const hashInviteToken = (token) =>
+  crypto.createHash('sha256').update(String(token || '').trim()).digest('hex');
+
+const findValidRegistrationInvite = async (token) => {
+  const tokenHash = hashInviteToken(token);
+  return RegistrationInvite.findOne({
+    tokenHash,
+    purpose: 'owner_registration',
+    usedAt: null,
+    expiresAt: { $gt: new Date() }
+  });
+};
+
+const findActiveOtpRecord = async (Model, email) => {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail) return null;
+
+  const query = Model.findOne({
+    email: normalizedEmail,
+    ...(Model === LoginOtp ? { purpose: 'login' } : {}),
+    used: false,
+    expiresAt: { $gt: new Date() }
+  });
+  const record = typeof query?.sort === 'function'
+    ? await query.sort({ createdAt: -1 })
+    : await query;
+
+  return record || null;
+};
+
+const generateAndSendEmailOtp = async (email) => {
+  const existingRecord = await findActiveOtpRecord(EmailVerification, email);
+  if (existingRecord) {
+    return { delivered: true, reused: true };
+  }
+
+  const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
+  const otpHash = await bcrypt.hash(otpCode, 10);
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+  await EmailVerification.deleteMany({ email: email.toLowerCase() });
+  await EmailVerification.create({
+    email: email.toLowerCase(),
+    otpHash,
+    expiresAt,
+    used: false
+  });
+
+  try {
+    await sendOtpEmail(email, otpCode);
+    return { delivered: true };
+  } catch (mailError) {
+    logger.warn('Email verification send failed', { message: mailError.message });
+    return { delivered: false };
+  }
+};
+
+const generateAndSendLoginOtp = async (email) => {
+  const existingRecord = await findActiveOtpRecord(LoginOtp, email);
+  if (existingRecord) {
+    return { delivered: true, reused: true };
+  }
+
+  const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
+  const otpHash = await bcrypt.hash(otpCode, 10);
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+  await LoginOtp.deleteMany({ email: email.toLowerCase() });
+  await LoginOtp.create({
+    email: email.toLowerCase(),
+    purpose: 'login',
+    otpHash,
+    expiresAt,
+    used: false
+  });
+
+  try {
+    await sendOtpEmail(email, otpCode);
+    return { delivered: true };
+  } catch (mailError) {
+    logger.warn('Login OTP send failed', { message: mailError.message });
+    return { delivered: false };
+  }
+};
+
+const issueLoginToken = async (user, res) => {
+  user.lastLogin = new Date();
+  await user.save();
+
+  const resolvedPermissions = normalizeRole(user.role) === 'admin'
+    ? buildAllPermissions()
+    : (user.permissions || {});
+
+  const token = jwt.sign(
+    {
+      id: user._id,
+      email: user.ownerEmailAddress,
+      fullName: user.fullName,
+      role: normalizeRole(user.role),
+      ownerId: (user.ownerId || user._id).toString(),
+      permissions: resolvedPermissions
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+
+  res.cookie('token', token, cookieOptions);
+  await safeAuditLog({
+    ownerId: user.ownerId || user._id,
+    actorId: user.ownerEmailAddress || user.businessEmail || String(user._id),
+    actor: user.ownerEmailAddress || user.businessEmail || user.fullName || '',
+    entity: 'Auth',
+    action: 'Login',
+    details: {
+      userId: user._id.toString(),
+      role: normalizeRole(user.role)
+    }
+  });
+  res.json({
+    message: 'Login successful',
+    user: {
+      id: user._id,
+      businessName: user.businessName,
+      fullName: user.fullName,
+      email: user.ownerEmailAddress,
+      role: normalizeRole(user.role),
+      permissions: resolvedPermissions,
+      ownerId: user.ownerId ? user.ownerId.toString() : undefined
+    }
+  });
+};
+
+// Controller Methods
+const register = async (req, res, next) => {
+  try {
+    const {
+      inviteToken,
+      businessName,
+      businessType,
+      businessAddress,
+      contactNumber,
+      businessEmail,
+      fullName,
+      ownerContactNumber,
+      ownerEmailAddress,
+      password,
+      confirmPassword
+    } = req.body;
+
+    const invite = await findValidRegistrationInvite(inviteToken);
+    if (!invite) {
+      return res.status(403).json({ message: 'Invalid or expired registration invite' });
+    }
+
+    if (!businessName || !businessType || !businessAddress || !contactNumber || !businessEmail || !fullName || !ownerContactNumber || !ownerEmailAddress) {
+      return res.status(400).json({ message: 'Please fill in all required fields' });
+    }
+    if (password !== confirmPassword) {
+      return res.status(400).json({ message: 'Passwords do not match' });
+    }
+    if (!PHONE_REGEX.test(String(contactNumber).trim())) {
+      return res.status(400).json({ message: 'Business contact number must contain digits only and be 15 characters or less' });
+    }
+    if (!FULL_NAME_REGEX.test(String(fullName).trim())) {
+      return res.status(400).json({ message: 'Full name must contain letters and spaces only' });
+    }
+    if (!PHONE_REGEX.test(String(ownerContactNumber).trim())) {
+      return res.status(400).json({ message: 'Contact number must contain digits only and be 15 characters or less' });
+    }
+
+    const existingUser = await User.findOne({
+      $or: [
+        { businessEmail: String(businessEmail).trim().toLowerCase() },
+        { ownerEmailAddress: String(ownerEmailAddress).trim().toLowerCase() }
+      ]
+    });
+
+    if (existingUser) {
+      return res.status(400).json({ message: 'User already exists with this email' });
+    }
+
+    const user = new User({
+      businessName: String(businessName).trim(),
+      businessType: String(businessType).trim(),
+      businessAddress: String(businessAddress).trim(),
+      contactNumber: String(contactNumber).trim(),
+      businessEmail: String(businessEmail).trim().toLowerCase(),
+      fullName: String(fullName).trim(),
+      ownerContactNumber: String(ownerContactNumber).trim(),
+      ownerEmailAddress: String(ownerEmailAddress).trim().toLowerCase(),
+      password,
+      role: 'admin',
+      accountType: 'owner',
+      permissions: buildAllPermissions()
+    });
+
+    await user.save();
+    invite.usedAt = new Date();
+    await invite.save();
+
+    const token = jwt.sign(
+      {
+        id: user._id,
+        email: user.ownerEmailAddress,
+        fullName: user.fullName,
+        role: normalizeRole(user.role),
+        ownerId: user.ownerId ? user.ownerId.toString() : undefined,
+        permissions: buildAllPermissions()
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: '5seconds' }
+    );
+
+    res.cookie('token', token, cookieOptions);
+    res.status(201).json({
+      message: 'User registered successfully',
+      user: {
+        id: user._id,
+        businessName: user.businessName,
+        fullName: user.fullName,
+        email: user.ownerEmailAddress,
+        role: normalizeRole(user.role),
+        permissions: buildAllPermissions(),
+        ownerId: user.ownerId ? user.ownerId.toString() : undefined
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const validateRegistrationInvite = async (req, res, next) => {
+  try {
+    const token = String(req.query?.token || '').trim();
+    const invite = await findValidRegistrationInvite(token);
+    if (!invite) {
+      return res.status(403).json({ valid: false, message: 'Invalid or expired registration invite' });
+    }
+
+    return res.json({
+      valid: true,
+      expiresAt: invite.expiresAt
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const login = async (req, res, next) => {
+  try {
+    const { email, password, role } = req.body;
+
+    const user = await User.findOne({
+      $or: [
+        { businessEmail: email },
+        { ownerEmailAddress: email }
+      ]
+    });
+
+    if (!user) {
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    if (!user.isActive) {
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    const isPasswordValid = await user.comparePassword(password);
+    if (!isPasswordValid) {
+      return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    if (role) {
+      const normalizedRole = normalizeRole(role);
+      const userRole = normalizeRole(user.role);
+      if (normalizedRole !== userRole) {
+        return res.status(401).json({ message: 'Invalid email or password' });
+      }
+    }
+
+    if (!user.emailVerified) {
+      const loginEmail = resolveLoginEmail(user);
+      if (!loginEmail) {
+        return res.status(403).json({ message: 'Email verification required' });
+      }
+      await generateAndSendEmailOtp(loginEmail);
+      return res.status(403).json({
+        message: 'Email not verified. OTP sent to your email.',
+        requiresEmailVerification: true,
+        email: loginEmail
+      });
+    }
+
+    if (isMfaRequired(user)) {
+      const loginEmail = resolveLoginEmail(user);
+      if (!loginEmail) {
+        logSuspicious(req, 'auth_login', 'mfa_email_missing', {
+          ownerId: (user.ownerId || user._id).toString(),
+          userId: user._id.toString()
+        });
+        return res.status(403).json({ message: 'MFA is required but no login email is configured' });
+      }
+
+      const result = await generateAndSendLoginOtp(loginEmail);
+      if (!result.delivered) {
+        return res.status(202).json({
+          message: 'MFA required. OTP generated but email delivery failed; check SMTP settings.',
+          requiresMfa: true,
+          email: loginEmail
+        });
+      }
+
+      return res.status(202).json({
+        message: 'MFA required. OTP sent to your email.',
+        requiresMfa: true,
+        email: loginEmail
+      });
+    }
+
+    return issueLoginToken(user, res);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const requestEmailOtp = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    const user = await User.findOne({
+      $or: [
+        { businessEmail: email },
+        { ownerEmailAddress: email }
+      ]
+    });
+
+    if (!user) {
+      logSuspicious(req, 'auth_request_email_otp', 'user_not_found', { email });
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (user.emailVerified) {
+      return res.json({ message: 'Email already verified' });
+    }
+
+    const result = await generateAndSendEmailOtp(email);
+    if (result.reused) {
+      return res.json({ message: 'An OTP is already active. Please check your email.' });
+    }
+    if (!result.delivered) {
+      return res.status(202).json({ message: 'OTP generated. Email delivery failed; check SMTP settings.' });
+    }
+    return res.json({ message: 'OTP sent' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const requestLoginOtp = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    const user = await User.findOne({
+      $or: [
+        { businessEmail: email },
+        { ownerEmailAddress: email }
+      ]
+    });
+
+    if (!user) {
+      logSuspicious(req, 'auth_request_login_otp', 'user_not_found', { email });
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (!user.emailVerified) {
+      return res.status(403).json({ message: 'Email verification required' });
+    }
+
+    const result = await generateAndSendLoginOtp(email);
+    if (result.reused) {
+      return res.json({ message: 'A login OTP is already active. Please check your email.' });
+    }
+    if (!result.delivered) {
+      return res.status(202).json({ message: 'OTP generated. Email delivery failed; check SMTP settings.' });
+    }
+    return res.json({ message: 'OTP sent', previewUrl: result.previewUrl });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const verifyLoginOtp = async (req, res, next) => {
+  try {
+    const { email, otp, role } = req.body;
+
+    const loginOtpQuery = LoginOtp.findOne({ email: email.toLowerCase(), purpose: 'login', used: false });
+    const record = typeof loginOtpQuery?.sort === 'function'
+      ? await loginOtpQuery.sort({ createdAt: -1 })
+      : await loginOtpQuery;
+    if (!record || record.expiresAt < new Date()) {
+      logSuspicious(req, 'auth_verify_login_otp', 'invalid_or_expired', { email });
+      return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+
+    const match = await bcrypt.compare(String(otp), record.otpHash);
+    record.attempts += 1;
+    await record.save();
+    if (!match) {
+      logSuspicious(req, 'auth_verify_login_otp', 'invalid_code', { email });
+      return res.status(400).json({ message: 'Invalid OTP' });
+    }
+
+    const user = await User.findOne({
+      $or: [
+        { businessEmail: email },
+        { ownerEmailAddress: email }
+      ]
+    });
+
+    if (!user) {
+      logSuspicious(req, 'auth_verify_login_otp', 'user_not_found', { email });
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (!user.isActive) {
+      logSuspicious(req, 'auth_verify_login_otp', 'account_deactivated', {
+        ownerId: (user.ownerId || user._id).toString(),
+        userId: user._id.toString()
+      });
+      return res.status(401).json({ message: 'Account is deactivated' });
+    }
+
+    if (!user.emailVerified) {
+      return res.status(403).json({ message: 'Email verification required' });
+    }
+
+    if (role) {
+      const normalizedRole = normalizeRole(role);
+      const userRole = normalizeRole(user.role);
+      if (normalizedRole !== userRole) {
+        logSuspicious(req, 'auth_verify_login_otp', 'role_mismatch', {
+          ownerId: (user.ownerId || user._id).toString(),
+          userId: user._id.toString(),
+          requestedRole: normalizedRole,
+          actualRole: userRole
+        });
+        return res.status(403).json({ message: 'Access denied for this role' });
+      }
+    }
+
+    record.used = true;
+    await record.save();
+    await LoginOtp.deleteMany({ email: email.toLowerCase(), purpose: 'login' });
+
+    return issueLoginToken(user, res);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const verifyEmailOtp = async (req, res, next) => {
+  try {
+    const { email, otp } = req.body;
+
+    const emailOtpQuery = EmailVerification.findOne({ email: email.toLowerCase(), used: false });
+    const record = typeof emailOtpQuery?.sort === 'function'
+      ? await emailOtpQuery.sort({ createdAt: -1 })
+      : await emailOtpQuery;
+    if (!record || record.expiresAt < new Date()) {
+      logSuspicious(req, 'auth_verify_email_otp', 'invalid_or_expired', { email });
+      return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+
+    const match = await bcrypt.compare(String(otp), record.otpHash);
+    record.attempts += 1;
+    await record.save();
+    if (!match) {
+      logSuspicious(req, 'auth_verify_email_otp', 'invalid_code', { email });
+      return res.status(400).json({ message: 'Invalid OTP' });
+    }
+
+    const user = await User.findOne({
+      $or: [
+        { businessEmail: email },
+        { ownerEmailAddress: email }
+      ]
+    });
+
+    if (!user) {
+      logSuspicious(req, 'auth_verify_email_otp', 'user_not_found', { email });
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    user.emailVerified = true;
+    user.emailVerifiedAt = new Date();
+    await user.save();
+
+    record.used = true;
+    await record.save();
+    await EmailVerification.deleteMany({ email: email.toLowerCase() });
+
+    res.json({ message: 'Email verified' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getProfile = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id).select('-password');
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    res.json({ user });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const profileUpdateFields = [
+  'businessName',
+  'businessType',
+  'businessAddress',
+  'contactNumber',
+  'businessEmail',
+  'fullName',
+  'ownerContactNumber',
+  'ownerEmailAddress'
+];
+
+const updateProfile = async (req, res, next) => {
+  try {
+    const updates = {};
+    profileUpdateFields.forEach((field) => {
+      if (req.body[field] !== undefined) updates[field] = req.body[field];
+    });
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    res.json({ message: 'Profile updated successfully', user });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const changePassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    const user = await User.findById(req.user.id);
+
+    const isPasswordValid = await user.comparePassword(currentPassword);
+    if (!isPasswordValid) {
+      return res.status(401).json({ message: 'Current password is incorrect' });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    res.json({ message: 'Password changed successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const logout = async (req, res) => {
+  const token = getToken(req);
+  if (token) {
+    await blacklistToken(token);
+  }
+  // Update lastActive on logout
+  if (req.user?.id || req.user?._id) {
+    try {
+      await User.findByIdAndUpdate(req.user.id || req.user._id, { lastActive: new Date() });
+    } catch (e) { /* non-critical */ }
+  }
+  const cookieOptions = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production'
+  };
+  res.clearCookie('token', cookieOptions);
+  await safeAuditLog({
+    req,
+    entity: 'Auth',
+    action: 'Logout',
+    details: {
+      userId: req.user?.id || req.user?._id || null,
+      role: req.user?.role || null
+    }
+  });
+  res.json({ message: 'Logged out successfully' });
+};
+
+const forgotPassword = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+
+    const user = await User.findOne({
+      $or: [
+        { businessEmail: email },
+        { ownerEmailAddress: email }
+      ]
+    });
+
+    if (!user) {
+      logSuspicious(req, 'auth_forgot_password', 'user_not_found', { email });
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
+    const otpHash = await bcrypt.hash(otpCode, 10);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await PasswordReset.deleteMany({ email: email.toLowerCase() });
+    await PasswordReset.create({
+      email: email.toLowerCase(),
+      otpHash,
+      expiresAt,
+      used: false
+    });
+
+    try {
+      await sendOtpEmail(email, otpCode);
+      res.json({ message: 'OTP sent' });
+    } catch (mailError) {
+      logger.warn('Email send failed, OTP still generated', { message: mailError.message });
+      res.status(202).json({
+        message: 'OTP generated. Email delivery failed; check SMTP settings.'
+      });
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+const verifyOtp = async (req, res, next) => {
+  try {
+    const { email, otp } = req.body;
+
+    const resetOtpQuery = PasswordReset.findOne({ email: email.toLowerCase(), used: false });
+    const record = typeof resetOtpQuery?.sort === 'function'
+      ? await resetOtpQuery.sort({ createdAt: -1 })
+      : await resetOtpQuery;
+    if (!record || record.expiresAt < new Date()) {
+      logSuspicious(req, 'auth_verify_otp', 'invalid_or_expired', { email });
+      return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+
+    const match = await bcrypt.compare(String(otp), record.otpHash);
+    record.attempts += 1;
+    await record.save();
+    if (!match) {
+      logSuspicious(req, 'auth_verify_otp', 'invalid_code', { email });
+      return res.status(400).json({ message: 'Invalid OTP' });
+    }
+
+    res.json({ message: 'OTP verified' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const resetPassword = async (req, res, next) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+
+    const resetOtpQuery = PasswordReset.findOne({ email: email.toLowerCase(), used: false });
+    const record = typeof resetOtpQuery?.sort === 'function'
+      ? await resetOtpQuery.sort({ createdAt: -1 })
+      : await resetOtpQuery;
+    if (!record) {
+      logSuspicious(req, 'auth_reset_password', 'invalid_or_expired', { email });
+      return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+
+    if (record.expiresAt < new Date()) {
+      logSuspicious(req, 'auth_reset_password', 'otp_expired', { email });
+      return res.status(400).json({ message: 'OTP expired' });
+    }
+
+    const match = await bcrypt.compare(String(otp), record.otpHash);
+    if (!match) {
+      record.attempts += 1;
+      await record.save();
+      logSuspicious(req, 'auth_reset_password', 'invalid_code', { email });
+      return res.status(400).json({ message: 'Invalid OTP' });
+    }
+
+    const user = await User.findOne({
+      $or: [
+        { businessEmail: email },
+        { ownerEmailAddress: email }
+      ]
+    });
+
+    if (!user) {
+      logSuspicious(req, 'auth_reset_password', 'user_not_found', { email });
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    record.used = true;
+    await record.save();
+
+    await PasswordReset.deleteMany({ email: email.toLowerCase() });
+    res.json({ message: 'Password reset successful' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  register,
+  validateRegistrationInvite,
+  login,
+  requestEmailOtp,
+  requestLoginOtp,
+  verifyLoginOtp,
+  verifyEmailOtp,
+  getProfile,
+  updateProfile,
+  changePassword,
+  logout,
+  forgotPassword,
+  verifyOtp,
+  resetPassword,
+  // Export helpers for use in routes
+  isStrongPassword,
+  buildAllPermissions,
+  normalizeRole
+};

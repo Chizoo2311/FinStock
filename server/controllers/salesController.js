@@ -1,0 +1,1190 @@
+const mongoose = require('mongoose');
+const crypto = require('crypto');
+const Sale = require('../models/Sale');
+const Product = require('../models/Product');
+const StockMovement = require('../models/StockMovement');
+const { safeAuditLog } = require('../utils/auditLog');
+const { logSuspicious } = require('../utils/suspicious');
+const { sendEmail, isValidEmail } = require('../utils/mailer');
+const {
+  BlockchainConfigError,
+  anchorSaleHash,
+  getAnchoredSale,
+  isConfigured,
+  isZeroHash,
+  normalizeHash
+} = require('../blockchain/blockchain');
+
+// ===== CONSTANTS =====
+const FORECAST_LOOKBACK_DAYS = 120;
+const FORECAST_CACHE_TTL_MS = Number(process.env.FORECAST_CACHE_TTL_MS || 5 * 60 * 1000);
+
+// ===== ERROR CLASSES =====
+class SaleError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status || 500;
+  }
+}
+
+// ===== HELPER FUNCTIONS =====
+
+const normalizeItems = (items) => {
+  if (!Array.isArray(items)) return [];
+  return items
+    .map((i) => ({
+      productId: i.productId || i.product || i._id,
+      quantity: parseInt(i.quantity, 10)
+    }))
+    .filter((i) => i.productId && Number.isFinite(i.quantity) && i.quantity > 0);
+};
+
+const computeDiscount = (subtotal, type, value) => {
+  const numericValue = Number.isFinite(value) ? value : 0;
+  if (numericValue <= 0) return 0;
+  if (type === 'percent') {
+    return Math.max(0, subtotal * (numericValue / 100));
+  }
+  return Math.max(0, numericValue);
+};
+
+const buildSale = (productsMap, items, payload, userId) => {
+  const saleItems = items.map((item) => {
+    const product = productsMap.get(item.productId.toString());
+    const price = Number(product.price || 0);
+    const total = price * item.quantity;
+    return {
+      product: product._id,
+      name: product.name,
+      sku: product.sku,
+      price,
+      quantity: item.quantity,
+      total
+    };
+  });
+
+  const subtotal = saleItems.reduce((sum, i) => sum + i.total, 0);
+  const discountType = payload.discountType === 'amount' ? 'amount' : 'percent';
+  const discountValue = Number(payload.discountValue) || 0;
+  const discountAmount = Math.min(computeDiscount(subtotal, discountType, discountValue), subtotal);
+  const total = Math.max(0, subtotal - discountAmount);
+
+  return new Sale({
+    items: saleItems,
+    customerName: payload.customerName?.trim() || '',
+    customerEmail: payload.customerEmail?.trim()?.toLowerCase() || '',
+    paymentMethod: payload.paymentMethod?.trim() || 'Cash',
+    status: 'Completed',
+    subtotal,
+    discountType,
+    discountValue,
+    discountAmount,
+    amountTendered: Number(payload.amountTendered || 0),
+    changeAmount: Number(payload.changeAmount || 0),
+    total,
+    notes: payload.notes?.trim() || '',
+    userId
+  });
+};
+
+const normalizeSaleForHash = (sale) => {
+  const raw = sale?.toObject
+    ? sale.toObject({ depopulate: true, versionKey: false })
+    : { ...sale };
+
+  return {
+    id: raw?._id?.toString?.() || String(raw?._id || ''),
+    userId: raw?.userId?.toString?.() || String(raw?.userId || ''),
+    items: (raw?.items || []).map((item) => ({
+      product: item?.product?.toString?.() || String(item?.product || ''),
+      name: item?.name || '',
+      sku: item?.sku || '',
+      price: Number(item?.price || 0),
+      quantity: Number(item?.quantity || 0),
+      total: Number(item?.total || 0)
+    })),
+    replacementItems: (raw?.replacementItems || []).map((item) => ({
+      product: item?.product?.toString?.() || String(item?.product || ''),
+      name: item?.name || '',
+      sku: item?.sku || '',
+      price: Number(item?.price || 0),
+      quantity: Number(item?.quantity || 0),
+      total: Number(item?.total || 0)
+    })),
+    issuedReplacementItems: (raw?.issuedReplacementItems || []).map((item) => ({
+      product: item?.product?.toString?.() || String(item?.product || ''),
+      name: item?.name || '',
+      sku: item?.sku || '',
+      price: Number(item?.price || 0),
+      quantity: Number(item?.quantity || 0),
+      total: Number(item?.total || 0)
+    })),
+    customerName: raw?.customerName || '',
+    paymentMethod: raw?.paymentMethod || '',
+    status: raw?.status || '',
+    returnReason: raw?.returnReason || '',
+    returnedAt: raw?.returnedAt ? new Date(raw.returnedAt).toISOString() : '',
+    returnStockAppliedAt: raw?.returnStockAppliedAt ? new Date(raw.returnStockAppliedAt).toISOString() : '',
+    originalSubtotal: Number(raw?.originalSubtotal || 0),
+    originalTotal: Number(raw?.originalTotal || 0),
+    replacementValueDeducted: Boolean(raw?.replacementValueDeducted),
+    replacementValueAdded: Boolean(raw?.replacementValueAdded),
+    subtotal: Number(raw?.subtotal || 0),
+    discountType: raw?.discountType || '',
+    discountValue: Number(raw?.discountValue || 0),
+    discountAmount: Number(raw?.discountAmount || 0),
+    amountTendered: Number(raw?.amountTendered || 0),
+    changeAmount: Number(raw?.changeAmount || 0),
+    total: Number(raw?.total || 0),
+    notes: raw?.notes || '',
+    createdAt: raw?.createdAt ? new Date(raw.createdAt).toISOString() : ''
+  };
+};
+
+const applyReturnStock = async ({ sale, userId, actorEmail, session }) => {
+  if (sale.returnStockAppliedAt) {
+    return;
+  }
+
+  const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
+    ? sale.replacementItems
+    : sale.items;
+  const positiveReturnedItems = returnedItems.filter((item) => Number(item.quantity || 0) > 0);
+
+  for (const item of positiveReturnedItems) {
+    await Product.updateOne(
+      { _id: item.product, userId, archived: false },
+      { $inc: { stock: item.quantity }, $set: { condition: 'Returned' } },
+      session ? { session } : undefined
+    );
+  }
+
+  const movements = positiveReturnedItems.map((item) => ({
+    product: item.product,
+    type: 'Stock In',
+    quantity: item.quantity,
+    reason: 'Return',
+    batch: '',
+    supplier: '',
+    reference: sale._id.toString(),
+    notes: sale.returnReason || '',
+    performedBy: actorEmail || 'User',
+    date: new Date(),
+    currentStock: 0,
+    userId
+  }));
+
+  if (movements.length > 0) {
+    if (session) {
+      await StockMovement.insertMany(movements, { session });
+    } else {
+      await StockMovement.insertMany(movements);
+    }
+  }
+
+  sale.returnStockAppliedAt = new Date();
+};
+
+const normalizeIssuedReplacementItems = (items) => {
+  if (!Array.isArray(items)) return [];
+  return items
+    .map((item) => ({
+      productId: item.productId || item.product || item._id,
+      quantity: parseInt(item.quantity, 10)
+    }))
+    .filter((item) => item.productId && Number.isFinite(item.quantity) && item.quantity > 0);
+};
+
+const getReplacementItemsValue = (items) => (
+  Array.isArray(items)
+    ? items.reduce((sum, item) => {
+      const quantity = Number(item.quantity || 0);
+      const total = Number(item.total);
+      if (Number.isFinite(total) && total > 0) {
+        return sum + total;
+      }
+      return sum + (Number(item.price || 0) * (Number.isFinite(quantity) ? quantity : 0));
+    }, 0)
+    : 0
+);
+
+const rememberOriginalSaleValue = (sale) => {
+  if (sale.originalSubtotal === null || sale.originalSubtotal === undefined) {
+    sale.originalSubtotal = Number(sale.subtotal || 0);
+  }
+  if (sale.originalTotal === null || sale.originalTotal === undefined) {
+    sale.originalTotal = Number(sale.total || 0);
+  }
+};
+
+const adjustSaleValue = (sale, amount) => {
+  const value = Number(amount || 0);
+  sale.subtotal = Math.max(0, Number(sale.subtotal || 0) + value);
+  sale.total = Math.max(0, Number(sale.total || 0) + value);
+};
+
+const applyIssuedReplacementStock = async ({ sale, issuedItems, userId, actorEmail, session }) => {
+  const normalizedItems = normalizeIssuedReplacementItems(issuedItems);
+  if (!normalizedItems.length) {
+    throw new SaleError('Choose at least one replacement product before completing', 400);
+  }
+
+  const products = await Product.find({
+    _id: { $in: normalizedItems.map((item) => item.productId) },
+    userId,
+    archived: false
+  }).session(session || null);
+  const productsMap = new Map(products.map((product) => [product._id.toString(), product]));
+
+  const issuedSaleItems = [];
+  for (const item of normalizedItems) {
+    const product = productsMap.get(item.productId.toString());
+    if (!product) {
+      throw new SaleError('Replacement product not found', 404);
+    }
+    if ((product.stock || 0) < item.quantity) {
+      throw new SaleError(`Insufficient stock for replacement product: ${product.name}`, 400);
+    }
+
+    const price = Number(product.price || 0);
+    issuedSaleItems.push({
+      product: product._id,
+      name: product.name,
+      sku: product.sku,
+      price,
+      quantity: item.quantity,
+      total: price * item.quantity
+    });
+  }
+
+  const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
+    ? sale.replacementItems
+    : sale.items;
+  const returnedValue = getReplacementItemsValue(returnedItems);
+  const issuedValue = getReplacementItemsValue(issuedSaleItems);
+  if (issuedValue < returnedValue) {
+    throw new SaleError(
+      `Products to Give Customer value must be at least the Total Replacement Value. Needed ${returnedValue.toFixed(2)}, selected ${issuedValue.toFixed(2)}.`,
+      400
+    );
+  }
+
+  for (const item of normalizedItems) {
+    const product = productsMap.get(item.productId.toString());
+    product.stock = (product.stock || 0) - item.quantity;
+    await product.save(session ? { session } : undefined);
+  }
+
+  const movements = issuedSaleItems.map((item) => ({
+    product: item.product,
+    type: 'Stock Out',
+    quantity: item.quantity,
+    reason: 'Replacement',
+    batch: '',
+    supplier: '',
+    reference: sale._id.toString(),
+    notes: sale.returnReason || '',
+    performedBy: actorEmail || 'User',
+    date: new Date(),
+    currentStock: 0,
+    userId
+  }));
+
+  if (session) {
+    await StockMovement.insertMany(movements, { session });
+  } else {
+    await StockMovement.insertMany(movements);
+  }
+
+  sale.issuedReplacementItems = issuedSaleItems;
+};
+
+const computeSaleHash = (sale) => {
+  const payload = normalizeSaleForHash(sale);
+  const json = JSON.stringify(payload);
+  return crypto.createHash('sha256').update(json).digest('hex');
+};
+
+const buildReceiptEmailHtml = (sale) => {
+  const createdAt = sale?.createdAt ? new Date(sale.createdAt) : new Date();
+  const transactionCode = `TXN-${createdAt.getFullYear()}-${String(sale?._id || '')
+    .slice(-4)
+    .toUpperCase() || '0000'}`;
+  const itemsHtml = Array.isArray(sale?.items) && sale.items.length > 0
+    ? sale.items.map((item) => `
+      <tr>
+        <td style="padding:8px 0;color:#0f172a;font-weight:600;">${item.name || 'Item'}</td>
+        <td style="padding:8px 0;color:#475569;text-align:center;">${Number(item.quantity || 0)}</td>
+        <td style="padding:8px 0;color:#475569;text-align:right;">PHP ${Number(item.price || 0).toFixed(2)}</td>
+        <td style="padding:8px 0;color:#0f172a;text-align:right;font-weight:600;">PHP ${Number(item.total || 0).toFixed(2)}</td>
+      </tr>
+    `).join('')
+    : `
+      <tr>
+        <td colspan="4" style="padding:8px 0;color:#64748b;text-align:center;">No items found</td>
+      </tr>
+    `;
+
+  return `
+    <div style="font-family:Segoe UI,Arial,sans-serif;background:#f8fafc;padding:24px;color:#0f172a;">
+      <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;">
+        <div style="padding:24px 28px;background:linear-gradient(135deg,#f8fafc 0%,#fff7ed 100%);border-bottom:1px solid #e2e8f0;">
+          <div style="font-size:22px;font-weight:700;">David's Home Finishing Center</div>
+          <div style="font-size:14px;color:#64748b;margin-top:4px;">Official Receipt</div>
+        </div>
+        <div style="padding:24px 28px;">
+          <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px;">
+            <div>
+              <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;">Transaction</div>
+              <div style="font-size:18px;font-weight:700;margin-top:4px;">${transactionCode}</div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;">Date</div>
+              <div style="font-size:15px;font-weight:600;margin-top:4px;">${createdAt.toLocaleString()}</div>
+            </div>
+          </div>
+          <div style="margin-bottom:20px;">
+            <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;">Customer</div>
+            <div style="font-size:15px;font-weight:600;margin-top:4px;">${sale.customerName || 'Walk-in Customer'}</div>
+          </div>
+          <table style="width:100%;border-collapse:collapse;">
+            <thead>
+              <tr>
+                <th style="padding:0 0 10px 0;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:12px;text-align:left;">Item</th>
+                <th style="padding:0 0 10px 0;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:12px;text-align:center;">Qty</th>
+                <th style="padding:0 0 10px 0;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:12px;text-align:right;">Price</th>
+                <th style="padding:0 0 10px 0;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:12px;text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>${itemsHtml}</tbody>
+          </table>
+          <div style="margin-top:24px;padding-top:20px;border-top:1px dashed #cbd5e1;">
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Subtotal</span><strong>PHP ${Number(sale.subtotal || 0).toFixed(2)}</strong></div>
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Total</span><strong>PHP ${Number(sale.total || 0).toFixed(2)}</strong></div>
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Payment Method</span><strong>${sale.paymentMethod || 'Cash'}</strong></div>
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Amount Tendered</span><strong>PHP ${Number(sale.amountTendered || 0).toFixed(2)}</strong></div>
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#16a34a;"><span>Change</span><strong>PHP ${Number(sale.changeAmount || 0).toFixed(2)}</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+};
+
+// Helper function to process sale (shared between create and fallback handling)
+const processSale = async (req, session) => {
+  const items = normalizeItems(req.body.items);
+  if (items.length === 0) {
+    throw new SaleError('No sale items provided', 400);
+  }
+
+  const productIds = items.map((i) => i.productId);
+  const products = await Product.find({
+    _id: { $in: productIds },
+    userId: req.user.effectiveUserId,
+    archived: false
+  }).session(session || null);
+
+  if (products.length !== productIds.length) {
+    throw new SaleError('One or more products not found', 404);
+  }
+
+  const productsMap = new Map(products.map((p) => [p._id.toString(), p]));
+
+  for (const item of items) {
+    const product = productsMap.get(item.productId.toString());
+    if (!product) {
+      throw new SaleError('Product not found', 404);
+    }
+    if ((product.stock || 0) < item.quantity) {
+      throw new SaleError(`Insufficient stock for ${product.name}`, 400);
+    }
+  }
+
+  const updatedProducts = [];
+  for (const item of items) {
+    const product = productsMap.get(item.productId.toString());
+    if (!product) {
+      throw new SaleError('Product not found', 404);
+    }
+    if ((product.stock || 0) < item.quantity) {
+      throw new SaleError(`Insufficient stock for ${product.name}`, 400);
+    }
+    product.stock = (product.stock || 0) - item.quantity;
+    if (session) {
+      await product.save({ session });
+    } else {
+      await product.save();
+    }
+    updatedProducts.push(product);
+  }
+
+  const sale = buildSale(productsMap, items, req.body, req.user.effectiveUserId);
+  if (session) {
+    await sale.save({ session });
+  } else {
+    await sale.save();
+  }
+
+  sale.hash = computeSaleHash(sale);
+  if (session) {
+    await sale.save({ session });
+  } else {
+    await sale.save();
+  }
+
+  const movements = items.map((item) => {
+    const updated = updatedProducts.find((p) => p._id.toString() === item.productId.toString());
+    return {
+      product: item.productId,
+      type: 'Stock Out',
+      quantity: item.quantity,
+      reason: 'Sale',
+      batch: '',
+      supplier: '',
+      reference: sale._id.toString(),
+      notes: req.body.notes || '',
+      performedBy: req.user.email || 'User',
+      date: new Date(),
+      currentStock: updated?.stock ?? 0,
+      userId: req.user.effectiveUserId
+    };
+  });
+
+  if (session) {
+    await StockMovement.insertMany(movements, { session });
+  } else {
+    await StockMovement.insertMany(movements);
+  }
+
+  return sale;
+};
+
+// ===== HANDLER FUNCTIONS =====
+
+const getAllSales = async (req, res, next) => {
+  try {
+    const { getRedisClient } = require('../utils/redisClient');
+    const redisClient = getRedisClient();
+    const { startDate, endDate, payment, status, search } = req.query;
+    const filter = { userId: req.user.effectiveUserId };
+
+    // Build cache key based on query params
+    const cacheKey = `salesList:${filter.userId}:${startDate || ''}:${endDate || ''}:${payment || ''}:${status || ''}:${search || ''}`;
+
+    if (redisClient) {
+      const cached = await redisClient.get(cacheKey);
+      if (cached) {
+        return res.json(JSON.parse(cached));
+      }
+    }
+
+    if (payment && payment !== 'all') {
+      filter.paymentMethod = { $regex: `^${payment}$`, $options: 'i' };
+    }
+
+    if (status && status !== 'all') {
+      filter.status = { $regex: `^${status}$`, $options: 'i' };
+    }
+
+    if (startDate || endDate) {
+      filter.createdAt = {};
+      if (startDate) filter.createdAt.$gte = new Date(startDate);
+      if (endDate) filter.createdAt.$lte = new Date(endDate);
+    }
+
+    if (search) {
+      const or = [
+        { customerName: { $regex: search, $options: 'i' } },
+        { 'items.name': { $regex: search, $options: 'i' } },
+        { 'items.sku': { $regex: search, $options: 'i' } }
+      ];
+      if (mongoose.Types.ObjectId.isValid(search)) {
+        or.push({ _id: search });
+      }
+      filter.$or = or;
+    }
+
+    const sales = await Sale.find(filter)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const responseData = {
+      success: true,
+      sales,
+      count: sales.length
+    };
+
+    if (redisClient) {
+      await redisClient.set(cacheKey, JSON.stringify(responseData), {
+        EX: 3600 // cache for 1 hour
+      });
+    }
+
+    res.json(responseData);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getSale = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid sale ID' });
+    }
+
+    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).lean();
+    if (!sale) {
+      return res.status(404).json({ message: 'Sale not found' });
+    }
+
+    return res.json({ success: true, sale });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const anchorSale = async (req, res, next) => {
+  try {
+    if (!isConfigured({ requireSigner: true })) {
+      return res.status(501).json({ message: 'Blockchain is not configured' });
+    }
+    const { id } = req.params;
+    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
+    if (!sale) {
+      return res.status(404).json({ message: 'Sale not found' });
+    }
+    if (sale.status !== 'Completed') {
+      return res.status(400).json({ message: 'Only completed sales can be anchored' });
+    }
+
+    const computedHash = computeSaleHash(sale);
+    if (sale.hash !== computedHash) {
+      sale.hash = computedHash;
+      await sale.save();
+    }
+    const normalizedSaleHash = normalizeHash(computedHash);
+
+    const existing = await getAnchoredSale(sale._id.toString());
+    if (!isZeroHash(existing.chainHash)) {
+      sale.hash = normalizedSaleHash;
+      sale.blockchainHash = existing.chainHash;
+      sale.blockchainAnchoredAt = existing.anchoredAt ? new Date(existing.anchoredAt) : sale.blockchainAnchoredAt;
+      sale.isAnchored = true;
+      await sale.save();
+
+      return res.json({
+        success: true,
+        anchored: true,
+        alreadyAnchored: true,
+        saleId: sale._id.toString(),
+        saleHash: normalizedSaleHash,
+        chainHash: existing.chainHash,
+        anchoredAt: existing.anchoredAt
+      });
+    }
+
+    const anchored = await anchorSaleHash({
+      saleId: sale._id.toString(),
+      saleHash: normalizedSaleHash
+    });
+
+    sale.hash = normalizedSaleHash;
+    sale.blockchainHash = normalizedSaleHash;
+    sale.blockchainTxHash = anchored.txHash || '';
+    sale.blockchainAnchoredAt = anchored.anchoredAt ? new Date(anchored.anchoredAt) : null;
+    sale.isAnchored = true;
+    await sale.save();
+
+    return res.json({
+      success: true,
+      anchored: true,
+      alreadyAnchored: false,
+      saleId: sale._id.toString(),
+      saleHash: normalizedSaleHash,
+      chainHash: normalizedSaleHash,
+      anchoredAt: anchored.anchoredAt,
+      txHash: anchored.txHash
+    });
+  } catch (error) {
+    if (error instanceof BlockchainConfigError) {
+      return res.status(501).json({ message: error.message });
+    }
+    next(error);
+  }
+};
+
+const verifySale = async (req, res, next) => {
+  try {
+    if (!isConfigured({ requireSigner: false })) {
+      return res.status(501).json({ message: 'Blockchain is not configured' });
+    }
+    const { id } = req.params;
+    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).lean();
+    if (!sale) {
+      return res.status(404).json({ message: 'Sale not found' });
+    }
+
+    const saleHash = computeSaleHash(sale);
+    const normalizedSaleHash = normalizeHash(saleHash);
+    const anchored = await getAnchoredSale(sale._id.toString());
+    const isAnchored = !isZeroHash(anchored.chainHash);
+    const match = isAnchored && anchored.chainHash === normalizedSaleHash;
+
+    await Sale.updateOne(
+      { _id: sale._id },
+      {
+        $set: {
+          hash: normalizedSaleHash,
+          blockchainHash: isAnchored ? anchored.chainHash : '',
+          blockchainAnchoredAt: anchored.anchoredAt ? new Date(anchored.anchoredAt) : null,
+          blockchainVerifiedAt: new Date(),
+          isAnchored
+        }
+      }
+    );
+
+    return res.json({
+      success: true,
+      verification: {
+        saleId: sale._id.toString(),
+        saleHash: normalizedSaleHash,
+        chainHash: isAnchored ? anchored.chainHash : null,
+        anchoredAt: anchored.anchoredAt,
+        anchored: isAnchored,
+        match
+      }
+    });
+  } catch (error) {
+    if (error instanceof BlockchainConfigError) {
+      return res.status(501).json({ message: error.message });
+    }
+    next(error);
+  }
+};
+
+const emailSaleReceipt = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).lean();
+    if (!sale) {
+      return res.status(404).json({ message: 'Sale not found' });
+    }
+
+    const email = String(req.body?.email || sale.customerEmail || '').trim().toLowerCase();
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ message: 'A valid email address is required.' });
+    }
+
+    const createdAt = sale?.createdAt ? new Date(sale.createdAt) : new Date();
+    const transactionCode = `TXN-${createdAt.getFullYear()}-${String(sale?._id || '')
+      .slice(-4)
+      .toUpperCase() || '0000'}`;
+
+    await sendEmail({
+      to: email,
+      subject: `Receipt for ${transactionCode}`,
+      html: buildReceiptEmailHtml(sale),
+      text: `Receipt ${transactionCode}\nCustomer: ${sale.customerName || 'Walk-in Customer'}\nTotal: PHP ${Number(sale.total || 0).toFixed(2)}`
+    });
+
+    if (email !== String(sale.customerEmail || '').trim().toLowerCase()) {
+      await Sale.updateOne({ _id: sale._id }, { $set: { customerEmail: email } });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Receipt emailed successfully.',
+      email
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ===== RETURN WORKFLOW HANDLERS =====
+
+// Step 1: create a pending return request (no stock movement yet)
+const requestSaleReturn = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid sale ID' });
+    }
+
+    const { reason, replacementItems } = req.body || {};
+    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
+    if (!sale) {
+      return res.status(404).json({ message: 'Sale not found' });
+    }
+
+    if (sale.status !== 'Completed') {
+      return res.status(400).json({ message: 'Only completed sales can be requested for return' });
+    }
+
+    sale.status = 'Pending';
+    sale.returnReason = reason?.trim() || '';
+    
+    // Store the selected replacement items
+    if (Array.isArray(replacementItems) && replacementItems.length > 0) {
+      sale.replacementItems = replacementItems.map(item => {
+        const quantity = Number(item.quantity);
+        const safeQuantity = Number.isFinite(quantity) ? quantity : 1;
+        const price = Number(item.price) || 0;
+        return {
+          product: item.productId || item.product || item._id,
+          name: item.productName || item.name || '',
+          sku: item.sku || '',
+          price,
+          quantity: safeQuantity,
+          total: price * safeQuantity
+        };
+      });
+    } else {
+      // If no specific items selected, use all items from the sale
+      sale.replacementItems = sale.items.map(item => ({
+        product: item.product,
+        name: item.name,
+        sku: item.sku,
+        price: item.price,
+        quantity: item.quantity,
+        total: item.total
+      }));
+    }
+    
+    // Use returnedAt as the timestamp for the return lifecycle
+    sale.returnedAt = new Date();
+    sale.hash = computeSaleHash(sale);
+    await sale.save();
+
+    await safeAuditLog({
+      req,
+      entity: 'Sale',
+      action: 'ReturnRequested',
+      details: { saleId: sale._id.toString(), reason: sale.returnReason, itemCount: sale.replacementItems.length }
+    });
+
+    // Invalidate sales cache for this user
+    try {
+      const { getRedisClient } = require('../utils/redisClient');
+      const redisClient = getRedisClient();
+      if (redisClient) {
+        const pattern = `salesList:${req.user.effectiveUserId}:*`;
+        const keys = await redisClient.keys(pattern);
+        if (keys.length > 0) {
+          await redisClient.del(...keys);
+        }
+      }
+    } catch (cacheError) {
+      console.error('Cache invalidation error:', cacheError);
+      // Don't fail the request if cache invalidation fails
+    }
+
+    return res.json({
+      success: true,
+      message: 'Return request created and marked as Pending',
+      sale
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Step 2: approve a pending return and add stock back immediately
+const approveSaleReturn = async (req, res, next) => {
+  let session;
+  const { id } = req.params;
+  try {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid sale ID' });
+    }
+
+    session = await mongoose.startSession();
+    let sale;
+    await session.withTransaction(async () => {
+      sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).session(session);
+      if (!sale) {
+        throw new SaleError('Sale not found', 404);
+      }
+
+      if (sale.status !== 'Pending') {
+        throw new SaleError('Only pending returns can be approved', 400);
+      }
+
+      rememberOriginalSaleValue(sale);
+      if (!sale.replacementValueDeducted) {
+        const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
+          ? sale.replacementItems
+          : sale.items;
+        adjustSaleValue(sale, -getReplacementItemsValue(returnedItems));
+        sale.replacementValueDeducted = true;
+      }
+      sale.status = 'Approved';
+      sale.hash = computeSaleHash(sale);
+      await sale.save({ session });
+    });
+
+    await safeAuditLog({
+      req,
+      entity: 'Sale',
+      action: 'ReturnApproved',
+      details: { saleId: sale._id.toString(), reason: sale.returnReason }
+    });
+
+    // Invalidate sales cache for this user
+    try {
+      const { getRedisClient } = require('../utils/redisClient');
+      const redisClient = getRedisClient();
+      if (redisClient) {
+        const pattern = `salesList:${req.user.effectiveUserId}:*`;
+        const keys = await redisClient.keys(pattern);
+        if (keys.length > 0) {
+          await redisClient.del(...keys);
+        }
+      }
+    } catch (cacheError) {
+      console.error('Cache invalidation error:', cacheError);
+      // Don't fail the request if cache invalidation fails
+    }
+
+    return res.json({
+      success: true,
+      message: 'Return approved successfully',
+      sale
+    });
+  } catch (error) {
+    if (session) {
+      session.endSession();
+    }
+    if (error instanceof SaleError) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
+    if (isTxnError) {
+      try {
+        const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
+        if (!sale) {
+          return res.status(404).json({ message: 'Sale not found' });
+        }
+        if (sale.status !== 'Pending') {
+          return res.status(400).json({ message: 'Only pending returns can be approved' });
+        }
+
+        rememberOriginalSaleValue(sale);
+        if (!sale.replacementValueDeducted) {
+          const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
+            ? sale.replacementItems
+            : sale.items;
+          adjustSaleValue(sale, -getReplacementItemsValue(returnedItems));
+          sale.replacementValueDeducted = true;
+        }
+        sale.status = 'Approved';
+        sale.hash = computeSaleHash(sale);
+        await sale.save();
+
+        await safeAuditLog({
+          req,
+          entity: 'Sale',
+          action: 'ReturnApproved',
+          details: { saleId: sale._id.toString(), reason: sale.returnReason }
+        });
+
+        // Invalidate sales cache for this user
+        try {
+          const { getRedisClient } = require('../utils/redisClient');
+          const redisClient = getRedisClient();
+          if (redisClient) {
+            const pattern = `salesList:${req.user.effectiveUserId}:*`;
+            const keys = await redisClient.keys(pattern);
+            if (keys.length > 0) {
+              await redisClient.del(...keys);
+            }
+          }
+        } catch (cacheError) {
+          console.error('Cache invalidation error:', cacheError);
+          // Don't fail the request if cache invalidation fails
+        }
+
+        return res.json({
+          success: true,
+          message: 'Return approved successfully',
+          sale
+        });
+      } catch (fallbackError) {
+        return next(fallbackError);
+      }
+    }
+    next(error);
+  } finally {
+    if (session) {
+      session.endSession();
+    }
+  }
+};
+
+const processSaleReturn = async (req, res, next) => {
+  let session;
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid sale ID' });
+    }
+
+    const { reason, issuedReplacementItems } = req.body || {};
+
+    session = await mongoose.startSession();
+    let sale;
+    await session.withTransaction(async () => {
+      sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).session(session);
+      if (!sale) {
+        throw new SaleError('Sale not found', 404);
+      }
+      // Allow both legacy direct returns from Completed and
+      // the new multi-step flow where Approved means ready to complete.
+      if (sale.status !== 'Approved' && sale.status !== 'Completed') {
+        throw new SaleError('Only approved or completed sales can be returned', 400);
+      }
+
+      if (sale.status === 'Approved') {
+        rememberOriginalSaleValue(sale);
+        if (!sale.replacementValueDeducted) {
+          const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
+            ? sale.replacementItems
+            : sale.items;
+          adjustSaleValue(sale, -getReplacementItemsValue(returnedItems));
+          sale.replacementValueDeducted = true;
+        }
+        await applyIssuedReplacementStock({
+          sale,
+          issuedItems: issuedReplacementItems,
+          userId: req.user.effectiveUserId,
+          actorEmail: req.user.email,
+          session
+        });
+        if (!sale.replacementValueAdded) {
+          adjustSaleValue(sale, getReplacementItemsValue(sale.issuedReplacementItems));
+          sale.replacementValueAdded = true;
+        }
+      }
+      await applyReturnStock({
+        sale,
+        userId: req.user.effectiveUserId,
+        actorEmail: req.user.email,
+        session
+      });
+
+      sale.status = 'Returned';
+      // Preserve an existing reason from the request/approval flow, or use the
+      // latest reason provided in this completion call.
+      sale.returnReason = (reason?.trim() || sale.returnReason || '');
+      sale.returnedAt = sale.returnedAt || new Date();
+      sale.hash = computeSaleHash(sale);
+      await sale.save({ session });
+
+    });
+
+    await safeAuditLog({
+      req,
+      entity: 'Sale',
+      action: 'Return',
+      details: { sale }
+    });
+    logSuspicious(req, 'sensitive_action', 'sale_return', {
+      entityId: sale?._id?.toString?.() || null,
+      total: sale?.total || 0
+    });
+
+    // Invalidate sales cache for this user
+    try {
+      const { getRedisClient } = require('../utils/redisClient');
+      const redisClient = getRedisClient();
+      if (redisClient) {
+        const pattern = `salesList:${req.user.effectiveUserId}:*`;
+        const keys = await redisClient.keys(pattern);
+        if (keys.length > 0) {
+          await redisClient.del(...keys);
+        }
+      }
+    } catch (cacheError) {
+      console.error('Cache invalidation error:', cacheError);
+      // Don't fail the request if cache invalidation fails
+    }
+
+    return res.json({
+      success: true,
+      message: 'Return processed successfully',
+      sale
+    });
+  } catch (error) {
+    if (session) {
+      session.endSession();
+    }
+
+    if (error instanceof SaleError) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
+    if (isTxnError) {
+      try {
+        const sale = await Sale.findOne({ _id: req.params.id, userId: req.user.effectiveUserId });
+        if (!sale) return res.status(404).json({ message: 'Sale not found' });
+        if (sale.status !== 'Approved' && sale.status !== 'Completed') {
+          return res.status(400).json({ message: 'Only approved or completed sales can be returned' });
+        }
+        if (sale.status === 'Approved') {
+          rememberOriginalSaleValue(sale);
+          if (!sale.replacementValueDeducted) {
+            const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
+              ? sale.replacementItems
+              : sale.items;
+            adjustSaleValue(sale, -getReplacementItemsValue(returnedItems));
+            sale.replacementValueDeducted = true;
+          }
+          await applyIssuedReplacementStock({
+            sale,
+            issuedItems: req.body?.issuedReplacementItems,
+            userId: req.user.effectiveUserId,
+            actorEmail: req.user.email,
+            session: null
+          });
+          if (!sale.replacementValueAdded) {
+            adjustSaleValue(sale, getReplacementItemsValue(sale.issuedReplacementItems));
+            sale.replacementValueAdded = true;
+          }
+        }
+        await applyReturnStock({
+          sale,
+          userId: req.user.effectiveUserId,
+          actorEmail: req.user.email,
+          session: null
+        });
+        sale.status = 'Returned';
+        sale.returnReason = (req.body?.reason || sale.returnReason || '').trim();
+        sale.returnedAt = sale.returnedAt || new Date();
+        sale.hash = computeSaleHash(sale);
+        await sale.save();
+
+        await safeAuditLog({
+          req,
+          entity: 'Sale',
+          action: 'Return',
+          details: { sale }
+        });
+        logSuspicious(req, 'sensitive_action', 'sale_return', {
+          entityId: sale?._id?.toString?.() || null,
+          total: sale?.total || 0
+        });
+
+        // Invalidate sales cache for this user
+        try {
+          const { getRedisClient } = require('../utils/redisClient');
+          const redisClient = getRedisClient();
+          if (redisClient) {
+            const pattern = `salesList:${req.user.effectiveUserId}:*`;
+            const keys = await redisClient.keys(pattern);
+            if (keys.length > 0) {
+              await redisClient.del(...keys);
+            }
+          }
+        } catch (cacheError) {
+          console.error('Cache invalidation error:', cacheError);
+          // Don't fail the request if cache invalidation fails
+        }
+
+        return res.json({
+          success: true,
+          message: 'Return processed successfully',
+          sale
+        });
+      } catch (fallbackError) {
+        return next(fallbackError);
+      }
+    }
+    next(error);
+  } finally {
+    if (session) {
+      session.endSession();
+    }
+  }
+};
+
+const completeSale = async (req, res, next) => {
+  let session;
+  try {
+    session = await mongoose.startSession();
+    let sale;
+    await session.withTransaction(async () => {
+      sale = await processSale(req, session);
+    });
+    await safeAuditLog({
+      req,
+      entity: 'Sale',
+      action: 'Create',
+      details: { sale }
+    });
+    logSuspicious(req, 'sensitive_action', 'sale_create', {
+      entityId: sale?._id?.toString?.() || null,
+      total: sale?.total || 0
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Sale completed successfully',
+      sale
+    });
+  } catch (error) {
+    if (session) {
+      session.endSession();
+    }
+
+    if (error instanceof SaleError) {
+      return res.status(error.status).json({ message: error.message });
+    }
+    const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
+    if (isTxnError) {
+      try {
+        const sale = await processSale(req, null);
+        await safeAuditLog({
+          req,
+          entity: 'Sale',
+          action: 'Create',
+          details: { sale }
+        });
+        logSuspicious(req, 'sensitive_action', 'sale_create', {
+          entityId: sale?._id?.toString?.() || null,
+          total: sale?.total || 0
+        });
+
+        return res.status(201).json({
+          success: true,
+          message: 'Sale completed successfully',
+          sale
+        });
+      } catch (fallbackError) {
+        return next(fallbackError);
+      }
+    }
+
+    next(error);
+  } finally {
+    if (session) {
+      session.endSession();
+    }
+  }
+};
+
+// ===== EXPORTS =====
+module.exports = {
+  getAllSales,
+  getSale,
+  anchorSale,
+  verifySale,
+  emailSaleReceipt,
+  requestSaleReturn,
+  approveSaleReturn,
+  processSaleReturn,
+  completeSale
+};
+
+

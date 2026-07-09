@@ -1,0 +1,73 @@
+const express = require('express');
+const { z } = require('zod');
+const { authenticateToken, requirePermission } = require('../middleware/auth');
+const { validateBody, validateParams } = require('../middleware/validation');
+const procurementController = require('../controllers/procurementController');
+
+const router = express.Router();
+router.use(authenticateToken, requirePermission('supplyProcurement'));
+
+const objectIdParam = z.object({
+  id: z.string().regex(/^[0-9a-fA-F]{24}$/)
+});
+
+const poCreateSchema = z.object({
+  supplier: z.string().min(1),
+  items: z.number().int().positive(),
+  total: z.number().nonnegative(),
+  itemDetails: z.array(z.object({
+    productId: z.string().optional(),
+    productName: z.string().min(1),
+    sku: z.string().optional(),
+    quantity: z.number().int().positive(),
+    unitCost: z.number().nonnegative().optional()
+  })).optional(),
+  expectedDelivery: z.string().optional(),
+  status: z.string().optional(),
+  poNumber: z.string().optional()
+});
+
+const poUpdateSchema = z.object({
+  supplier: z.string().optional(),
+  items: z.number().int().positive().optional(),
+  total: z.number().nonnegative().optional(),
+  itemDetails: z.array(z.object({
+    productId: z.string().optional(),
+    productName: z.string().min(1),
+    sku: z.string().optional(),
+    quantity: z.number().int().positive(),
+    unitCost: z.number().nonnegative().optional()
+  })).optional(),
+  expectedDelivery: z.string().optional(),
+  status: z.string().optional(),
+  poNumber: z.string().optional()
+});
+
+const receivingSchema = z.object({
+  poNumber: z.string().min(1),
+  receivedDate: z.string().min(1),
+  receivedBy: z.string().min(1).max(64).regex(/^[A-Za-z\s]+$/),
+  items: z.number().int().positive(),
+  receivedItems: z.array(z.object({
+    productId: z.string().min(1),
+    productName: z.string().min(1),
+    sku: z.string().optional(),
+    orderedQty: z.number().int().nonnegative().optional(),
+    receivedQty: z.number().int().positive()
+  })).optional(),
+  notes: z.string().max(200).optional()
+});
+
+// ===== ROUTES =====
+
+// Purchase Orders
+router.get('/purchase-orders', procurementController.getAllPurchaseOrders);
+router.post('/purchase-orders', validateBody(poCreateSchema), procurementController.createPurchaseOrder);
+router.patch('/purchase-orders/:id', validateParams(objectIdParam), validateBody(poUpdateSchema), procurementController.updatePurchaseOrder);
+router.delete('/purchase-orders/:id', procurementController.deletePurchaseOrder);
+
+// Receivings
+router.get('/receivings', procurementController.getAllReceivings);
+router.post('/receivings', validateBody(receivingSchema), procurementController.createReceiving);
+
+module.exports = router;

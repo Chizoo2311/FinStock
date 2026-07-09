@@ -1,0 +1,415 @@
+const mongoose = require('mongoose');
+const Supplier = require('../models/Supplier');
+const { safeAuditLog } = require('../utils/auditLog');
+const { logSuspicious } = require('../utils/suspicious');
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CONTACT_PERSON_REGEX = /^[A-Za-z\s]+$/;
+const PHONE_REGEX = /^\d{1,15}$/;
+
+const findDuplicateSupplier = async ({ userId, email, phone, excludeId }) => {
+  const orConditions = [];
+
+  if (email) {
+    orConditions.push({ email });
+  }
+
+  if (phone) {
+    orConditions.push({ phone });
+  }
+
+  if (!orConditions.length) {
+    return null;
+  }
+
+  const filter = {
+    userId,
+    $or: orConditions
+  };
+
+  if (excludeId) {
+    filter._id = { $ne: excludeId };
+  }
+
+  return Supplier.findOne(filter).lean();
+};
+
+// Get all suppliers
+const getAllSuppliers = async (req, res, next) => {
+  try {
+    const { status, search } = req.query;
+    const filter = { userId: req.user.effectiveUserId };
+
+    if (status && status !== 'all') {
+      filter.status = status;
+    }
+
+    if (search) {
+      filter.$or = [
+        { company: { $regex: search, $options: 'i' } },
+        { contactPerson: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const suppliers = await Supplier.find(filter)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.json({
+      success: true,
+      suppliers,
+      count: suppliers.length
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get single supplier
+const getSupplier = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid supplier ID' });
+    }
+
+    const supplier = await Supplier.findOne({
+      _id: id,
+      userId: req.user.effectiveUserId
+    });
+
+    if (!supplier) {
+      return res.status(404).json({ message: 'Supplier not found' });
+    }
+
+    res.json({
+      success: true,
+      supplier
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Create supplier
+const createSupplier = async (req, res, next) => {
+  try {
+    const {
+      company,
+      contactPerson,
+      phone,
+      email,
+      address,
+      categories,
+      notes,
+      status
+    } = req.body;
+
+    if (!company || !company.trim()) {
+      return res.status(400).json({ message: 'Company name is required' });
+    }
+    if (!contactPerson || !contactPerson.trim()) {
+      return res.status(400).json({ message: 'Contact person is required' });
+    }
+    if (!phone || !phone.trim()) {
+      return res.status(400).json({ message: 'Phone is required' });
+    }
+    if (!email || !email.trim()) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
+    if (company.trim().length > 64) {
+      return res.status(400).json({ message: 'Company name must be 64 characters or less' });
+    }
+    if (contactPerson.trim().length > 64) {
+      return res.status(400).json({ message: 'Contact person must be 64 characters or less' });
+    }
+    if (!CONTACT_PERSON_REGEX.test(contactPerson.trim())) {
+      return res.status(400).json({ message: 'Contact person must contain letters and spaces only' });
+    }
+    if (!PHONE_REGEX.test(phone.trim())) {
+      return res.status(400).json({ message: 'Phone number must contain digits only and be 15 characters or less' });
+    }
+    if (address?.trim()?.length > 200) {
+      return res.status(400).json({ message: 'Address must be 200 characters or less' });
+    }
+    if (notes?.trim()?.length > 500) {
+      return res.status(400).json({ message: 'Additional notes must be 500 characters or less' });
+    }
+    if (!EMAIL_REGEX.test(email.trim())) {
+      return res.status(400).json({ message: 'Please enter a valid email address' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedPhone = phone.trim();
+    const duplicateSupplier = await findDuplicateSupplier({
+      userId: req.user.effectiveUserId,
+      email: normalizedEmail,
+      phone: normalizedPhone
+    });
+
+    if (duplicateSupplier?.email === normalizedEmail) {
+      return res.status(409).json({ message: 'Supplier email already exists' });
+    }
+
+    if (duplicateSupplier?.phone === normalizedPhone) {
+      return res.status(409).json({ message: 'Supplier phone already exists' });
+    }
+
+    const newSupplier = new Supplier({
+      company: company.trim(),
+      contactPerson: contactPerson.trim(),
+      phone: normalizedPhone,
+      email: normalizedEmail,
+      address: address?.trim() || '',
+      categories: Array.isArray(categories) ? categories : [],
+      notes: notes?.trim() || '',
+      status: status === 'Inactive' ? 'Inactive' : 'Active',
+      userId: req.user.effectiveUserId
+    });
+
+    const savedSupplier = await newSupplier.save();
+    await safeAuditLog({
+      req,
+      entity: 'Supplier',
+      action: 'Create',
+      details: { supplier: savedSupplier }
+    });
+    logSuspicious(req, 'sensitive_action', 'supplier_create', {
+      entityId: savedSupplier._id?.toString?.() || null,
+      company: savedSupplier.company
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Supplier created successfully',
+      supplier: savedSupplier
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update supplier
+const updateSupplier = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid supplier ID' });
+    }
+
+    const supplier = await Supplier.findOne({
+      _id: id,
+      userId: req.user.effectiveUserId
+    });
+
+    if (!supplier) {
+      return res.status(404).json({ message: 'Supplier not found' });
+    }
+
+    const {
+      company,
+      contactPerson,
+      phone,
+      email,
+      address,
+      categories,
+      notes,
+      status
+    } = req.body;
+
+    if (company !== undefined) {
+      const trimmedCompany = company.trim();
+      if (!trimmedCompany) {
+        return res.status(400).json({ message: 'Company name is required' });
+      }
+      if (trimmedCompany.length > 64) {
+        return res.status(400).json({ message: 'Company name must be 64 characters or less' });
+      }
+    }
+
+    if (contactPerson !== undefined) {
+      const trimmedContactPerson = contactPerson.trim();
+      if (!trimmedContactPerson) {
+        return res.status(400).json({ message: 'Contact person is required' });
+      }
+      if (trimmedContactPerson.length > 64) {
+        return res.status(400).json({ message: 'Contact person must be 64 characters or less' });
+      }
+      if (!CONTACT_PERSON_REGEX.test(trimmedContactPerson)) {
+        return res.status(400).json({ message: 'Contact person must contain letters and spaces only' });
+      }
+    }
+
+    if (phone !== undefined) {
+      const trimmedPhone = phone.trim();
+      if (!trimmedPhone) {
+        return res.status(400).json({ message: 'Phone is required' });
+      }
+      if (!PHONE_REGEX.test(trimmedPhone)) {
+        return res.status(400).json({ message: 'Phone number must contain digits only and be 15 characters or less' });
+      }
+    }
+
+    if (email !== undefined) {
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail) {
+        return res.status(400).json({ message: 'Email is required' });
+      }
+      if (trimmedEmail.length > 254 || !EMAIL_REGEX.test(trimmedEmail)) {
+        return res.status(400).json({ message: 'Please enter a valid email address' });
+      }
+    }
+
+    if (address !== undefined && address.trim().length > 200) {
+      return res.status(400).json({ message: 'Address must be 200 characters or less' });
+    }
+
+    if (notes !== undefined && notes.trim().length > 500) {
+      return res.status(400).json({ message: 'Additional notes must be 500 characters or less' });
+    }
+
+    const normalizedEmail = email !== undefined ? email.trim().toLowerCase() : supplier.email;
+    const normalizedPhone = phone !== undefined ? phone.trim() : supplier.phone;
+    const duplicateSupplier = await findDuplicateSupplier({
+      userId: req.user.effectiveUserId,
+      email: normalizedEmail,
+      phone: normalizedPhone,
+      excludeId: supplier._id
+    });
+
+    if (duplicateSupplier?.email === normalizedEmail) {
+      return res.status(409).json({ message: 'Supplier email already exists' });
+    }
+
+    if (duplicateSupplier?.phone === normalizedPhone) {
+      return res.status(409).json({ message: 'Supplier phone already exists' });
+    }
+
+    if (company !== undefined) supplier.company = company.trim();
+    if (contactPerson !== undefined) supplier.contactPerson = contactPerson.trim();
+    if (phone !== undefined) supplier.phone = normalizedPhone;
+    if (email !== undefined) supplier.email = normalizedEmail;
+    if (address !== undefined) supplier.address = address.trim();
+    if (categories !== undefined) supplier.categories = Array.isArray(categories) ? categories : [];
+    if (notes !== undefined) supplier.notes = notes.trim();
+    if (status !== undefined) supplier.status = status === 'Inactive' ? 'Inactive' : 'Active';
+
+    const updatedSupplier = await supplier.save();
+    await safeAuditLog({
+      req,
+      entity: 'Supplier',
+      action: 'Update',
+      details: { supplier: updatedSupplier }
+    });
+    logSuspicious(req, 'sensitive_action', 'supplier_update', {
+      entityId: updatedSupplier._id?.toString?.() || null,
+      company: updatedSupplier.company
+    });
+
+    res.json({
+      success: true,
+      message: 'Supplier updated successfully',
+      supplier: updatedSupplier
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update supplier status
+const updateSupplierStatus = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid supplier ID' });
+    }
+
+    const supplier = await Supplier.findOne({
+      _id: id,
+      userId: req.user.effectiveUserId
+    });
+
+    if (!supplier) {
+      return res.status(404).json({ message: 'Supplier not found' });
+    }
+
+    if (status) {
+      supplier.status = status === 'Inactive' ? 'Inactive' : 'Active';
+    } else {
+      supplier.status = supplier.status === 'Active' ? 'Inactive' : 'Active';
+    }
+
+    const updatedSupplier = await supplier.save();
+    await safeAuditLog({
+      req,
+      entity: 'Supplier',
+      action: 'StatusUpdate',
+      details: { supplier: updatedSupplier }
+    });
+    logSuspicious(req, 'sensitive_action', 'supplier_status_update', {
+      entityId: updatedSupplier._id?.toString?.() || null,
+      company: updatedSupplier.company,
+      status: updatedSupplier.status
+    });
+
+    res.json({
+      success: true,
+      message: 'Supplier status updated successfully',
+      supplier: updatedSupplier
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Delete supplier
+const deleteSupplier = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid supplier ID' });
+    }
+
+    const supplier = await Supplier.findOneAndDelete({
+      _id: id,
+      userId: req.user.effectiveUserId
+    });
+
+    if (!supplier) {
+      return res.status(404).json({ message: 'Supplier not found' });
+    }
+    
+    await safeAuditLog({
+      req,
+      entity: 'Supplier',
+      action: 'Delete',
+      details: { supplier }
+    });
+    logSuspicious(req, 'sensitive_action', 'supplier_delete', {
+      entityId: supplier._id?.toString?.() || null,
+      company: supplier.company
+    });
+
+    res.json({
+      success: true,
+      message: 'Supplier deleted successfully'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  getAllSuppliers,
+  getSupplier,
+  createSupplier,
+  updateSupplier,
+  updateSupplierStatus,
+  deleteSupplier
+};

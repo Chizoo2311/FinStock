@@ -1,0 +1,196 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>DB ER Diagram (Mermaid)</title>
+  <style>body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;margin:20px} #diagram{border:1px solid #e5e7eb;padding:12px;border-radius:8px}</style>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <h2>DB ER Diagram</h2>
+  <p>Rendered from <code>docs/db-er-diagram.mmd</code>. Use the button below to download the generated SVG.</p>
+
+  <div id="diagram">
+    <div class="mermaid" id="mermaid-source">
+erDiagram
+    USER {
+      ObjectId _id PK
+      string businessEmail
+      string fullName
+      string role
+    }
+
+    PRODUCT {
+      ObjectId _id PK
+      string sku
+      string productId
+      ObjectId userId FK
+      string name
+      number price
+      number cost
+      number stock
+      string status
+      boolean archived
+    }
+
+    SUPPLIER {
+      ObjectId _id PK
+      string supplierId
+      string company
+      string email
+      ObjectId userId FK
+      string status
+    }
+
+    PURCHASEORDER {
+      ObjectId _id PK
+      string poNumber
+      ObjectId userId FK
+      number total
+      string status
+    }
+
+    RECEIVING {
+      ObjectId _id PK
+      ObjectId userId FK
+      string poNumber
+      date receivedDate
+    }
+
+    SALE {
+      ObjectId _id PK
+      ObjectId userId FK
+      number subtotal
+      number total
+      date createdAt
+    }
+
+    STOCKMOVEMENT {
+      ObjectId _id PK
+      ObjectId product FK
+      ObjectId userId FK
+      number quantity
+      string type
+    }
+
+    CASHADJUSTMENT {
+      ObjectId _id PK
+      ObjectId userId FK
+      string type
+      number amount
+    }
+
+    CASHBALANCE {
+      ObjectId _id PK
+      ObjectId userId FK
+      number openingBalance
+    }
+
+    SETTINGS {
+      ObjectId _id PK
+      ObjectId userId FK
+    }
+
+    SMARTCONTRACTPERMISSION {
+      ObjectId _id PK
+      ObjectId ownerId FK
+      string contractAddress
+    }
+
+    DATA_SNAPSHOT {
+      ObjectId _id PK
+      ObjectId ownerId FK
+      object data
+    }
+
+    EMAILVERIFICATION {
+      ObjectId _id PK
+      string email
+      date expiresAt
+    }
+
+    LOGINOTP {
+      ObjectId _id PK
+      string email
+      date expiresAt
+    }
+
+    PASSWORDRESET {
+      ObjectId _id PK
+      string email
+      date expiresAt
+    }
+
+    %% Relationships
+    USER ||--o{ PRODUCT : "owns"
+    USER ||--o{ SUPPLIER : "owns"
+    USER ||--o{ PURCHASEORDER : "creates"
+    PURCHASEORDER ||--o{ PRODUCT : "references (itemDetails)" 
+    USER ||--o{ RECEIVING : "records"
+    USER ||--o{ SALE : "records"
+    PRODUCT ||--o{ STOCKMOVEMENT : "has"
+    USER ||--o{ CASHADJUSTMENT : "makes"
+    USER ||--|| CASHBALANCE : "has"
+    USER ||--|| SETTINGS : "has"
+    USER ||--o{ SMARTCONTRACTPERMISSION : "owns"
+    USER ||--o{ DATA_SNAPSHOT : "owns"
+    
+    %% Notes
+    %% - sale.items embeds sale item records (refs to Product)
+    %% - purchase order item product references stored as productId string
+    </div>
+  </div>
+
+  <p>
+    <button id="downloadBtn">Render & Download SVG</button>
+  </p>
+
+  <script>
+    mermaid.initialize({ startOnLoad: false, theme: 'neutral' });
+
+    async function renderAndDownload() {
+      const sourceEl = document.getElementById('mermaid-source');
+      const graphDefinition = sourceEl.textContent;
+
+      try {
+        const { svg } = await mermaid.render('generatedDiagram', graphDefinition);
+        // insert rendered svg into page
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = svg;
+        const diagramContainer = document.getElementById('diagram');
+        // remove previous rendered svg if any
+        const prev = document.getElementById('rendered-svg');
+        if (prev) prev.remove();
+        const rendered = document.createElement('div');
+        rendered.id = 'rendered-svg';
+        rendered.appendChild(wrapper);
+        diagramContainer.appendChild(rendered);
+
+        // prepare download
+        const blob = new Blob([svg], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'db-er-diagram.svg';
+        a.textContent = 'Download SVG';
+        a.style.display = 'inline-block';
+        a.style.marginLeft = '12px';
+
+        // attach download link near button
+        const btn = document.getElementById('downloadBtn');
+        // remove existing link
+        const oldLink = document.getElementById('downloadLink');
+        if (oldLink) oldLink.remove();
+        a.id = 'downloadLink';
+        btn.parentNode.appendChild(a);
+
+      } catch (err) {
+        alert('Error rendering diagram: ' + err.message);
+        console.error(err);
+      }
+    }
+
+    document.getElementById('downloadBtn').addEventListener('click', renderAndDownload);
+  </script>
+</body>
+</html>

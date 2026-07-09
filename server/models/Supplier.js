@@ -1,0 +1,84 @@
+const mongoose = require('mongoose');
+
+const supplierSchema = new mongoose.Schema({
+  company: {
+    type: String,
+    required: true,
+    trim: true,
+    maxlength: 64
+  },
+  contactPerson: {
+    type: String,
+    required: true,
+    trim: true,
+    maxlength: 64,
+    match: [/^[A-Za-z\s]+$/, 'Contact person must contain letters and spaces only']
+  },
+  phone: {
+    type: String,
+    required: true,
+    trim: true,
+    maxlength: 15,
+    match: [/^\d+$/, 'Phone number must contain digits only']
+  },
+  email: {
+    type: String,
+    required: true,
+    trim: true,
+    lowercase: true,
+    maxlength: 254,
+    match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please enter a valid email address']
+  },
+  address: {
+    type: String,
+    default: '',
+    maxlength: 200
+  },
+  categories: {
+    type: [String],
+    default: []
+  },
+  notes: {
+    type: String,
+    default: '',
+    maxlength: 500
+  },
+  supplierId: {
+    type: String,
+    unique: true,
+    sparse: true
+  },
+  status: {
+    type: String,
+    enum: ['Active', 'Inactive'],
+    default: 'Active'
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+supplierSchema.pre('save', function(next) {
+  if (!this.supplierId) {
+    const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+    this.supplierId = `SUP-${Date.now()}-${rand}`;
+  }
+  this.updatedAt = new Date();
+  next();
+});
+
+supplierSchema.index({ userId: 1, status: 1 });
+supplierSchema.index({ userId: 1, company: 1 });
+supplierSchema.index({ userId: 1, email: 1 });
+
+module.exports = mongoose.model('Supplier', supplierSchema);
