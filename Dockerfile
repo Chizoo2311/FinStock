@@ -3,8 +3,7 @@ FROM node:20-alpine AS client-build
 WORKDIR /app/client
 
 COPY client/package.json ./
-COPY client/package-lock.json ./
-RUN npm ci || npm install
+RUN npm install
 
 COPY client/ ./
 RUN npm run build
