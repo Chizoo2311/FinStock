@@ -1,0 +1,364 @@
+// src/services/api.js
+import axios from 'axios';
+
+const buildApiUrl = (value) => {
+  if (!value) return null;
+
+  const trimmed = String(value).trim().replace(/\/$/, '');
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+};
+
+// ✅ Use Vite env in deployments, same-origin in single-host deployments, localhost only for dev.
+const API_URL = buildApiUrl(import.meta.env.VITE_API_URL)
+  || (typeof window !== 'undefined' && window.location?.origin
+    ? `${window.location.origin}/api`
+    : 'http://localhost:5000/api');
+
+// Create axios instance
+const api = axios.create({
+  baseURL: API_URL,
+  headers: { 'Content-Type': 'application/json' },
+  withCredentials: true
+});
+
+let csrfToken = null;
+
+const fetchCsrfToken = async () => {
+  if (csrfToken) return csrfToken;
+  const response = await api.get('/csrf-token');
+  csrfToken = response.data?.csrfToken || null;
+  return csrfToken;
+};
+
+// Attach CSRF token for non-GET requests
+api.interceptors.request.use(async (config) => {
+  const method = String(config.method || 'get').toLowerCase();
+  const url = config.url || '';
+  const isSafe = method === 'get' || method === 'head' || method === 'options';
+  if (!isSafe && !url.includes('/csrf-token')) {
+    const token = await fetchCsrfToken();
+    if (token) {
+      config.headers['x-csrf-token'] = token;
+    }
+  }
+  return config;
+});
+
+// Handle response errors
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config || {};
+    const isCsrfError = error.response?.status === 403
+      && (error.response?.data?.message || '').includes('CSRF');
+    if (isCsrfError && !originalRequest._retry) {
+      originalRequest._retry = true;
+      csrfToken = null;
+      await fetchCsrfToken();
+      originalRequest.headers = originalRequest.headers || {};
+      if (csrfToken) {
+        originalRequest.headers['x-csrf-token'] = csrfToken;
+      }
+      return api(originalRequest);
+    }
+    if (error.response?.status === 401) {
+      const requestUrl = error.config?.url || '';
+      const isAuthLogin = requestUrl.includes('/auth/login');
+      if (!isAuthLogin) {
+        localStorage.removeItem('user');
+        window.location.href = '/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+// Auth API calls
+export const authAPI = {
+  validateRegistrationInvite: async (token) => (await api.get('/auth/register-invite/validate', { params: { token } })).data,
+  register: async (userData) => (await api.post('/auth/register', userData)).data,
+  login: async (credentials) => (await api.post('/auth/login', credentials)).data,
+  requestEmailOtp: async (email) => (await api.post('/auth/request-email-otp', { email })).data,
+  verifyEmailOtp: async (payload) => (await api.post('/auth/verify-email-otp', payload)).data,
+  requestLoginOtp: async (email) => (await api.post('/auth/request-login-otp', { email })).data,
+  verifyLoginOtp: async (payload) => (await api.post('/auth/verify-login-otp', payload)).data,
+  getProfile: async () => (await api.get('/auth/profile')).data,
+  updateProfile: async (updates) => (await api.put('/auth/profile', updates)).data,
+  changePassword: async (passwordData) => (await api.post('/auth/change-password', passwordData)).data,
+  forgotPassword: async (email) => (await api.post('/auth/forgot-password', { email })).data,
+  resetPassword: async (payload) => (await api.post('/auth/reset-password', payload)).data,
+  logout: async () => {
+    const response = await api.post('/auth/logout');
+    localStorage.removeItem('user');
+    return response.data;
+  },
+};
+
+// User Management API calls
+export const userAPI = {
+  getAll: async () => {
+    const response = await api.get('/users');
+    return response.data.users || [];
+  },
+  create: async (payload) => {
+    const response = await api.post('/users', payload);
+    return response.data.user;
+  },
+  update: async (id, payload) => {
+    const response = await api.put(`/users/${id}`, payload);
+    return response.data.user;
+  },
+  updateStatus: async (id, isActive) => {
+    const response = await api.patch(`/users/${id}/status`, { isActive });
+    return response.data.user;
+  },
+  delete: async (id) => {
+    const response = await api.delete(`/users/${id}`);
+    return response.data;
+  }
+};
+
+// ✅ Product API calls
+export const productAPI = {
+  getCategories: async () => {
+    const response = await api.get('/products/categories');
+    return response.data.categories || [];
+  },
+  createCategory: async (categoryData) => {
+    const response = await api.post('/products/categories', categoryData);
+    return response.data.category;
+  },
+  updateCategory: async (id, categoryData) => {
+    const response = await api.put(`/products/categories/${id}`, categoryData);
+    return response.data.category;
+  },
+  deleteCategory: async (id) => {
+    const response = await api.delete(`/products/categories/${id}`);
+    return response.data;
+  },
+  getAll: async () => {
+    const response = await api.get('/products');
+    return response.data.products || [];
+  },
+  getById: async (id) => {
+    const response = await api.get(`/products/${id}`);
+    return response.data.product;
+  },
+  create: async (productData) => {
+    const response = await api.post('/products', productData);
+    return response.data.product;
+  },
+  update: async (id, productData) => {
+    const response = await api.put(`/products/${id}`, productData);
+    return response.data.product;
+  },
+  // archive: removed from client API (archive action handled via delete or backend)
+  delete: async (id) => {
+    await api.delete(`/products/${id}`);
+    return { ok: true };
+  },
+};
+
+export default api;
+
+// Stock movement API
+export const stockAPI = {
+  getAll: async (params) => {
+    const response = await api.get('/stock-movements', { params });
+    return response.data.movements || [];
+  },
+  create: async (movement) => {
+    const response = await api.post('/stock-movements', movement);
+    return response.data.movement;
+  },
+  getById: async (id) => {
+    const response = await api.get(`/stock-movements/${id}`);
+    return response.data.movement;
+  },
+  delete: async (id) => {
+    const response = await api.delete(`/stock-movements/${id}`);
+    return response.data;
+  }
+};
+
+// Sales API
+export const salesAPI = {
+  getAll: async (params) => {
+    const response = await api.get('/sales', { params });
+    return response.data.sales || [];
+  },
+  getForecast: async (params) => {
+    const response = await api.get('/sales/forecast', { params });
+    return response.data.forecast || null;
+  },
+  generateForecast: async (payload) => {
+    const response = await api.post('/sales/forecast', payload);
+    return response.data.forecast || null;
+  },
+  complete: async (salePayload) => {
+    const response = await api.post('/sales/complete', salePayload);
+    return response.data.sale;
+  },
+    anchorSale: async (saleId) => {
+      const response = await api.post(`/sales/${saleId}/anchor`);
+      return response.data;
+    },
+    verifySale: async (saleId) => {
+      const response = await api.get(`/sales/${saleId}/verify`);
+      return response.data.verification;
+    },
+    emailReceipt: async (saleId, payload = {}) => {
+      const response = await api.post(`/sales/${saleId}/email-receipt`, payload);
+      return response.data;
+    },
+    returnSale: async (saleId, payload) => {
+      const response = await api.post(`/sales/${saleId}/return`, payload);
+      return response.data.sale;
+  },
+  requestReturn: async (saleId, payload) => {
+    const response = await api.post(`/sales/${saleId}/return-request`, payload);
+    return response.data.sale;
+  },
+  approveReturn: async (saleId) => {
+    const response = await api.post(`/sales/${saleId}/return-approve`);
+    return response.data.sale;
+  },
+  completeReturn: async (saleId, payload) => {
+    const response = await api.post(`/sales/${saleId}/return-complete`, payload);
+    return response.data.sale;
+  }
+};
+
+// Audit Log API
+export const auditLogAPI = {
+  getEntries: async (params) => {
+    const response = await api.get('/audit-log', { params });
+    return response.data;
+  },
+  getFilterOptions: async () => {
+    const response = await api.get('/audit-log/filters');
+    return response.data;
+  }
+};
+
+// Cash API
+export const cashAPI = {
+  getBalance: async () => {
+    const response = await api.get('/cash/balance');
+    return response.data.balance || { openingBalance: 0 };
+  },
+  updateBalance: async (openingBalance) => {
+    const response = await api.put('/cash/balance', { openingBalance });
+    return response.data.balance;
+  },
+  getAdjustments: async (params) => {
+    const response = await api.get('/cash/adjustments', { params });
+    return response.data.adjustments || [];
+  },
+  createAdjustment: async (payload) => {
+    const response = await api.post('/cash/adjustments', payload);
+    return response.data.adjustment;
+  }
+};
+
+// Inventory Reports API
+export const inventoryReportAPI = {
+  getReport: async (params) => {
+    const response = await api.get('/inventory-reports', { params });
+    return response.data;
+  },
+  getForecast: async (params) => {
+    const response = await api.get('/inventory-reports/forecast', { params });
+    return response.data.forecast || null;
+  },
+  generateForecast: async (payload) => {
+    const response = await api.post('/inventory-reports/forecast', payload);
+    return response.data.forecast || null;
+  }
+};
+
+// Settings API
+export const settingsAPI = {
+  get: async () => {
+    const response = await api.get('/settings');
+    return response.data.settings || null;
+  },
+  requestEditOtp: async () => {
+    const response = await api.post('/settings/edit-access/request-otp');
+    return response.data;
+  },
+  verifyEditOtp: async (otp) => {
+    const response = await api.post('/settings/edit-access/verify-otp', { otp });
+    return response.data;
+  },
+  update: async (payload, editToken) => {
+    const response = await api.put('/settings', payload, {
+      headers: editToken ? { 'x-settings-edit-token': editToken } : {}
+    });
+    return response.data.settings;
+  }
+};
+
+// Supplier API
+export const supplierAPI = {
+  getAll: async (params) => {
+    const response = await api.get('/suppliers', { params });
+    return response.data.suppliers || [];
+  },
+  getById: async (id) => {
+    const response = await api.get(`/suppliers/${id}`);
+    return response.data.supplier;
+  },
+  create: async (payload) => {
+    const response = await api.post('/suppliers', payload);
+    return response.data.supplier || response.data;
+  },
+  update: async (id, payload) => {
+    const response = await api.put(`/suppliers/${id}`, payload);
+    return response.data.supplier || response.data;
+  },
+  updateStatus: async (id, status) => {
+    const response = await api.patch(`/suppliers/${id}/status`, { status });
+    return response.data.supplier || response.data;
+  },
+  delete: async (id) => {
+    const response = await api.delete(`/suppliers/${id}`);
+    return response.data;
+  }
+};
+
+// Procurement API
+export const procurementAPI = {
+  getPurchaseOrders: async () => {
+    const response = await api.get('/procurement/purchase-orders');
+    return response.data.purchaseOrders || [];
+  },
+  createPurchaseOrder: async (payload) => {
+    const response = await api.post('/procurement/purchase-orders', payload);
+    return response.data.purchaseOrder;
+  },
+  updatePurchaseOrder: async (id, payload) => {
+    const response = await api.patch(`/procurement/purchase-orders/${id}`, payload);
+    return response.data.purchaseOrder || response.data;
+  },
+  deletePurchaseOrder: async (id) => {
+    const response = await api.delete(`/procurement/purchase-orders/${id}`);
+    return response.data;
+  },
+  getReceivings: async () => {
+    const response = await api.get('/procurement/receivings');
+    return response.data.receivings || [];
+  },
+  createReceiving: async (payload) => {
+    const response = await api.post('/procurement/receivings', payload);
+    return response.data.receiving;
+  }
+};
+
+// AI Insights API Integration
+export const insightsAPI = {
+  generate: async (payload) => {
+    const response = await api.post('/insights/generate', payload);
+    return response.data;
+  }
+};

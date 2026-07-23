@@ -1,0 +1,148 @@
+
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import LandingPage from './pages/landing page/LandingPage';
+import FeaturesPage from './pages/landing page/FeaturesPage';
+import LoginPage from './pages/login/Login';
+import DoctorX from './pages/login/DoctorX';
+import ForgotPassword from './pages/login/ForgotPassword';
+
+// Owner imports
+import OwnerDashboard from './pages/owner/Dashboard';
+import OwnerInventory from './pages/owner/Inventory/Inventory';
+import OwnerSales from './pages/owner/Sales/Sales';
+import OwnerUserManagement from './pages/owner/UserManagement';
+import OwnerSettings from './pages/owner/Settings';
+import { sanitizeFieldValue, isSanitizableTextField, stripEmoji } from './utils/emojiSanitizer';
+
+const getStoredUser = () => {
+  const raw = localStorage.getItem('user') || sessionStorage.getItem('user');
+  if (!raw || raw === 'undefined') return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+const getDefaultOwnerRoute = (user) => {
+  const normalizedRole = String(user?.role || '').toLowerCase();
+  if (normalizedRole === 'admin' || normalizedRole === 'owner') {
+    return '/owner/dashboard';
+  }
+
+  const permissions = user?.permissions || {};
+  const orderedRoutes = [
+    ['dashboard', '/owner/dashboard'],
+    ['productCatalog', '/owner/inventory/product-catalog'],
+    ['stockManagement', '/owner/inventory/stock-management'],
+    ['inventoryStatus', '/owner/inventory/inventory-status'],
+    ['supplyProcurement', '/owner/inventory/supply-procurement'],
+    ['inventoryReports', '/owner/inventory/inventory-reports'],
+    ['pointOfSale', '/owner/sales/point-of-sale'],
+    ['transactions', '/owner/sales/transactions'],
+    ['returnsRefunds', '/owner/sales/returns-refunds'],
+    ['paymentsCash', '/owner/sales/payments-cash'],
+    ['salesReports', '/owner/sales/sales-reports'],
+    ['userManagement', '/owner/user-management'],
+    ['settings', '/owner/settings']
+  ];
+
+  const match = orderedRoutes.find(([permissionKey]) => Boolean(permissions[permissionKey]));
+  return match?.[1] || '/login';
+};
+
+const PermissionRoute = ({ children, permissionKey }) => {
+  const user = getStoredUser();
+  if (!user) return <Navigate to="/login" replace />;
+
+  const normalizedRole = String(user.role || '').toLowerCase();
+  const isAdminUser = normalizedRole === 'admin' || normalizedRole === 'owner';
+  if (isAdminUser) return children;
+
+  if (!permissionKey) return children;
+  if (user?.permissions?.[permissionKey]) return children;
+
+  return <Navigate to={getDefaultOwnerRoute(user)} replace />;
+};
+
+function App() {
+  useEffect(() => {
+    const handleInputCapture = (event) => {
+      sanitizeFieldValue(event.target);
+    };
+
+    const handlePasteCapture = (event) => {
+      const target = event.target;
+      if (!isSanitizableTextField(target)) {
+        return;
+      }
+
+      const pastedText = event.clipboardData?.getData('text');
+      if (typeof pastedText !== 'string') {
+        return;
+      }
+
+      const sanitizedText = stripEmoji(pastedText);
+      if (sanitizedText === pastedText) {
+        return;
+      }
+
+      event.preventDefault();
+      const start = target.selectionStart ?? target.value.length;
+      const end = target.selectionEnd ?? target.value.length;
+      target.setRangeText(sanitizedText, start, end, 'end');
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    document.addEventListener('input', handleInputCapture, true);
+    document.addEventListener('paste', handlePasteCapture, true);
+
+    return () => {
+      document.removeEventListener('input', handleInputCapture, true);
+      document.removeEventListener('paste', handlePasteCapture, true);
+    };
+  }, []);
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        {/* Landing pages */}
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/features" element={<FeaturesPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/DoctorX" element={<DoctorX />} />
+        <Route path="/get-started" element={<DoctorX />} />
+
+        {/* Owner routes */}
+        <Route
+          path="/owner/dashboard"
+          element={<PermissionRoute permissionKey="dashboard"><OwnerDashboard /></PermissionRoute>}
+        />
+        <Route
+          path="/owner/inventory/*"
+          element={<PermissionRoute><OwnerInventory /></PermissionRoute>}
+        />
+        <Route
+          path="/owner/sales/*"
+          element={<PermissionRoute><OwnerSales /></PermissionRoute>}
+        />
+        <Route
+          path="/owner/user-management/*"
+          element={<PermissionRoute permissionKey="userManagement"><OwnerUserManagement /></PermissionRoute>}
+        />
+        <Route
+          path="/owner/settings/*"
+          element={<PermissionRoute permissionKey="settings"><OwnerSettings /></PermissionRoute>}
+        />
+      
+        {/* Add these routes when you create the components */}
+        {/* <Route path="/manager/dashboard" element={<ManagerDashboard />} /> */}
+        {/* <Route path="/staff/dashboard" element={<StaffDashboard />} /> */}
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;

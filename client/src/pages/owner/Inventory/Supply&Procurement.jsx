@@ -1,0 +1,3230 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Search,
+  Plus,
+  Phone,
+  Mail,
+  MapPin,
+  ChevronDown,
+  X,
+  Building2,
+  UserCheck,
+  UserX,
+  MoreHorizontal,
+  Edit,
+  Trash2,
+  Eye,
+  Check,
+  Package,
+  FileText,
+  Clock,
+  Globe,
+  Tag,
+  User,
+  AlertCircle,
+  Calendar,
+  DollarSign,
+  ShoppingCart,
+  Ban,
+  CircleCheck,
+  ClipboardList,
+  Truck,
+  Hash,
+  Upload,
+} from 'lucide-react';
+import '../CSS/Supplier.css';
+import '../CSS/UserManagement.css';
+import '../CSS/StockManagement.css';
+import { supplierAPI, procurementAPI, productAPI } from '../../../services/api';
+import { notify, confirmAction } from '../../../services/notify';
+import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
+
+const SupplierManagement = () => {
+  const getCurrentReceiveTimeParts = () => {
+    const now = new Date();
+    const hour24 = now.getHours();
+    const hour12 = ((hour24 + 11) % 12) + 1;
+
+    return {
+      hour: String(hour12).padStart(2, '0'),
+      minute: String(now.getMinutes()).padStart(2, '0'),
+      period: hour24 >= 12 ? 'PM' : 'AM'
+    };
+  };
+
+  const [activeTab, setActiveTab] = useState('suppliers');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const pageSize = 10;
+  const [currentPage, setCurrentPage] = useState(1);
+  const [activeMenu, setActiveMenu] = useState(null);
+  const [showAddUserModal, setShowAddUserModal] = useState(false);
+  const [showViewModal, setShowViewModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [selectedSupplier, setSelectedSupplier] = useState(null);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [suppliers, setSuppliers] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [purchaseOrders, setPurchaseOrders] = useState([]);
+  const [receivingHistory, setReceivingHistory] = useState([]);
+  const [showCreatePOModal, setShowCreatePOModal] = useState(false);
+  const [showReceiveModal, setShowReceiveModal] = useState(false);
+  const [poActionMenu, setPoActionMenu] = useState(null);
+  const poMenuRef = useRef(null);
+  const [products, setProducts] = useState([]);
+  const [selectedProducts, setSelectedProducts] = useState([]);
+  const [productQuantities, setProductQuantities] = useState({});
+  const [productSearchQuery, setProductSearchQuery] = useState('');
+  const [showProductDropdown, setShowProductDropdown] = useState(false);
+  const productDropdownRef = useRef(null);
+  const [showSupplierDropdown, setShowSupplierDropdown] = useState(false);
+  const [supplierSearchQuery, setSupplierSearchQuery] = useState('');
+  const supplierDropdownRef = useRef(null);
+
+  // PO tab filter dropdowns
+  const [poStatusFilter, setPoStatusFilter] = useState('All');
+  const [showPoStatusFilter, setShowPoStatusFilter] = useState(false);
+  const poStatusFilterRef = useRef(null);
+  const [poSupplierFilter, setPoSupplierFilter] = useState('All');
+  const [showPoSupplierFilter, setShowPoSupplierFilter] = useState(false);
+  const poSupplierFilterRef = useRef(null);
+  const [poSearchQuery, setPoSearchQuery] = useState('');
+  const [poSearchInput, setPoSearchInput] = useState('');
+
+  // PO pagination
+  const poPageSize = 10;
+  const [poCurrentPage, setPoCurrentPage] = useState(1);
+
+  // PO view details modal
+  const [showViewPOModal, setShowViewPOModal] = useState(false);
+  const [selectedPO, setSelectedPO] = useState(null);
+
+  // PO modal status dropdown
+  const [showPoStatusDropdown, setShowPoStatusDropdown] = useState(false);
+  const poStatusDropdownRef = useRef(null);
+
+  // Receiving tab
+  const [showReceivePODropdown, setShowReceivePODropdown] = useState(false);
+  const receivePODropdownRef = useRef(null);
+  const [receivePOSearch, setReceivePOSearch] = useState('');
+  const [receiveSearchQuery, setReceiveSearchQuery] = useState('');
+  const [receiveSearchInput, setReceiveSearchInput] = useState('');
+
+  // Receive modal PO dropdown
+  const [showReceiveModalPODropdown, setShowReceiveModalPODropdown] = useState(false);
+  const receiveModalPODropdownRef = useRef(null);
+  const [receiveModalPOSearch, setReceiveModalPOSearch] = useState('');
+  const [showReceiveHourDropdown, setShowReceiveHourDropdown] = useState(false);
+  const [showReceiveMinuteDropdown, setShowReceiveMinuteDropdown] = useState(false);
+  const [showReceivePeriodDropdown, setShowReceivePeriodDropdown] = useState(false);
+  const [showReceiveStatusDropdown, setShowReceiveStatusDropdown] = useState(false);
+  const receiveHourDropdownRef = useRef(null);
+  const receiveMinuteDropdownRef = useRef(null);
+  const receivePeriodDropdownRef = useRef(null);
+  const receiveStatusDropdownRef = useRef(null);
+
+  // Receive modal - item checkboxes & quantities
+  const [receiveChecked, setReceiveChecked] = useState({});
+  const [receiveQuantities, setReceiveQuantities] = useState({});
+
+  const [poForm, setPoForm] = useState({
+    supplier: '',
+    items: '',
+    total: '',
+    expectedDelivery: '',
+    status: 'Pending'
+  });
+  const [receiveForm, setReceiveForm] = useState({
+    poId: '',
+    poNumber: '',
+    receivedDate: '',
+    receivedBy: '',
+    items: '',
+    notes: '',
+    receiveStatus: 'Received'
+  });
+  const [receiveHour, setReceiveHour] = useState(() => getCurrentReceiveTimeParts().hour);
+  const [receiveMinute, setReceiveMinute] = useState(() => getCurrentReceiveTimeParts().minute);
+  const [receivePeriod, setReceivePeriod] = useState(() => getCurrentReceiveTimeParts().period);
+
+  const poStats = {
+    pending: purchaseOrders.filter((po) => po.status === 'Pending').length,
+    partial: purchaseOrders.filter((po) => po.status === 'Partial').length,
+    received: purchaseOrders.filter((po) => po.status === 'Received').length,
+    cancelled: purchaseOrders.filter((po) => po.status === 'Cancelled').length
+  };
+
+  // Form state for Add/Edit Supplier Modal
+  const [formData, setFormData] = useState({
+    companyName: '',
+    contactPerson: '',
+    phone: '',
+    email: '',
+    address: '',
+    categories: [],
+    notes: '',
+  });
+
+  const SUPPLIER_FIELD_LIMITS = {
+    companyName: 64,
+    contactPerson: 64,
+    phone: 15,
+    address: 200,
+    notes: 500,
+    email: 254,
+  };
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const supplierContactPersonRegex = /^[A-Za-z\s]+$/;
+  const supplierPhoneRegex = /^\d{1,15}$/;
+  const todayDateString = new Date().toLocaleDateString('en-CA');
+  const receiverNameRegex = /^[A-Za-z\s]+$/;
+  const hourOptions = Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0'));
+  const minuteOptions = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
+
+  const formatReceivingDateTime = (value) => {
+    if (!value) return value;
+
+    return new Date(value).toLocaleString('en-US', {
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    });
+  };
+
+  const buildReceiveDateTime = () => {
+    if (!receiveForm.receivedDate || !receiveHour || !receiveMinute || !receivePeriod) {
+      return '';
+    }
+
+    let hour24 = Number(receiveHour) % 12;
+    if (receivePeriod === 'PM') {
+      hour24 += 12;
+    }
+
+    return `${receiveForm.receivedDate}T${String(hour24).padStart(2, '0')}:${receiveMinute}`;
+  };
+
+  const categoryOptions = [
+    'Tiles',
+    'Doors',
+    'Accessories',
+    'Adhesive',
+    'Grout',
+    'Toilet Bowls',
+    'Furnitures',
+    'Lights',
+    'PVC Panel',
+    'Water Tank',
+    'Water Pump',
+    'K-Sink',
+    'Fixtures',
+    'Lighting',
+    'Furniture',
+    'Adhesives',
+  ];
+
+  const supplierMenuRefs = useRef({});
+
+  // Calculate statistics
+  const stats = {
+    total: suppliers.length,
+    active: suppliers.filter((s) => s.status === 'Active').length,
+    inactive: suppliers.filter((s) => s.status === 'Inactive').length,
+  };
+
+  // Filter suppliers based on search
+  const getFilteredSuppliers = () => {
+    if (!searchQuery) return suppliers;
+    
+    return suppliers.filter((supplier) =>
+      (supplier.company || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (supplier.contactPerson || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (supplier.email || '').toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  };
+
+  const filteredSuppliers = getFilteredSuppliers();
+
+  // Pagination
+  const totalPages = Math.ceil(filteredSuppliers.length / pageSize);
+  const startIndex = (currentPage - 1) * pageSize;
+  const endIndex = startIndex + pageSize;
+  const paginatedSuppliers = filteredSuppliers.slice(startIndex, endIndex);
+
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    const newTotalPages = Math.ceil(getFilteredSuppliers().length / pageSize);
+    if (currentPage > newTotalPages && newTotalPages > 0) {
+      setCurrentPage(1);
+    } else if (newTotalPages === 0) {
+      setCurrentPage(1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, pageSize]);
+
+  // debounce supplier search input
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearchQuery(normalizeSearchQuery(searchInput));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  // debounce PO search input
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setPoSearchQuery(normalizeSearchQuery(poSearchInput));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [poSearchInput]);
+
+  // debounce receive search input
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setReceiveSearchQuery(normalizeSearchQuery(receiveSearchInput));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [receiveSearchInput]);
+
+  // Click outside to close menu
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      const supplierContains = Object.values(supplierMenuRefs.current || {}).some(r => r && r.contains(e.target));
+      if (!supplierContains) {
+        setActiveMenu(null);
+      }
+      if (poMenuRef.current && !poMenuRef.current.contains(e.target)) {
+        setPoActionMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Handle modal open/close for body scroll
+  useEffect(() => {
+    if (showAddUserModal || showEditModal) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = 'unset';
+    }
+    return () => {
+      document.body.style.overflow = 'unset';
+    };
+  }, [showAddUserModal, showEditModal]);
+
+  // Fetch suppliers from API
+  useEffect(() => {
+    const fetchSuppliers = async () => {
+      try {
+        setIsLoading(true);
+        const list = await supplierAPI.getAll();
+        setSuppliers(list);
+      } catch (error) {
+        console.error('Error fetching suppliers:', error);
+        setSuppliers([]);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchSuppliers();
+  }, []);
+
+  // Fetch purchase orders and receiving history
+  useEffect(() => {
+    const fetchProcurement = async () => {
+      try {
+        const [poList, recList] = await Promise.all([
+          procurementAPI.getPurchaseOrders(),
+          procurementAPI.getReceivings()
+        ]);
+        setPurchaseOrders(poList);
+        setReceivingHistory(recList);
+      } catch (error) {
+        console.error('Error fetching procurement data:', error);
+        setPurchaseOrders([]);
+        setReceivingHistory([]);
+      }
+    };
+
+    fetchProcurement();
+  }, []);
+
+  // Fetch products for PO item selection
+  useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        const list = await productAPI.getAll();
+        setProducts(list.filter(p => !p.archived));
+      } catch (error) {
+        console.error('Error fetching products:', error);
+        setProducts([]);
+      }
+    };
+    fetchProducts();
+  }, []);
+
+  // Close all custom dropdowns on outside click
+  useEffect(() => {
+    const handleClickOutsideDropdowns = (e) => {
+      if (productDropdownRef.current && !productDropdownRef.current.contains(e.target)) {
+        setShowProductDropdown(false);
+      }
+      if (supplierDropdownRef.current && !supplierDropdownRef.current.contains(e.target)) {
+        setShowSupplierDropdown(false);
+      }
+      if (poStatusFilterRef.current && !poStatusFilterRef.current.contains(e.target)) {
+        setShowPoStatusFilter(false);
+      }
+      if (poSupplierFilterRef.current && !poSupplierFilterRef.current.contains(e.target)) {
+        setShowPoSupplierFilter(false);
+      }
+      if (poStatusDropdownRef.current && !poStatusDropdownRef.current.contains(e.target)) {
+        setShowPoStatusDropdown(false);
+      }
+      if (receivePODropdownRef.current && !receivePODropdownRef.current.contains(e.target)) {
+        setShowReceivePODropdown(false);
+      }
+      if (receiveModalPODropdownRef.current && !receiveModalPODropdownRef.current.contains(e.target)) {
+        setShowReceiveModalPODropdown(false);
+      }
+      if (receiveHourDropdownRef.current && !receiveHourDropdownRef.current.contains(e.target)) {
+        setShowReceiveHourDropdown(false);
+      }
+      if (receiveMinuteDropdownRef.current && !receiveMinuteDropdownRef.current.contains(e.target)) {
+        setShowReceiveMinuteDropdown(false);
+      }
+      if (receivePeriodDropdownRef.current && !receivePeriodDropdownRef.current.contains(e.target)) {
+        setShowReceivePeriodDropdown(false);
+      }
+      if (receiveStatusDropdownRef.current && !receiveStatusDropdownRef.current.contains(e.target)) {
+        setShowReceiveStatusDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutsideDropdowns);
+    return () => document.removeEventListener('mousedown', handleClickOutsideDropdowns);
+  }, []);
+
+  const toggleSupplierActionMenu = (supplierId) => {
+    if (activeMenu === supplierId) {
+      setActiveMenu(null);
+      return;
+    }
+    setPoActionMenu(null);
+    setActiveMenu(supplierId);
+  };
+
+  const togglePoActionMenu = (poId) => {
+    if (poActionMenu === poId) {
+      setPoActionMenu(null);
+      return;
+    }
+    setActiveMenu(null);
+    setPoActionMenu(poId);
+  };
+
+  // Action handlers
+  const handleViewDetails = (supplierId) => {
+    const supplier = suppliers.find(s => s._id === supplierId);
+    setSelectedSupplier(supplier);
+    setShowViewModal(true);
+    setActiveMenu(null);
+  };
+
+  const handleEditSupplier = (supplierId) => {
+    const supplier = suppliers.find(s => s._id === supplierId);
+    if (supplier) {
+      setSelectedSupplier(supplier);
+      setFormData({
+        companyName: supplier.company,
+        contactPerson: supplier.contactPerson,
+        phone: supplier.phone,
+        email: supplier.email,
+        address: supplier.address || '',
+        categories: supplier.categories,
+        notes: supplier.notes || '',
+      });
+      setShowEditModal(true);
+      setActiveMenu(null);
+    }
+  };
+
+  const handleDeactivateSupplier = async (supplierId, companyName) => {
+    const supplier = suppliers.find(s => s._id === supplierId);
+    if (supplier) {
+      const action = supplier.status === 'Active' ? 'deactivate' : 'activate';
+      const confirmed = await confirmAction({
+        title: `${action === 'deactivate' ? 'Deactivate' : 'Activate'} supplier?`,
+        text: `Are you sure you want to ${action} ${companyName}?`,
+        confirmText: action === 'deactivate' ? 'Deactivate' : 'Activate',
+        cancelText: 'Cancel'
+      });
+      if (confirmed) {
+        try {
+          const nextStatus = supplier.status === 'Active' ? 'Inactive' : 'Active';
+          const updated = await supplierAPI.updateStatus(supplierId, nextStatus);
+
+          setSuppliers(suppliers.map(s =>
+            s._id === supplierId
+              ? { ...s, ...updated }
+              : s
+          ));
+          setSuccessMessage(`${companyName} has been ${action}d successfully`);
+        } catch (error) {
+          console.error('Error updating supplier status:', error);
+          notify.error('Failed to update supplier status. Please try again.');
+        }
+        setActiveMenu(null);
+        setTimeout(() => setSuccessMessage(''), 3000);
+      }
+    }
+  };
+
+  // Modal handlers
+  const handleOpenModal = () => {
+    setShowAddUserModal(true);
+  };
+
+  const handleCloseModal = () => {
+    setShowAddUserModal(false);
+    setFormData({
+      companyName: '',
+      contactPerson: '',
+      phone: '',
+      email: '',
+      address: '',
+      categories: [],
+      notes: '',
+    });
+  };
+
+  const handleCloseEditModal = () => {
+    setShowEditModal(false);
+    setSelectedSupplier(null);
+    setFormData({
+      companyName: '',
+      contactPerson: '',
+      phone: '',
+      email: '',
+      address: '',
+      categories: [],
+      notes: '',
+    });
+  };
+
+  const resetCreatePOForm = () => {
+    setPoForm({ supplier: '', items: '', total: '', expectedDelivery: '', status: 'Pending' });
+    setSelectedProducts([]);
+    setProductQuantities({});
+    setProductSearchQuery('');
+    setShowSupplierDropdown(false);
+    setSupplierSearchQuery('');
+    setShowProductDropdown(false);
+    setShowPoStatusDropdown(false);
+  };
+
+  function handleCloseCreatePOModal() {
+    setShowCreatePOModal(false);
+    resetCreatePOForm();
+  }
+
+  const resetReceiveForm = () => {
+    const currentTime = getCurrentReceiveTimeParts();
+    setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', items: '', notes: '', receiveStatus: 'Received' });
+    setReceiveHour(currentTime.hour);
+    setReceiveMinute(currentTime.minute);
+    setReceivePeriod(currentTime.period);
+    setReceiveChecked({});
+    setReceiveQuantities({});
+    setShowReceiveModalPODropdown(false);
+    setReceiveModalPOSearch('');
+    setShowReceiveHourDropdown(false);
+    setShowReceiveMinuteDropdown(false);
+    setShowReceivePeriodDropdown(false);
+    setShowReceiveStatusDropdown(false);
+  };
+
+  function handleCloseReceiveModal() {
+    setShowReceiveModal(false);
+    resetReceiveForm();
+  }
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    let nextValue = value;
+
+    if (name === 'contactPerson') {
+      nextValue = value.replace(/[^A-Za-z\s]/g, '');
+    }
+
+    if (name === 'phone') {
+      nextValue = value.replace(/\D+/g, '').slice(0, SUPPLIER_FIELD_LIMITS.phone);
+    }
+
+    const limitedValue = SUPPLIER_FIELD_LIMITS[name]
+      ? nextValue.slice(0, SUPPLIER_FIELD_LIMITS[name])
+      : nextValue;
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: limitedValue,
+    }));
+  };
+
+  const validateSupplierForm = () => {
+    const trimmedCompanyName = formData.companyName.trim();
+    const trimmedContactPerson = formData.contactPerson.trim();
+    const trimmedEmail = formData.email.trim();
+    const trimmedAddress = formData.address.trim();
+    const trimmedNotes = formData.notes.trim();
+
+    if (!trimmedCompanyName) {
+      notify.warning('Company name is required.');
+      return false;
+    }
+    if (trimmedCompanyName.length > SUPPLIER_FIELD_LIMITS.companyName) {
+      notify.warning('Company name must be 64 characters or less.');
+      return false;
+    }
+
+    if (!trimmedContactPerson) {
+      notify.warning('Contact person is required.');
+      return false;
+    }
+    if (trimmedContactPerson.length > SUPPLIER_FIELD_LIMITS.contactPerson) {
+      notify.warning('Contact person must be 64 characters or less.');
+      return false;
+    }
+    if (!supplierContactPersonRegex.test(trimmedContactPerson)) {
+      notify.warning('Contact person must contain letters and spaces only.');
+      return false;
+    }
+
+    const trimmedPhone = formData.phone.trim();
+    if (!trimmedPhone) {
+      notify.warning('Phone is required.');
+      return false;
+    }
+    if (!supplierPhoneRegex.test(trimmedPhone)) {
+      notify.warning('Phone number must contain digits only and be 15 characters or less.');
+      return false;
+    }
+
+    if (!trimmedEmail) {
+      notify.warning('Email is required.');
+      return false;
+    }
+    if (trimmedEmail.length > SUPPLIER_FIELD_LIMITS.email || !emailRegex.test(trimmedEmail)) {
+      notify.warning('Please enter a valid email address.');
+      return false;
+    }
+
+    if (trimmedAddress.length > SUPPLIER_FIELD_LIMITS.address) {
+      notify.warning('Address must be 200 characters or less.');
+      return false;
+    }
+
+    if (trimmedNotes.length > SUPPLIER_FIELD_LIMITS.notes) {
+      notify.warning('Additional notes must be 500 characters or less.');
+      return false;
+    }
+
+    if (!formData.categories.length) {
+      notify.warning('Please select at least one category.');
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleCategoryChange = (category) => {
+    setFormData((prev) => ({
+      ...prev,
+      categories: prev.categories.includes(category)
+        ? prev.categories.filter((c) => c !== category)
+        : [...prev.categories, category],
+    }));
+  };
+
+  const getSupplierCreateErrorMessage = (error) => {
+    const apiMessage = error?.response?.data?.message;
+
+    if (apiMessage === 'Supplier email already exists') {
+      return `Cannot add supplier. Email "${formData.email.trim()}" is already in use.`;
+    }
+
+    if (apiMessage === 'Supplier phone already exists') {
+      return `Cannot add supplier. Phone number "${formData.phone.trim()}" is already in use.`;
+    }
+
+    return apiMessage || 'Failed to add supplier. Please try again.';
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!validateSupplierForm()) {
+      return;
+    }
+
+    const confirmed = await confirmAction({
+      title: 'Add this supplier?',
+      text: `Are you sure you want to add ${formData.companyName}?`,
+      confirmText: 'Add Supplier',
+      cancelText: 'Cancel'
+    });
+
+    if (!confirmed) return;
+
+    try {
+      const created = await supplierAPI.create({
+        company: formData.companyName.trim(),
+        contactPerson: formData.contactPerson.trim(),
+        phone: formData.phone.trim(),
+        email: formData.email.trim(),
+        address: formData.address.trim(),
+        categories: formData.categories,
+        notes: formData.notes.trim(),
+        status: 'Active',
+      });
+      setSuppliers([created, ...suppliers]);
+      setSuccessMessage(`${formData.companyName} has been added successfully`);
+      handleCloseModal();
+      setTimeout(() => setSuccessMessage(''), 3000);
+    } catch (error) {
+      console.error('Error creating supplier:', error);
+      notify.error(getSupplierCreateErrorMessage(error));
+    }
+  };
+
+  const handleToggleProduct = (product) => {
+    setSelectedProducts((prev) => {
+      const exists = prev.find((p) => p._id === product._id);
+      if (exists) {
+        const updated = prev.filter((p) => p._id !== product._id);
+        setProductQuantities((q) => {
+          const newQ = { ...q };
+          delete newQ[product._id];
+          return newQ;
+        });
+        return updated;
+      } else {
+        setProductQuantities((q) => ({ ...q, [product._id]: 1 }));
+        return [...prev, product];
+      }
+    });
+  };
+
+  const handleQuantityChange = (productId, value) => {
+    if (value === '') {
+      setProductQuantities((prev) => ({ ...prev, [productId]: '' }));
+      return;
+    }
+    const qty = Math.min(Math.max(1, parseInt(value) || 1), 99999);
+    setProductQuantities((prev) => ({ ...prev, [productId]: qty }));
+  };
+
+  // PO status options
+  const poStatusOptions = ['All', 'Pending', 'Partial', 'Received', 'Cancelled'];
+
+  // Reset PO page when filters change
+  useEffect(() => {
+    setPoCurrentPage(1);
+  }, [poStatusFilter, poSupplierFilter, poSearchQuery]);
+
+  // Get unique suppliers from POs for the filter
+  const poSupplierNames = ['All', ...Array.from(new Set(purchaseOrders.map((po) => po.supplier).filter(Boolean)))];
+
+  // Filter purchase orders based on filters
+  const filteredPurchaseOrders = purchaseOrders.filter((po) => {
+    if (poStatusFilter !== 'All' && po.status !== poStatusFilter) return false;
+    if (poSupplierFilter !== 'All' && po.supplier !== poSupplierFilter) return false;
+    if (poSearchQuery) {
+      const q = poSearchQuery.toLowerCase();
+      return (
+        (po.poNumber || '').toLowerCase().includes(q) ||
+        (po.supplier || '').toLowerCase().includes(q) ||
+        String(po.total).includes(q)
+      );
+    }
+    return true;
+  });
+
+  // PO Pagination calculations
+  const poTotalPages = Math.ceil(filteredPurchaseOrders.length / poPageSize);
+  const poStartIndex = (poCurrentPage - 1) * poPageSize;
+  const poEndIndex = poStartIndex + poPageSize;
+  const paginatedPOs = filteredPurchaseOrders.slice(poStartIndex, poEndIndex);
+
+  // Receiving tab - filter POs for card dropdown
+  const pendingPOs = purchaseOrders.filter((po) => ['Pending', 'Partial'].includes(po.status));
+  const filteredReceivePOs = pendingPOs.filter((po) => {
+    if (!receivePOSearch) return true;
+    const q = receivePOSearch.toLowerCase();
+    return (po.poNumber || '').toLowerCase().includes(q) || (po.supplier || '').toLowerCase().includes(q);
+  });
+
+  // Receive modal - filter POs
+  const filteredReceiveModalPOs = purchaseOrders.filter((po) => {
+    if (!receiveModalPOSearch) return true;
+    const q = receiveModalPOSearch.toLowerCase();
+    return (po.poNumber || '').toLowerCase().includes(q) || (po.supplier || '').toLowerCase().includes(q);
+  });
+
+  // Filter receiving history
+  const filteredReceivingHistory = receivingHistory.filter((row) => {
+    const search = receiveSearchQuery.toLowerCase();
+    return (
+      row.poNumber?.toLowerCase().includes(search) ||
+      row.receivedBy?.toLowerCase().includes(search) ||
+      row.notes?.toLowerCase().includes(search)
+    );
+  });
+  // Receiving tab pagination
+  const receivePageSize = 10;
+  const [receiveCurrentPage, setReceiveCurrentPage] = useState(1);
+  const receiveTotalPages = Math.ceil(filteredReceivingHistory.length / receivePageSize);
+  const receiveStartIndex = (receiveCurrentPage - 1) * receivePageSize;
+  const receiveEndIndex = receiveStartIndex + receivePageSize;
+  const paginatedReceivingHistory = filteredReceivingHistory.slice(receiveStartIndex, receiveEndIndex);
+
+  const escapeCsvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+  const downloadCsv = (filename, headers, rows) => {
+    const csvContent = [headers, ...rows]
+      .map((row) => row.map(escapeCsvValue).join(','))
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleExportActiveTab = () => {
+    const stamp = new Date().toISOString().slice(0, 10);
+
+    if (activeTab === 'suppliers') {
+      if (!filteredSuppliers.length) {
+        notify.info('No suppliers to export.');
+        return;
+      }
+
+      const rows = filteredSuppliers.map((supplier) => [
+        supplier.company || '',
+        supplier.contactPerson || '',
+        supplier.phone || '',
+        supplier.email || '',
+        (supplier.categories || []).join(', '),
+        supplier.status || ''
+      ]);
+
+      downloadCsv(
+        `suppliers-${stamp}.csv`,
+        ['Company', 'Contact Person', 'Phone', 'Email', 'Categories', 'Status'],
+        rows
+      );
+      notify.success(`Exported ${filteredSuppliers.length} supplier${filteredSuppliers.length === 1 ? '' : 's'}.`);
+      return;
+    }
+
+    if (activeTab === 'purchase') {
+      if (!filteredPurchaseOrders.length) {
+        notify.info('No purchase orders to export.');
+        return;
+      }
+
+      const rows = filteredPurchaseOrders.map((po) => [
+        po.poNumber || po.id || '',
+        po.supplier || '',
+        po.items || po.itemDetails?.length || 0,
+        Number(po.total || 0).toFixed(2),
+        po.expectedDelivery ? new Date(po.expectedDelivery).toLocaleDateString('en-CA') : '',
+        po.status || ''
+      ]);
+
+      downloadCsv(
+        `purchase-orders-${stamp}.csv`,
+        ['PO Number', 'Supplier', 'Items', 'Total', 'Expected Delivery', 'Status'],
+        rows
+      );
+      notify.success(`Exported ${filteredPurchaseOrders.length} purchase order${filteredPurchaseOrders.length === 1 ? '' : 's'}.`);
+      return;
+    }
+
+    if (!filteredReceivingHistory.length) {
+      notify.info('No receiving history to export.');
+      return;
+    }
+
+    const rows = filteredReceivingHistory.map((row) => [
+      row.poNumber || row.id || '',
+      row.receivedDate ? formatReceivingDateTime(row.receivedDate) : '',
+      row.receivedBy || '',
+      row.receivedItems?.map((item) => `${item.productName} x${item.quantity}`).join('; ') || '',
+      row.notes || ''
+    ]);
+
+    downloadCsv(
+      `receiving-history-${stamp}.csv`,
+      ['PO Number', 'Received Date', 'Received By', 'Items Received', 'Notes'],
+      rows
+    );
+    notify.success(`Exported ${filteredReceivingHistory.length} receiving record${filteredReceivingHistory.length === 1 ? '' : 's'}.`);
+  };
+
+  // Get selected supplier's categories to filter products
+  const selectedSupplierObj = suppliers.find((s) => s.company === poForm.supplier);
+  const supplierCategories = selectedSupplierObj?.categories || [];
+
+  const filteredProducts = products.filter((p) => {
+    // Only show products matching supplier's categories
+    if (supplierCategories.length > 0 && !supplierCategories.includes(p.category)) return false;
+    // Then apply search
+    return (
+      p.name?.toLowerCase().includes(productSearchQuery.toLowerCase()) ||
+      p.sku?.toLowerCase().includes(productSearchQuery.toLowerCase()) ||
+      p.category?.toLowerCase().includes(productSearchQuery.toLowerCase())
+    );
+  });
+
+  const filteredSupplierOptions = suppliers.filter((s) => {
+    if (s.status !== 'Active') return false;
+    if (!supplierSearchQuery) return true;
+    return s.company?.toLowerCase().includes(supplierSearchQuery.toLowerCase());
+  });
+
+  const handleSelectSupplier = (supplierCompany) => {
+    setPoForm((prev) => ({ ...prev, supplier: supplierCompany }));
+    setShowSupplierDropdown(false);
+    setSupplierSearchQuery('');
+    // Reset product selections when supplier changes
+    setSelectedProducts([]);
+    setProductQuantities({});
+    setProductSearchQuery('');
+  };
+
+  const handleCreatePO = async (e) => {
+    e.preventDefault();
+    if (!poForm.supplier) {
+      notify.warning('Please select a supplier.');
+      return;
+    }
+    if (selectedProducts.length === 0) {
+      notify.warning('Please select at least one product.');
+      return;
+    }
+    const itemDetails = selectedProducts.map((p) => ({
+      productId: p._id,
+      productName: p.name,
+      sku: p.sku || '',
+      quantity: productQuantities[p._id] || 1,
+      unitCost: p.cost || 0
+    }));
+    const totalItems = itemDetails.reduce((sum, d) => sum + d.quantity, 0);
+    if (!poForm.total || Number(poForm.total) <= 0) {
+      notify.warning('Please enter a valid total amount.');
+      return;
+    }
+    if (!poForm.expectedDelivery) {
+      notify.warning('Please set the expected delivery date.');
+      return;
+    }
+    if (poForm.expectedDelivery < todayDateString) {
+      notify.warning('Expected delivery date cannot be earlier than today.');
+      return;
+    }
+    const totalAmount = Number(poForm.total);
+
+    const confirmed = await confirmAction({
+      title: 'Create Purchase Order?',
+      text: `Create PO for ${poForm.supplier} with ${selectedProducts.length} product(s) and total of ₱${totalAmount.toLocaleString()}?`,
+      confirmText: 'Create PO',
+      cancelText: 'Cancel'
+    });
+    if (!confirmed) return;
+
+    try {
+      const created = await procurementAPI.createPurchaseOrder({
+        supplier: poForm.supplier,
+        items: totalItems,
+        total: totalAmount,
+        itemDetails,
+        expectedDelivery: poForm.expectedDelivery || undefined,
+        status: poForm.status || 'Pending'
+      });
+      setPurchaseOrders((prev) => [created, ...prev]);
+      setShowCreatePOModal(false);
+      setPoForm({ supplier: '', items: '', total: '', expectedDelivery: '', status: 'Pending' });
+      setSelectedProducts([]);
+      setProductQuantities({});
+      setProductSearchQuery('');
+      notify.success(`Purchase order for ${created.supplier || poForm.supplier} created successfully!`);
+    } catch (error) {
+      console.error('Error creating purchase order:', error);
+      notify.error('Failed to create purchase order.');
+    }
+  };
+
+  const handleReceive = async (e) => {
+    e.preventDefault();
+    const receivedDateTime = buildReceiveDateTime();
+
+    if (!receiveForm.poId) {
+      notify.warning('Please select a purchase order.');
+      return;
+    }
+    if (!receiveForm.receivedDate) {
+      notify.warning('Please enter the received date.');
+      return;
+    }
+    if (!receiveHour || !receiveMinute || !receivePeriod) {
+      notify.warning('Please complete the received time.');
+      return;
+    }
+    if (receiveForm.receivedDate < todayDateString) {
+      notify.warning('Received date cannot be earlier than today.');
+      return;
+    }
+    if (!receiveForm.receivedBy || !receiveForm.receivedBy.trim()) {
+      notify.warning('Please enter who received the items.');
+      return;
+    }
+    const trimmedReceivedBy = receiveForm.receivedBy.trim();
+    if (trimmedReceivedBy.length > 64) {
+      notify.warning('Received by must be 64 characters or less.');
+      return;
+    }
+    if (!receiverNameRegex.test(trimmedReceivedBy)) {
+      notify.warning('Received by must contain letters and spaces only.');
+      return;
+    }
+    if (receiveForm.notes.trim().length > 200) {
+      notify.warning('Notes must be 200 characters or less.');
+      return;
+    }
+
+    const po = purchaseOrders.find((p) => p._id === receiveForm.poId);
+    const poItems = po?.itemDetails || [];
+
+    // Build receivedItems from checked items
+    const receivedItems = poItems
+      .filter((item) => receiveChecked[item.productId])
+      .map((item) => ({
+        productId: item.productId,
+        productName: item.productName,
+        sku: item.sku || '',
+        orderedQty: item.quantity,
+        receivedQty: Number(receiveQuantities[item.productId]) || item.quantity
+      }));
+
+    if (receivedItems.length === 0) {
+      notify.warning('Please select at least one item to receive.');
+      return;
+    }
+
+    const totalReceivedItems = receivedItems.reduce((sum, i) => sum + i.receivedQty, 0);
+
+    const confirmed = await confirmAction({
+      title: 'Receive Items?',
+      text: `Confirm receiving ${receivedItems.length} product(s) (${totalReceivedItems} total items) for ${po?.poNumber || 'this PO'} from ${po?.supplier || 'supplier'}? Stock will be updated.`,
+      confirmText: 'Receive',
+      cancelText: 'Cancel'
+    });
+    if (!confirmed) return;
+
+    try {
+      const created = await procurementAPI.createReceiving({
+        poNumber: receiveForm.poNumber,
+        receivedDate: receivedDateTime,
+        receivedBy: trimmedReceivedBy,
+        items: totalReceivedItems,
+        receivedItems,
+        notes: receiveForm.notes.trim()
+      });
+      setReceivingHistory((prev) => [created, ...prev]);
+
+      const newStatus = receiveForm.receiveStatus;
+      await procurementAPI.updatePurchaseOrder(receiveForm.poId, { status: newStatus });
+      setPurchaseOrders((prev) => prev.map((p) => (
+        p._id === receiveForm.poId ? { ...p, status: newStatus } : p
+      )));
+
+      // Refresh products to reflect updated stock
+      try {
+        const updatedProducts = await productAPI.getAll();
+        setProducts(updatedProducts.filter((p) => !p.archived));
+      } catch (err) {
+        console.warn('Could not refresh products:', err);
+      }
+
+      setShowReceiveModal(false);
+      setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', items: '', notes: '', receiveStatus: 'Received' });
+      setReceiveHour('');
+      setReceiveMinute('');
+      setReceivePeriod('AM');
+      setReceiveChecked({});
+      setReceiveQuantities({});
+      notify.success(`${receivedItems.length} product(s) received and stock updated for ${created.poNumber || receiveForm.poNumber}!`);
+    } catch (error) {
+      console.error('Error receiving items:', error);
+      notify.error('Failed to receive items.');
+    }
+  };
+
+  const handleEditSubmit = (e) => {
+    e.preventDefault();
+
+    if (!validateSupplierForm()) {
+      return;
+    }
+
+    if (selectedSupplier) {
+      const updateSupplier = async () => {
+        try {
+          const updated = await supplierAPI.update(selectedSupplier._id, {
+            company: formData.companyName.trim(),
+            contactPerson: formData.contactPerson.trim(),
+            phone: formData.phone.trim(),
+            email: formData.email.trim(),
+            address: formData.address.trim(),
+            categories: formData.categories,
+            notes: formData.notes.trim(),
+          });
+
+          setSuppliers(suppliers.map(s =>
+            s._id === selectedSupplier._id
+              ? { ...s, ...updated }
+              : s
+          ));
+          setSuccessMessage(`${formData.companyName} has been updated successfully`);
+          handleCloseEditModal();
+          setTimeout(() => setSuccessMessage(''), 3000);
+        } catch (error) {
+          console.error('Error updating supplier:', error);
+          notify.error('Failed to update supplier. Please try again.');
+        }
+      };
+
+      updateSupplier();
+    }
+  };
+
+  return (
+    <div className="supplier-management-page">
+      {/* Success Message */}
+      {successMessage && (
+        <div className="success-message-banner">
+          <Check size={18} />
+          {successMessage}
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="supplier-header">
+        <div className="supplier-header-content">
+          <h1 className="supplier-title">Supplier Management</h1>
+          <p className="supplier-subtitle">Manage your suppliers and their information</p>
+        </div>
+        <button className="stock-action-btn export-btn" type="button" onClick={handleExportActiveTab}>
+          <Upload size={18} />
+          Export
+        </button>
+        {activeTab === 'suppliers' && (
+          <button className="um-add-btn" onClick={handleOpenModal}>
+            <Plus size={20} />
+            <span>Add Supplier</span>
+          </button>
+        )}
+        {activeTab === 'purchase' && (
+          <button className="um-add-btn" type="button" onClick={() => setShowCreatePOModal(true)}>
+            <Plus size={20} />
+            <span>Create PO</span>
+          </button>
+        )}
+        {activeTab === 'receiving' && (
+          <button className="um-add-btn" type="button" onClick={() => setShowReceiveModal(true)}>
+            <Plus size={20} />
+            <span>Receive Items</span>
+          </button>
+        )}
+      </div>
+
+      {/* Tabs */}
+      <div className="sp-tabs">
+        <button
+          type="button"
+          className={`sp-tab ${activeTab === 'suppliers' ? 'active' : ''}`}
+          onClick={() => setActiveTab('suppliers')}
+        >
+          Supplier Management
+        </button>
+        <button
+          type="button"
+          className={`sp-tab ${activeTab === 'purchase' ? 'active' : ''}`}
+          onClick={() => setActiveTab('purchase')}
+        >
+          Purchase Orders
+        </button>
+        <button
+          type="button"
+          className={`sp-tab ${activeTab === 'receiving' ? 'active' : ''}`}
+          onClick={() => setActiveTab('receiving')}
+        >
+          Receiving
+        </button>
+      </div>
+
+      {activeTab === 'suppliers' && (
+        <>
+          {/* Stats Cards */}
+          <div className="st-stats-row">
+            <div className="st-stat-card">
+              <div className="st-stat-icon-wrap st-stat-blue">
+                <Building2 size={20} />
+              </div>
+              <div className="st-stat-info">
+                <span className="st-stat-value">{stats.total}</span>
+                <span className="st-stat-label">Total Suppliers</span>
+              </div>
+            </div>
+            <div className="st-stat-card">
+              <div className="st-stat-icon-wrap st-stat-green">
+                <UserCheck size={20} />
+              </div>
+              <div className="st-stat-info">
+                <span className="st-stat-value">{stats.active}</span>
+                <span className="st-stat-label">Active</span>
+              </div>
+            </div>
+            <div className="st-stat-card">
+              <div className="st-stat-icon-wrap st-stat-amber">
+                <UserX size={20} />
+              </div>
+              <div className="st-stat-info">
+                <span className="st-stat-value">{stats.inactive}</span>
+                <span className="st-stat-label">Inactive</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Suppliers Table */}
+          <div className="st-table-card">
+            {/* Controls bar */}
+            <div className="st-table-header">
+              <div className="st-table-header-left">
+                <h2 className="st-table-title">All Suppliers</h2>
+                <span className="st-table-count">{filteredSuppliers.length}</span>
+              </div>
+              <div className="po-table-controls">
+                <div className="search-wrapper">
+                  <Search size={18} className="search-icon" />
+                  <input
+                    type="text"
+                    placeholder="Search by name, contact or email..."
+                    className="search-input"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(sanitizeSearchInput(e.target.value))}
+                    maxLength={SEARCH_MAX_LENGTH}
+                  />
+                  {searchInput && (
+                    <button className="clear-btn" onClick={() => { setSearchInput(''); setSearchQuery(''); }}>
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {isLoading ? (
+              <div className="st-empty">
+                <div className="st-empty-icon">
+                  <Building2 size={32} />
+                </div>
+                <p className="st-empty-title">Loading suppliers...</p>
+                <p className="st-empty-desc">Please wait while we fetch the data</p>
+              </div>
+            ) : paginatedSuppliers.length === 0 ? (
+              <div className="st-empty">
+                <div className="st-empty-icon">
+                  <Building2 size={32} />
+                </div>
+                <p className="st-empty-title">No suppliers found</p>
+                <p className="st-empty-desc">{searchQuery ? 'Try adjusting your search query' : 'Add your first supplier to get started'}</p>
+              </div>
+            ) : (
+              <div>
+                <table className="st-table">
+                  <thead>
+                    <tr>
+                      <th>Supplier</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      <th>Categories</th>
+                      <th>Status</th>
+                      <th className="st-th-actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedSuppliers.map((supplier) => (
+                      <tr key={supplier._id} className="st-row">
+                        <td>
+                          <div className="st-supplier-cell">
+                            <div className="st-supplier-avatar">
+                              {supplier.company?.charAt(0)?.toUpperCase() || 'S'}
+                            </div>
+                            <div className="st-supplier-info">
+                              <span className="st-supplier-company">{supplier.company}</span>
+                              <span className="st-supplier-contact">{supplier.contactPerson}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="st-cell-with-icon">
+                            <Phone size={14} className="st-cell-icon" />
+                            <span>{supplier.phone}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="st-cell-with-icon">
+                            <Mail size={14} className="st-cell-icon" />
+                            <span className="st-email">{supplier.email}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="st-categories">
+                            {supplier.categories.slice(0, 2).map((cat, index) => (
+                              <span key={index} className="st-category-tag">{cat}</span>
+                            ))}
+                            {supplier.categories.length > 2 && (
+                              <span className="st-category-more">+{supplier.categories.length - 2}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`st-status-pill ${supplier.status.toLowerCase()}`}>
+                            <span className="st-status-dot"></span>
+                            {supplier.status}
+                          </span>
+                        </td>
+                      <td>
+                        <div style={{ position: 'relative' }} ref={el => supplierMenuRefs.current[supplier._id] = el}>
+                          <button
+                            type="button"
+                            className={`um-more-btn ${activeMenu === supplier._id ? 'active' : ''}`}
+                            aria-haspopup="menu"
+                            aria-expanded={activeMenu === supplier._id}
+                            onClick={() => toggleSupplierActionMenu(supplier._id)}
+                          >
+                            <MoreHorizontal size={20} />
+                          </button>
+                          {activeMenu === supplier._id && (
+                            <div className="um-user-menu">
+                              <div className="um-user-menu-header">
+                                <span className="um-user-menu-label">Quick Actions</span>
+                              </div>
+                              <button className="um-user-menu-item" onClick={() => { handleViewDetails(supplier._id); setActiveMenu(null); }}>
+                                <span className="um-user-menu-icon view"><Eye size={14} /></span>
+                                <span className="um-user-menu-text">
+                                  <strong>View Details</strong>
+                                  <small>Inspect supplier information</small>
+                                </span>
+                              </button>
+                              <button className="um-user-menu-item" onClick={() => { handleEditSupplier(supplier._id); setActiveMenu(null); }}>
+                                <span className="um-user-menu-icon edit"><Edit size={14} /></span>
+                                <span className="um-user-menu-text">
+                                  <strong>Edit Supplier</strong>
+                                  <small>Update supplier details</small>
+                                </span>
+                              </button>
+                              <div className="um-user-menu-divider" />
+                              <button className={`um-user-menu-item ${supplier.status === 'Active' ? 'danger' : ''}`} onClick={() => { handleDeactivateSupplier(supplier._id, supplier.company); setActiveMenu(null); }}>
+                                <span className={`um-user-menu-icon ${supplier.status === 'Active' ? 'danger' : 'success'}`}>
+                                  {supplier.status === 'Active' ? <UserX size={14} /> : <UserCheck size={14} />}
+                                </span>
+                                <span className="um-user-menu-text">
+                                  <strong>{supplier.status === 'Active' ? 'Deactivate' : 'Activate'}</strong>
+                                  <small>{supplier.status === 'Active' ? 'Disable this supplier' : 'Enable this supplier'}</small>
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </div>
+            )}
+          </div>
+
+          {/* Pagination */}
+          {filteredSuppliers.length > 0 && (
+            <div className="st-pagination">
+              <span className="st-pagination-info">
+                Showing <strong>{startIndex + 1}-{Math.min(endIndex, filteredSuppliers.length)}</strong> of <strong>{filteredSuppliers.length}</strong>
+              </span>
+              <div className="st-pagination-controls">
+                <button
+                  type="button"
+                  className="st-page-btn"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                >
+                  <ChevronDown size={16} className="st-chevron-left" />
+                  Prev
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
+                  Math.max(0, currentPage - 3),
+                  Math.min(totalPages, currentPage + 2)
+                ).map((page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    className={`st-page-num ${page === currentPage ? 'active' : ''}`}
+                    onClick={() => setCurrentPage(page)}
+                  >
+                    {page}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="st-page-btn"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                >
+                  Next
+                  <ChevronDown size={16} className="st-chevron-right" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {activeTab === 'purchase' && (
+        <>
+          {/* PO Stats Cards */}
+          <div className="st-stats-row">
+            <div className="st-stat-card">
+              <div className="st-stat-icon-wrap st-stat-amber">
+                <Clock size={20} />
+              </div>
+              <div className="st-stat-info">
+                <span className="st-stat-value">{poStats.pending}</span>
+                <span className="st-stat-label">Pending</span>
+              </div>
+            </div>
+            <div className="st-stat-card">
+              <div className="st-stat-icon-wrap st-stat-blue">
+                <Truck size={20} />
+              </div>
+              <div className="st-stat-info">
+                <span className="st-stat-value">{poStats.partial}</span>
+                <span className="st-stat-label">Partial</span>
+              </div>
+            </div>
+            <div className="st-stat-card">
+              <div className="st-stat-icon-wrap st-stat-green">
+                <CircleCheck size={20} />
+              </div>
+              <div className="st-stat-info">
+                <span className="st-stat-value">{poStats.received}</span>
+                <span className="st-stat-label">Received</span>
+              </div>
+            </div>
+            <div className="st-stat-card">
+              <div className="st-stat-icon-wrap st-stat-red">
+                <Ban size={20} />
+              </div>
+              <div className="st-stat-info">
+                <span className="st-stat-value">{poStats.cancelled}</span>
+                <span className="st-stat-label">Cancelled</span>
+              </div>
+            </div>
+          </div>
+
+          {/* PO Table */}
+          <div className="st-table-card">
+            <div className="st-table-header">
+              <div className="st-table-header-left">
+                <h2 className="st-table-title">All Purchase Orders</h2>
+                <span className="st-table-count">{filteredPurchaseOrders.length}</span>
+              </div>
+              <div className="po-table-controls">
+                {/* Search */}
+                <div className="search-wrapper">
+                  <Search size={18} className="search-icon" />
+                  <input
+                    type="text"
+                    placeholder="Search PO number, supplier..."
+                    className="search-input"
+                    value={poSearchInput}
+                    onChange={(e) => setPoSearchInput(sanitizeSearchInput(e.target.value))}
+                    maxLength={SEARCH_MAX_LENGTH}
+                  />
+                  {poSearchInput && (
+                    <button className="clear-btn" onClick={() => { setPoSearchInput(''); setPoSearchQuery(''); }}>
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+                {/* Status Filter */}
+                <div className="filter-dropdown-container po-filter-picker" ref={poStatusFilterRef}>
+                  <button
+                    type="button"
+                    className={`po-filter-btn ${poStatusFilter !== 'All' ? 'active' : ''}`}
+                    onClick={() => { setShowPoStatusFilter(!showPoStatusFilter); setShowPoSupplierFilter(false); }}
+                  >
+                    <span>{poStatusFilter === 'All' ? 'All Statuses' : poStatusFilter}</span>
+                    <ChevronDown size={14} className="chevron-icon" />
+                  </button>
+                  {showPoStatusFilter && (
+                    <div className="filter-dropdown-menu po-filter-dropdown">
+                      <div className="po-product-list">
+                        {poStatusOptions.map((status) => (
+                          <button
+                            type="button"
+                            key={status}
+                            className={`filter-dropdown-item ${poStatusFilter === status ? 'active' : ''}`}
+                            onClick={() => { setPoStatusFilter(status); setShowPoStatusFilter(false); }}
+                          >
+                            {poStatusFilter === status && <span className="checkmark">✓</span>}
+                            <span>{poStatusFilter === 'All' ? 'All Statuses' : status}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {/* Supplier Filter */}
+                <div className="filter-dropdown-container po-filter-picker" ref={poSupplierFilterRef}>
+                  <button
+                    type="button"
+                    className={`po-filter-btn ${poSupplierFilter !== 'All' ? 'active' : ''}`}
+                    onClick={() => { setShowPoSupplierFilter(!showPoSupplierFilter); setShowPoStatusFilter(false); }}
+                  >
+                    <span>{poSupplierFilter === 'All' ? 'All Suppliers' : poSupplierFilter}</span>
+                    <ChevronDown size={14} className="chevron-icon" />
+                  </button>
+                  {showPoSupplierFilter && (
+                    <div className="filter-dropdown-menu po-filter-dropdown">
+                      <div className="po-product-list">
+                        {poSupplierNames.map((name) => (
+                          <button
+                            type="button"
+                            key={name}
+                            className={`filter-dropdown-item ${poSupplierFilter === name ? 'active' : ''}`}
+                            onClick={() => { setPoSupplierFilter(name); setShowPoSupplierFilter(false); }}
+                          >
+                            {poSupplierFilter === name && <span className="checkmark">✓</span>}
+                            <span>{name === 'All' ? 'All Suppliers' : name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {filteredPurchaseOrders.length === 0 ? (
+              <div className="st-empty">
+                <div className="st-empty-icon">
+                  <ClipboardList size={32} />
+                </div>
+                <p className="st-empty-title">No purchase orders found</p>
+                <p className="st-empty-desc">{poSearchQuery || poStatusFilter !== 'All' || poSupplierFilter !== 'All' ? 'Try adjusting your filters' : 'Create your first purchase order to get started'}</p>
+              </div>
+              ) : (
+              <div>
+                <table className="st-table">
+                  <thead>
+                    <tr>
+                      <th>PO Number</th>
+                      <th>Supplier</th>
+                      <th>Items</th>
+                      <th>Total</th>
+                      <th>Expected Delivery</th>
+                      <th>Status</th>
+                      <th className="st-th-actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedPOs.map((po) => (
+                      <tr key={po._id || po.poNumber} className="st-row">
+                        <td>
+                          <span className="po-number-cell">{po.poNumber || po.id}</span>
+                        </td>
+                        <td>
+                          <div className="st-supplier-cell">
+                            <div className="st-supplier-avatar">
+                              {po.supplier?.charAt(0)?.toUpperCase() || 'S'}
+                            </div>
+                            <div className="st-supplier-info">
+                              <span className="st-supplier-company">{po.supplier}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          {po.itemDetails && po.itemDetails.length > 0 ? (
+                            <div className="po-table-items">
+                              {po.itemDetails.slice(0, 2).map((d, i) => (
+                                <span key={i} className="st-category-tag">{d.productName} ×{d.quantity}</span>
+                              ))}
+                              {po.itemDetails.length > 2 && (
+                                <span className="st-category-more">+{po.itemDetails.length - 2}</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span>{po.items} item(s)</span>
+                          )}
+                        </td>
+                        <td>
+                          <span className="po-total-cell">₱{po.total?.toLocaleString()}</span>
+                        </td>
+                        <td>
+                          <div className="st-cell-with-icon">
+                            <Calendar size={14} className="st-cell-icon" />
+                            <span>{po.expectedDelivery ? new Date(po.expectedDelivery).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`st-status-pill po-status-${po.status?.toLowerCase()}`}>
+                            <span className="st-status-dot"></span>
+                            {po.status}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ position: 'relative' }} ref={poActionMenu === po._id ? poMenuRef : null}>
+                            <button
+                              type="button"
+                              className={`um-more-btn ${poActionMenu === po._id ? 'active' : ''}`}
+                              aria-haspopup="menu"
+                              aria-expanded={poActionMenu === po._id}
+                              onClick={() => togglePoActionMenu(po._id)}
+                            >
+                              <MoreHorizontal size={20} />
+                            </button>
+                            {poActionMenu === po._id && (
+                              <div className="um-user-menu">
+                                <div className="um-user-menu-header">
+                                  <span className="um-user-menu-label">Quick Actions</span>
+                                </div>
+                                <button className="um-user-menu-item" onClick={() => { setSelectedPO(po); setShowViewPOModal(true); setPoActionMenu(null); }}>
+                                  <span className="um-user-menu-icon view"><Eye size={14} /></span>
+                                  <span className="um-user-menu-text">
+                                    <strong>View Details</strong>
+                                    <small>Inspect purchase order details</small>
+                                  </span>
+                                </button>
+                                {po.status !== 'Received' && po.status !== 'Cancelled' && (
+                                  <button
+                                    className="um-user-menu-item"
+                                    onClick={async () => {
+                                      const confirmed = await confirmAction({
+                                        title: 'Mark as Received?',
+                                        text: `Mark ${po.poNumber} as fully received?`,
+                                        confirmText: 'Mark Received',
+                                        cancelText: 'Cancel'
+                                      });
+                                      if (confirmed) {
+                                        try {
+                                          await procurementAPI.updatePurchaseOrder(po._id, { status: 'Received' });
+                                          setPurchaseOrders((prev) => prev.map((p) => p._id === po._id ? { ...p, status: 'Received' } : p));
+                                          notify.success(`${po.poNumber} marked as received.`);
+                                        } catch (err) { console.error(err); notify.error('Failed to update status.'); }
+                                      }
+                                      setPoActionMenu(null);
+                                    }}
+                                  >
+                                    <span className="um-user-menu-icon success"><CircleCheck size={14} /></span>
+                                    <span className="um-user-menu-text">
+                                      <strong>Mark Received</strong>
+                                      <small>Complete this purchase order</small>
+                                    </span>
+                                  </button>
+                                )}
+                                {po.status !== 'Received' && po.status !== 'Cancelled' && (
+                                  <button
+                                    className="um-user-menu-item"
+                                    onClick={async () => {
+                                      const confirmed = await confirmAction({
+                                        title: 'Cancel Purchase Order?',
+                                        text: `Are you sure you want to cancel ${po.poNumber}?`,
+                                        confirmText: 'Cancel PO',
+                                        cancelText: 'Go Back'
+                                      });
+                                      if (confirmed) {
+                                        try {
+                                          await procurementAPI.updatePurchaseOrder(po._id, { status: 'Cancelled' });
+                                          setPurchaseOrders((prev) => prev.map((p) => p._id === po._id ? { ...p, status: 'Cancelled' } : p));
+                                          notify.success(`${po.poNumber} has been cancelled.`);
+                                        } catch (err) { console.error(err); notify.error('Failed to cancel PO.'); }
+                                      }
+                                      setPoActionMenu(null);
+                                    }}
+                                  >
+                                    <span className="um-user-menu-icon danger"><Ban size={14} /></span>
+                                    <span className="um-user-menu-text">
+                                      <strong>Cancel PO</strong>
+                                      <small>Stop processing this order</small>
+                                    </span>
+                                  </button>
+                                )}
+                                <div className="um-user-menu-divider"></div>
+                                <button
+                                  className="um-user-menu-item danger"
+                                  onClick={async () => {
+                                    // SweetAlert confirmation
+                                    const swal = await import('sweetalert2');
+                                    const result = await swal.default.fire({
+                                      title: 'Delete purchase order?',
+                                      text: `Permanently delete ${po.poNumber}? This cannot be undone.`,
+                                      icon: 'warning',
+                                      showCancelButton: true,
+                                      confirmButtonText: 'Delete',
+                                      cancelButtonText: 'Cancel',
+                                      confirmButtonColor: '#d33',
+                                      cancelButtonColor: '#3085d6',
+                                    });
+                                    if (result.isConfirmed) {
+                                      try {
+                                        await procurementAPI.deletePurchaseOrder(po._id);
+                                        setPurchaseOrders((prev) => prev.filter((p) => p._id !== po._id));
+                                        swal.default.fire('Deleted!', 'Purchase order has been deleted.', 'success');
+                                      } catch (err) {
+                                        console.error(err);
+                                        swal.default.fire('Failed', 'Failed to delete PO.', 'error');
+                                      }
+                                    }
+                                    setPoActionMenu(null);
+                                  }}
+                                >
+                                  <span className="um-user-menu-icon danger"><Trash2 size={14} /></span>
+                                  <span className="um-user-menu-text">
+                                    <strong>Delete PO</strong>
+                                    <small>Permanently remove this order</small>
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* PO Pagination */}
+          {filteredPurchaseOrders.length > 0 && (
+            <div className="st-pagination">
+              <span className="st-pagination-info">
+                Showing <strong>{poStartIndex + 1}-{Math.min(poEndIndex, filteredPurchaseOrders.length)}</strong> of <strong>{filteredPurchaseOrders.length}</strong>
+              </span>
+              <div className="st-pagination-controls">
+                <button
+                  type="button"
+                  className="st-page-btn"
+                  onClick={() => setPoCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={poCurrentPage === 1}
+                >
+                  <ChevronDown size={16} className="st-chevron-left" />
+                  Prev
+                </button>
+                {Array.from({ length: poTotalPages }, (_, i) => i + 1).slice(
+                  Math.max(0, poCurrentPage - 3),
+                  Math.min(poTotalPages, poCurrentPage + 2)
+                ).map((page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    className={`st-page-num ${page === poCurrentPage ? 'active' : ''}`}
+                    onClick={() => setPoCurrentPage(page)}
+                  >
+                    {page}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="st-page-btn"
+                  onClick={() => setPoCurrentPage((p) => Math.min(poTotalPages, p + 1))}
+                  disabled={poCurrentPage === poTotalPages}
+                >
+                  Next
+                  <ChevronDown size={16} className="st-chevron-right" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {activeTab === 'receiving' && (
+        <>
+          {/* Receiving Table Card */}
+          <div className="st-table-card">
+            <div className="st-table-header">
+              <div className="st-table-header-left">
+                <h2 className="st-table-title">Receiving History</h2>
+                <span className="st-table-count">{filteredReceivingHistory.length}</span>
+              </div>
+              <div className="po-table-controls">
+                <div className="search-wrapper">
+                  <Search size={18} className="search-icon" />
+                  <input
+                    type="text"
+                    placeholder="Search receiving records..."
+                    className="search-input"
+                    value={receiveSearchInput}
+                    onChange={(e) => setReceiveSearchInput(sanitizeSearchInput(e.target.value))}
+                    maxLength={SEARCH_MAX_LENGTH}
+                  />
+                  {receiveSearchInput && (
+                    <button className="clear-btn" onClick={() => { setReceiveSearchInput(''); setReceiveSearchQuery(''); }}>
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div>
+              <table className="st-table">
+                <thead>
+                  <tr>
+                    <th>PO Number</th>
+                    <th>Received Date</th>
+                    <th>Received By</th>
+                    <th>Items Received</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedReceivingHistory.map((row) => (
+                    <tr key={row._id || row.id} className="st-row">
+                      <td className="sp-mono">{row.poNumber || row.id}</td>
+                      <td>{row.receivedDate ? formatReceivingDateTime(row.receivedDate) : row.receivedDate}</td>
+                      <td>{row.receivedBy}</td>
+                      <td>
+                        {row.receivedItems && row.receivedItems.length > 0 ? (
+                          <div className="receive-history-items">
+                            {row.receivedItems.map((item, idx) => (
+                              <span key={idx} className="receive-history-tag">{item.productName} ×{item.quantity}</span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span>—</span>
+                        )}
+                      </td>
+                      <td>{row.notes || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {/* Receiving Pagination */}
+            {filteredReceivingHistory.length > 0 && (
+              <div className="st-pagination">
+                <span className="st-pagination-info">
+                  Showing <strong>{receiveStartIndex + 1}-{Math.min(receiveEndIndex, filteredReceivingHistory.length)}</strong> of <strong>{filteredReceivingHistory.length}</strong>
+                </span>
+                <div className="st-pagination-controls">
+                  <button
+                    type="button"
+                    className="st-page-btn"
+                    onClick={() => setReceiveCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={receiveCurrentPage === 1}
+                  >
+                    <ChevronDown size={16} className="st-chevron-left" />
+                    Prev
+                  </button>
+                  {Array.from({ length: receiveTotalPages }, (_, i) => i + 1).slice(
+                    Math.max(0, receiveCurrentPage - 3),
+                    Math.min(receiveTotalPages, receiveCurrentPage + 2)
+                  ).map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      className={`st-page-num ${page === receiveCurrentPage ? 'active' : ''}`}
+                      onClick={() => setReceiveCurrentPage(page)}
+                    >
+                      {page}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="st-page-btn"
+                    onClick={() => setReceiveCurrentPage((p) => Math.min(receiveTotalPages, p + 1))}
+                    disabled={receiveCurrentPage === receiveTotalPages}
+                  >
+                    Next
+                    <ChevronDown size={16} className="st-chevron-right" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* View Details Modal */}
+      {showViewModal && selectedSupplier && (
+        <div className="um-modal-overlay" onClick={() => setShowViewModal(false)}>
+          <div className="sv-detail-modal" onClick={(e) => e.stopPropagation()}>
+            {/* Top banner */}
+            <div className="sv-detail-banner">
+              <div className="sv-detail-banner-bg"></div>
+              <button 
+                className="modal-close-btn5"
+                onClick={() => setShowViewModal(false)}
+                aria-label="Close modal"
+              >
+                <X size={20} />
+              </button>
+              <div className="sv-detail-avatar">
+                <Building2 size={28} />
+              </div>
+              <h2 className="sv-detail-company">{selectedSupplier.company}</h2>
+              <span className={`sv-detail-status-pill ${selectedSupplier.status.toLowerCase()}`}>
+                <span className="sv-detail-status-dot"></span>
+                {selectedSupplier.status}
+              </span>
+            </div>
+
+            {/* Body */}
+            <div className="sv-detail-body">
+              {/* Contact Info Cards */}
+              <div className="sv-detail-section">
+                <h3 className="sv-detail-section-title">
+                  <User size={16} />
+                  Contact Information
+                </h3>
+                <div className="sv-detail-info-grid">
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon contact">
+                      <User size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Contact Person</span>
+                      <span className="sv-detail-info-value">{selectedSupplier.contactPerson}</span>
+                    </div>
+                  </div>
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon phone">
+                      <Phone size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Phone</span>
+                      <span className="sv-detail-info-value">{selectedSupplier.phone}</span>
+                    </div>
+                  </div>
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon email">
+                      <Mail size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Email</span>
+                      <span className="sv-detail-info-value">{selectedSupplier.email}</span>
+                    </div>
+                  </div>
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon address">
+                      <MapPin size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Address</span>
+                      <span className="sv-detail-info-value">{selectedSupplier.address || 'Not provided'}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Categories */}
+              <div className="sv-detail-section">
+                <h3 className="sv-detail-section-title">
+                  <Tag size={16} />
+                  Supplied Categories
+                </h3>
+                <div className="sv-detail-categories">
+                  {selectedSupplier.categories && selectedSupplier.categories.length > 0 ? (
+                    selectedSupplier.categories.map((cat, index) => (
+                      <span key={index} className="sv-detail-category-chip">
+                        <Package size={12} />
+                        {cat}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="sv-detail-empty">No categories assigned</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Meta info */}
+              {selectedSupplier.createdAt && (
+                <div className="sv-detail-section">
+                  <h3 className="sv-detail-section-title">
+                    <Clock size={16} />
+                    Record Info
+                  </h3>
+                  <div className="sv-detail-meta">
+                    <span>Added: {new Date(selectedSupplier.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="sv-detail-footer">
+              <button type="button" className="sv-detail-edit-btn" onClick={() => { setShowViewModal(false); handleEditSupplier(selectedSupplier._id); }}>
+                <Edit size={16} />
+                Edit Supplier
+              </button>
+              <button type="button" className="sv-detail-close-btn" onClick={() => setShowViewModal(false)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Supplier Modal */}
+      {showEditModal && selectedSupplier && (
+        <div className="um-modal-overlay" onClick={handleCloseEditModal}>
+          <div className="sa-modal" onClick={(e) => e.stopPropagation()}>
+            {/* Header with icon */}
+            <div className="sa-modal-header">
+              <div className="sa-modal-header-left">
+                <div className="sa-modal-icon sa-modal-icon-edit">
+                  <Edit size={22} />
+                </div>
+                <div>
+                  <h2 className="sa-modal-title">Edit Supplier</h2>
+                  <p className="sa-modal-subtitle">Editing {selectedSupplier.company}</p>
+                </div>
+              </div>
+              <button 
+                className="modal-close-btn5"
+                onClick={handleCloseEditModal}
+                aria-label="Close modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="sa-modal-body">
+              {/* Company Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Building2 size={14} />
+                  <span>Company Information</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">
+                    Company Name <span className="sa-required">*</span>
+                  </label>
+                  <div className="sa-input-wrap">
+                    <Building2 size={16} className="sa-input-icon" />
+                    <input
+                      type="text"
+                      name="companyName"
+                      className="sa-form-input has-icon"
+                      placeholder="Enter company name"
+                      value={formData.companyName}
+                      onChange={handleInputChange}
+                      maxLength={SUPPLIER_FIELD_LIMITS.companyName}
+                      required
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Contact Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <User size={14} />
+                  <span>Contact Details</span>
+                </div>
+                <div className="sa-form-row">
+                  <div className="sa-form-group">
+                    <label className="sa-form-label">
+                      Contact Person <span className="sa-required">*</span>
+                    </label>
+                    <div className="sa-input-wrap">
+                      <User size={16} className="sa-input-icon" />
+                      <input
+                        type="text"
+                        name="contactPerson"
+                        className="sa-form-input has-icon"
+                        placeholder="Enter contact name"
+                        value={formData.contactPerson}
+                        onChange={handleInputChange}
+                        maxLength={SUPPLIER_FIELD_LIMITS.contactPerson}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="sa-form-group">
+                    <label className="sa-form-label">
+                      Phone <span className="sa-required">*</span>
+                    </label>
+                    <div className="sa-input-wrap">
+                      <Phone size={16} className="sa-input-icon" />
+                      <input
+                       type="tel"
+                        name="phone"
+                        className="sa-form-input has-icon"
+                        placeholder="+63 XXX XXX XXXX"
+                        value={formData.phone}
+                        onChange={handleInputChange}
+                        inputMode="numeric"
+                        maxLength={SUPPLIER_FIELD_LIMITS.phone}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sa-form-group">
+                  <label className="sa-form-label">
+                    Email <span className="sa-required">*</span>
+                  </label>
+                  <div className="sa-input-wrap">
+                    <Mail size={16} className="sa-input-icon" />
+                    <input
+                      type="email"
+                      name="email"
+                      className="sa-form-input has-icon"
+                      placeholder="email@company.com"
+                      value={formData.email}
+                      onChange={handleInputChange}
+                      maxLength={SUPPLIER_FIELD_LIMITS.email}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Address</label>
+                  <div className="sa-input-wrap">
+                    <MapPin size={16} className="sa-input-icon" />
+                    <input
+                      type="text"
+                      name="address"
+                      className="sa-form-input has-icon"
+                      placeholder="Enter full address"
+                      value={formData.address}
+                      onChange={handleInputChange}
+                      maxLength={SUPPLIER_FIELD_LIMITS.address}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Categories Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Tag size={14} />
+                  <span>Supplied Categories <span className="sa-required">*</span></span>
+                </div>
+                <div className="sa-categories-wrap">
+                  <label className="sa-category-select-all">
+                    <input
+                      type="checkbox"
+                      className="sa-checkbox"
+                      checked={categoryOptions.every((c) => formData.categories.includes(c))}
+                      onChange={() => {
+                        const allChecked = categoryOptions.every((c) => formData.categories.includes(c));
+                        setFormData((prev) => ({ ...prev, categories: allChecked ? [] : [...categoryOptions] }));
+                      }}
+                    />
+                    <span>Select All</span>
+                    <span className="sa-category-count">{formData.categories.length}/{categoryOptions.length}</span>
+                  </label>
+                  <div className="sa-categories-grid">
+                    {categoryOptions.map((category) => (
+                      <label key={category} className={`sa-category-chip ${formData.categories.includes(category) ? 'selected' : ''}`}>
+                        <input 
+                          type="checkbox" 
+                          className="sa-checkbox-hidden"
+                          checked={formData.categories.includes(category)}
+                          onChange={() => handleCategoryChange(category)}
+                        />
+                        {formData.categories.includes(category) && <Check size={12} />}
+                        <span>{category}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Notes */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <FileText size={14} />
+                  <span>Additional Notes</span>
+                </div>
+                <div className="sa-form-group">
+                  <textarea
+                    name="notes"
+                    className="sa-form-textarea"
+                    placeholder="Additional notes about this supplier..."
+                    rows={3}
+                    value={formData.notes}
+                    onChange={handleInputChange}
+                    maxLength={SUPPLIER_FIELD_LIMITS.notes}
+                  />
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="sa-modal-footer">
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseEditModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-btn-submit sa-btn-submit-edit">
+                  <Check size={16} />
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Supplier Modal */}
+      {showAddUserModal && (
+        <div className="um-modal-overlay" onClick={handleCloseModal}>
+          <div className="sa-modal" onClick={(e) => e.stopPropagation()}>
+            {/* Header with icon */}
+            <div className="sa-modal-header">
+              <div className="sa-modal-header-left">
+                <div className="sa-modal-icon">
+                  <Building2 size={22} />
+                </div>
+                <div>
+                  <h2 className="sa-modal-title">Add New Supplier</h2>
+                  <p className="sa-modal-subtitle">Fill in the details to register a new supplier</p>
+                </div>
+              </div>
+              <button 
+                className="modal-close-btn5"
+                onClick={handleCloseModal}
+                aria-label="Close modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="sa-modal-body">
+              {/* Company Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Building2 size={14} />
+                  <span>Company Information</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">
+                    Company Name <span className="sa-required">*</span>
+                  </label>
+                  <div className="sa-input-wrap">
+                    <Building2 size={16} className="sa-input-icon" />
+                    <input
+                      type="text"
+                      name="companyName"
+                      className="sa-form-input has-icon"
+                      placeholder="Enter company name"
+                      value={formData.companyName}
+                      onChange={handleInputChange}
+                      maxLength={SUPPLIER_FIELD_LIMITS.companyName}
+                      required
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Contact Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <User size={14} />
+                  <span>Contact Details</span>
+                </div>
+                <div className="sa-form-row">
+                  <div className="sa-form-group">
+                    <label className="sa-form-label">
+                      Contact Person <span className="sa-required">*</span>
+                    </label>
+                    <div className="sa-input-wrap">
+                      <User size={16} className="sa-input-icon" />
+                      <input
+                        type="text"
+                        name="contactPerson"
+                        className="sa-form-input has-icon"
+                        placeholder="Enter contact name"
+                        value={formData.contactPerson}
+                        onChange={handleInputChange}
+                        maxLength={SUPPLIER_FIELD_LIMITS.contactPerson}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="sa-form-group">
+                    <label className="sa-form-label">
+                      Phone <span className="sa-required">*</span>
+                    </label>
+                    <div className="sa-input-wrap">
+                      <Phone size={16} className="sa-input-icon" />
+                      <input
+                        type="tel"
+                        name="phone"
+                        className="sa-form-input has-icon"
+                        placeholder="+63 XXX XXX XXXX"
+                        value={formData.phone}
+                        onChange={handleInputChange}
+                        inputMode="numeric"
+                        maxLength={SUPPLIER_FIELD_LIMITS.phone}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="sa-form-group">
+                  <label className="sa-form-label">
+                    Email <span className="sa-required">*</span>
+                  </label>
+                  <div className="sa-input-wrap">
+                    <Mail size={16} className="sa-input-icon" />
+                    <input
+                      type="email"
+                      name="email"
+                      className="sa-form-input has-icon"
+                      placeholder="email@company.com"
+                      value={formData.email}
+                      onChange={handleInputChange}
+                      maxLength={SUPPLIER_FIELD_LIMITS.email}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Address</label>
+                  <div className="sa-input-wrap">
+                    <MapPin size={16} className="sa-input-icon" />
+                    <input
+                      type="text"
+                      name="address"
+                      className="sa-form-input has-icon"
+                      placeholder="Enter full address"
+                      value={formData.address}
+                      onChange={handleInputChange}
+                      maxLength={SUPPLIER_FIELD_LIMITS.address}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Categories Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Tag size={14} />
+                  <span>Supplied Categories <span className="sa-required">*</span></span>
+                </div>
+                <div className="sa-categories-wrap">
+                  <label className="sa-category-select-all">
+                    <input
+                      type="checkbox"
+                      className="sa-checkbox"
+                      checked={categoryOptions.every((c) => formData.categories.includes(c))}
+                      onChange={() => {
+                        const allChecked = categoryOptions.every((c) => formData.categories.includes(c));
+                        setFormData((prev) => ({ ...prev, categories: allChecked ? [] : [...categoryOptions] }));
+                      }}
+                    />
+                    <span>Select All</span>
+                    <span className="sa-category-count">{formData.categories.length}/{categoryOptions.length}</span>
+                  </label>
+                  <div className="sa-categories-grid">
+                    {categoryOptions.map((category) => (
+                      <label key={category} className={`sa-category-chip ${formData.categories.includes(category) ? 'selected' : ''}`}>
+                        <input 
+                          type="checkbox" 
+                          className="sa-checkbox-hidden"
+                          checked={formData.categories.includes(category)}
+                          onChange={() => handleCategoryChange(category)}
+                        />
+                        {formData.categories.includes(category) && <Check size={12} />}
+                        <span>{category}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Notes */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <FileText size={14} />
+                  <span>Additional Notes</span>
+                </div>
+                <div className="sa-form-group">
+                  <textarea
+                    name="notes"
+                    className="sa-form-textarea"
+                    placeholder="Additional notes about this supplier..."
+                    rows={3}
+                    value={formData.notes}
+                    onChange={handleInputChange}
+                    maxLength={SUPPLIER_FIELD_LIMITS.notes}
+                  />
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="sa-modal-footer">
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-btn-submit">
+                  <Plus size={16} />
+                  Add Supplier
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* View PO Details Modal */}
+      {showViewPOModal && selectedPO && (
+        <div className="um-modal-overlay" onClick={() => setShowViewPOModal(false)}>
+          <div className="sv-detail-modal" onClick={(e) => e.stopPropagation()}>
+            {/* Top banner */}
+            <div className="sv-detail-banner po-detail-banner">
+              <div className="sv-detail-banner-bg"></div>
+              <button 
+                className="modal-close-btn5"
+                onClick={() => setShowViewPOModal(false)}
+                aria-label="Close modal"
+              >
+                <X size={20} />
+              </button>
+              <div className="sv-detail-avatar">
+                <ClipboardList size={28} />
+              </div>
+              <h2 className="sv-detail-company">{selectedPO.poNumber}</h2>
+              <span className={`st-status-pill po-status-${selectedPO.status?.toLowerCase()}`}>
+                <span className="st-status-dot"></span>
+                {selectedPO.status}
+              </span>
+            </div>
+
+            {/* Body */}
+            <div className="sv-detail-body">
+              {/* Supplier Info */}
+              <div className="sv-detail-section">
+                <h3 className="sv-detail-section-title">
+                  <Building2 size={16} />
+                  Supplier
+                </h3>
+                <div className="sv-detail-info-grid">
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon contact">
+                      <Building2 size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Supplier Name</span>
+                      <span className="sv-detail-info-value">{selectedPO.supplier}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Order Info */}
+              <div className="sv-detail-section">
+                <h3 className="sv-detail-section-title">
+                  <FileText size={16} />
+                  Order Details
+                </h3>
+                <div className="sv-detail-info-grid">
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon phone">
+                      <DollarSign size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Total Amount</span>
+                      <span className="sv-detail-info-value">₱{selectedPO.total?.toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon email">
+                      <Calendar size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Expected Delivery</span>
+                      <span className="sv-detail-info-value">{selectedPO.expectedDelivery ? new Date(selectedPO.expectedDelivery).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Not set'}</span>
+                    </div>
+                  </div>
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon address">
+                      <Package size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Total Items</span>
+                      <span className="sv-detail-info-value">{selectedPO.items || selectedPO.itemDetails?.reduce((s, i) => s + i.quantity, 0) || 0}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Item Details */}
+              {selectedPO.itemDetails && selectedPO.itemDetails.length > 0 && (
+                <div className="sv-detail-section">
+                  <h3 className="sv-detail-section-title">
+                    <ShoppingCart size={16} />
+                    Ordered Products
+                  </h3>
+                  <div className="po-detail-items-list">
+                    {selectedPO.itemDetails.map((item, idx) => (
+                      <div key={idx} className="po-detail-item-row">
+                        <div className="po-detail-item-info">
+                          <span className="po-detail-item-name">{item.productName}</span>
+                          {item.sku && <span className="po-detail-item-sku">SKU: {item.sku}</span>}
+                        </div>
+                        <div className="po-detail-item-qty">
+                          <span>×{item.quantity}</span>
+                          {item.unitCost > 0 && <span className="po-detail-item-cost">₱{(item.unitCost * item.quantity).toLocaleString()}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Meta info */}
+              {selectedPO.createdAt && (
+                <div className="sv-detail-section">
+                  <h3 className="sv-detail-section-title">
+                    <Clock size={16} />
+                    Record Info
+                  </h3>
+                  <div className="sv-detail-meta">
+                    <span>Created: {new Date(selectedPO.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="sv-detail-footer">
+              {selectedPO.status !== 'Received' && selectedPO.status !== 'Cancelled' && (
+                <button 
+                  type="button" 
+                  className="sv-detail-edit-btn" 
+                  onClick={async () => {
+                    setShowViewPOModal(false);
+                    const confirmed = await confirmAction({
+                      title: 'Mark as Received?',
+                      text: `Mark ${selectedPO.poNumber} as fully received?`,
+                      confirmText: 'Mark Received',
+                      cancelText: 'Cancel'
+                    });
+                    if (confirmed) {
+                      try {
+                        await procurementAPI.updatePurchaseOrder(selectedPO._id, { status: 'Received' });
+                        setPurchaseOrders((prev) => prev.map((p) => p._id === selectedPO._id ? { ...p, status: 'Received' } : p));
+                        notify.success(`${selectedPO.poNumber} marked as received.`);
+                      } catch (err) { notify.error('Failed to update status.'); }
+                    }
+                  }}
+                >
+                  <CircleCheck size={16} />
+                  Mark Received
+                </button>
+              )}
+              <button type="button" className="sv-detail-close-btn" onClick={() => setShowViewPOModal(false)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create PO Modal */}
+      {showCreatePOModal && (
+        <div className="um-modal-overlay" onClick={handleCloseCreatePOModal}>
+          <div className="sa-modal" onClick={(e) => e.stopPropagation()}>
+            {/* Header with icon */}
+            <div className="sa-modal-header">
+              <div className="sa-modal-header-left">
+                <div className="sa-modal-icon">
+                  <ClipboardList size={22} />
+                </div>
+                <div>
+                  <h2 className="sa-modal-title">Create Purchase Order</h2>
+                  <p className="sa-modal-subtitle">Fill in the details for the new purchase order</p>
+                </div>
+              </div>
+              <button 
+                className="modal-close-btn5"
+                onClick={handleCloseCreatePOModal}
+                aria-label="Close modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreatePO} className="sa-modal-body">
+              {/* Supplier Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Building2 size={14} />
+                  <span>Supplier</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">
+                    Supplier <span className="sa-required">*</span>
+                  </label>
+                  <div className="filter-dropdown-container po-supplier-picker" ref={supplierDropdownRef}>
+                    <button
+                      type="button"
+                      className={`filter-dropdown-btn ${poForm.supplier || showSupplierDropdown ? 'active' : ''}`}
+                      onClick={() => {
+                        setShowSupplierDropdown(!showSupplierDropdown);
+                        setShowProductDropdown(false);
+                      }}
+                    >
+                      <span>{poForm.supplier || 'Select supplier...'}</span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showSupplierDropdown && (
+                      <div className="filter-dropdown-menu po-supplier-dropdown">
+                        <div className="po-product-search-wrap">
+                          <input
+                            type="text"
+                            className="po-product-search"
+                            placeholder="Search suppliers..."
+                            value={supplierSearchQuery}
+                            onChange={(e) => setSupplierSearchQuery(sanitizeSearchInput(e.target.value))}
+                            onClick={(e) => e.stopPropagation()}
+                            maxLength={SEARCH_MAX_LENGTH}
+                          />
+                        </div>
+                        <div className="po-product-list">
+                          {filteredSupplierOptions.length === 0 ? (
+                            <div className="po-product-empty">No suppliers found</div>
+                          ) : (
+                            filteredSupplierOptions.map((s) => (
+                              <button
+                                type="button"
+                                key={s._id}
+                                className={`filter-dropdown-item ${poForm.supplier === s.company ? 'active' : ''}`}
+                                onClick={() => handleSelectSupplier(s.company)}
+                              >
+                                {poForm.supplier === s.company && <span className="checkmark">✓</span>}
+                                <div className="po-product-info">
+                                  <span className="po-product-name">{s.company}</span>
+                                  <span className="po-product-meta">{s.categories?.join(', ') || 'No categories'}</span>
+                                </div>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Products Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Package size={14} />
+                  <span>Products</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Select Products <span className="sa-required">*</span></label>
+                  <div className="filter-dropdown-container po-product-picker" ref={productDropdownRef}>
+                    <button
+                      type="button"
+                      className={`filter-dropdown-btn ${selectedProducts.length > 0 || showProductDropdown ? 'active' : ''}`}
+                      onClick={() => {
+                        if (!poForm.supplier) {
+                          notify.warning('Please select a supplier first.');
+                          return;
+                        }
+                        setShowProductDropdown(!showProductDropdown);
+                        setShowSupplierDropdown(false);
+                      }}
+                      disabled={!poForm.supplier}
+                    >
+                      {selectedProducts.length === 0 ? (
+                        <span>Select products...</span>
+                      ) : (
+                        <span>{selectedProducts.length} product{selectedProducts.length > 1 ? 's' : ''} selected</span>
+                      )}
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showProductDropdown && (
+                      <div className="filter-dropdown-menu po-product-dropdown">
+                        <div className="po-product-search-wrap">
+                          <input
+                            type="text"
+                            className="po-product-search"
+                            placeholder="Search products..."
+                            value={productSearchQuery}
+                            onChange={(e) => setProductSearchQuery(sanitizeSearchInput(e.target.value))}
+                            onClick={(e) => e.stopPropagation()}
+                            maxLength={SEARCH_MAX_LENGTH}
+                          />
+                        </div>
+                        <div className="po-product-list">
+                          {filteredProducts.length === 0 ? (
+                            <div className="po-product-empty">No products found</div>
+                          ) : (
+                            filteredProducts.map((product) => {
+                              const isSelected = selectedProducts.some((p) => p._id === product._id);
+                              return (
+                                <button
+                                  type="button"
+                                  key={product._id}
+                                  className={`filter-dropdown-item ${isSelected ? 'active' : ''}`}
+                                  onClick={() => handleToggleProduct(product)}
+                                >
+                                  {isSelected && <span className="checkmark">✓</span>}
+                                  <div className="po-product-info">
+                                    <span className="po-product-name">{product.name}</span>
+                                    <span className="po-product-meta">{product.sku} · {product.category}</span>
+                                  </div>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {selectedProducts.length > 0 && (
+                    <div className="po-selected-tags">
+                      {selectedProducts.map((p) => (
+                        <span key={p._id} className="po-product-tag">
+                          {p.name}
+                          <button
+                            type="button"
+                            className="po-product-tag-remove"
+                            onClick={() => handleToggleProduct(p)}
+                          >
+                            <X size={12} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {selectedProducts.length > 0 && (
+                <div className="sa-section">
+                  <div className="sa-section-label">
+                    <Hash size={14} />
+                    <span>Quantities</span>
+                  </div>
+                  <div className="po-quantity-list">
+                    {selectedProducts.map((product) => (
+                      <div key={product._id} className="po-quantity-row">
+                        <div className="po-quantity-product">
+                          <span className="po-quantity-name">{product.name}</span>
+                          <span className="po-quantity-sku">{product.sku}</span>
+                        </div>
+                        <input
+                          type="number"
+                          className="sa-form-input po-quantity-input"
+                          placeholder="Qty"
+                          value={productQuantities[product._id] === '' ? '' : (productQuantities[product._id] || '')}
+                          onChange={(e) => handleQuantityChange(product._id, e.target.value)}
+                          min="1"
+                          max="99999"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="po-items-summary">
+                    <span>Total Items: <strong>{selectedProducts.reduce((sum, p) => sum + (Number(productQuantities[p._id]) || 0), 0)}</strong></span>
+                  </div>
+                </div>
+              )}
+
+              {/* Order Details Section */}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <DollarSign size={14} />
+                  <span>Order Details</span>
+                </div>
+                <div className="sa-form-row">
+                  <div className="sa-form-group">
+                    <label className="sa-form-label">Total (₱) <span className="sa-required">*</span></label>
+                    <div className="sa-input-wrap">
+                      <DollarSign size={16} className="sa-input-icon" />
+                      <input
+                        type="number"
+                        className="sa-form-input has-icon"
+                        placeholder="Enter total amount"
+                        value={poForm.total}
+                        onChange={(e) => { const v = e.target.value === '' ? '' : Math.min(Math.max(parseFloat(e.target.value) || 0, 0), 99999999); setPoForm((prev) => ({ ...prev, total: v })); }}
+                        required
+                        min="0"
+                        max="99999999"
+                      />
+                    </div>
+                  </div>
+                  <div className="sa-form-group">
+                    <label className="sa-form-label">Expected Delivery <span className="sa-required">*</span></label>
+                    <div className="sa-input-wrap">
+                      <Calendar size={16} className="sa-input-icon" />
+                      <input
+                        type="date"
+                        className="sa-form-input has-icon"
+                        value={poForm.expectedDelivery}
+                        onChange={(e) => setPoForm((prev) => ({ ...prev, expectedDelivery: e.target.value }))}
+                        min={todayDateString}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Status</label>
+                  <div className="filter-dropdown-container po-filter-picker" ref={poStatusDropdownRef}>
+                    <button
+                      type="button"
+                      className={`filter-dropdown-btn ${showPoStatusDropdown ? 'active' : ''}`}
+                      onClick={() => setShowPoStatusDropdown(!showPoStatusDropdown)}
+                    >
+                      <span>{poForm.status || 'Pending'}</span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showPoStatusDropdown && (
+                      <div className="filter-dropdown-menu po-filter-dropdown">
+                        <div className="po-product-list">
+                          {['Pending', 'Partial', 'Received'].map((status) => (
+                            <button
+                              type="button"
+                              key={status}
+                              className={`filter-dropdown-item ${poForm.status === status ? 'active' : ''}`}
+                              onClick={() => { setPoForm((prev) => ({ ...prev, status })); setShowPoStatusDropdown(false); }}
+                            >
+                              {poForm.status === status && <span className="checkmark">✓</span>}
+                              <span>{status}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="sa-modal-footer">
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseCreatePOModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-btn-submit">
+                  <Plus size={16} />
+                  Create PO
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showReceiveModal && (
+        <div className="um-modal-overlay" onClick={handleCloseReceiveModal}>
+          <div className="sa-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="sa-modal-header">
+              <div className="sa-modal-header-left">
+                <div className="sa-modal-icon">
+                  <Package size={22} />
+                </div>
+                <div>
+                  <h2 className="sa-modal-title">Receive Items</h2>
+                  <p className="sa-modal-subtitle">Record receiving details for a purchase order</p>
+                </div>
+              </div>
+              <button className="modal-close-btn5" onClick={handleCloseReceiveModal} aria-label="Close modal">
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleReceive} className="sa-modal-body">
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <ClipboardList size={14} />
+                  <span>Purchase Order <span className="sa-required">*</span></span>
+                </div>
+                <div className="sa-form-group">
+                  <div className="filter-dropdown-container po-filter-picker" ref={receiveModalPODropdownRef}>
+                    <button
+                      type="button"
+                      className={`filter-dropdown-btn ${receiveForm.poId || showReceiveModalPODropdown ? 'active' : ''}`}
+                      onClick={() => setShowReceiveModalPODropdown(!showReceiveModalPODropdown)}
+                    >
+                      <span>
+                        {receiveForm.poId
+                          ? `${receiveForm.poNumber} - ${purchaseOrders.find((p) => p._id === receiveForm.poId)?.supplier || ''}`
+                          : 'Select PO...'}
+                      </span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showReceiveModalPODropdown && (
+                      <div className="filter-dropdown-menu po-filter-dropdown">
+                        <div className="po-product-search-wrap">
+                          <input
+                            type="text"
+                            className="po-product-search"
+                            placeholder="Search PO number or supplier..."
+                            value={receiveModalPOSearch}
+                            onChange={(e) => setReceiveModalPOSearch(sanitizeSearchInput(e.target.value))}
+                            onClick={(e) => e.stopPropagation()}
+                            maxLength={SEARCH_MAX_LENGTH}
+                          />
+                        </div>
+                        <div className="po-product-list">
+                          {filteredReceiveModalPOs.filter(po => ['Pending', 'Partial'].includes(po.status)).length === 0 ? (
+                            <div className="po-product-empty">No purchase orders found</div>
+                          ) : (
+                            filteredReceiveModalPOs.filter(po => ['Pending', 'Partial'].includes(po.status)).map((po) => (
+                              <button
+                                type="button"
+                                key={po._id}
+                                className={`filter-dropdown-item ${receiveForm.poId === po._id ? 'active' : ''}`}
+                                onClick={() => {
+                                  setReceiveForm((prev) => ({ ...prev, poId: po._id, poNumber: po.poNumber || '' }));
+                                  setShowReceiveModalPODropdown(false);
+                                  setReceiveModalPOSearch('');
+                                  // Auto-populate received items checklist
+                                  const checked = {};
+                                  const qtys = {};
+                                  (po.itemDetails || []).forEach((item) => {
+                                    checked[item.productId] = true;
+                                    if (!qtys[item.productId]) qtys[item.productId] = item.quantity;
+                                  });
+                                  setReceiveChecked(checked);
+                                  setReceiveQuantities(qtys);
+                                }}
+                              >
+                                {receiveForm.poId === po._id && <span className="checkmark">✓</span>}
+                                <div className="po-product-info">
+                                  <span className="po-product-name">{po.poNumber}</span>
+                                  <span className="po-product-meta">{po.supplier} · ₱{po.total?.toLocaleString()} · {po.status}</span>
+                                </div>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="sa-form-group sa-date-time-group">
+                  <div className="sa-receive-datetime-row">
+                    <div className="sa-time-field sa-date-field">
+                      <label className="sa-form-label">Received Date & Time <span className="sa-required">*</span></label>
+                      <input
+                        type="date"
+                        className="sa-form-input sa-date-time-input"
+                        value={receiveForm.receivedDate}
+                        onChange={e => setReceiveForm(prev => ({ ...prev, receivedDate: e.target.value }))}
+                        min={todayDateString}
+                        required
+                      />
+                    </div>
+                    <div className="sa-time-field receive-time-picker" ref={receiveHourDropdownRef}>
+                      <label className="sa-time-label">Hour</label>
+                      <button
+                        type="button"
+                        className={`filter-dropdown-btn ${receiveHour || showReceiveHourDropdown ? 'active' : ''}`}
+                        onClick={() => {
+                          setShowReceiveHourDropdown((prev) => !prev);
+                          setShowReceiveMinuteDropdown(false);
+                          setShowReceivePeriodDropdown(false);
+                          setShowReceiveStatusDropdown(false);
+                        }}
+                      >
+                        <span>{receiveHour}</span>
+                        <ChevronDown size={16} className="chevron-icon" />
+                      </button>
+                      {showReceiveHourDropdown && (
+                        <div className="filter-dropdown-menu receive-time-dropdown">
+                          {hourOptions.map((hour) => (
+                            <button
+                              type="button"
+                              key={hour}
+                              className={`filter-dropdown-item ${receiveHour === hour ? 'active' : ''}`}
+                              onClick={() => {
+                                setReceiveHour(hour);
+                                setShowReceiveHourDropdown(false);
+                              }}
+                            >
+                              {receiveHour === hour ? <span className="checkmark">✓</span> : null}
+                              <span>{hour}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="sa-time-field receive-time-picker" ref={receiveMinuteDropdownRef}>
+                      <label className="sa-time-label">Minute</label>
+                      <button
+                        type="button"
+                        className={`filter-dropdown-btn ${receiveMinute || showReceiveMinuteDropdown ? 'active' : ''}`}
+                        onClick={() => {
+                          setShowReceiveMinuteDropdown((prev) => !prev);
+                          setShowReceiveHourDropdown(false);
+                          setShowReceivePeriodDropdown(false);
+                          setShowReceiveStatusDropdown(false);
+                        }}
+                      >
+                        <span>{receiveMinute}</span>
+                        <ChevronDown size={16} className="chevron-icon" />
+                      </button>
+                      {showReceiveMinuteDropdown && (
+                        <div className="filter-dropdown-menu receive-time-dropdown">
+                          {minuteOptions.map((minute) => (
+                            <button
+                              type="button"
+                              key={minute}
+                              className={`filter-dropdown-item ${receiveMinute === minute ? 'active' : ''}`}
+                              onClick={() => {
+                                setReceiveMinute(minute);
+                                setShowReceiveMinuteDropdown(false);
+                              }}
+                            >
+                              {receiveMinute === minute ? <span className="checkmark">✓</span> : null}
+                              <span>{minute}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="sa-time-field receive-time-picker" ref={receivePeriodDropdownRef}>
+                      <label className="sa-time-label">Period</label>
+                      <button
+                        type="button"
+                        className={`filter-dropdown-btn ${receivePeriod || showReceivePeriodDropdown ? 'active' : ''}`}
+                        onClick={() => {
+                          setShowReceivePeriodDropdown((prev) => !prev);
+                          setShowReceiveHourDropdown(false);
+                          setShowReceiveMinuteDropdown(false);
+                          setShowReceiveStatusDropdown(false);
+                        }}
+                      >
+                        <span>{receivePeriod || 'AM'}</span>
+                        <ChevronDown size={16} className="chevron-icon" />
+                      </button>
+                      {showReceivePeriodDropdown && (
+                        <div className="filter-dropdown-menu receive-time-dropdown">
+                          {['AM', 'PM'].map((period) => (
+                            <button
+                              type="button"
+                              key={period}
+                              className={`filter-dropdown-item ${receivePeriod === period ? 'active' : ''}`}
+                              onClick={() => {
+                                setReceivePeriod(period);
+                                setShowReceivePeriodDropdown(false);
+                              }}
+                            >
+                              {receivePeriod === period ? <span className="checkmark">✓</span> : null}
+                              <span>{period}</span>
+                            </button>
+                          ))}
+                        </div>
+                        )}
+                      </div>
+                  </div>
+                  <div className="sa-receive-meta-row">
+                    <div className="sa-form-group sa-received-by-group">
+                      <label className="sa-form-label">Received By <span className="sa-required">*</span></label>
+                      <input
+                        type="text"
+                        className="sa-form-input sa-received-by-input"
+                        placeholder="Enter receiver's name"
+                        value={receiveForm.receivedBy}
+                        onChange={e => {
+                          const sanitizedValue = e.target.value.replace(/[^A-Za-z\s]/g, '').slice(0, 64);
+                          setReceiveForm(prev => ({ ...prev, receivedBy: sanitizedValue }));
+                        }}
+                        maxLength={64}
+                        required
+                      />
+                    </div>
+                    <div className="sa-time-status-field receive-time-picker" ref={receiveStatusDropdownRef}>
+                      <label className="sa-time-label">Order Status</label>
+                      <button
+                        type="button"
+                        className={`filter-dropdown-btn ${receiveForm.receiveStatus || showReceiveStatusDropdown ? 'active' : ''}`}
+                        onClick={() => {
+                          setShowReceiveStatusDropdown((prev) => !prev);
+                          setShowReceiveHourDropdown(false);
+                          setShowReceiveMinuteDropdown(false);
+                          setShowReceivePeriodDropdown(false);
+                        }}
+                      >
+                        <span>{receiveForm.receiveStatus === 'Partial' ? 'Partially' : 'Complete Order'}</span>
+                        <ChevronDown size={16} className="chevron-icon" />
+                      </button>
+                      {showReceiveStatusDropdown && (
+                        <div className="filter-dropdown-menu receive-time-dropdown receive-status-dropdown">
+                          {[
+                            { value: 'Received', label: 'Complete Order' },
+                            { value: 'Partial', label: 'Partially' }
+                          ].map((option) => (
+                            <button
+                              type="button"
+                              key={option.value}
+                              className={`filter-dropdown-item ${receiveForm.receiveStatus === option.value ? 'active' : ''}`}
+                              onClick={() => {
+                                setReceiveForm((prev) => ({ ...prev, receiveStatus: option.value }));
+                                setShowReceiveStatusDropdown(false);
+                              }}
+                            >
+                              {receiveForm.receiveStatus === option.value ? <span className="checkmark">✓</span> : null}
+                              <span>{option.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              {receiveForm.poId && (
+                (() => {
+                  const po = filteredReceiveModalPOs.find((p) => p._id === receiveForm.poId);
+                  const poItems = po?.itemDetails || [];
+                  // Filter out already received items
+                  const receivableItems = poItems.filter(item => !item.received || item.received === false);
+                  return (
+                    <div className="sa-section">
+                      <div className="sa-section-label">
+                        <Package size={14} />
+                        <span>Items Checklist</span>
+                      </div>
+                      <div className="receive-items-checklist">
+                        <div className="receive-items-header">
+                          <label className="receive-check-all">
+                            <input
+                              type="checkbox"
+                              checked={receivableItems.length > 0 && receivableItems.every((item) => receiveChecked[item.productId])}
+                              onChange={(e) => {
+                                const checked = {};
+                                const qtys = { ...receiveQuantities };
+                                if (e.target.checked) {
+                                  receivableItems.forEach((item) => {
+                                    checked[item.productId] = true;
+                                    if (!qtys[item.productId]) qtys[item.productId] = item.quantity;
+                                  });
+                                }
+                                setReceiveChecked(checked);
+                                setReceiveQuantities(qtys);
+                              }}
+                            />
+                            <span>Select All</span>
+                            <span className="receive-items-count">
+                              {receivableItems.filter((item) => receiveChecked[item.productId]).length}/{receivableItems.length} selected
+                            </span>
+                          </label>
+                        </div>
+                        {receivableItems.length === 0 ? (
+                          <div className="receive-item-row empty">All items already received.</div>
+                        ) : (
+                          receivableItems.map((item) => (
+                            <div key={item.productId} className={`receive-item-row ${receiveChecked[item.productId] ? 'checked' : ''}`}>
+                              <label className="receive-item-check">
+                                <input
+                                  type="checkbox"
+                                  checked={!!receiveChecked[item.productId]}
+                                  onChange={(e) => {
+                                    setReceiveChecked((prev) => ({ ...prev, [item.productId]: e.target.checked }));
+                                    if (e.target.checked && !receiveQuantities[item.productId]) {
+                                      setReceiveQuantities((prev) => ({ ...prev, [item.productId]: item.quantity }));
+                                    }
+                                  }}
+                                />
+                              </label>
+                              <div className="receive-item-info">
+                                <span className="receive-item-name">{item.productName}</span>
+                                {item.sku && <span className="receive-item-sku">SKU: {item.sku}</span>}
+                              </div>
+                              <div className="receive-item-qty-group">
+                                <span className="receive-item-ordered">Ordered: {item.quantity}</span>
+                                <div className="receive-item-qty-input">
+                                  <label>Recv:</label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max={item.quantity}
+                                    value={receiveQuantities[item.productId] || ''}
+                                    onChange={(e) => { const v = e.target.value === '' ? '' : Math.min(Math.max(parseInt(e.target.value) || 1, 1), item.quantity); setReceiveQuantities((prev) => ({ ...prev, [item.productId]: v })); }}
+                                    disabled={!receiveChecked[item.productId]}
+                                    placeholder="0"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <FileText size={14} />
+                  <span>Notes</span>
+                </div>
+                <div className="sa-form-group">
+                  <textarea
+                    className="sa-form-textarea"
+                    rows="3"
+                    placeholder="Additional notes about this receiving..."
+                    value={receiveForm.notes}
+                    onChange={(e) => setReceiveForm((prev) => ({ ...prev, notes: e.target.value.slice(0, 200) }))}
+                    maxLength={200}
+                  />
+                </div>
+              </div>
+              <div className="sa-modal-footer">
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseReceiveModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-btn-submit">
+                  <Plus size={16} />
+                  Save Receiving
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};
+
+export default SupplierManagement;

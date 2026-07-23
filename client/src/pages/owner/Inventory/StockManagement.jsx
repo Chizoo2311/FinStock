@@ -1,0 +1,1506 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Upload,
+  Plus,
+  Minus,
+  ArrowUpDown,
+  Search,
+  TrendingUp,
+  TrendingDown,
+  RefreshCw,
+  Package,
+  X,
+  ChevronDown,
+  Calendar,
+  Copy,
+  Eye,
+  AlertCircle,
+  Check,
+  Clock,
+  ArrowRight,
+  User,
+  Hash,
+  FileText,
+  Truck,
+  ClipboardList,
+  BoxSelect,
+} from 'lucide-react';
+import '../CSS/StockManagement.css';
+import '../CSS/Supplier.css';
+import { productAPI, stockAPI, supplierAPI } from '../../../services/api';
+import { notify, confirmAction } from '../../../services/notify';
+import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
+
+// Make sure to import your CSS file with the correct path
+// import '../CSS/StockManagement.css';
+
+const StockManagement = () => {
+  const [activeTab, setActiveTab] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
+  const [showViewModal, setShowViewModal] = useState(false);
+  const [showStockInModal, setShowStockInModal] = useState(false);
+  const [showStockOutModal, setShowStockOutModal] = useState(false);
+  const [selectedMovement, setSelectedMovement] = useState(null);
+
+  // Custom dropdown open states for modals
+  const [showAdjProductDD, setShowAdjProductDD] = useState(false);
+  const [showAdjTypeDD, setShowAdjTypeDD] = useState(false);
+  const [showSIProductDD, setShowSIProductDD] = useState(false);
+  const [showSISupplierDD, setShowSISupplierDD] = useState(false);
+  const [showSOProductDD, setShowSOProductDD] = useState(false);
+  const [showSOReasonDD, setShowSOReasonDD] = useState(false);
+  const dropdownRef = useRef(null);
+  const [copySuccess, setCopySuccess] = useState(null);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+  const [filterType, setFilterType] = useState('all');
+  const [filterDateRange, setFilterDateRange] = useState('all');
+  const [showDateDropdown, setShowDateDropdown] = useState(false);
+  const [showTypeDropdown, setShowTypeDropdown] = useState(false);
+
+  // Form states
+  const [adjustmentForm, setAdjustmentForm] = useState({
+    product: '',
+    adjustmentType: '',
+    quantity: '',
+    reason: '',
+  });
+
+  const [stockInForm, setStockInForm] = useState({
+    product: '',
+    quantity: '',
+    supplier: '',
+    notes: '',
+  });
+
+  const [stockOutForm, setStockOutForm] = useState({
+    product: '',
+    quantity: '',
+    reason: '',
+    reference: '',
+    notes: '',
+  });
+
+  // Start with empty stock movement history
+  const [stockMovements, setStockMovements] = useState([]);
+
+  const stats = useMemo(() => {
+    const today = new Date();
+    const isSameDay = (a, b) =>
+      a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate();
+
+    const todayMovements = stockMovements.filter((movement) => {
+      const raw = movement.rawDate || movement.date;
+      const parsed = raw ? new Date(raw) : null;
+      return parsed && !Number.isNaN(parsed.getTime()) && isSameDay(parsed, today);
+    });
+
+    const stockInQty = todayMovements
+      .filter((m) => m.type === 'Stock In')
+      .reduce((sum, m) => sum + (Number(m.quantity) || 0), 0);
+
+    const stockOutQty = todayMovements
+      .filter((m) => m.type === 'Stock Out')
+      .reduce((sum, m) => sum + (Number(m.quantity) || 0), 0);
+
+    const adjustmentsCount = todayMovements.filter((m) => m.type === 'Adjustment').length;
+    const netChange = stockInQty - stockOutQty;
+
+    return [
+      {
+        title: stockInQty.toLocaleString(),
+        subtitle: 'Stock In Today',
+        icon: TrendingUp,
+        bgColor: '#dcfce7',
+        iconColor: '#10b981',
+      },
+      {
+        title: stockOutQty.toLocaleString(),
+        subtitle: 'Stock Out Today',
+        icon: TrendingDown,
+        bgColor: '#fee2e2',
+        iconColor: '#ef4444',
+      },
+      {
+        title: adjustmentsCount.toLocaleString(),
+        subtitle: 'Adjustments Today',
+        icon: RefreshCw,
+        bgColor: '#fef3c7',
+        iconColor: '#facc15',
+      },
+      {
+        title: `${netChange >= 0 ? '+' : ''}${netChange.toLocaleString()}`,
+        subtitle: 'Net Change',
+        icon: Package,
+        bgColor: '#dbeafe',
+        iconColor: '#1e3a5f',
+      },
+    ];
+  }, [stockMovements]);
+
+  const [productsList, setProductsList] = useState([]);
+  const [supplierOptions, setSupplierOptions] = useState([]);
+
+  // Load products from backend
+  useEffect(() => {
+    let mounted = true;
+    const load = async () => {
+      try {
+        const data = await productAPI.getAll();
+        if (!mounted) return;
+        setProductsList(data || []);
+
+        // load stock movements
+        const movements = await stockAPI.getAll();
+        if (!mounted) return;
+        // map server movements to client-friendly format
+        const mapped = (movements || []).map((m) => ({
+          id: m._id,
+          type: m.type,
+          typeClass: m.type === 'Stock In' ? 'stock-in' : m.type === 'Stock Out' ? 'stock-out' : 'adjustment',
+          product: m.product?.name || 'Unknown',
+          sku: m.product?.sku || '',
+          quantity: m.quantity,
+          reason: m.reason || '-',
+          performedBy: m.performedBy || '',
+          date: new Date(m.date).toLocaleString(),
+          rawDate: m.date,
+          icon: m.type === 'Stock In' ? TrendingUp : m.type === 'Stock Out' ? TrendingDown : RefreshCw,
+          supplier: m.supplier || '',
+          notes: m.notes || '',
+          currentStock: m.currentStock || 0
+        }));
+
+        setStockMovements(mapped);
+      } catch (err) {
+        console.error('Failed to load products or movements for stock management', err);
+      }
+    };
+    load();
+    return () => { mounted = false; };
+  }, []);
+
+  // debounce search input
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearchQuery(normalizeSearchQuery(searchInput));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  const filteredMovements = stockMovements.filter((movement) => {
+    const matchesSearch =
+      movement.product.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      movement.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      movement.performedBy.toLowerCase().includes(searchQuery.toLowerCase());
+
+    const matchesTab =
+      activeTab === 'all' ||
+      (activeTab === 'stock-in' && movement.typeClass === 'stock-in') ||
+      (activeTab === 'stock-out' && movement.typeClass === 'stock-out') ||
+      (activeTab === 'adjustments' && movement.typeClass === 'adjustment');
+
+    const matchesFilterType =
+      filterType === 'all' ||
+      (filterType === 'stock-in' && movement.typeClass === 'stock-in') ||
+      (filterType === 'stock-out' && movement.typeClass === 'stock-out') ||
+      (filterType === 'adjustment' && movement.typeClass === 'adjustment');
+
+    const raw = movement.rawDate || movement.date;
+    const movementDate = raw ? new Date(raw) : null;
+    const isValidDate = movementDate && !Number.isNaN(movementDate.getTime());
+
+    const now = new Date();
+    const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+
+    let matchesDate = true;
+    if (filterDateRange !== 'all') {
+      if (!isValidDate) {
+        matchesDate = false;
+      } else if (filterDateRange === 'today') {
+        const todayStart = startOfDay(now);
+        const todayEnd = endOfDay(now);
+        matchesDate = movementDate >= todayStart && movementDate <= todayEnd;
+      } else if (filterDateRange === 'last7') {
+        const start = startOfDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6));
+        const end = endOfDay(now);
+        matchesDate = movementDate >= start && movementDate <= end;
+      } else if (filterDateRange === 'thisMonth') {
+        const start = new Date(now.getFullYear(), now.getMonth(), 1);
+        const end = endOfDay(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+        matchesDate = movementDate >= start && movementDate <= end;
+      }
+    }
+
+    return matchesSearch && matchesTab && matchesFilterType && matchesDate;
+  });
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, activeTab, filterType, filterDateRange]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredMovements.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedMovements = filteredMovements.slice(startIndex, startIndex + pageSize);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadSuppliers = async () => {
+      try {
+        const list = await supplierAPI.getAll();
+        if (!mounted) return;
+        const activeSuppliers = (list || [])
+          .filter((supplier) => supplier?.status === 'Active')
+          .map((supplier) => supplier?.company)
+          .filter(Boolean);
+        setSupplierOptions(activeSuppliers);
+      } catch (err) {
+        console.error('Failed to load suppliers', err);
+        if (mounted) setSupplierOptions([]);
+      }
+    };
+
+    loadSuppliers();
+    return () => { mounted = false; };
+  }, []);
+
+  const stockInSupplierOptions = supplierOptions;
+
+  // Handle copy to clipboard
+  const handleCopyDetails = (movement) => {
+    const text = `${movement.type} | ${movement.product} | Qty: ${movement.quantity} | ${movement.date}`;
+    navigator.clipboard.writeText(text);
+    setCopySuccess(movement.id);
+    setTimeout(() => setCopySuccess(null), 2000);
+  };
+
+  // Handle view movement
+  const handleViewMovement = (movement) => {
+    setSelectedMovement(movement);
+    setShowViewModal(true);
+  };
+
+  // Handle adjustment form submission
+  const handleAdjustmentSubmit = async (e) => {
+    e.preventDefault();
+    if (!adjustmentForm.product || !adjustmentForm.adjustmentType || !adjustmentForm.quantity || !adjustmentForm.reason) {
+      notify.warning('Please fill in all required fields');
+      return;
+    }
+    // find product by id
+    const prod = productsList.find((p) => p._id === adjustmentForm.product);
+    if (!prod) {
+      notify.error('Selected product not found');
+      return;
+    }
+
+    const qty = parseInt(adjustmentForm.quantity);
+    const newStock = adjustmentForm.adjustmentType === 'increase' ? (prod.stock || 0) + qty : Math.max(0, (prod.stock || 0) - qty);
+
+    setShowAdjustmentModal(false);
+    const confirmed = await confirmAction({
+      title: 'Confirm Adjustment',
+      text: `Adjust ${qty} units for ${prod.name}? Current ${(prod.stock || 0).toLocaleString()} → ${newStock.toLocaleString()}.`,
+      confirmText: 'Apply',
+      cancelText: 'Cancel',
+      icon: 'question'
+    });
+    if (!confirmed) {
+      setShowAdjustmentModal(true);
+      return;
+    }
+
+      try {
+      const updated = await productAPI.update(prod._id, { stock: newStock });
+      // push movement to UI history
+      // persist movement to backend
+      const created = await stockAPI.create({
+        product: prod._id,
+        type: 'Adjustment',
+        quantity: qty,
+        reason: adjustmentForm.reason,
+        notes: adjustmentForm.reason,
+        currentStock: updated.stock
+      });
+
+      const newMovement = {
+        id: created._id,
+        type: created.type,
+        typeClass: 'adjustment',
+        product: created.product?.name || updated.name,
+        sku: created.product?.sku || updated.sku || prod.sku,
+        quantity: created.quantity,
+        reason: created.reason || '-',
+        performedBy: created.performedBy || '',
+        date: new Date(created.date).toLocaleString(),
+        rawDate: created.date,
+        icon: RefreshCw,
+        notes: created.notes || '',
+        currentStock: created.currentStock || updated.stock,
+      };
+      setProductsList((prev) => prev.map(p => p._id === updated._id ? updated : p));
+      setStockMovements((prev) => [newMovement, ...prev]);
+      setSuccessMessage('Stock adjustment recorded successfully!');
+      setTimeout(() => setSuccessMessage(''), 3000);
+      setShowAdjustmentModal(false);
+      setAdjustmentForm({ product: '', adjustmentType: '', quantity: '', reason: '' });
+    } catch (err) {
+      console.error('Error applying adjustment', err);
+      notify.error(err.response?.data?.message || 'Failed to apply adjustment');
+    }
+  };
+
+  // Handle stock in submission
+  const handleStockInSubmit = async (e) => {
+    e.preventDefault();
+    if (!stockInForm.product || !stockInForm.quantity) {
+      notify.warning('Please fill in all required fields');
+      return;
+    }
+    const prod = productsList.find((p) => p._id === stockInForm.product);
+    if (!prod) {
+      notify.error('Selected product not found');
+      return;
+    }
+
+    const qty = parseInt(stockInForm.quantity);
+    const newStock = (prod.stock || 0) + qty;
+
+    setShowStockInModal(false);
+    const confirmed = await confirmAction({
+      title: 'Confirm Stock In',
+      text: `Receive ${qty} units of ${prod.name}? Current ${(prod.stock || 0).toLocaleString()} → ${newStock.toLocaleString()}.`,
+      confirmText: 'Receive',
+      cancelText: 'Cancel',
+      icon: 'question'
+    });
+    if (!confirmed) {
+      setShowStockInModal(true);
+      return;
+    }
+
+    try {
+      const updated = await productAPI.update(prod._id, { stock: newStock });
+
+      const created = await stockAPI.create({
+        product: prod._id,
+        type: 'Stock In',
+        quantity: qty,
+        supplier: stockInForm.supplier,
+        notes: stockInForm.notes,
+        currentStock: updated.stock
+      });
+
+      const newMovement = {
+        id: created._id,
+        type: created.type,
+        typeClass: 'stock-in',
+        product: created.product?.name || updated.name,
+        sku: created.product?.sku || updated.sku || prod.sku,
+        quantity: created.quantity,
+        reason: '-',
+        performedBy: created.performedBy || '',
+        date: new Date(created.date).toLocaleString(),
+        rawDate: created.date,
+        icon: TrendingUp,
+        supplier: created.supplier || stockInForm.supplier,
+        notes: created.notes || '',
+        currentStock: created.currentStock || updated.stock,
+      };
+
+      setProductsList((prev) => prev.map(p => p._id === updated._id ? updated : p));
+      setStockMovements((prev) => [newMovement, ...prev]);
+      setSuccessMessage('Stock received successfully!');
+      setTimeout(() => setSuccessMessage(''), 3000);
+      setShowStockInModal(false);
+      setStockInForm({ product: '', quantity: '', supplier: '', notes: '' });
+    } catch (err) {
+      console.error('Error receiving stock', err);
+      notify.error(err.response?.data?.message || 'Failed to receive stock');
+    }
+  };
+
+  // Handle stock out submission
+  const handleStockOutSubmit = async (e) => {
+    e.preventDefault();
+    if (!stockOutForm.product || !stockOutForm.quantity || !stockOutForm.reason) {
+      notify.warning('Please fill in all required fields');
+      return;
+    }
+    const prod = productsList.find((p) => p._id === stockOutForm.product);
+    if (!prod) {
+      notify.error('Selected product not found');
+      return;
+    }
+
+    const qty = parseInt(stockOutForm.quantity);
+    const newStock = Math.max(0, (prod.stock || 0) - qty);
+    const nextCondition = stockOutForm.reason === 'Damage'
+      ? 'Damaged'
+      : stockOutForm.reason === 'Return'
+        ? 'Returned'
+        : (prod.condition || 'New');
+
+    setShowStockOutModal(false);
+    const confirmed = await confirmAction({
+      title: 'Confirm Stock Out',
+      text: `Release ${qty} units of ${prod.name}? Current ${(prod.stock || 0).toLocaleString()} → ${newStock.toLocaleString()}.`,
+      confirmText: 'Release',
+      cancelText: 'Cancel',
+      icon: 'warning'
+    });
+    if (!confirmed) {
+      setShowStockOutModal(true);
+      return;
+    }
+
+    try {
+      const updated = await productAPI.update(prod._id, { stock: newStock, condition: nextCondition });
+
+      const created = await stockAPI.create({
+        product: prod._id,
+        type: 'Stock Out',
+        quantity: qty,
+        reason: stockOutForm.reason,
+        reference: stockOutForm.reference || '',
+        notes: stockOutForm.notes || '',
+        currentStock: updated.stock
+      });
+
+      const newMovement = {
+        id: created._id,
+        type: created.type,
+        typeClass: 'stock-out',
+        product: created.product?.name || updated.name,
+        sku: created.product?.sku || updated.sku || prod.sku,
+        quantity: created.quantity,
+        reason: created.reason || stockOutForm.reason || '-',
+        performedBy: created.performedBy || '',
+        date: new Date(created.date).toLocaleString(),
+        rawDate: created.date,
+        icon: TrendingDown,
+        reference: created.reference || stockOutForm.reference || '',
+        notes: created.notes || '',
+        currentStock: created.currentStock || updated.stock,
+      };
+
+      setProductsList((prev) => prev.map(p => p._id === updated._id ? updated : p));
+      setStockMovements((prev) => [newMovement, ...prev]);
+      setSuccessMessage('Stock released successfully!');
+      setTimeout(() => setSuccessMessage(''), 3000);
+      setShowStockOutModal(false);
+      setStockOutForm({ product: '', quantity: '', reason: '', reference: '', notes: '' });
+    } catch (err) {
+      console.error('Error releasing stock', err);
+      notify.error(err.response?.data?.message || 'Failed to release stock');
+    }
+  };
+
+  const getProductStock = (productId) => {
+    const p = productsList.find((prod) => prod._id === productId);
+    return p ? (p.stock || 0) : 0;
+  };
+
+  const handleInputChange = (field, value, form, setForm, maxQty) => {
+    if (field === 'quantity') {
+      if (value === '') { setForm((prev) => ({ ...prev, [field]: '' })); return; }
+      const cap = maxQty || 99999;
+      const num = Math.min(Math.max(parseInt(value) || 0, 1), cap);
+      setForm((prev) => ({ ...prev, [field]: num }));
+      return;
+    }
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+  };
+
+  // Close all modal dropdowns
+  const closeAllDropdowns = () => {
+    setShowAdjProductDD(false);
+    setShowAdjTypeDD(false);
+    setShowSIProductDD(false);
+    setShowSISupplierDD(false);
+    setShowSOProductDD(false);
+    setShowSOReasonDD(false);
+  };
+
+  const handleCloseAdjustmentModal = () => {
+    closeAllDropdowns();
+    setShowAdjustmentModal(false);
+  };
+
+  const handleCloseStockInModal = () => {
+    closeAllDropdowns();
+    setShowStockInModal(false);
+  };
+
+  const handleCloseStockOutModal = () => {
+    closeAllDropdowns();
+    setShowStockOutModal(false);
+  };
+
+  // Click-outside handler for custom dropdowns
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !e.target.closest('.filter-dropdown-container')) {
+        closeAllDropdowns();
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Helper to get product name by ID
+  const getProductName = (id) => {
+    const p = productsList.find((prod) => prod._id === id);
+    return p ? p.name : '';
+  };
+
+  // Export stock movements to CSV
+  const handleExportCSV = () => {
+    if (!stockMovements || stockMovements.length === 0) {
+      notify.info('No movements to export');
+      return;
+    }
+
+    const headers = ['Type', 'Product', 'SKU', 'Quantity', 'Reason', 'PerformedBy', 'Date', 'Notes', 'CurrentStock'];
+    const rows = stockMovements.map(m => [
+      m.type,
+      `"${(m.product||'').toString().replace(/"/g, '""')}"`,
+      m.sku || '',
+      m.quantity,
+      m.reason || '',
+      m.performedBy || '',
+      m.date || '',
+      `"${(m.notes||'').toString().replace(/"/g, '""')}"`,
+      m.currentStock || ''
+    ].join(','));
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `stock-movements-${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // View Modal Component
+  const ViewMovementModal = () => {
+    if (!selectedMovement) return null;
+
+    const movementIcon = selectedMovement.type === 'Stock In' ? TrendingUp
+      : selectedMovement.type === 'Stock Out' ? TrendingDown : RefreshCw;
+    const MovIcon = movementIcon;
+
+    const previousStock = selectedMovement.typeClass === 'stock-in'
+      ? (selectedMovement.currentStock || 0) - (Number(selectedMovement.quantity) || 0)
+      : selectedMovement.typeClass === 'stock-out'
+        ? (selectedMovement.currentStock || 0) + (Number(selectedMovement.quantity) || 0)
+        : selectedMovement.currentStock || 0;
+
+    const quantitySign = selectedMovement.typeClass === 'stock-in' ? '+' : '-';
+
+    return (
+      <div className="um-modal-overlay" onClick={() => setShowViewModal(false)}>
+        <div className="sa-modal sm-view-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="sa-modal-header">
+            <div className="sa-modal-header-left">
+              <div className={`sa-modal-icon sm-view-icon ${selectedMovement.typeClass}`}>
+                <MovIcon size={22} />
+              </div>
+              <div>
+                <h2 className="sa-modal-title">{selectedMovement.type}</h2>
+                <p className="sa-modal-subtitle">Movement Details</p>
+              </div>
+            </div>
+            <button
+              className="modal-close-btn5"
+              onClick={() => setShowViewModal(false)}
+              title="Close"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          <div className="sa-modal-body sm-view-body">
+
+            {/* Stock Flow Visualization */}
+            <div className={`vd-flow-card ${selectedMovement.typeClass}`}>
+              <div className="vd-flow-item">
+                <span className="vd-flow-label">Previous Stock</span>
+                <span className="vd-flow-value">{previousStock.toLocaleString()}</span>
+              </div>
+              <div className="vd-flow-arrow">
+                <span className={`vd-flow-qty ${selectedMovement.typeClass}`}>
+                  {quantitySign}{Number(selectedMovement.quantity).toLocaleString()}
+                </span>
+                <ArrowRight size={20} />
+              </div>
+              <div className="vd-flow-item">
+                <span className="vd-flow-label">Current Stock</span>
+                <span className="vd-flow-value vd-flow-current">{(selectedMovement.currentStock || 0).toLocaleString()}</span>
+              </div>
+            </div>
+
+            {/* Info Cards */}
+            <div className="vd-cards-grid">
+
+              {/* Product Card */}
+              <div className="vd-info-card">
+                <div className="vd-card-header">
+                  <Package size={16} />
+                  <span>Product Information</span>
+                </div>
+                <div className="vd-card-rows">
+                  <div className="vd-card-row">
+                    <span className="vd-row-label">Product</span>
+                    <span className="vd-row-value">{selectedMovement.product}</span>
+                  </div>
+                  <div className="vd-card-row">
+                    <span className="vd-row-label">SKU</span>
+                    <span className="vd-row-value vd-mono">{selectedMovement.sku || '—'}</span>
+                  </div>
+                  <div className="vd-card-row">
+                    <span className="vd-row-label">Quantity</span>
+                    <span className={`vd-row-value vd-qty-badge ${selectedMovement.typeClass}`}>
+                      {quantitySign}{Number(selectedMovement.quantity).toLocaleString()} units
+                    </span>
+                  </div>
+                  {selectedMovement.reason && selectedMovement.reason !== '-' && (
+                    <div className="vd-card-row">
+                      <span className="vd-row-label">Reason</span>
+                      <span className="vd-row-value">{selectedMovement.reason}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Transaction Card */}
+              <div className="vd-info-card">
+                <div className="vd-card-header">
+                  <ClipboardList size={16} />
+                  <span>Transaction Details</span>
+                </div>
+                <div className="vd-card-rows">
+                  <div className="vd-card-row">
+                    <span className="vd-row-label"><User size={13} /> Performed By</span>
+                    <span className="vd-row-value">{selectedMovement.performedBy || '—'}</span>
+                  </div>
+                  <div className="vd-card-row">
+                    <span className="vd-row-label"><Calendar size={13} /> Date & Time</span>
+                    <span className="vd-row-value">{selectedMovement.date}</span>
+                  </div>
+                  <div className="vd-card-row">
+                    <span className="vd-row-label"><Hash size={13} /> Movement ID</span>
+                    <span className="vd-row-value vd-mono vd-id-text">{selectedMovement.id?.slice(-8) || '—'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Contextual Section */}
+            {selectedMovement.typeClass === 'stock-in' && (
+              <div className="vd-info-card vd-context-card">
+                <div className="vd-card-header vd-card-header-green">
+                  <Truck size={16} />
+                  <span>Supplier Information</span>
+                </div>
+                <div className="vd-card-rows">
+                  <div className="vd-card-row">
+                    <span className="vd-row-label">Supplier</span>
+                    <span className="vd-row-value">{selectedMovement.supplier || 'N/A'}</span>
+                  </div>
+                  {selectedMovement.notes && (
+                    <div className="vd-card-row vd-card-row-full">
+                      <span className="vd-row-label"><FileText size={13} /> Notes</span>
+                      <span className="vd-row-value vd-notes-text">{selectedMovement.notes}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {selectedMovement.typeClass === 'stock-out' && (
+              <div className="vd-info-card vd-context-card">
+                <div className="vd-card-header vd-card-header-red">
+                  <FileText size={16} />
+                  <span>Outgoing Details</span>
+                </div>
+                <div className="vd-card-rows">
+                  {selectedMovement.reference && (
+                    <div className="vd-card-row">
+                      <span className="vd-row-label">Reference / Invoice</span>
+                      <span className="vd-row-value vd-mono">{selectedMovement.reference}</span>
+                    </div>
+                  )}
+                  {selectedMovement.notes && (
+                    <div className="vd-card-row vd-card-row-full">
+                      <span className="vd-row-label"><FileText size={13} /> Notes</span>
+                      <span className="vd-row-value vd-notes-text">{selectedMovement.notes}</span>
+                    </div>
+                  )}
+                  {!selectedMovement.reference && !selectedMovement.notes && (
+                    <div className="vd-card-row vd-card-row-full">
+                      <span className="vd-row-value vd-empty-note">No additional details recorded</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {selectedMovement.typeClass === 'adjustment' && (
+              <div className="vd-info-card vd-context-card">
+                <div className="vd-card-header vd-card-header-amber">
+                  <AlertCircle size={16} />
+                  <span>Adjustment Details</span>
+                </div>
+                <div className="vd-card-rows">
+                  <div className="vd-card-row vd-card-row-full">
+                    <span className="vd-row-label">Reason for Adjustment</span>
+                    <span className="vd-row-value vd-notes-text">
+                      {selectedMovement.notes || selectedMovement.reason || 'No reason provided'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="sa-modal-footer">
+            <button
+              type="button"
+              className="sa-btn-cancel"
+              onClick={() => setShowViewModal(false)}
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              className={`sa-btn-submit sm-copy-btn ${copySuccess === selectedMovement.id ? 'is-copied' : ''}`}
+              onClick={() => handleCopyDetails(selectedMovement)}
+            >
+              {copySuccess === selectedMovement.id ? <Check size={16} /> : <Copy size={16} />}
+              {copySuccess === selectedMovement.id ? 'Copied!' : 'Copy Details'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="stock-management-container">
+      {/* Success Message */}
+      {successMessage && (
+        <div className="success-message-banner">
+          <Check size={18} />
+          {successMessage}
+        </div>
+      )}
+
+      {/* Page Header */}
+      <div className="stock-header">
+        <div className="stock-header-left">
+          <h1>Stock Management</h1>
+          <p>Manage stock movements, adjustments, and transfers</p>
+        </div>
+        <div className="stock-header-actions">
+          <button className="stock-action-btn export-btn" onClick={handleExportCSV}>
+            <Upload size={18} />
+            Export
+          </button>
+          <button
+            className="stock-action-btn stock-in-btn"
+            onClick={() => setShowStockInModal(true)}
+          >
+            <Plus size={18} />
+            Stock In
+          </button>
+          <button
+            className="stock-action-btn stock-out-btn"
+            onClick={() => setShowStockOutModal(true)}
+          >
+            <Minus size={18} />
+            Stock Out
+          </button>
+          <button
+            className="stock-action-btn adjustment-btn"
+            onClick={() => setShowAdjustmentModal(true)}
+          >
+            <ArrowUpDown size={18} />
+            Adjustment
+          </button>
+        </div>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="stock-stats-grid">
+        {stats.map((stat, index) => {
+          const Icon = stat.icon;
+          return (
+            <div key={index} className="stock-stat-card">
+              <div
+                className="stock-stat-icon"
+                style={{ background: stat.bgColor }}
+              >
+                <Icon size={24} color={stat.iconColor} strokeWidth={2.5} />
+              </div>
+              <div className="stock-stat-info">
+                <h3 className="stock-stat-value">{stat.title}</h3>
+                <p className="stock-stat-label">{stat.subtitle}</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Stock Movement History */}
+      <div className="stock-history-card">
+        <div className="stock-history-header">
+          <div className="history-title-wrapper">
+            <Calendar size={20} />
+            <h2 className="history-title">Stock Movement History</h2>
+            <span className="section-count-badge">{filteredMovements.length}</span>
+          </div>
+        </div>
+
+        <div className="stock-tabs-row">
+          <div className="stock-tabs">
+            <button
+              className={`stock-tab ${activeTab === 'all' ? 'active' : ''}`}
+              onClick={() => setActiveTab('all')}
+            >
+              All Movements
+            </button>
+            <button
+              className={`stock-tab ${activeTab === 'stock-in' ? 'active' : ''}`}
+              onClick={() => setActiveTab('stock-in')}
+            >
+              Stock In
+            </button>
+            <button
+              className={`stock-tab ${activeTab === 'stock-out' ? 'active' : ''}`}
+              onClick={() => setActiveTab('stock-out')}
+            >
+              Stock Out
+            </button>
+            <button
+              className={`stock-tab ${
+                activeTab === 'adjustments' ? 'active' : ''
+              }`}
+              onClick={() => setActiveTab('adjustments')}
+            >
+              Adjustments
+            </button>
+          </div>
+
+          <div className="history-actions">
+            <div className="search-wrapper">
+              <Search className="search-icon" size={18} />
+              <input
+                type="text"
+                placeholder="Search movements..."
+                className="search-input"
+                value={searchInput}
+                onChange={(e) => setSearchInput(sanitizeSearchInput(e.target.value))}
+                maxLength={SEARCH_MAX_LENGTH}
+              />
+              {searchInput && (
+                <button
+                  className="clear-btn"
+                  onClick={() => { setSearchInput(''); setSearchQuery(''); }}
+                  aria-label="Clear search"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+            <div className="inline-filters">
+              <div className="filter-dropdown-container">
+                <button
+                  className={`filter-dropdown-btn ${(filterDateRange !== 'all' || showDateDropdown) ? 'active' : ''}`}
+                  onClick={() => {
+                    setShowDateDropdown(!showDateDropdown);
+                    setShowTypeDropdown(false);
+                  }}
+                >
+                  <span>{filterDateRange === 'all' ? 'All Dates' : (
+                    filterDateRange === 'today' ? 'Today' : filterDateRange === 'last7' ? 'Last 7 Days' : 'This Month')
+                  }</span>
+                  <ChevronDown size={16} className="chevron-icon" />
+                </button>
+                {showDateDropdown && (
+                  <div className="filter-dropdown-menu">
+                    {['All Dates', 'Today', 'Last 7 Days', 'This Month'].map((opt, i) => (
+                      <button
+                        key={i}
+                        className={`filter-dropdown-item ${((opt === 'All Dates' && filterDateRange === 'all') ||
+                          (opt === 'Today' && filterDateRange === 'today') ||
+                          (opt === 'Last 7 Days' && filterDateRange === 'last7') ||
+                          (opt === 'This Month' && filterDateRange === 'thisMonth')) ? 'active' : ''}`}
+                        onClick={() => {
+                          const val = opt === 'All Dates' ? 'all' : opt === 'Today' ? 'today' : opt === 'Last 7 Days' ? 'last7' : 'thisMonth';
+                          setFilterDateRange(val);
+                          setShowDateDropdown(false);
+                        }}
+                      >
+                        {((opt === 'All Dates' && filterDateRange === 'all') ||
+                          (opt === 'Today' && filterDateRange === 'today') ||
+                          (opt === 'Last 7 Days' && filterDateRange === 'last7') ||
+                          (opt === 'This Month' && filterDateRange === 'thisMonth')) ? (
+                          <span className="checkmark">✓</span>
+                        ) : null}
+                        <span>{opt}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="filter-dropdown-container">
+                <button
+                  className={`filter-dropdown-btn ${(filterType !== 'all' || showTypeDropdown) ? 'active' : ''}`}
+                  onClick={() => {
+                    setShowTypeDropdown(!showTypeDropdown);
+                    setShowDateDropdown(false);
+                  }}
+                >
+                  <span>{filterType === 'all' ? 'All Types' : (
+                    filterType === 'stock-in' ? 'Stock In' : filterType === 'stock-out' ? 'Stock Out' : 'Adjustment')
+                  }</span>
+                  <ChevronDown size={16} className="chevron-icon" />
+                </button>
+                {showTypeDropdown && (
+                  <div className="filter-dropdown-menu">
+                    {['All Types', 'Stock In', 'Stock Out', 'Adjustment'].map((opt, i) => (
+                      <button
+                        key={i}
+                        className={`filter-dropdown-item ${((opt === 'All Types' && filterType === 'all') ||
+                          (opt === 'Stock In' && filterType === 'stock-in') ||
+                          (opt === 'Stock Out' && filterType === 'stock-out') ||
+                          (opt === 'Adjustment' && filterType === 'adjustment')) ? 'active' : ''}`}
+                        onClick={() => {
+                          const val = opt === 'All Types' ? 'all' : opt === 'Stock In' ? 'stock-in' : opt === 'Stock Out' ? 'stock-out' : 'adjustment';
+                          setFilterType(val);
+                          setActiveTab('all');
+                          setShowTypeDropdown(false);
+                        }}
+                      >
+                        {((opt === 'All Types' && filterType === 'all') ||
+                          (opt === 'Stock In' && filterType === 'stock-in') ||
+                          (opt === 'Stock Out' && filterType === 'stock-out') ||
+                          (opt === 'Adjustment' && filterType === 'adjustment')) ? (
+                          <span className="checkmark">✓</span>
+                        ) : null}
+                        <span>{opt}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Table - Desktop */}
+        <div className="stock-table-wrapper desktop-view">
+          <table className="stock-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Product</th>
+                <th>Quantity</th>
+                <th>Reason</th>
+                <th>Performed By</th>
+                <th>Date & Time</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedMovements.length > 0 ? (
+                paginatedMovements.map((movement) => {
+                  const Icon = movement.icon;
+                  return (
+                    <tr key={movement.id}>
+                      <td>
+                        <span className={`type-badge ${movement.typeClass}`}>
+                          <Icon size={14} />
+                          {movement.type}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="product-name">{movement.product}</div>
+                      </td>
+                      <td>
+                        <span
+                          className={`quantity-value ${
+                            movement.typeClass === 'stock-in'
+                              ? 'positive'
+                              : movement.typeClass === 'stock-out'
+                              ? 'negative'
+                              : 'adjustment'
+                          }`}
+                        >
+                          {movement.typeClass === 'stock-in' ? '+' : '-'}
+                          {movement.quantity}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="reason-text">{movement.reason}</span>
+                      </td>
+                      <td>
+                        <span className="performer-text">
+                          {movement.performedBy}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="date-text">{movement.date}</span>
+                      </td>
+                      <td className="action-cell">
+                        <button
+                          className="stock-action-icon"
+                          title="View details"
+                          onClick={() => handleViewMovement(movement)}
+                        >
+                          <Eye size={16} />
+                        </button>
+                        {/* copy action removed (keeps View details only) */}
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan="7" className="empty-state">
+                    No stock movements found matching your search
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile Cards */}
+        {paginatedMovements.length > 0 ? (
+          <div className="stock-mobile-list mobile-view">
+            {paginatedMovements.map((movement) => {
+              const Icon = movement.icon;
+              return (
+                <div key={movement.id} className="stock-mobile-card">
+                  <div className="stock-mobile-header">
+                    <span className={`type-badge ${movement.typeClass}`}>
+                      <Icon size={14} />
+                      {movement.type}
+                    </span>
+                    <span className="date-text">{movement.date}</span>
+                  </div>
+                  <div className="stock-mobile-body">
+                    <div className="stock-mobile-row">
+                      <span className="stock-mobile-label">Product</span>
+                      <span className="stock-mobile-value">{movement.product}</span>
+                    </div>
+                    <div className="stock-mobile-row">
+                      <span className="stock-mobile-label">Quantity</span>
+                      <span
+                        className={`quantity-value ${
+                          movement.typeClass === 'stock-in'
+                            ? 'positive'
+                            : movement.typeClass === 'stock-out'
+                            ? 'negative'
+                            : 'adjustment'
+                        }`}
+                      >
+                        {movement.typeClass === 'stock-in' ? '+' : '-'}
+                        {movement.quantity}
+                      </span>
+                    </div>
+                    {movement.reason && (
+                      <div className="stock-mobile-row">
+                        <span className="stock-mobile-label">Reason</span>
+                        <span className="stock-mobile-value">{movement.reason}</span>
+                      </div>
+                    )}
+                    {movement.performedBy && (
+                      <div className="stock-mobile-row">
+                        <span className="stock-mobile-label">Performed By</span>
+                        <span className="stock-mobile-value">{movement.performedBy}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="stock-mobile-actions">
+                    <button
+                      type="button"
+                      className="stock-mobile-btn"
+                      onClick={() => handleViewMovement(movement)}
+                    >
+                      <Eye size={14} />
+                      View
+                    </button>
+                    {/* mobile copy action removed (keeps View only) */}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="empty-state mobile-view">
+            No stock movements found matching your search
+          </div>
+        )}
+
+        {/* Pagination */}
+        {filteredMovements.length > 0 && (
+          <div className="st-pagination">
+            <span className="st-pagination-info">
+              Showing <strong>{startIndex + 1}-{Math.min(startIndex + pageSize, filteredMovements.length)}</strong> of <strong>{filteredMovements.length}</strong>
+            </span>
+            <div className="st-pagination-controls">
+              <button
+                type="button"
+                className="st-page-btn"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safePage === 1}
+              >
+                <ChevronDown size={16} className="st-chevron-left" />
+                Prev
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
+                Math.max(0, safePage - 3),
+                Math.min(totalPages, safePage + 2)
+              ).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  className={`st-page-num ${page === safePage ? 'active' : ''}`}
+                  onClick={() => setCurrentPage(page)}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="st-page-btn"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage === totalPages}
+              >
+                Next
+                <ChevronDown size={16} className="st-chevron-right" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* View Movement Modal */}
+      {showViewModal && <ViewMovementModal />}
+
+      {/* Adjustment Modal */}
+      {showAdjustmentModal && (
+        <div className="um-modal-overlay" onClick={handleCloseAdjustmentModal}>
+          <div className="sa-modal" onClick={e => e.stopPropagation()}>
+            <div className="sa-modal-header">
+              <div className="sa-modal-header-left">
+                <div className="sa-modal-icon">
+                  <RefreshCw size={22} />
+                </div>
+                <div>
+                  <h2 className="sa-modal-title">Stock Adjustment</h2>
+                  <p className="sa-modal-subtitle">Adjust stock quantity for inventory corrections</p>
+                </div>
+              </div>
+              <button className="modal-close-btn5" onClick={handleCloseAdjustmentModal} title="Close">
+                <X size={20} />
+              </button>
+            </div>
+            <form className="sa-modal-body" onSubmit={handleAdjustmentSubmit}>
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Package size={14} />
+                  <span>Inventory Details</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Product <span className="sa-required">*</span></label>
+                  <div className="filter-dropdown-container" ref={dropdownRef}>
+                    <button type="button" className={`filter-dropdown-btn ${(adjustmentForm.product || showAdjProductDD) ? 'active' : ''}`} onClick={() => { setShowAdjProductDD(!showAdjProductDD); setShowAdjTypeDD(false); }}>
+                      <span>{adjustmentForm.product ? getProductName(adjustmentForm.product) : 'Select a product'}</span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showAdjProductDD && (
+                      <div className="filter-dropdown-menu">
+                        {productsList.map(product => (
+                          <button key={product._id} type="button" className={`filter-dropdown-item ${adjustmentForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, adjustmentForm, setAdjustmentForm); setShowAdjProductDD(false); }}>
+                            {adjustmentForm.product === product._id && <span className="checkmark">✓</span>}
+                            <span>{product.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <ArrowUpDown size={14} />
+                  <span>Adjustment and Notes</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Adjustment Type <span className="sa-required">*</span></label>
+                  <div className="filter-dropdown-container">
+                    <button type="button" className={`filter-dropdown-btn ${(adjustmentForm.adjustmentType || showAdjTypeDD) ? 'active' : ''}`} onClick={() => { setShowAdjTypeDD(!showAdjTypeDD); setShowAdjProductDD(false); }}>
+                      <span>{adjustmentForm.adjustmentType === 'increase' ? 'Increase Stock' : adjustmentForm.adjustmentType === 'decrease' ? 'Decrease Stock' : 'Select adjustment type'}</span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showAdjTypeDD && (
+                      <div className="filter-dropdown-menu">
+                        {[{ value: 'increase', label: 'Increase Stock' }, { value: 'decrease', label: 'Decrease Stock' }].map(opt => (
+                          <button key={opt.value} type="button" className={`filter-dropdown-item ${adjustmentForm.adjustmentType === opt.value ? 'active' : ''}`} onClick={() => { handleInputChange('adjustmentType', opt.value, adjustmentForm, setAdjustmentForm); setShowAdjTypeDD(false); }}>
+                            {adjustmentForm.adjustmentType === opt.value && <span className="checkmark">✓</span>}
+                            <span>{opt.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Quantity <span className="sa-required">*</span></label>
+                  <input
+                    type="number"
+                    className="sa-form-input stock-form-input"
+                    placeholder={adjustmentForm.product ? (adjustmentForm.adjustmentType === 'increase' ? 'Max: 99,999' : `Max: ${getProductStock(adjustmentForm.product)}`) : 'Select a product first'}
+                    value={adjustmentForm.quantity}
+                    onChange={e => handleInputChange('quantity', e.target.value, adjustmentForm, setAdjustmentForm, adjustmentForm.adjustmentType === 'increase' ? 99999 : (adjustmentForm.product ? getProductStock(adjustmentForm.product) : 99999))}
+                    required
+                    min="1"
+                    max={adjustmentForm.adjustmentType === 'increase' ? 99999 : (adjustmentForm.product ? getProductStock(adjustmentForm.product) : 99999)}
+                    disabled={!adjustmentForm.product || (adjustmentForm.adjustmentType === 'decrease' && adjustmentForm.product && getProductStock(adjustmentForm.product) <= 0)}
+                  />
+                  {adjustmentForm.product && <span className="stock-qty-hint">Available stock: {getProductStock(adjustmentForm.product)}</span>}
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Reason <span className="sa-required">*</span></label>
+                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Explain the reason for this adjustment..." value={adjustmentForm.reason} onChange={e => handleInputChange('reason', e.target.value, adjustmentForm, setAdjustmentForm)} required rows="4"></textarea>
+                </div>
+              </div>
+              <div className="sa-modal-footer">
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseAdjustmentModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-btn-submit">
+                  <RefreshCw size={16} />
+                  Save Adjustment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Stock In Modal */}
+      {showStockInModal && (
+        <div className="um-modal-overlay" onClick={handleCloseStockInModal}>
+          <div className="sa-modal" onClick={e => e.stopPropagation()}>
+            <div className="sa-modal-header">
+              <div className="sa-modal-header-left">
+                <div className="sa-modal-icon">
+                  <Plus size={22} />
+                </div>
+                <div>
+                  <h2 className="sa-modal-title">Stock In</h2>
+                  <p className="sa-modal-subtitle">Record new stock received from supplier</p>
+                </div>
+              </div>
+              <button className="modal-close-btn5" onClick={handleCloseStockInModal} title="Close">
+                <X size={20} />
+              </button>
+            </div>
+            <form className="sa-modal-body" onSubmit={handleStockInSubmit}>
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Package size={14} />
+                  <span>Inventory Details</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Product <span className="sa-required">*</span></label>
+                  <div className="filter-dropdown-container">
+                    <button type="button" className={`filter-dropdown-btn ${(stockInForm.product || showSIProductDD) ? 'active' : ''}`} onClick={() => { setShowSIProductDD(!showSIProductDD); setShowSISupplierDD(false); }}>
+                      <span>{stockInForm.product ? getProductName(stockInForm.product) : 'Select a product'}</span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showSIProductDD && (
+                      <div className="filter-dropdown-menu">
+                        {productsList.map(product => (
+                          <button key={product._id} type="button" className={`filter-dropdown-item ${stockInForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, stockInForm, setStockInForm); setShowSIProductDD(false); }}>
+                            {stockInForm.product === product._id && <span className="checkmark">✓</span>}
+                            <span>{product.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Quantity <span className="sa-required">*</span></label>
+                  <input type="number" className="sa-form-input stock-form-input" placeholder={stockInForm.product ? 'Max: 99,999' : 'Select a product first'} value={stockInForm.quantity} onChange={e => handleInputChange('quantity', e.target.value, stockInForm, setStockInForm, 99999)} required min="1" max={99999} disabled={!stockInForm.product} />
+                  {stockInForm.product && <span className="stock-qty-hint">Available stock: {getProductStock(stockInForm.product)}</span>}
+                </div>
+              </div>
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Truck size={14} />
+                  <span>Supplier and Notes</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Supplier</label>
+                  <div className="filter-dropdown-container">
+                    <button type="button" className={`filter-dropdown-btn ${(stockInForm.supplier || showSISupplierDD) ? 'active' : ''} ${!stockInSupplierOptions.length ? 'disabled' : ''}`} onClick={() => { if (stockInSupplierOptions.length) { setShowSISupplierDD(!showSISupplierDD); setShowSIProductDD(false); } }} disabled={!stockInSupplierOptions.length}>
+                      <span>{stockInForm.supplier || (stockInSupplierOptions.length ? 'Select supplier' : 'No suppliers available')}</span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showSISupplierDD && (
+                      <div className="filter-dropdown-menu">
+                        {stockInSupplierOptions.map(supplier => (
+                          <button key={supplier} type="button" className={`filter-dropdown-item ${stockInForm.supplier === supplier ? 'active' : ''}`} onClick={() => { handleInputChange('supplier', supplier, stockInForm, setStockInForm); setShowSISupplierDD(false); }}>
+                            {stockInForm.supplier === supplier && <span className="checkmark">✓</span>}
+                            <span>{supplier}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Notes</label>
+                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add any notes about this stock receipt..." value={stockInForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockInForm, setStockInForm)} rows="3"></textarea>
+                </div>
+              </div>
+              <div className="sa-modal-footer">
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseStockInModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-btn-submit">
+                  <Plus size={16} />
+                  Receive Stock
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Stock Out Modal */}
+      {showStockOutModal && (
+        <div className="um-modal-overlay" onClick={handleCloseStockOutModal}>
+          <div className="sa-modal" onClick={e => e.stopPropagation()}>
+            <div className="sa-modal-header">
+              <div className="sa-modal-header-left">
+                <div className="sa-modal-icon">
+                  <Minus size={22} />
+                </div>
+                <div>
+                  <h2 className="sa-modal-title">Stock Out</h2>
+                  <p className="sa-modal-subtitle">Record stock released or sold</p>
+                </div>
+              </div>
+              <button className="modal-close-btn5" onClick={handleCloseStockOutModal} title="Close">
+                <X size={20} />
+              </button>
+            </div>
+            <form className="sa-modal-body" onSubmit={handleStockOutSubmit}>
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <Package size={14} />
+                  <span>Inventory Details</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Product <span className="sa-required">*</span></label>
+                  <div className="filter-dropdown-container">
+                    <button type="button" className={`filter-dropdown-btn ${(stockOutForm.product || showSOProductDD) ? 'active' : ''}`} onClick={() => { setShowSOProductDD(!showSOProductDD); setShowSOReasonDD(false); }}>
+                      <span>{stockOutForm.product ? getProductName(stockOutForm.product) : 'Select a product'}</span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showSOProductDD && (
+                      <div className="filter-dropdown-menu">
+                        {productsList.map(product => (
+                          <button key={product._id} type="button" className={`filter-dropdown-item ${stockOutForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, stockOutForm, setStockOutForm); setShowSOProductDD(false); }}>
+                            {stockOutForm.product === product._id && <span className="checkmark">✓</span>}
+                            <span>{product.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Quantity <span className="sa-required">*</span></label>
+                  <input
+                    type="number"
+                    className="sa-form-input stock-form-input"
+                    placeholder={stockOutForm.product ? `Max: ${getProductStock(stockOutForm.product)}` : 'Select a product first'}
+                    value={stockOutForm.quantity}
+                    onChange={e => handleInputChange('quantity', e.target.value, stockOutForm, setStockOutForm, stockOutForm.product ? getProductStock(stockOutForm.product) : 99999)}
+                    required
+                    min="1"
+                    max={stockOutForm.product ? getProductStock(stockOutForm.product) : 99999}
+                    disabled={!stockOutForm.product || (stockOutForm.product && getProductStock(stockOutForm.product) <= 0)}
+                  />
+                  {stockOutForm.product && <span className="stock-qty-hint">Available stock: {getProductStock(stockOutForm.product)}</span>}
+                </div>
+              </div>
+              <div className="sa-section">
+                <div className="sa-section-label">
+                  <ClipboardList size={14} />
+                  <span>Release Details</span>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Reason <span className="sa-required">*</span></label>
+                  <div className="filter-dropdown-container">
+                    <button type="button" className={`filter-dropdown-btn ${(stockOutForm.reason || showSOReasonDD) ? 'active' : ''}`} onClick={() => { setShowSOReasonDD(!showSOReasonDD); setShowSOProductDD(false); }}>
+                      <span>{stockOutForm.reason || 'Select reason'}</span>
+                      <ChevronDown size={16} className="chevron-icon" />
+                    </button>
+                    {showSOReasonDD && (
+                      <div className="filter-dropdown-menu">
+                        {['Sale', 'Return', 'Damage', 'Transfer', 'Expired'].map(reason => (
+                          <button key={reason} type="button" className={`filter-dropdown-item ${stockOutForm.reason === reason ? 'active' : ''}`} onClick={() => { handleInputChange('reason', reason, stockOutForm, setStockOutForm); setShowSOReasonDD(false); }}>
+                            {stockOutForm.reason === reason && <span className="checkmark">✓</span>}
+                            <span>{reason}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="sa-form-group">
+                  <label className="sa-form-label">Notes</label>
+                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add any notes about this stock release..." value={stockOutForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockOutForm, setStockOutForm)} rows="3"></textarea>
+                </div>
+              </div>
+              <div className="sa-modal-footer">
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseStockOutModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="sa-btn-submit">
+                  <Minus size={16} />
+                  Release Stock
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default StockManagement;
