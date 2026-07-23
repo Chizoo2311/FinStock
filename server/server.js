@@ -10,7 +10,9 @@ const mongoSanitize = require('express-mongo-sanitize');
 const crypto = require('crypto');
 const winston = require('winston');
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '.env') });
+if (process.env.NODE_ENV !== 'production') {
+  require('dotenv').config({ path: path.join(__dirname, '.env') });
+}
 
 // Import utilities
 const { validateEnv } = require('./utils/env');
