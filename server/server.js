@@ -1,4 +1,5 @@
 // server.js - Main API Server
+const fs = require('fs');
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -373,6 +374,22 @@ app.use('/api/audit-log', auditLogRoutes);
 
 // Insights Routes (Agentic AI)
 app.use('/api/insights', insightsRoutes); // ✅ Added AI Insights endpoint
+
+// Serve the built client in production so the app can be opened from one public URL.
+const clientBuildDir = path.join(__dirname, '../client/dist');
+const clientIndexFile = path.join(clientBuildDir, 'index.html');
+
+if (fs.existsSync(clientIndexFile)) {
+  app.use(express.static(clientBuildDir));
+
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) {
+      return next();
+    }
+
+    return res.sendFile(clientIndexFile);
+  });
+}
 
 // ===== HEALTH CHECK =====
 app.get('/api/health', (req, res) => {
