@@ -382,13 +382,26 @@ const clientBuildDir = path.join(__dirname, '../client/dist');
 const clientIndexFile = path.join(clientBuildDir, 'index.html');
 
 if (fs.existsSync(clientIndexFile)) {
-  app.use(express.static(clientBuildDir));
+  app.use(express.static(clientBuildDir, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+      } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    }
+  }));
 
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) {
       return next();
     }
 
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     return res.sendFile(clientIndexFile);
   });
 }
