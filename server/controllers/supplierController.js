@@ -6,6 +6,41 @@ const { logSuspicious } = require('../utils/suspicious');
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTACT_PERSON_REGEX = /^[A-Za-z\s]+$/;
 const PHONE_REGEX = /^\d{1,15}$/;
+const MAX_SUPPLIER_CATEGORY_LENGTH = 64;
+const OTHER_SUPPLIER_CATEGORY_OPTION = 'Other';
+
+const normalizeSupplierCategories = (categories) => {
+  if (!Array.isArray(categories)) {
+    return [];
+  }
+
+  const normalized = [];
+  const seen = new Set();
+
+  categories.forEach((category) => {
+    const trimmedCategory = String(category || '').trim();
+    const lookupKey = trimmedCategory.toLowerCase();
+
+    if (
+      !trimmedCategory
+      || trimmedCategory === OTHER_SUPPLIER_CATEGORY_OPTION
+      || trimmedCategory.length > MAX_SUPPLIER_CATEGORY_LENGTH
+      || seen.has(lookupKey)
+    ) {
+      return;
+    }
+
+    seen.add(lookupKey);
+    normalized.push(trimmedCategory);
+  });
+
+  return normalized;
+};
+
+const hasInvalidSupplierCategory = (categories) => (
+  Array.isArray(categories)
+  && categories.some((category) => String(category || '').trim().length > MAX_SUPPLIER_CATEGORY_LENGTH)
+);
 
 const findDuplicateSupplier = async ({ userId, email, phone, excludeId }) => {
   const orConditions = [];
@@ -137,6 +172,9 @@ const createSupplier = async (req, res, next) => {
     if (notes?.trim()?.length > 500) {
       return res.status(400).json({ message: 'Additional notes must be 500 characters or less' });
     }
+    if (hasInvalidSupplierCategory(categories)) {
+      return res.status(400).json({ message: 'Supplied categories must be 64 characters or less' });
+    }
     if (!EMAIL_REGEX.test(email.trim())) {
       return res.status(400).json({ message: 'Please enter a valid email address' });
     }
@@ -163,7 +201,7 @@ const createSupplier = async (req, res, next) => {
       phone: normalizedPhone,
       email: normalizedEmail,
       address: address?.trim() || '',
-      categories: Array.isArray(categories) ? categories : [],
+      categories: normalizeSupplierCategories(categories),
       notes: notes?.trim() || '',
       status: status === 'Inactive' ? 'Inactive' : 'Active',
       userId: req.user.effectiveUserId
@@ -271,6 +309,10 @@ const updateSupplier = async (req, res, next) => {
       return res.status(400).json({ message: 'Additional notes must be 500 characters or less' });
     }
 
+    if (hasInvalidSupplierCategory(categories)) {
+      return res.status(400).json({ message: 'Supplied categories must be 64 characters or less' });
+    }
+
     const normalizedEmail = email !== undefined ? email.trim().toLowerCase() : supplier.email;
     const normalizedPhone = phone !== undefined ? phone.trim() : supplier.phone;
     const duplicateSupplier = await findDuplicateSupplier({
@@ -293,7 +335,7 @@ const updateSupplier = async (req, res, next) => {
     if (phone !== undefined) supplier.phone = normalizedPhone;
     if (email !== undefined) supplier.email = normalizedEmail;
     if (address !== undefined) supplier.address = address.trim();
-    if (categories !== undefined) supplier.categories = Array.isArray(categories) ? categories : [];
+    if (categories !== undefined) supplier.categories = normalizeSupplierCategories(categories);
     if (notes !== undefined) supplier.notes = notes.trim();
     if (status !== undefined) supplier.status = status === 'Inactive' ? 'Inactive' : 'Active';
 

@@ -34,6 +34,9 @@ import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '..
 // Make sure to import your CSS file with the correct path
 // import '../CSS/StockManagement.css';
 
+const STOCK_OUT_REASON_OPTIONS = ['Sale', 'Return', 'Damage', 'Transfer', 'Expired', 'Other'];
+const STOCK_OUT_OTHER_REASON_MAX_LENGTH = 120;
+
 const StockManagement = () => {
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -80,6 +83,7 @@ const StockManagement = () => {
     product: '',
     quantity: '',
     reason: '',
+    customReason: '',
     reference: '',
     notes: '',
   });
@@ -430,10 +434,20 @@ const StockManagement = () => {
   // Handle stock out submission
   const handleStockOutSubmit = async (e) => {
     e.preventDefault();
+    const stockOutReason = stockOutForm.reason === 'Other'
+      ? stockOutForm.customReason.trim()
+      : stockOutForm.reason;
+
     if (!stockOutForm.product || !stockOutForm.quantity || !stockOutForm.reason) {
       notify.warning('Please fill in all required fields');
       return;
     }
+
+    if (stockOutForm.reason === 'Other' && !stockOutReason) {
+      notify.warning('Please enter the other reason for this stock out.');
+      return;
+    }
+
     const prod = productsList.find((p) => p._id === stockOutForm.product);
     if (!prod) {
       notify.error('Selected product not found');
@@ -468,7 +482,7 @@ const StockManagement = () => {
         product: prod._id,
         type: 'Stock Out',
         quantity: qty,
-        reason: stockOutForm.reason,
+        reason: stockOutReason,
         reference: stockOutForm.reference || '',
         notes: stockOutForm.notes || '',
         currentStock: updated.stock
@@ -481,7 +495,7 @@ const StockManagement = () => {
         product: created.product?.name || updated.name,
         sku: created.product?.sku || updated.sku || prod.sku,
         quantity: created.quantity,
-        reason: created.reason || stockOutForm.reason || '-',
+        reason: created.reason || stockOutReason || '-',
         performedBy: created.performedBy || '',
         date: new Date(created.date).toLocaleString(),
         rawDate: created.date,
@@ -496,7 +510,7 @@ const StockManagement = () => {
       setSuccessMessage('Stock released successfully!');
       setTimeout(() => setSuccessMessage(''), 3000);
       setShowStockOutModal(false);
-      setStockOutForm({ product: '', quantity: '', reason: '', reference: '', notes: '' });
+      setStockOutForm({ product: '', quantity: '', reason: '', customReason: '', reference: '', notes: '' });
     } catch (err) {
       console.error('Error releasing stock', err);
       notify.error(err.response?.data?.message || 'Failed to release stock');
@@ -609,6 +623,13 @@ const StockManagement = () => {
         : selectedMovement.currentStock || 0;
 
     const quantitySign = selectedMovement.typeClass === 'stock-in' ? '+' : '-';
+    const movementNotes = String(
+      selectedMovement.notes
+      || selectedMovement.note
+      || selectedMovement.description
+      || ''
+    ).trim();
+    const movementReference = String(selectedMovement.reference || '').trim();
 
     return (
       <div className="um-modal-overlay" onClick={() => setShowViewModal(false)}>
@@ -720,12 +741,12 @@ const StockManagement = () => {
                     <span className="vd-row-label">Supplier</span>
                     <span className="vd-row-value">{selectedMovement.supplier || 'N/A'}</span>
                   </div>
-                  {selectedMovement.notes && (
-                    <div className="vd-card-row vd-card-row-full">
-                      <span className="vd-row-label"><FileText size={13} /> Notes</span>
-                      <span className="vd-row-value vd-notes-text">{selectedMovement.notes}</span>
+                  <div className="sm-detail-notes-row">
+                    <span className="sm-detail-notes-label"><FileText size={13} /> Notes</span>
+                    <div className={`sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
+                      {movementNotes || 'No notes recorded'}
                     </div>
-                  )}
+                  </div>
                 </div>
               </div>
             )}
@@ -737,23 +758,18 @@ const StockManagement = () => {
                   <span>Outgoing Details</span>
                 </div>
                 <div className="vd-card-rows">
-                  {selectedMovement.reference && (
+                  {movementReference && (
                     <div className="vd-card-row">
                       <span className="vd-row-label">Reference / Invoice</span>
-                      <span className="vd-row-value vd-mono">{selectedMovement.reference}</span>
+                      <span className="vd-row-value vd-mono">{movementReference}</span>
                     </div>
                   )}
-                  {selectedMovement.notes && (
-                    <div className="vd-card-row vd-card-row-full">
-                      <span className="vd-row-label"><FileText size={13} /> Notes</span>
-                      <span className="vd-row-value vd-notes-text">{selectedMovement.notes}</span>
+                  <div className="sm-detail-notes-row">
+                    <span className="sm-detail-notes-label"><FileText size={13} /> Notes</span>
+                    <div className={`sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
+                      {movementNotes || 'No notes recorded'}
                     </div>
-                  )}
-                  {!selectedMovement.reference && !selectedMovement.notes && (
-                    <div className="vd-card-row vd-card-row-full">
-                      <span className="vd-row-value vd-empty-note">No additional details recorded</span>
-                    </div>
-                  )}
+                  </div>
                 </div>
               </div>
             )}
@@ -1466,13 +1482,13 @@ const StockManagement = () => {
                   <label className="sa-form-label">Reason <span className="sa-required">*</span></label>
                   <div className="filter-dropdown-container">
                     <button type="button" className={`filter-dropdown-btn ${(stockOutForm.reason || showSOReasonDD) ? 'active' : ''}`} onClick={() => { setShowSOReasonDD(!showSOReasonDD); setShowSOProductDD(false); }}>
-                      <span>{stockOutForm.reason || 'Select reason'}</span>
+                      <span>{stockOutForm.reason === 'Other' && stockOutForm.customReason.trim() ? stockOutForm.customReason.trim() : stockOutForm.reason || 'Select reason'}</span>
                       <ChevronDown size={16} className="chevron-icon" />
                     </button>
                     {showSOReasonDD && (
                       <div className="filter-dropdown-menu">
-                        {['Sale', 'Return', 'Damage', 'Transfer', 'Expired'].map(reason => (
-                          <button key={reason} type="button" className={`filter-dropdown-item ${stockOutForm.reason === reason ? 'active' : ''}`} onClick={() => { handleInputChange('reason', reason, stockOutForm, setStockOutForm); setShowSOReasonDD(false); }}>
+                        {STOCK_OUT_REASON_OPTIONS.map(reason => (
+                          <button key={reason} type="button" className={`filter-dropdown-item ${stockOutForm.reason === reason ? 'active' : ''}`} onClick={() => { setStockOutForm((prev) => ({ ...prev, reason, customReason: reason === 'Other' ? prev.customReason : '' })); setShowSOReasonDD(false); }}>
                             {stockOutForm.reason === reason && <span className="checkmark">✓</span>}
                             <span>{reason}</span>
                           </button>
@@ -1481,6 +1497,26 @@ const StockManagement = () => {
                     )}
                   </div>
                 </div>
+                {stockOutForm.reason === 'Other' && (
+                  <div className="sa-form-group stock-other-reason-group">
+                    <label className="sa-form-label">Other Reason <span className="sa-required">*</span></label>
+                    <input
+                      type="text"
+                      className="sa-form-input stock-form-input"
+                      placeholder="Enter reason"
+                      value={stockOutForm.customReason}
+                      onChange={(e) => setStockOutForm((prev) => ({
+                        ...prev,
+                        customReason: e.target.value.slice(0, STOCK_OUT_OTHER_REASON_MAX_LENGTH)
+                      }))}
+                      maxLength={STOCK_OUT_OTHER_REASON_MAX_LENGTH}
+                      required
+                    />
+                    <span className="stock-other-reason-hint">
+                      {stockOutForm.customReason.length}/{STOCK_OUT_OTHER_REASON_MAX_LENGTH} characters
+                    </span>
+                  </div>
+                )}
                 <div className="sa-form-group">
                   <label className="sa-form-label">Notes</label>
                   <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add any notes about this stock release..." value={stockOutForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockOutForm, setStockOutForm)} rows="3"></textarea>

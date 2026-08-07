@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, Mail, ShieldCheck, Lock } from 'lucide-react';
+import { ArrowLeft, BarChart3, Box, CheckCircle2, Eye, EyeOff, Mail, ShieldCheck, Lock } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
 import './ForgotPassword.css';
@@ -147,18 +147,49 @@ export default function ForgotPassword() {
       <div className="forgot-left-panel">
         <div className="forgot-left-shell">
           <div className="forgot-left-content">
-            <div className="forgot-logo-wrap">
-              <img src={logo} alt="David Home Finishing Center" className="forgot-logo" />
+            <div className="forgot-brand-row">
+              <div className="forgot-logo-wrap">
+                <img src={logo} alt="David Home Finishing Center logo" className="forgot-logo" />
+              </div>
+              <div>
+                <p className="forgot-brand-name">David Home Finishing Center</p>
+                <p className="forgot-brand-system">Inventory &amp; Sales System</p>
+              </div>
             </div>
+
+            <div className="forgot-system-pill">
+              <span className="forgot-pill-dot" />
+              <span>Inventory &amp; Sales System</span>
+            </div>
+
             <h1 className="forgot-left-title">
-              <span className="forgot-title-line">Smart Inventory</span>
-              <span className="forgot-title-line forgot-title-line-accent">&amp; Sales</span>
-              <span className="forgot-title-line">Management</span>
+              <span>Your </span>
+              <span className="forgot-title-blue">Inventory</span>
+              <span> &amp; </span>
+              <span className="forgot-title-gold">Sales</span>
+              <span className="forgot-title-line">Dashboard</span>
             </h1>
+
             <p className="forgot-left-subtitle">
-              Streamline your home finishing business with real-time inventory tracking,
-              sales analytics, and team management all in one place.
+              Reset your password and get back to monitoring stock, tracking sales,
+              and keeping David Home Finishing Center running smoothly.
             </p>
+
+            <div className="forgot-feature-list">
+              <div className="forgot-feature-item">
+                <span className="forgot-feature-icon"><Box size={19} /></span>
+                <span>Live inventory tracking</span>
+              </div>
+              <div className="forgot-feature-item">
+                <span className="forgot-feature-icon"><BarChart3 size={19} /></span>
+                <span>Real-time sales reports</span>
+              </div>
+              <div className="forgot-feature-item">
+                <span className="forgot-feature-icon"><CheckCircle2 size={19} /></span>
+                <span>Admin &amp; employee access</span>
+              </div>
+            </div>
+
             <p className="forgot-left-copy">© 2026 David Home Finishing Center. All rights reserved.</p>
           </div>
         </div>

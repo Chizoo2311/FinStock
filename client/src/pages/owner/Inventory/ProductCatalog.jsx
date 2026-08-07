@@ -18,6 +18,7 @@ import {
   CheckCircle,
   Info
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { productAPI, supplierAPI } from '../../../services/api';
 import { confirmAction, notify } from '../../../services/notify';
 import '../CSS/ProductCatalog.css';
@@ -51,6 +52,7 @@ const PRODUCT_NAME_REGEX = /^[A-Za-z0-9\s]+$/;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 const ProductCatalog = () => {
+  const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState(null);
   const productMenuRefs = useRef({});
   const [searchQuery, setSearchQuery] = useState('');
@@ -2278,12 +2280,23 @@ const ProductCatalog = () => {
       <h3 className="wizard-content-title">Supplier</h3>
       {(() => {
         const selectedSuppliers = Array.isArray(formData.suppliers) ? formData.suppliers : [];
+        const getSupplierName = (supplier) => supplier?.name || supplier;
         const getSupplierNames = () =>
-          selectedSuppliers.map((supplier) => supplier.name || supplier).filter(Boolean);
+          selectedSuppliers.map((supplier) => getSupplierName(supplier)).filter(Boolean);
         const selectedNames = getSupplierNames();
+        const filteredSupplierOptions = supplierOptions.filter((supplier) =>
+          supplier.toLowerCase().includes(supplierQuery.toLowerCase())
+        );
+
+        const goToAddSupplier = () => {
+          setShowSupplierDropdown(false);
+          setSupplierQuery('');
+          setShowAddProductModal(false);
+          navigate('/owner/inventory/supply-procurement');
+        };
 
         const removeSupplier = (name) => {
-          const updatedSuppliers = selectedSuppliers.filter((supplier) => supplier.name !== name);
+          const updatedSuppliers = selectedSuppliers.filter((supplier) => getSupplierName(supplier) !== name);
           setFormData({ ...formData, suppliers: updatedSuppliers });
         };
 
@@ -2297,25 +2310,23 @@ const ProductCatalog = () => {
               { name }
             ]
           });
-          setShowSupplierDropdown(false);
           setSupplierQuery('');
         };
 
         return (
       <div className="supplier-section">
-        <div className="supplier-header">
-          <h4>Assign Suppliers</h4>
-          <p>Select one or more suppliers for this product</p>
-        </div>
-
         <div className="supplier-select">
           <button
             type="button"
             className="supplier-select-trigger"
             onClick={() => setShowSupplierDropdown(!showSupplierDropdown)}
           >
-            <span>{supplierQuery || 'Search and select supplier...'}</span>
-            <ChevronDown size={18} />
+            <span>
+              {selectedNames.length
+                ? `${selectedNames.length} supplier${selectedNames.length > 1 ? 's' : ''} selected`
+                : 'Search and select supplier...'}
+            </span>
+            <ChevronDown size={18} className={showSupplierDropdown ? 'supplier-chevron open' : 'supplier-chevron'} />
           </button>
 
           {showSupplierDropdown && (
@@ -2331,12 +2342,17 @@ const ProductCatalog = () => {
                   maxLength={SEARCH_MAX_LENGTH}
                 />
               </div>
+              <button
+                type="button"
+                className="supplier-add-action"
+                onClick={goToAddSupplier}
+              >
+                <Plus size={16} />
+                <span>Add Supplier</span>
+              </button>
               <div className="supplier-options">
-                {supplierOptions
-                  .filter((supplier) =>
-                    supplier.toLowerCase().includes(supplierQuery.toLowerCase())
-                  )
-                  .map((supplier) => {
+                {filteredSupplierOptions.length ? (
+                  filteredSupplierOptions.map((supplier) => {
                     const isSelected = selectedNames.includes(supplier);
                     return (
                       <button
@@ -2351,10 +2367,18 @@ const ProductCatalog = () => {
                           }
                         }}
                       >
-                        {supplier}
+                        <span>{supplier}</span>
+                        <span className="supplier-option-status">
+                          {isSelected ? 'Selected' : 'Select'}
+                        </span>
                       </button>
                     );
-                  })}
+                  })
+                ) : (
+                  <div className="supplier-option-empty">
+                    No suppliers found.
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -2363,10 +2387,10 @@ const ProductCatalog = () => {
         {selectedSuppliers.length > 0 ? (
           <div className="supplier-cards">
             {selectedSuppliers.map((supplier) => (
-              <div key={supplier.name} className="supplier-card">
+              <div key={getSupplierName(supplier)} className="supplier-card">
                 <div className="supplier-card-header">
-                  <h5>{supplier.name}</h5>
-                  <button type="button" onClick={() => removeSupplier(supplier.name)}>
+                  <h5>{getSupplierName(supplier)}</h5>
+                  <button type="button" onClick={() => removeSupplier(getSupplierName(supplier))} aria-label={`Remove ${getSupplierName(supplier)}`}>
                     <X size={16} />
                   </button>
                 </div>

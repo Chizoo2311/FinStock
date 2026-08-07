@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Search,
   Plus,
@@ -163,8 +163,10 @@ const SupplierManagement = () => {
     email: '',
     address: '',
     categories: [],
+    customCategory: '',
     notes: '',
   });
+  const [hiddenCustomCategories, setHiddenCustomCategories] = useState([]);
 
   const SUPPLIER_FIELD_LIMITS = {
     companyName: 64,
@@ -173,6 +175,7 @@ const SupplierManagement = () => {
     address: 200,
     notes: 500,
     email: 254,
+    customCategory: 64,
   };
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -209,7 +212,7 @@ const SupplierManagement = () => {
     return `${receiveForm.receivedDate}T${String(hour24).padStart(2, '0')}:${receiveMinute}`;
   };
 
-  const categoryOptions = [
+  const defaultCategoryOptions = [
     'Tiles',
     'Doors',
     'Accessories',
@@ -227,6 +230,33 @@ const SupplierManagement = () => {
     'Furniture',
     'Adhesives',
   ];
+  const OTHER_CATEGORY_OPTION = 'Other';
+  const persistedCategoryOptions = useMemo(() => {
+    const savedCategories = suppliers.flatMap((supplier) => (
+      Array.isArray(supplier.categories) ? supplier.categories : []
+    ));
+
+    return Array.from(new Set(
+      savedCategories
+        .map((category) => String(category || '').trim())
+        .filter((category) => (
+          category
+          && category !== OTHER_CATEGORY_OPTION
+          && !defaultCategoryOptions.includes(category)
+          && !hiddenCustomCategories.includes(category)
+        ))
+    ));
+  }, [suppliers, hiddenCustomCategories]);
+  const customCategoryOptions = formData.categories.filter(
+    (category) => (
+      category !== OTHER_CATEGORY_OPTION
+      && !defaultCategoryOptions.includes(category)
+      && !persistedCategoryOptions.includes(category)
+      && !hiddenCustomCategories.includes(category)
+    )
+  );
+  const categoryOptions = [...defaultCategoryOptions, ...persistedCategoryOptions, ...customCategoryOptions];
+  const categoryPickerOptions = [...categoryOptions, OTHER_CATEGORY_OPTION];
 
   const supplierMenuRefs = useRef({});
 
@@ -440,6 +470,9 @@ const SupplierManagement = () => {
   const handleEditSupplier = (supplierId) => {
     const supplier = suppliers.find(s => s._id === supplierId);
     if (supplier) {
+      const savedCategories = Array.isArray(supplier.categories) ? supplier.categories : [];
+
+      setHiddenCustomCategories([]);
       setSelectedSupplier(supplier);
       setFormData({
         companyName: supplier.company,
@@ -447,7 +480,8 @@ const SupplierManagement = () => {
         phone: supplier.phone,
         email: supplier.email,
         address: supplier.address || '',
-        categories: supplier.categories,
+        categories: savedCategories,
+        customCategory: '',
         notes: supplier.notes || '',
       });
       setShowEditModal(true);
@@ -488,6 +522,7 @@ const SupplierManagement = () => {
 
   // Modal handlers
   const handleOpenModal = () => {
+    setHiddenCustomCategories([]);
     setShowAddUserModal(true);
   };
 
@@ -500,8 +535,10 @@ const SupplierManagement = () => {
       email: '',
       address: '',
       categories: [],
+      customCategory: '',
       notes: '',
     });
+    setHiddenCustomCategories([]);
   };
 
   const handleCloseEditModal = () => {
@@ -514,8 +551,10 @@ const SupplierManagement = () => {
       email: '',
       address: '',
       categories: [],
+      customCategory: '',
       notes: '',
     });
+    setHiddenCustomCategories([]);
   };
 
   const resetCreatePOForm = () => {
@@ -583,6 +622,8 @@ const SupplierManagement = () => {
     const trimmedEmail = formData.email.trim();
     const trimmedAddress = formData.address.trim();
     const trimmedNotes = formData.notes.trim();
+    const trimmedCustomCategory = formData.customCategory.trim();
+    const categoriesForSave = getSupplierCategoriesForSave();
 
     if (!trimmedCompanyName) {
       notify.warning('Company name is required.');
@@ -635,7 +676,17 @@ const SupplierManagement = () => {
       return false;
     }
 
-    if (!formData.categories.length) {
+    if (formData.categories.includes(OTHER_CATEGORY_OPTION) && trimmedCustomCategory) {
+      notify.warning('Click Add to include the other supplied category.');
+      return false;
+    }
+
+    if (formData.categories.includes(OTHER_CATEGORY_OPTION) && !categoriesForSave.length) {
+      notify.warning('Please specify and add the other supplied category.');
+      return false;
+    }
+
+    if (!categoriesForSave.length) {
       notify.warning('Please select at least one category.');
       return false;
     }
@@ -644,12 +695,101 @@ const SupplierManagement = () => {
   };
 
   const handleCategoryChange = (category) => {
+    setFormData((prev) => {
+      const isSelected = prev.categories.includes(category);
+
+      return {
+        ...prev,
+        categories: isSelected
+          ? prev.categories.filter((c) => c !== category)
+          : [...prev.categories, category],
+        customCategory: category === OTHER_CATEGORY_OPTION && isSelected ? '' : prev.customCategory,
+      };
+    });
+  };
+
+  const handleAddCustomCategory = () => {
+    const customCategory = formData.customCategory.trim();
+
+    if (!customCategory) {
+      notify.warning('Please enter a supplied category.');
+      return;
+    }
+
+    const existingCategory = [...categoryOptions, ...customCategoryOptions].find(
+      (category) => category.toLowerCase() === customCategory.toLowerCase()
+    );
+    const categoryToAdd = existingCategory || customCategory;
+
+    setHiddenCustomCategories((prev) => prev.filter((category) => category !== categoryToAdd));
     setFormData((prev) => ({
       ...prev,
-      categories: prev.categories.includes(category)
-        ? prev.categories.filter((c) => c !== category)
-        : [...prev.categories, category],
+      categories: Array.from(new Set([
+        ...prev.categories.filter((category) => category !== OTHER_CATEGORY_OPTION),
+        categoryToAdd,
+      ])),
+      customCategory: '',
     }));
+  };
+
+  const handleDeleteCustomCategory = async (categoryToDelete) => {
+    const affectedSuppliers = suppliers.filter((supplier) => (
+      Array.isArray(supplier.categories) && supplier.categories.includes(categoryToDelete)
+    ));
+    const confirmed = await confirmAction({
+      title: 'Delete category?',
+      text: affectedSuppliers.length
+        ? `Remove "${categoryToDelete}" from ${affectedSuppliers.length} supplier record(s)? This will stay deleted after refresh.`
+        : `Remove "${categoryToDelete}" from this supplier dialog?`,
+      confirmText: 'Delete',
+      cancelText: 'Cancel'
+    });
+
+    if (!confirmed) return;
+
+    const nextSuppliers = suppliers.map((supplier) => {
+      if (!Array.isArray(supplier.categories) || !supplier.categories.includes(categoryToDelete)) {
+        return supplier;
+      }
+
+      return {
+        ...supplier,
+        categories: supplier.categories.filter((category) => category !== categoryToDelete),
+      };
+    });
+
+    try {
+      if (affectedSuppliers.length) {
+        await Promise.all(
+          affectedSuppliers.map((supplier) => supplierAPI.update(supplier._id, {
+            categories: supplier.categories.filter((category) => category !== categoryToDelete),
+          }))
+        );
+      }
+
+      setSuppliers(nextSuppliers);
+      setSelectedSupplier((prev) => (
+        prev?._id
+          ? nextSuppliers.find((supplier) => supplier._id === prev._id) || prev
+          : prev
+      ));
+      setHiddenCustomCategories((prev) => Array.from(new Set([...prev, categoryToDelete])));
+      setFormData((prev) => ({
+        ...prev,
+        categories: prev.categories.filter((category) => category !== categoryToDelete),
+        customCategory: prev.customCategory === categoryToDelete ? '' : prev.customCategory,
+      }));
+      notify.success(`"${categoryToDelete}" category has been deleted.`);
+    } catch (error) {
+      console.error('Error deleting supplier category:', error);
+      notify.error('Failed to delete category. Please try again.');
+    }
+  };
+
+  const getSupplierCategoriesForSave = () => {
+    const baseCategories = formData.categories.filter((category) => category !== OTHER_CATEGORY_OPTION);
+
+    return Array.from(new Set(baseCategories));
   };
 
   const getSupplierCreateErrorMessage = (error) => {
@@ -689,7 +829,7 @@ const SupplierManagement = () => {
         phone: formData.phone.trim(),
         email: formData.email.trim(),
         address: formData.address.trim(),
-        categories: formData.categories,
+        categories: getSupplierCategoriesForSave(),
         notes: formData.notes.trim(),
         status: 'Active',
       });
@@ -1099,7 +1239,7 @@ const SupplierManagement = () => {
             phone: formData.phone.trim(),
             email: formData.email.trim(),
             address: formData.address.trim(),
-            categories: formData.categories,
+            categories: getSupplierCategoriesForSave(),
             notes: formData.notes.trim(),
           });
 
@@ -2149,15 +2289,26 @@ const SupplierManagement = () => {
                       checked={categoryOptions.every((c) => formData.categories.includes(c))}
                       onChange={() => {
                         const allChecked = categoryOptions.every((c) => formData.categories.includes(c));
-                        setFormData((prev) => ({ ...prev, categories: allChecked ? [] : [...categoryOptions] }));
+                        setFormData((prev) => {
+                          const preservedCategories = prev.categories.filter((category) => !categoryOptions.includes(category));
+                          return {
+                            ...prev,
+                            categories: allChecked
+                              ? preservedCategories
+                              : Array.from(new Set([...categoryOptions, ...preservedCategories])),
+                          };
+                        });
                       }}
                     />
                     <span>Select All</span>
-                    <span className="sa-category-count">{formData.categories.length}/{categoryOptions.length}</span>
+                    <span className="sa-category-count">{formData.categories.length}/{categoryPickerOptions.length}</span>
                   </label>
                   <div className="sa-categories-grid">
-                    {categoryOptions.map((category) => (
-                      <label key={category} className={`sa-category-chip ${formData.categories.includes(category) ? 'selected' : ''}`}>
+                    {categoryPickerOptions.map((category) => (
+                      <label
+                        key={category}
+                        className={`sa-category-chip ${formData.categories.includes(category) ? 'selected' : ''} ${!defaultCategoryOptions.includes(category) && category !== OTHER_CATEGORY_OPTION ? 'custom' : ''}`}
+                      >
                         <input 
                           type="checkbox" 
                           className="sa-checkbox-hidden"
@@ -2166,9 +2317,63 @@ const SupplierManagement = () => {
                         />
                         {formData.categories.includes(category) && <Check size={12} />}
                         <span>{category}</span>
+                        {!defaultCategoryOptions.includes(category) && category !== OTHER_CATEGORY_OPTION && (
+                          <button
+                            type="button"
+                            className="sa-category-delete"
+                            aria-label={`Delete ${category} category`}
+                            title={`Delete ${category}`}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              handleDeleteCustomCategory(category);
+                            }}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
                       </label>
                     ))}
                   </div>
+                  {formData.categories.includes(OTHER_CATEGORY_OPTION) && (
+                    <div className="sa-other-category-field">
+                      <label className="sa-other-category-label" htmlFor="supplier-other-category">
+                        Specify other category
+                      </label>
+                      <div className="sa-other-category-row">
+                        <input
+                          id="supplier-other-category"
+                          type="text"
+                          name="customCategory"
+                          className="sa-other-category-input"
+                          placeholder="Enter supplied category"
+                          value={formData.customCategory}
+                          onChange={handleInputChange}
+                          autoComplete="off"
+                          spellCheck="false"
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              handleAddCustomCategory();
+                            }
+                          }}
+                          maxLength={SUPPLIER_FIELD_LIMITS.customCategory}
+                        />
+                        <button
+                          type="button"
+                          className="sa-other-category-add"
+                          onClick={handleAddCustomCategory}
+                          disabled={!formData.customCategory.trim()}
+                        >
+                          <Plus size={15} />
+                          Add
+                        </button>
+                      </div>
+                      <span className="sa-other-category-hint">
+                        {formData.customCategory.length}/{SUPPLIER_FIELD_LIMITS.customCategory}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -2353,15 +2558,26 @@ const SupplierManagement = () => {
                       checked={categoryOptions.every((c) => formData.categories.includes(c))}
                       onChange={() => {
                         const allChecked = categoryOptions.every((c) => formData.categories.includes(c));
-                        setFormData((prev) => ({ ...prev, categories: allChecked ? [] : [...categoryOptions] }));
+                        setFormData((prev) => {
+                          const preservedCategories = prev.categories.filter((category) => !categoryOptions.includes(category));
+                          return {
+                            ...prev,
+                            categories: allChecked
+                              ? preservedCategories
+                              : Array.from(new Set([...categoryOptions, ...preservedCategories])),
+                          };
+                        });
                       }}
                     />
                     <span>Select All</span>
-                    <span className="sa-category-count">{formData.categories.length}/{categoryOptions.length}</span>
+                    <span className="sa-category-count">{formData.categories.length}/{categoryPickerOptions.length}</span>
                   </label>
                   <div className="sa-categories-grid">
-                    {categoryOptions.map((category) => (
-                      <label key={category} className={`sa-category-chip ${formData.categories.includes(category) ? 'selected' : ''}`}>
+                    {categoryPickerOptions.map((category) => (
+                      <label
+                        key={category}
+                        className={`sa-category-chip ${formData.categories.includes(category) ? 'selected' : ''} ${!defaultCategoryOptions.includes(category) && category !== OTHER_CATEGORY_OPTION ? 'custom' : ''}`}
+                      >
                         <input 
                           type="checkbox" 
                           className="sa-checkbox-hidden"
@@ -2370,9 +2586,63 @@ const SupplierManagement = () => {
                         />
                         {formData.categories.includes(category) && <Check size={12} />}
                         <span>{category}</span>
+                        {!defaultCategoryOptions.includes(category) && category !== OTHER_CATEGORY_OPTION && (
+                          <button
+                            type="button"
+                            className="sa-category-delete"
+                            aria-label={`Delete ${category} category`}
+                            title={`Delete ${category}`}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              handleDeleteCustomCategory(category);
+                            }}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
                       </label>
                     ))}
                   </div>
+                  {formData.categories.includes(OTHER_CATEGORY_OPTION) && (
+                    <div className="sa-other-category-field">
+                      <label className="sa-other-category-label" htmlFor="edit-supplier-other-category">
+                        Specify other category
+                      </label>
+                      <div className="sa-other-category-row">
+                        <input
+                          id="edit-supplier-other-category"
+                          type="text"
+                          name="customCategory"
+                          className="sa-other-category-input"
+                          placeholder="Enter supplied category"
+                          value={formData.customCategory}
+                          onChange={handleInputChange}
+                          autoComplete="off"
+                          spellCheck="false"
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              handleAddCustomCategory();
+                            }
+                          }}
+                          maxLength={SUPPLIER_FIELD_LIMITS.customCategory}
+                        />
+                        <button
+                          type="button"
+                          className="sa-other-category-add"
+                          onClick={handleAddCustomCategory}
+                          disabled={!formData.customCategory.trim()}
+                        >
+                          <Plus size={15} />
+                          Add
+                        </button>
+                      </div>
+                      <span className="sa-other-category-hint">
+                        {formData.customCategory.length}/{SUPPLIER_FIELD_LIMITS.customCategory}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 

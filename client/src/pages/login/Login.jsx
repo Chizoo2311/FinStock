@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, BarChart3, Box, CheckCircle2, Eye, EyeOff, Mail, Lock } from 'lucide-react';
+import { ArrowLeft, BarChart3, Box, CheckCircle2, Eye, EyeOff, Mail, Lock, ShieldCheck, X } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
 import './Login.css';
@@ -33,6 +33,61 @@ const getDefaultOwnerRoute = (user) => {
   return match?.[1] || '/login';
 };
 
+const policyContent = {
+  terms: {
+    title: 'Terms & Conditions',
+    subtitle: 'Please read these terms before using the inventory and sales system.',
+    sections: [
+      {
+        heading: 'Authorized Access',
+        body: 'This system is intended for authorized David Home Finishing Center users only. You are responsible for keeping your account credentials private and for all activity made under your account.'
+      },
+      {
+        heading: 'Proper System Use',
+        body: 'Use the system only for legitimate inventory, sales, reporting, purchasing, and administrative tasks. Do not misuse, disrupt, reverse engineer, or attempt unauthorized access to any account, data, or feature.'
+      },
+      {
+        heading: 'Data Accuracy',
+        body: 'Users should enter complete and accurate product, stock, sales, customer, supplier, and payment information. Incorrect entries should be reported or corrected as soon as possible.'
+      },
+      {
+        heading: 'Account Security',
+        body: 'Notify an administrator immediately if you suspect unauthorized access, credential exposure, or unusual system activity. Administrators may suspend access to protect business records and system integrity.'
+      },
+      {
+        heading: 'Changes to Terms',
+        body: 'David Home Finishing Center may update these terms as business processes, security requirements, or system features change. Continued use of the system means you accept the updated terms.'
+      }
+    ]
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    subtitle: 'Learn how system information is handled while you use this application.',
+    sections: [
+      {
+        heading: 'Information We Use',
+        body: 'The system may store user account details, role permissions, login activity, inventory records, sales transactions, supplier records, customer-related entries, and operational reports needed to run the business.'
+      },
+      {
+        heading: 'How Information Is Used',
+        body: 'Information is used to manage stock, process sales, generate reports, support accountability, protect accounts, and improve business operations for David Home Finishing Center.'
+      },
+      {
+        heading: 'Access Controls',
+        body: 'Access to information depends on each user role and assigned permissions. Users should only view, edit, export, or share information required for their work responsibilities.'
+      },
+      {
+        heading: 'Data Protection',
+        body: 'Reasonable security measures are used to protect system information. Users must also help protect data by signing out on shared devices and avoiding unauthorized disclosure.'
+      },
+      {
+        heading: 'Questions or Requests',
+        body: 'For privacy questions, account updates, or access concerns, contact a system administrator or authorized business representative.'
+      }
+    ]
+  }
+};
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
@@ -50,12 +105,20 @@ export default function LoginPage() {
   const [loginOtpCode, setLoginOtpCode] = useState('');
   const [mfaMessage, setMfaMessage] = useState('');
   const [verifyingMfa, setVerifyingMfa] = useState(false);
+  const [activePolicy, setActivePolicy] = useState(null);
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setVerificationMessage('');
     setMfaMessage('');
+
+    if (!acceptedPolicies) {
+      setError('Please read and accept the Terms & Conditions and Privacy Policy before logging in.');
+      notify.warning('Please read and accept the Terms & Conditions and Privacy Policy before logging in.');
+      return;
+    }
 
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -200,6 +263,29 @@ export default function LoginPage() {
       notify.error(err.response?.data?.message || 'Failed to send login OTP.');
     }
   };
+
+  const openPolicy = (policyKey) => {
+    setActivePolicy(policyKey);
+  };
+
+  const closePolicy = () => {
+    setActivePolicy(null);
+  };
+
+  const currentPolicy = activePolicy ? policyContent[activePolicy] : null;
+
+  useEffect(() => {
+    if (!activePolicy) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        closePolicy();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activePolicy]);
 
   return (
     <div className="login-page-wrapper">
@@ -382,20 +468,89 @@ export default function LoginPage() {
             <button 
               type="submit" 
               className="login-button"
-              disabled={loading}
+              disabled={loading || !acceptedPolicies}
             >
               {loading ? 'Logging in...' : 'Log In'}
             </button>
 
-            <p className="login-terms-text">
-              By logging in, you agree to our{' '}
-              <Link to="/terms" className="login-terms-link">Terms & Conditions</Link>
-              {' '}and{' '}
-              <Link to="/privacy" className="login-terms-link">Privacy Policy</Link>
-            </p>
+            <label className="login-policy-check">
+              <input
+                type="checkbox"
+                checked={acceptedPolicies}
+                onChange={(e) => setAcceptedPolicies(e.target.checked)}
+              />
+              <span className="login-policy-checkmark" />
+              <span className="login-terms-text">
+                I have read and agree to the{' '}
+                <button
+                  type="button"
+                  className="login-terms-link"
+                  onClick={() => openPolicy('terms')}
+                >
+                  Terms &amp; Conditions
+                </button>
+                {' '}and{' '}
+                <button
+                  type="button"
+                  className="login-terms-link"
+                  onClick={() => openPolicy('privacy')}
+                >
+                  Privacy Policy
+                </button>
+              </span>
+            </label>
           </form>
         </div>
       </div>
+
+      {currentPolicy && (
+        <div
+          className="login-policy-overlay"
+          role="presentation"
+          onClick={closePolicy}
+        >
+          <section
+            className="login-policy-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="login-policy-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="login-policy-header">
+              <div className="login-policy-title-row">
+                <span className="login-policy-icon"><ShieldCheck size={20} /></span>
+                <div>
+                  <h2 id="login-policy-title">{currentPolicy.title}</h2>
+                  <p>{currentPolicy.subtitle}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="login-policy-close"
+                onClick={closePolicy}
+                aria-label="Close pop-up"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="login-policy-content">
+              {currentPolicy.sections.map((section) => (
+                <article className="login-policy-section" key={section.heading}>
+                  <h3>{section.heading}</h3>
+                  <p>{section.body}</p>
+                </article>
+              ))}
+            </div>
+
+            <div className="login-policy-footer">
+              <button type="button" className="login-button" onClick={closePolicy}>
+                I have read this
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

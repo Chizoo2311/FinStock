@@ -3,7 +3,7 @@ import {
   Menu, X, Bell, TrendingUp, Package, Users, ShoppingCart, DollarSign, 
   AlertTriangle, Sparkles, ChevronDown, FileText, LogOut, User, 
   Grid, Settings, Tag, ClipboardList, Boxes, Truck, RotateCcw, 
-  CreditCard, BarChart, ShieldCheck, Lightbulb, Activity
+  CreditCard, BarChart, ShieldCheck
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -12,38 +12,21 @@ import {
   LineChart as RechartsLineChart,
   Bar,
   Line,
-  PieChart,
-  Pie,
-  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip as RechartsTooltip
 } from 'recharts';
-import { authAPI, productAPI, salesAPI, inventoryReportAPI, auditLogAPI } from '../../services/api';
+import { authAPI, productAPI, salesAPI } from '../../services/api';
 import { confirmAction } from '../../services/notify';
 import { useOwnerNotifications } from '../../hooks/useOwnerNotifications';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
 import './CSS/CSS.css';
 
 const WEEK_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const CATEGORY_COLORS = ['#1E3A5F', '#F59E0B', '#3B82F6', '#10B981'];
 
 const formatCurrency = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { maximumFractionDigits: 0 })}`;
 const formatPesoK = (value) => `₱${Math.round(Number(value || 0) / 1000)}k`;
-
-const getRelativeTime = (dateValue) => {
-  const date = new Date(dateValue);
-  const diffMs = Date.now() - date.getTime();
-  if (!Number.isFinite(diffMs) || diffMs < 0) return 'just now';
-  const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days > 1 ? 's' : ''} ago`;
-};
 
 const percentChange = (current, previous) => {
   const curr = Number(current || 0);
@@ -57,205 +40,6 @@ const formatTrend = (value) => {
   if (num > 0) return `+${num}%`;
   if (num < 0) return `${num}%`;
   return '0%';
-};
-
-const ACTIVITY_DETAIL_EXCLUDE_KEYS = new Set([
-  'userId',
-  'userID',
-  'user_id',
-  'role',
-  'roleId',
-  'userRole'
-]);
-
-const getActorEmail = (entry) => (
-  entry?.actorEmail ||
-  entry?.actor?.email ||
-  entry?.actor?.gmail ||
-  entry?.userEmail ||
-  entry?.user?.email ||
-  entry?.email ||
-  ''
-);
-
-const toTitleCase = (value = '') => String(value)
-  .replace(/[_-]+/g, ' ')
-  .replace(/\s+/g, ' ')
-  .trim()
-  .replace(/\b\w/g, (char) => char.toUpperCase());
-
-const SECURITY_DETAIL_MAP = {
-  cash_balance_update: {
-    title: 'Cash balance updated',
-    description: 'The current cash balance was updated.'
-  },
-  cash_adjustment_create: {
-    title: 'Cash adjustment recorded',
-    description: 'A cash adjustment was added.'
-  },
-  purchase_order_create: {
-    title: 'Purchase order created',
-    description: 'A new purchase order was created.'
-  },
-  purchase_order_update: {
-    title: 'Purchase order updated',
-    description: 'A purchase order was updated.'
-  },
-  purchase_order_delete: {
-    title: 'Purchase order deleted',
-    description: 'A purchase order was deleted.'
-  },
-  receiving_create: {
-    title: 'Receiving recorded',
-    description: 'A receiving record was added.'
-  },
-  product_category_create: {
-    title: 'Product category created',
-    description: 'A new product category was added.'
-  },
-  product_create: {
-    title: 'Product added',
-    description: 'A new product was added to the catalog.'
-  },
-  product_update: {
-    title: 'Product updated',
-    description: 'A product record was updated.'
-  },
-  product_archive: {
-    title: 'Product archived',
-    description: 'A product was archived.'
-  },
-  product_delete: {
-    title: 'Product deleted',
-    description: 'A product was deleted from the catalog.'
-  },
-  settings_update: {
-    title: 'Settings updated',
-    description: 'Store settings were updated.'
-  },
-  sale_return: {
-    title: 'Return processed',
-    description: 'A sales return was processed.'
-  },
-  sale_create: {
-    title: 'Sale recorded',
-    description: 'A new sale was recorded.'
-  },
-  stock_movement_create: {
-    title: 'Stock movement recorded',
-    description: 'A stock movement entry was created.'
-  },
-  stock_movement_delete: {
-    title: 'Stock movement deleted',
-    description: 'A stock movement entry was deleted.'
-  },
-  supplier_create: {
-    title: 'Supplier added',
-    description: 'A new supplier was added.'
-  },
-  supplier_update: {
-    title: 'Supplier updated',
-    description: 'Supplier information was updated.'
-  },
-  supplier_status_update: {
-    title: 'Supplier status updated',
-    description: 'A supplier status was updated.'
-  },
-  supplier_delete: {
-    title: 'Supplier deleted',
-    description: 'A supplier was deleted.'
-  }
-};
-
-const formatActivityTitle = (entry) => {
-  const entity = String(entry?.entity || '').toLowerCase();
-  const action = String(entry?.action || '').toLowerCase();
-  const securityDetail = String(entry?.details?.detail || '').toLowerCase();
-
-  const activityMap = {
-    sale: {
-      create: 'Sale recorded',
-      update: 'Sale updated',
-      return: 'Sale returned',
-      approve: 'Return approved'
-    },
-    product: {
-      create: 'Product added',
-      update: 'Product updated',
-      delete: 'Product removed'
-    },
-    stockmovement: {
-      create: 'Stock movement recorded',
-      update: 'Stock movement updated'
-    },
-    settings: {
-      update: 'Settings updated'
-    },
-    auth: {
-      login: 'User signed in',
-      logout: 'User signed out'
-    }
-  };
-
-  if (entity === 'security' && SECURITY_DETAIL_MAP[securityDetail]?.title) {
-    return SECURITY_DETAIL_MAP[securityDetail].title;
-  }
-
-  if (activityMap[entity]?.[action]) {
-    return activityMap[entity][action];
-  }
-
-  const readableEntity = toTitleCase(entry?.entity || 'Activity');
-  const readableAction = toTitleCase(entry?.action || 'Updated').toLowerCase();
-  return `${readableEntity} ${readableAction}`.trim();
-};
-
-const formatActivityDetails = (details, actorEmail = '') => {
-  if (!details) return actorEmail ? `Updated by ${actorEmail}` : 'A recent update was recorded';
-  if (typeof details === 'object') {
-    const securityDetail = String(details?.detail || '').toLowerCase();
-    if (SECURITY_DETAIL_MAP[securityDetail]?.description) {
-      return SECURITY_DETAIL_MAP[securityDetail].description;
-    }
-  }
-  if (typeof details === 'string') {
-    const trimmed = details.trim();
-    if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        return formatActivityDetails(parsed, actorEmail);
-      } catch {
-        return trimmed.slice(0, 80);
-      }
-    }
-    return trimmed.slice(0, 80);
-  }
-  if (typeof details === 'object') {
-    const pickValue = (keys) => {
-      for (const key of keys) {
-        const value = details?.[key];
-        if (value !== undefined && value !== null && String(value).trim()) {
-          return String(value).trim();
-        }
-      }
-      return '';
-    };
-
-    const productName = pickValue(['productName', 'name', 'itemName']);
-    const sku = pickValue(['sku', 'productSku']);
-    const amount = pickValue(['total', 'amount', 'grandTotal']);
-    const quantity = pickValue(['quantity', 'qty', 'stock']);
-    const status = pickValue(['status']);
-
-    if (productName) return `Product: ${productName}`.slice(0, 80);
-    if (sku) return `SKU: ${sku}`.slice(0, 80);
-    if (amount) return `Amount: ${amount}`.slice(0, 80);
-    if (quantity) return `Quantity: ${quantity}`.slice(0, 80);
-    if (status) return `Status: ${status}`.slice(0, 80);
-    if (actorEmail) return `Updated by ${actorEmail}`.slice(0, 80);
-    return 'A recent update was recorded';
-  }
-  return String(details).slice(0, 80);
 };
 
 const startOfToday = () => {
@@ -290,17 +74,6 @@ const WeeklyTooltip = ({ active, payload, label }) => {
     <div className="dashboard-tooltip weekly-tooltip">
       <div className="dashboard-tooltip-title">{label}</div>
       <div className="dashboard-tooltip-row orange">Sales : {formatCurrency(value)}</div>
-    </div>
-  );
-};
-
-const CategoryTooltip = ({ active, payload }) => {
-  if (!active || !payload || !payload.length) return null;
-  const item = payload[0]?.payload;
-  if (!item) return null;
-  return (
-    <div className="dashboard-tooltip category-tooltip">
-      {item.name} : {item.percentage}
     </div>
   );
 };
@@ -489,36 +262,28 @@ const Dashboard = () => {
   }, []);
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState('');
-  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [dashboardPayload, setDashboardPayload] = useState({
     products: [],
-    sales: [],
-    auditEntries: [],
-    report: null
+    sales: []
   });
 
   const loadDashboardData = async ({ silent = false } = {}) => {
     if (!silent) setDashboardLoading(true);
     setDashboardError('');
     try {
-      const [productsRes, salesRes, auditRes, reportRes] = await Promise.allSettled([
+      const [productsRes, salesRes] = await Promise.allSettled([
         productAPI.getAll(),
-        salesAPI.getAll(),
-        auditLogAPI.getEntries({ page: 1, limit: 10, days: 14 }),
-        inventoryReportAPI.getReport({ dateFilter: 'last_30_days' })
+        salesAPI.getAll()
       ]);
 
       const products = productsRes.status === 'fulfilled' ? (productsRes.value || []) : [];
       const sales = salesRes.status === 'fulfilled' ? (salesRes.value || []) : [];
-      const auditEntries = auditRes.status === 'fulfilled' ? (auditRes.value?.entries || []) : [];
-      const report = reportRes.status === 'fulfilled' ? (reportRes.value || null) : null;
 
       if (productsRes.status === 'rejected' && salesRes.status === 'rejected') {
         throw new Error('Unable to load dashboard data. Please refresh and try again.');
       }
 
-      setDashboardPayload({ products, sales, auditEntries, report });
-      setLastUpdatedAt(new Date());
+      setDashboardPayload({ products, sales });
     } catch (error) {
       setDashboardError(error?.message || 'Failed to load dashboard data.');
     } finally {
@@ -549,14 +314,6 @@ const Dashboard = () => {
         || (isReplacementSale && ['approved', 'returned', 'partial return', 'partial-return'].includes(status));
     };
     const sales = allSales.filter(isRevenueSale);
-    const pendingReturns = allSales.filter((sale) => ['pending', 'approved'].includes(String(sale?.status || '').toLowerCase())).length;
-    const auditEntries = Array.isArray(dashboardPayload.auditEntries) ? dashboardPayload.auditEntries : [];
-    const businessAuditEntries = auditEntries.filter(
-      (entry) => String(entry?.entity || '').toLowerCase() !== 'security'
-    );
-    const activityEntries = businessAuditEntries.length ? businessAuditEntries : auditEntries;
-    const report = dashboardPayload.report && typeof dashboardPayload.report === 'object' ? dashboardPayload.report : null;
-
     const today = startOfToday();
     const tomorrow = new Date(today);
     tomorrow.setDate(today.getDate() + 1);
@@ -578,10 +335,6 @@ const Dashboard = () => {
     const prevMonthSales = salesTotal(prevMonthStart, prevMonthEnd);
 
     const totalProducts = products.length;
-    const damageReturnCount = products.filter((product) => {
-      const condition = String(product?.condition || '').toLowerCase();
-      return condition === 'damaged' || condition === 'returned';
-    }).length;
     const lowStockCount = products.filter((product) => {
       const stock = Number(product?.stock || 0);
       const reorderLevel = Math.max(Number(product?.reorderLevel ?? product?.reorderPoint ?? 26), 26);
@@ -608,102 +361,6 @@ const Dashboard = () => {
     const weeklyMaxValue = Math.max(100000, ...weeklyData.map((d) => d.value));
     const weeklyYAxisMax = Math.ceil(weeklyMaxValue / 25000) * 25000;
     const weeklyOrdersMax = Math.max(5, ...weeklyOrdersData.map((d) => d.value));
-
-    const productBySku = new Map(products.map((product) => [String(product?.sku || '').toUpperCase(), product]));
-    const categoryTotals = new Map();
-    sales.forEach((sale) => {
-      (sale?.items || []).forEach((item) => {
-        const sku = String(item?.sku || '').toUpperCase();
-        const product = productBySku.get(sku);
-        const category = product?.category || 'Other';
-        categoryTotals.set(category, (categoryTotals.get(category) || 0) + Number(item?.total || 0));
-      });
-    });
-    if (!categoryTotals.size) {
-      products.forEach((product) => {
-        const category = product?.category || 'Other';
-        const value = Number(product?.stock || 0) * Number(product?.price || 0);
-        categoryTotals.set(category, (categoryTotals.get(category) || 0) + value);
-      });
-    }
-
-    const categoryEntries = [...categoryTotals.entries()]
-      .filter(([, amount]) => amount > 0)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4);
-    const categoryTotalAmount = categoryEntries.reduce((sum, [, amount]) => sum + amount, 0);
-    const topCategories = categoryEntries.map(([name, amount], idx) => ({
-      name,
-      percentage: categoryTotalAmount > 0 ? Math.round((amount / categoryTotalAmount) * 100) : 0,
-      color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length]
-    }));
-    while (topCategories.length < 4) {
-      topCategories.push({
-        name: topCategories.length === 3 ? 'Other' : `Category ${topCategories.length + 1}`,
-        percentage: 0,
-        color: CATEGORY_COLORS[topCategories.length % CATEGORY_COLORS.length]
-      });
-    }
-
-    const generatedAlerts = [];
-    if (lowStockCount > 0) {
-      generatedAlerts.push({ title: `${lowStockCount} products below minimum stock level`, time: 'today', type: 'warning' });
-    }
-    if (outOfStockCount > 0) {
-      generatedAlerts.push({ title: `${outOfStockCount} products are currently out of stock`, time: 'today', type: 'error' });
-    }
-    if (todaysSales > 0) {
-      generatedAlerts.push({ title: `Sales reached ${formatCurrency(todaysSales)} today`, time: 'today', type: 'info' });
-    }
-    if (pendingReturns > 0) {
-      generatedAlerts.push({ title: `${pendingReturns} return request(s) pending review`, time: 'today', type: 'warning' });
-    }
-    const auditAlerts = activityEntries.slice(0, 4).map((entry) => ({
-      title: `${entry.entity || 'Activity'} ${entry.action || 'updated'}`,
-      time: getRelativeTime(entry.timestamp),
-      type: 'info'
-    }));
-    const alerts = [...generatedAlerts, ...auditAlerts].slice(0, 4);
-
-    const reorderTarget = products
-      .filter((product) => Number(product?.stock || 0) > 0 && Number(product?.stock || 0) < 5)
-      .sort((a, b) => Number(a.stock || 0) - Number(b.stock || 0))[0];
-    const thisWeekSales = weeklyData.reduce((sum, d) => sum + Number(d.value || 0), 0);
-    const prevWeekStart = new Date(weekStart);
-    prevWeekStart.setDate(prevWeekStart.getDate() - 7);
-    const prevWeekTotal = salesTotal(prevWeekStart, weekStart);
-    const weekGrowth = percentChange(thisWeekSales, prevWeekTotal);
-    const weekendSales = (weeklyData.find((d) => d.day === 'Sat')?.value || 0) + (weeklyData.find((d) => d.day === 'Sun')?.value || 0);
-    const weekendShare = thisWeekSales > 0 ? Math.round((weekendSales / thisWeekSales) * 100) : 0;
-
-    const reportInsights = Array.isArray(report?.insights) ? report.insights : [];
-    const fallbackInsights = [
-      {
-        icon: TrendingUp,
-        title: 'Demand Forecast',
-        description: `Weekly demand is ${weekGrowth >= 0 ? 'up' : 'down'} ${Math.abs(weekGrowth)}% compared with last week.`
-      },
-      {
-        icon: Lightbulb,
-        title: 'Reorder Suggestion',
-        description: reorderTarget
-          ? `Prioritize reorder for ${reorderTarget.name} (SKU ${reorderTarget.sku}), current stock ${reorderTarget.stock}.`
-          : 'No urgent reorder required right now based on current stock levels.'
-      },
-      {
-        icon: Activity,
-        title: 'Unusual Activity',
-        description: weekendShare >= 40
-          ? `Weekend sales account for ${weekendShare}% of this week. Consider boosting staffing on Sat/Sun.`
-          : `Sales distribution is stable. Weekend share is ${weekendShare}% of weekly sales.`
-      }
-    ];
-
-    const insights = (reportInsights.length ? reportInsights.slice(0, 3).map((item, idx) => ({
-      icon: [TrendingUp, Lightbulb, Activity][idx] || TrendingUp,
-      title: item.title || fallbackInsights[idx].title,
-      description: item.description || fallbackInsights[idx].description
-    })) : fallbackInsights);
 
     const statCards = [
       {
@@ -754,31 +411,12 @@ const Dashboard = () => {
       // Pending Returns card removed
     ];
 
-    const inventoryHealth = {
-      totalProducts,
-      damageReturnCount,
-      lowStockCount,
-      outOfStockCount
-    };
-
-    const recentActivity = activityEntries.slice(0, 4).map((entry) => ({
-      title: formatActivityTitle(entry),
-      description: formatActivityDetails(entry.details, getActorEmail(entry)),
-      time: getRelativeTime(entry.timestamp),
-      icon: FileText
-    }));
-
     return {
       statCards,
       weeklyData,
       weeklyOrdersData,
       weeklyYAxisMax,
-      weeklyOrdersMax,
-      topCategories,
-      alerts,
-      insights,
-      inventoryHealth,
-      recentActivity
+      weeklyOrdersMax
     };
   }, [dashboardPayload]);
 
@@ -1045,131 +683,6 @@ const Dashboard = () => {
                 </RechartsLineChart>
               </ResponsiveContainer>
             </ChartCard>
-          </div>
-          <div className="bottom-row">
-            <div className="dashboard-info top-selling-card">
-              <div className="info-header">
-                <h3 className="info-title">Top-Selling Categories</h3>
-              </div>
-              <div className="donut-section">
-                <div className="donut-container">
-                  <ResponsiveContainer width="100%" height={220}>
-                    <PieChart>
-                      <Pie
-                        data={computed.topCategories}
-                        dataKey="percentage"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={64}
-                        outerRadius={100}
-                        paddingAngle={1}
-                        stroke="none"
-                      >
-                        {computed.topCategories.map((category, index) => (
-                          <Cell key={`${category.name}-${index}`} fill={category.color} />
-                        ))}
-                      </Pie>
-                      <RechartsTooltip
-                        content={<CategoryTooltip />}
-                        wrapperStyle={{ outline: 'none' }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="category-legend">
-                  {computed.topCategories.map((cat, index) => (
-                    <div key={index} className="legend-indicator">
-                      <div className="legend-dot" style={{ background: cat.color }} />
-                      <span className="legend-label">{cat.name} ({cat.percentage}%)</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="dashboard-info alerts-card">
-              <div className="info-header">
-                <div className="info-title-wrapper">
-                  <Package size={18} color="#EAB308" />
-                  <div>
-                    <h3 className="info-title">Inventory Status</h3>
-                    <p className="info-subtitle">Stock coverage and catalog signals</p>
-                  </div>
-                </div>
-                <span className="alert-count">
-                  Updated {lastUpdatedAt ? getRelativeTime(lastUpdatedAt) : 'just now'}
-                </span>
-              </div>
-              <div className="alerts-list">
-                <div className="alert-item info">
-                  <div className="alert-content">
-                    <div className="alert-title">Total Products</div>
-                    <div className="alert-time">{computed.inventoryHealth.totalProducts.toLocaleString()}</div>
-                  </div>
-                </div>
-                <div className="alert-item info">
-                  <div className="alert-content">
-                    <div className="alert-title">Damage/Return</div>
-                    <div className="alert-time">{computed.inventoryHealth.damageReturnCount.toLocaleString()}</div>
-                  </div>
-                </div>
-                <div className={`alert-item ${computed.inventoryHealth.lowStockCount > 0 ? 'warning' : 'info'}`}>
-                  <div className="alert-content">
-                    <div className="alert-title">Low Stock Items</div>
-                    <div className="alert-time">{computed.inventoryHealth.lowStockCount.toLocaleString()}</div>
-                  </div>
-                </div>
-                <div className={`alert-item ${computed.inventoryHealth.outOfStockCount > 0 ? 'error' : 'info'}`}>
-                  <div className="alert-content">
-                    <div className="alert-title">Out of Stock</div>
-                    <div className="alert-time">{computed.inventoryHealth.outOfStockCount.toLocaleString()}</div>
-                  </div>
-                </div>
-              </div>
-              <button className="view-all-link" onClick={() => navigate('/owner/inventory/inventory-status')}>View Inventory Status</button>
-            </div>
-            <div className="dashboard-info insights-card">
-              <div className="info-header">
-                <div className="info-title-wrapper">
-                  <FileText size={18} color="#EAB308" />
-                  <div>
-                    <h3 className="info-title">Recent Activity</h3>
-                    <p className="info-subtitle">Latest updates from your team</p>
-                  </div>
-                </div>
-                <span className="info-badge neutral">{computed.recentActivity.length} Recent</span>
-              </div>
-              <div className="insights-list">
-                {computed.recentActivity.length ? (
-                  computed.recentActivity.map((entry, index) => {
-                    const Icon = entry.icon;
-                    return (
-                      <div key={index} className="insight-item">
-                        <div className="insight-icon">
-                          <Icon size={16} color="#EAB308" />
-                        </div>
-                        <div className="insight-content">
-                          <div className="insight-title">{entry.title}</div>
-                          <div className="insight-description">{entry.description}</div>
-                          <div className="alert-time">{entry.time}</div>
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="insight-item">
-                    <div className="insight-icon">
-                      <Activity size={16} color="#EAB308" />
-                    </div>
-                    <div className="insight-content">
-                      <div className="insight-title">No recent activity</div>
-                      <div className="insight-description">New audit entries will appear here as actions are recorded.</div>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <button className="get-insights-btn" onClick={() => navigate('/owner/sales/audit-log')}>Open Audit Log</button>
-            </div>
           </div>
         </div>
       </main>
