@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, ShoppingCart, User, DollarSign, CreditCard, Smartphone, X, Receipt, CheckCircle, Printer, Mail, Eye, ChevronDown } from 'lucide-react';
+import { Search, ShoppingCart, User, DollarSign, CreditCard, Smartphone, X, Receipt, CheckCircle, Printer, Mail, Eye, ChevronDown, Phone, MapPin } from 'lucide-react';
 import '../CSS/CSS.css';
 import '../CSS/PointOfSale.css';
 import { productAPI, salesAPI } from '../../../services/api';
@@ -10,13 +10,19 @@ const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="htt
 
 const PointOfSale = () => {
   const CUSTOMER_FIELD_MAX_LENGTH = 64;
+  const DELIVERY_ADDRESS_MAX_LENGTH = 160;
   const TENDERED_AMOUNT_MAX_LENGTH = 12;
+  const DELIVERY_FEE_MAX_LENGTH = 12;
+  const CONTACT_NUMBER_MAX_LENGTH = 15;
   const CUSTOMER_NAME_PATTERN = /^[A-Za-z\s]+$/;
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const CONTACT_NUMBER_PATTERN = /^\d+$/;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerAddress, setCustomerAddress] = useState('');
   const [cart, setCart] = useState([]);
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [products, setProducts] = useState([]);
@@ -27,9 +33,10 @@ const PointOfSale = () => {
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [isPosFullscreen, setIsPosFullscreen] = useState(false);
   const [tenderedAmount, setTenderedAmount] = useState('');
+  const [deliveryFee, setDeliveryFee] = useState('');
   const [completedSale, setCompletedSale] = useState(null);
   const [pendingSalePayload, setPendingSalePayload] = useState(null);
-  const [receiptMeta, setReceiptMeta] = useState({ tendered: 0, change: 0, paymentMethod: 'Cash' });
+  const [receiptMeta, setReceiptMeta] = useState({ tendered: 0, change: 0, paymentMethod: 'Cash', deliveryFee: 0 });
   const [showPaymentMethodDD, setShowPaymentMethodDD] = useState(false);
   const [isEmailingReceipt, setIsEmailingReceipt] = useState(false);
   const paymentDDRef = useRef(null);
@@ -184,7 +191,7 @@ const PointOfSale = () => {
   };
 
   const calculateTotal = () => {
-    return calculateSubtotal() + calculateVat();
+    return calculateSubtotal() + calculateVat() + Number(deliveryFee || 0);
   };
 
   const calculateChange = (tendered = tenderedAmount) => {
@@ -196,7 +203,10 @@ const PointOfSale = () => {
     setCart([]);
     setCustomerName('');
     setCustomerEmail('');
+    setCustomerPhone('');
+    setCustomerAddress('');
     setTenderedAmount('');
+    setDeliveryFee('');
   };
 
   const validateCustomerName = (value) => {
@@ -231,6 +241,34 @@ const PointOfSale = () => {
     return true;
   };
 
+  const validateCustomerPhone = (value) => {
+    const trimmedValue = value.trim();
+
+    if (!trimmedValue) return true;
+    if (trimmedValue.length > CONTACT_NUMBER_MAX_LENGTH) {
+      notify.error(`Contact number must not exceed ${CONTACT_NUMBER_MAX_LENGTH} digits.`);
+      return false;
+    }
+    if (!CONTACT_NUMBER_PATTERN.test(trimmedValue)) {
+      notify.error('Contact number must contain digits only.');
+      return false;
+    }
+
+    return true;
+  };
+
+  const validateCustomerAddress = (value) => {
+    const trimmedValue = value.trim();
+
+    if (!trimmedValue) return true;
+    if (trimmedValue.length > DELIVERY_ADDRESS_MAX_LENGTH) {
+      notify.error(`Delivery address must not exceed ${DELIVERY_ADDRESS_MAX_LENGTH} characters.`);
+      return false;
+    }
+
+    return true;
+  };
+
   const handleCustomerNameChange = (e) => {
     const nextValue = e.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH);
     setCustomerName(nextValue);
@@ -239,6 +277,16 @@ const PointOfSale = () => {
   const handleCustomerEmailChange = (e) => {
     const nextValue = e.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH);
     setCustomerEmail(nextValue);
+  };
+
+  const handleCustomerPhoneChange = (e) => {
+    const nextValue = e.target.value.replace(/\D/g, '').slice(0, CONTACT_NUMBER_MAX_LENGTH);
+    setCustomerPhone(nextValue);
+  };
+
+  const handleCustomerAddressChange = (e) => {
+    const nextValue = e.target.value.slice(0, DELIVERY_ADDRESS_MAX_LENGTH);
+    setCustomerAddress(nextValue);
   };
 
   const handleTenderedAmountChange = (e) => {
@@ -257,6 +305,40 @@ const PointOfSale = () => {
     }
 
     setTenderedAmount(nextValue);
+  };
+
+  const handleDeliveryFeeChange = (e) => {
+    const nextValue = e.target.value;
+    if (nextValue === '') {
+      setDeliveryFee('');
+      return;
+    }
+
+    if (!/^\d*\.?\d{0,2}$/.test(nextValue)) {
+      return;
+    }
+
+    if (nextValue.length > DELIVERY_FEE_MAX_LENGTH) {
+      return;
+    }
+
+    setDeliveryFee(nextValue);
+  };
+
+  const validateDeliveryFee = (value) => {
+    if (value === '') return true;
+    if (value.length > DELIVERY_FEE_MAX_LENGTH) {
+      notify.error(`Delivery fee must not exceed ${DELIVERY_FEE_MAX_LENGTH} characters.`);
+      return false;
+    }
+
+    const parsedValue = Number(value);
+    if (!Number.isFinite(parsedValue) || parsedValue < 0) {
+      notify.error('Enter a valid delivery fee amount.');
+      return false;
+    }
+
+    return true;
   };
 
   const validateTenderedAmount = (value) => {
@@ -301,7 +383,17 @@ const PointOfSale = () => {
   const completeSale = () => {
     const normalizedCustomerName = customerName.trim();
     const normalizedCustomerEmail = customerEmail.trim().toLowerCase();
-    if (!validateCustomerName(normalizedCustomerName) || !validateCustomerEmail(normalizedCustomerEmail)) {
+    const normalizedCustomerPhone = customerPhone.trim();
+    const normalizedCustomerAddress = customerAddress.trim();
+    if (
+      !validateCustomerName(normalizedCustomerName)
+      || !validateCustomerEmail(normalizedCustomerEmail)
+      || !validateCustomerPhone(normalizedCustomerPhone)
+      || !validateCustomerAddress(normalizedCustomerAddress)
+    ) {
+      return;
+    }
+    if (!validateDeliveryFee(deliveryFee)) {
       return;
     }
     if (!validateTenderedAmount(tenderedAmount)) {
@@ -309,6 +401,7 @@ const PointOfSale = () => {
     }
 
     const normalizedTendered = Number(tenderedAmount);
+    const normalizedDeliveryFee = Number(deliveryFee || 0);
     const normalizedChange = calculateChange();
 
     setPendingSalePayload({
@@ -318,7 +411,10 @@ const PointOfSale = () => {
       })),
       customerName: normalizedCustomerName || undefined,
       customerEmail: normalizedCustomerEmail || undefined,
+      customerPhone: normalizedCustomerPhone || undefined,
+      customerAddress: normalizedCustomerAddress || undefined,
       paymentMethod,
+      deliveryFee: normalizedDeliveryFee,
       amountTendered: normalizedTendered,
       changeAmount: normalizedChange,
       totalAmount: calculateTotal()
@@ -338,7 +434,10 @@ const PointOfSale = () => {
         items: pendingSalePayload.items,
         customerName: pendingSalePayload.customerName,
         customerEmail: pendingSalePayload.customerEmail,
+        customerPhone: pendingSalePayload.customerPhone,
+        customerAddress: pendingSalePayload.customerAddress,
         paymentMethod: pendingSalePayload.paymentMethod,
+        deliveryFee: pendingSalePayload.deliveryFee,
         amountTendered: pendingSalePayload.amountTendered,
         changeAmount: pendingSalePayload.changeAmount
       });
@@ -346,7 +445,8 @@ const PointOfSale = () => {
       setReceiptMeta({
         tendered: pendingSalePayload.amountTendered,
         change: pendingSalePayload.changeAmount,
-        paymentMethod: pendingSalePayload.paymentMethod
+        paymentMethod: pendingSalePayload.paymentMethod,
+        deliveryFee: pendingSalePayload.deliveryFee
       });
       setIsPaymentModalOpen(false);
       setIsReceiptOpen(true);
@@ -584,6 +684,12 @@ const PointOfSale = () => {
             <span>VAT (12%)</span>
             <span>₱{calculateVat().toFixed(2)}</span>
           </div>
+          {Number(deliveryFee || 0) > 0 && (
+            <div className="total-row vat">
+              <span>Delivery Fee</span>
+              <span>₱{Number(deliveryFee || 0).toFixed(2)}</span>
+            </div>
+          )}
           <div className="total-row grand-total">
             <span>Total</span>
             <span>₱{calculateTotal().toFixed(2)}</span>
@@ -641,6 +747,22 @@ const PointOfSale = () => {
                   <span>Payment Method</span>
                   <strong>{pendingSalePayload.paymentMethod}</strong>
                 </div>
+                {pendingSalePayload.customerPhone && (
+                  <div className="pos-confirm-row">
+                    <span>Contact Number</span>
+                    <strong>{pendingSalePayload.customerPhone}</strong>
+                  </div>
+                )}
+                {pendingSalePayload.customerAddress && (
+                  <div className="pos-confirm-row">
+                    <span>Delivery Address</span>
+                    <strong>{pendingSalePayload.customerAddress}</strong>
+                  </div>
+                )}
+                <div className="pos-confirm-row">
+                  <span>Delivery Fee</span>
+                  <strong>₱{Number(pendingSalePayload.deliveryFee || 0).toFixed(2)}</strong>
+                </div>
                 <div className="pos-confirm-row">
                   <span>Amount Tendered</span>
                   <strong>₱{pendingSalePayload.amountTendered.toFixed(2)}</strong>
@@ -689,6 +811,18 @@ const PointOfSale = () => {
             </div>
 
             <div className="pos-modal-body">
+              <label className="pos-label">Delivery Fee (Optional)</label>
+              <input
+                type="number"
+                className="pos-input pos-payment-input"
+                placeholder="₱ 0.00"
+                value={deliveryFee}
+                onChange={handleDeliveryFeeChange}
+                max="999999999.99"
+                min="0"
+                step="0.01"
+              />
+
               <label className="pos-label">Payment Method</label>
               <div className="filter-dropdown-container" ref={paymentDDRef}>
                 <button
@@ -748,6 +882,34 @@ const PointOfSale = () => {
                   maxLength={CUSTOMER_FIELD_MAX_LENGTH}
                 />
                 <User size={16} />
+              </div>
+
+              <label className="pos-label">Contact Number (Optional)</label>
+              <div className="pos-input-with-icon pos-customer-input">
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  className="pos-input pos-customer-field"
+                  placeholder="e.g. 09171234567"
+                  value={customerPhone}
+                  onChange={handleCustomerPhoneChange}
+                  maxLength={CONTACT_NUMBER_MAX_LENGTH}
+                />
+                <Phone size={16} />
+              </div>
+
+              <label className="pos-label">Delivery Address (Optional)</label>
+              <div className="pos-input-with-icon pos-customer-input">
+                <input
+                  type="text"
+                  className="pos-input pos-customer-field"
+                  placeholder="Street, barangay, city"
+                  value={customerAddress}
+                  onChange={handleCustomerAddressChange}
+                  maxLength={DELIVERY_ADDRESS_MAX_LENGTH}
+                />
+                <MapPin size={16} />
               </div>
 
               <label className="pos-label">Customer Email (Optional)</label>
@@ -847,9 +1009,18 @@ const PointOfSale = () => {
                   <span>VAT (12%)</span>
                   <span>₱{(Number(completedSale.subtotal || 0) * VAT_RATE).toFixed(2)}</span>
                 </div>
+                {Number(completedSale.deliveryFee || receiptMeta.deliveryFee || 0) > 0 && (
+                  <div className="receipt-row">
+                    <span>Delivery Fee</span>
+                    <span>₱{Number(completedSale.deliveryFee || receiptMeta.deliveryFee || 0).toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="receipt-row total">
                   <span>TOTAL</span>
-                  <span>₱{(Number(completedSale.subtotal || 0) * (1 + VAT_RATE)).toFixed(2)}</span>
+                  <span>₱{(
+                    Number(completedSale.subtotal || 0) * (1 + VAT_RATE)
+                    + Number(completedSale.deliveryFee || receiptMeta.deliveryFee || 0)
+                  ).toFixed(2)}</span>
                 </div>
               </div>
 
@@ -860,6 +1031,18 @@ const PointOfSale = () => {
                   <span>Payment Method</span>
                   <span>{receiptMeta.paymentMethod}</span>
                 </div>
+                {completedSale.customerPhone && (
+                  <div className="receipt-row">
+                    <span>Contact Number</span>
+                    <span>{completedSale.customerPhone}</span>
+                  </div>
+                )}
+                {completedSale.customerAddress && (
+                  <div className="receipt-row">
+                    <span>Delivery Address</span>
+                    <span>{completedSale.customerAddress}</span>
+                  </div>
+                )}
                 <div className="receipt-row">
                   <span>Amount Tendered</span>
                   <span>₱{Number(receiptMeta.tendered || 0).toFixed(2)}</span>

@@ -79,6 +79,19 @@ const saleSchema = new mongoose.Schema({
     trim: true,
     lowercase: true
   },
+  customerPhone: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 15,
+    match: [/^\d*$/, 'Customer contact number must contain digits only']
+  },
+  customerAddress: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 160
+  },
   paymentMethod: {
     type: String,
     default: 'Cash'
@@ -142,6 +155,11 @@ const saleSchema = new mongoose.Schema({
     min: 0
   },
   discountAmount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  deliveryFee: {
     type: Number,
     default: 0,
     min: 0

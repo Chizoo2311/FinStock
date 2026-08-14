@@ -8,10 +8,11 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ResponsiveContainer,
-  BarChart as RechartsBarChart,
-  LineChart as RechartsLineChart,
-  Bar,
-  Line,
+  AreaChart as RechartsAreaChart,
+  Area,
+  PieChart as RechartsPieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -57,10 +58,13 @@ const startOfWeekMonday = (inputDate = new Date()) => {
   return d;
 };
 
-const ChartCard = ({ title, actionText = 'View Details', onAction, children, className = '' }) => (
+const ChartCard = ({ title, subtitle, actionText = 'View Details', onAction, children, className = '' }) => (
   <div className={`dashboard-chart ${className}`.trim()}>
     <div className="chart-header">
-      <h3 className="chart-title">{title}</h3>
+      <div>
+        <h3 className="chart-title">{title}</h3>
+        {subtitle && <p className="chart-subtitle">{subtitle}</p>}
+      </div>
       <button className="chart-action" onClick={onAction}>{actionText}</button>
     </div>
     <div className="chart-container">{children}</div>
@@ -78,13 +82,14 @@ const WeeklyTooltip = ({ active, payload, label }) => {
   );
 };
 
-const OrdersTooltip = ({ active, payload, label }) => {
-  if (!active || !payload || !payload.length) return null;
-  const value = Number(payload[0].value || 0);
+const InventoryHealthTooltip = ({ active, payload }) => {
+  if (!active || !payload?.length) return null;
+  const item = payload[0]?.payload || {};
+  const count = Number(item.value || 0);
   return (
-    <div className="dashboard-tooltip weekly-tooltip">
-      <div className="dashboard-tooltip-title">{label}</div>
-      <div className="dashboard-tooltip-row orange">Orders : {value}</div>
+    <div className="dashboard-tooltip inventory-health-tooltip">
+      <div className="dashboard-tooltip-title">{item.name}</div>
+      <div className="dashboard-tooltip-row">{count.toLocaleString()} {count === 1 ? 'product' : 'products'}</div>
     </div>
   );
 };
@@ -341,12 +346,21 @@ const Dashboard = () => {
       return stock > 0 && stock <= reorderLevel;
     }).length;
     const outOfStockCount = products.filter((product) => Number(product?.stock || 0) <= 0).length;
+    const inStockCount = Math.max(0, totalProducts - lowStockCount - outOfStockCount);
+    const inventoryHealthData = [
+      { name: 'In stock', value: inStockCount, color: '#17a668' },
+      { name: 'Low stock', value: lowStockCount, color: '#f2a20b' },
+      { name: 'Out of stock', value: outOfStockCount, color: '#e83d46' }
+    ];
+    const inventoryValue = products.reduce(
+      (sum, product) => sum + (Number(product?.stock || 0) * Number(product?.price || 0)),
+      0
+    );
 
     const weekStart = startOfWeekMonday(today);
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekStart.getDate() + 7);
     const weeklySalesMap = WEEK_SHORT.reduce((acc, day) => ({ ...acc, [day]: 0 }), {});
-    const weeklyOrdersMap = WEEK_SHORT.reduce((acc, day) => ({ ...acc, [day]: 0 }), {});
     sales.forEach((sale) => {
       const createdAt = new Date(sale?.createdAt);
       if (createdAt < weekStart || createdAt >= weekEnd) return;
@@ -354,20 +368,49 @@ const Dashboard = () => {
       const weekIndex = jsDay === 0 ? 6 : jsDay - 1;
       const key = WEEK_SHORT[weekIndex];
       weeklySalesMap[key] += Number(sale?.total || 0);
-      weeklyOrdersMap[key] += 1;
     });
     const weeklyData = WEEK_SHORT.map((day) => ({ day, value: Math.round(weeklySalesMap[day] || 0) }));
-    const weeklyOrdersData = WEEK_SHORT.map((day) => ({ day, value: weeklyOrdersMap[day] || 0 }));
     const weeklyMaxValue = Math.max(100000, ...weeklyData.map((d) => d.value));
     const weeklyYAxisMax = Math.ceil(weeklyMaxValue / 25000) * 25000;
-    const weeklyOrdersMax = Math.max(5, ...weeklyOrdersData.map((d) => d.value));
+
+    const monthlyProductSales = new Map();
+    sales.forEach((sale) => {
+      const createdAt = new Date(sale?.createdAt);
+      if (createdAt < monthStart || createdAt >= tomorrow) return;
+      (Array.isArray(sale?.items) ? sale.items : []).forEach((item) => {
+        const name = String(item?.name || 'Unnamed product').trim();
+        monthlyProductSales.set(name, (monthlyProductSales.get(name) || 0) + Number(item?.quantity || 0));
+      });
+    });
+    const topProducts = Array.from(monthlyProductSales, ([name, quantity]) => ({ name, quantity }))
+      .sort((a, b) => b.quantity - a.quantity)
+      .slice(0, 5);
+    const topProductMax = Math.max(1, ...topProducts.map((product) => product.quantity));
+
+    const recentTransactions = [...sales]
+      .sort((a, b) => new Date(b?.createdAt || 0) - new Date(a?.createdAt || 0))
+      .slice(0, 5)
+      .map((sale) => {
+        const createdAt = sale?.createdAt ? new Date(sale.createdAt) : null;
+        const rawId = sale?._id?.toString?.() || String(sale?._id || '');
+        const year = createdAt?.getFullYear() || new Date().getFullYear();
+        return {
+          id: rawId || `${year}-${createdAt?.getTime() || 'unknown'}`,
+          code: `TXN-${year}-${rawId.slice(-4).toUpperCase() || '0000'}`,
+          time: createdAt
+            ? createdAt.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })
+            : '-',
+          payment: sale?.paymentMethod || 'Cash',
+          total: Number(sale?.total || 0)
+        };
+      });
 
     const statCards = [
       {
         key: 'today-sales',
         label: "Today's Sales",
         value: formatCurrency(todaysSales),
-        change: formatTrend(percentChange(todaysSales, yesterdaysSales)),
+        change: `${formatTrend(percentChange(todaysSales, yesterdaysSales))} vs yesterday`,
         changeType: percentChange(todaysSales, yesterdaysSales) >= 0 ? 'positive' : 'negative',
         iconClass: 'success',
         icon: DollarSign
@@ -376,47 +419,35 @@ const Dashboard = () => {
         key: 'month-sales',
         label: 'Monthly Sales',
         value: formatCurrency(monthSales),
-        change: formatTrend(percentChange(monthSales, prevMonthSales)),
+        change: `${formatTrend(percentChange(monthSales, prevMonthSales))} vs last month`,
         changeType: percentChange(monthSales, prevMonthSales) >= 0 ? 'positive' : 'negative',
-        iconClass: 'success',
+        iconClass: 'blue',
         icon: TrendingUp
       },
       {
-        key: 'products',
-        label: 'Total Products',
-        value: totalProducts.toLocaleString(),
-        change: `${formatTrend(percentChange(totalProducts, Math.max(0, totalProducts - 1)))} catalog growth`,
-        changeType: percentChange(totalProducts, Math.max(0, totalProducts - 1)) >= 0 ? 'positive' : 'negative',
-        iconClass: 'blue',
-        icon: Package
-      },
-      {
-        key: 'out-stock',
-        label: 'Out of Stock',
-        value: outOfStockCount.toLocaleString(),
-        change: outOfStockCount > 0 ? 'Restock required' : 'All items available',
-        changeType: outOfStockCount > 0 ? 'negative' : 'positive',
-        iconClass: 'danger',
-        icon: Package
-      },
-      {
-        key: 'low-stock',
-        label: 'Low Stock Items',
-        value: lowStockCount.toLocaleString(),
-        change: `${lowStockCount} item(s) need reorder`,
-        changeType: lowStockCount > 0 ? 'negative' : 'positive',
+        key: 'transactions',
+        label: 'Total Transactions',
+        value: sales.length.toLocaleString(),
+        change: `${sales.filter((sale) => new Date(sale?.createdAt) >= monthStart).length} completed this month`,
+        changeType: 'positive',
         iconClass: 'warning',
-        icon: AlertTriangle
-      },
-      // Pending Returns card removed
+        icon: FileText
+      }
     ];
 
     return {
       statCards,
       weeklyData,
-      weeklyOrdersData,
       weeklyYAxisMax,
-      weeklyOrdersMax
+      totalProducts,
+      inStockCount,
+      lowStockCount,
+      outOfStockCount,
+      inventoryHealthData,
+      inventoryValue,
+      topProducts,
+      topProductMax,
+      recentTransactions
     };
   }, [dashboardPayload]);
 
@@ -582,9 +613,12 @@ const Dashboard = () => {
             </div>
           </div>
         </header>
-        <div className="content">
-          <div className="page-header-section">
-          </div>
+        <div className="content dashboard-content">
+          {(dashboardLoading || dashboardError) && (
+            <div className={`dashboard-data-status ${dashboardError ? 'error' : ''}`} role="status">
+              {dashboardError || 'Updating dashboard data...'}
+            </div>
+          )}
           <div className="stats-grid dashboard-stats-grid">
             {computed.statCards.map((card) => {
               const Icon = card.icon;
@@ -607,83 +641,180 @@ const Dashboard = () => {
               );
             })}
           </div>
-          <div className="charts-row">
+
+          <section className="dashboard-section" aria-labelledby="dashboard-sales-heading">
+            <h2 id="dashboard-sales-heading" className="dashboard-section-label">Sales</h2>
+            <div className="charts-row dashboard-sales-grid">
             <ChartCard
-              title="Weekly Sales Performance"
+              title="Sales performance"
+              subtitle="Daily sales, this week"
               onAction={() => navigate('/owner/sales/sales-reports')}
             >
               <ResponsiveContainer width="100%" height="100%">
-                <RechartsBarChart data={computed.weeklyData} margin={{ top: 12, right: 8, left: 8, bottom: 4 }}>
-                  <CartesianGrid stroke="#D1D5DB" strokeDasharray="4 4" vertical horizontal />
+                <RechartsAreaChart data={computed.weeklyData} margin={{ top: 16, right: 10, left: 4, bottom: 4 }}>
+                  <defs>
+                    <linearGradient id="dashboardSalesFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#2f80c9" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="#2f80c9" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="#d8e0ea" strokeDasharray="4 5" vertical={false} />
                   <XAxis
                     dataKey="day"
-                    axisLine={{ stroke: '#9CA3AF' }}
-                    tickLine={{ stroke: '#9CA3AF' }}
-                    tick={{ fill: '#8B94A6', fontSize: 13 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#66758c', fontSize: 12 }}
                   />
                   <YAxis
                     domain={[0, computed.weeklyYAxisMax]}
                     ticks={weeklyTicks}
-                    axisLine={{ stroke: '#9CA3AF' }}
-                    tickLine={{ stroke: '#9CA3AF' }}
-                    tick={{ fill: '#8B94A6', fontSize: 13 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: '#66758c', fontSize: 12 }}
                     tickFormatter={formatPesoK}
                   />
                   <RechartsTooltip
                     content={<WeeklyTooltip />}
-                    cursor={{ fill: 'rgba(17, 24, 39, 0.22)' }}
+                    cursor={{ stroke: '#9db7d4', strokeDasharray: '4 4' }}
                     wrapperStyle={{ outline: 'none' }}
                   />
-                  <Bar
-                    dataKey="value"
-                    fill="#F59E0B"
-                    radius={[5, 5, 0, 0]}
-                    maxBarSize={68}
-                    activeBar={{ fill: '#F2A000' }}
-                  />
-                </RechartsBarChart>
-              </ResponsiveContainer>
-            </ChartCard>
-            <ChartCard
-              title="Weekly Order Trend"
-              className="weekly-order-chart-card"
-              onAction={() => navigate('/owner/sales/transactions')}
-            >
-              <ResponsiveContainer width="100%" height="100%">
-                <RechartsLineChart data={computed.weeklyOrdersData} margin={{ top: 16, right: 18, left: 14, bottom: 14 }}>
-                  <CartesianGrid stroke="#D1D5DB" strokeDasharray="4 4" vertical={false} />
-                  <XAxis
-                    dataKey="day"
-                    axisLine={{ stroke: '#9CA3AF' }}
-                    tickLine={{ stroke: '#9CA3AF' }}
-                    tick={{ fill: '#8B94A6', fontSize: 13 }}
-                    padding={{ left: 10, right: 10 }}
-                  />
-                  <YAxis
-                    domain={[0, computed.weeklyOrdersMax]}
-                    padding={{ top: 8, bottom: 8 }}
-                    allowDecimals={false}
-                    axisLine={{ stroke: '#9CA3AF' }}
-                    tickLine={{ stroke: '#9CA3AF' }}
-                    tick={{ fill: '#8B94A6', fontSize: 13 }}
-                  />
-                  <RechartsTooltip
-                    content={<OrdersTooltip />}
-                    cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }}
-                    wrapperStyle={{ outline: 'none' }}
-                  />
-                  <Line
+                  <Area
                     type="monotone"
                     dataKey="value"
-                    stroke="#1E3A5F"
+                    stroke="#2f80c9"
                     strokeWidth={3}
-                    dot={{ r: 4, fill: '#1E3A5F' }}
-                    activeDot={{ r: 6, fill: '#F59E0B', stroke: '#1E3A5F', strokeWidth: 2 }}
+                    fill="url(#dashboardSalesFill)"
+                    dot={{ r: 4, fill: '#2f80c9', stroke: '#ffffff', strokeWidth: 2 }}
+                    activeDot={{ r: 6, fill: '#f5b51b', stroke: '#ffffff', strokeWidth: 2 }}
                   />
-                </RechartsLineChart>
+                </RechartsAreaChart>
               </ResponsiveContainer>
             </ChartCard>
-          </div>
+              <div className="dashboard-chart dashboard-top-products">
+                <div className="chart-header">
+                  <div>
+                    <h3 className="chart-title">Top-selling products</h3>
+                    <p className="chart-subtitle">Top 5 by quantity sold, this month</p>
+                  </div>
+                  <button className="chart-action" onClick={() => navigate('/owner/sales/sales-reports')}>View all</button>
+                </div>
+                <div className="dashboard-product-list">
+                  {computed.topProducts.length ? computed.topProducts.map((product) => (
+                    <div className="dashboard-product-row" key={product.name}>
+                      <span className="dashboard-product-name" title={product.name}>{product.name}</span>
+                      <div className="dashboard-product-track" aria-label={`${product.name}: ${product.quantity} sold`}>
+                        <span style={{ width: `${Math.max(12, (product.quantity / computed.topProductMax) * 100)}%` }} />
+                      </div>
+                      <strong>{product.quantity}</strong>
+                    </div>
+                  )) : (
+                    <div className="dashboard-empty-state">No product sales recorded this month.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="dashboard-section" aria-labelledby="dashboard-inventory-heading">
+            <h2 id="dashboard-inventory-heading" className="dashboard-section-label">Inventory</h2>
+            <div className="dashboard-inventory-grid">
+              <div className="dashboard-panel dashboard-health-panel">
+                <h3>Inventory health</h3>
+                <div className="dashboard-health-content">
+                  <div className={`dashboard-health-chart ${computed.totalProducts === 0 ? 'empty' : ''}`}>
+                    {computed.totalProducts > 0 && (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <RechartsPieChart>
+                          <Pie
+                            data={computed.inventoryHealthData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius="64%"
+                            outerRadius="88%"
+                            paddingAngle={2}
+                            stroke="#f8fafc"
+                            strokeWidth={2}
+                          >
+                            {computed.inventoryHealthData.map((item) => (
+                              <Cell key={item.name} fill={item.color} />
+                            ))}
+                          </Pie>
+                          <RechartsTooltip
+                            content={<InventoryHealthTooltip />}
+                            offset={20}
+                            allowEscapeViewBox={{ x: true, y: true }}
+                            wrapperStyle={{ outline: 'none', zIndex: 5 }}
+                          />
+                        </RechartsPieChart>
+                      </ResponsiveContainer>
+                    )}
+                    <div className="dashboard-health-center">
+                      <strong>{computed.totalProducts}</strong>
+                      <span>products</span>
+                    </div>
+                  </div>
+                  <div className="dashboard-health-legend">
+                    <div><span className="health-dot in-stock" />In stock <strong>{computed.inStockCount}</strong></div>
+                    <div><span className="health-dot low-stock" />Low stock <strong>{computed.lowStockCount}</strong></div>
+                    <div><span className="health-dot out-stock" />Out of stock <strong>{computed.outOfStockCount}</strong></div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="dashboard-panel dashboard-alerts-panel">
+                <div className="dashboard-panel-heading">
+                  <h3>Inventory alerts</h3>
+                  <button className="chart-action" onClick={() => navigate('/owner/inventory/stock-management')}>Manage stock</button>
+                </div>
+                <button className="dashboard-alert-row danger" onClick={() => navigate('/owner/inventory/inventory-status')}>
+                  <span className="dashboard-alert-icon"><Package size={19} /></span>
+                  <span><strong>Out of stock</strong><small>Unavailable for sale - restock now</small></span>
+                  <b>{computed.outOfStockCount}</b>
+                </button>
+                <button className="dashboard-alert-row warning" onClick={() => navigate('/owner/inventory/inventory-status')}>
+                  <span className="dashboard-alert-icon"><AlertTriangle size={19} /></span>
+                  <span><strong>Low stock</strong><small>Below reorder point</small></span>
+                  <b>{computed.lowStockCount}</b>
+                </button>
+              </div>
+
+              <div className="dashboard-panel dashboard-value-panel">
+                <span>Inventory value</span>
+                <div className="dashboard-value-icon"><Boxes size={22} /></div>
+                <strong>{formatCurrency(computed.inventoryValue)}</strong>
+                <p>{computed.totalProducts.toLocaleString()} SKUs on hand</p>
+              </div>
+            </div>
+          </section>
+
+          <section className="dashboard-section" aria-labelledby="dashboard-operations-heading">
+            <h2 id="dashboard-operations-heading" className="dashboard-section-label">Operations</h2>
+            <div className="dashboard-panel dashboard-transactions-panel">
+              <div className="dashboard-panel-heading">
+                <h3>Recent transactions</h3>
+                <button className="chart-action" onClick={() => navigate('/owner/sales/transactions')}>View all</button>
+              </div>
+              <div className="dashboard-table-wrap">
+                <table className="dashboard-transactions-table">
+                  <thead><tr><th>Transaction</th><th>Time</th><th>Payment</th><th>Amount</th></tr></thead>
+                  <tbody>
+                    {computed.recentTransactions.length ? computed.recentTransactions.map((transaction) => (
+                      <tr key={transaction.id}>
+                        <td>{transaction.code}</td>
+                        <td>{transaction.time}</td>
+                        <td><span className="dashboard-payment-pill"><CreditCard size={14} />{transaction.payment}</span></td>
+                        <td>{formatCurrency(transaction.total)}</td>
+                      </tr>
+                    )) : (
+                      <tr><td colSpan="4" className="dashboard-empty-state">No completed transactions yet.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
         </div>
       </main>
     </div>

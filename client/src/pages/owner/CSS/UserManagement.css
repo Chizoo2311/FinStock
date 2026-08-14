@@ -876,6 +876,34 @@
   color: #334155;
 }
 
+.um-permissions-select-all .um-select-all-checkbox {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.um-permissions-check-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #94a3b8;
+  border-radius: 4px;
+  background: #fff;
+  color: #fff;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.um-permissions-select-all:has(.um-select-all-checkbox:checked) .um-permissions-check-box {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.um-permissions-select-all:focus-within .um-permissions-check-box {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
 .um-permissions-count {
   font-size: 0.78rem;
   font-weight: 600;
@@ -1091,22 +1119,22 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 10px 18px;
-  border: 1.5px solid #f2d36b;
+  gap: 5px;
+  padding: 6px 14px;
+  border: 1.5px solid #e2e8f0;
   border-radius: 999px;
-  background: #ffffff;
-  color: #9a6700;
-  font-size: 0.95rem;
-  font-weight: 600;
+  background: #fff;
+  color: #64748b;
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.15s;
   user-select: none;
 }
 
 .um-permission-chip:hover {
-  background: #fffbeb;
-  border-color: var(--secondary-yellow);
+  background: #f8fafc;
+  border-color: #cbd5e1;
 }
 
 .um-permission-chip .um-checkbox {
@@ -1116,22 +1144,18 @@
 }
 
 .um-permission-chip-check {
-  font-size: 0.95rem;
-  line-height: 1;
-  color: #b45309;
-  opacity: 0;
-  transform: scale(0.8);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  flex: 0 0 auto;
 }
 
 .um-permission-chip:has(.um-checkbox:checked) {
-  background: #fffbeb;
-  border-color: var(--secondary-yellow);
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  font-weight: 600;
 }
 
-.um-permission-chip:has(.um-checkbox:checked) .um-permission-chip-check {
-  opacity: 1;
-  transform: scale(1);
+.um-permission-chip:has(.um-checkbox:checked):hover {
+  background: #dbeafe;
 }
 
 .um-modal-footer {

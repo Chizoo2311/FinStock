@@ -67,18 +67,22 @@ const buildSale = (productsMap, items, payload, userId) => {
   const discountType = payload.discountType === 'amount' ? 'amount' : 'percent';
   const discountValue = Number(payload.discountValue) || 0;
   const discountAmount = Math.min(computeDiscount(subtotal, discountType, discountValue), subtotal);
-  const total = Math.max(0, subtotal - discountAmount);
+  const deliveryFee = Math.max(0, Number(payload.deliveryFee || 0));
+  const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 
   return new Sale({
     items: saleItems,
     customerName: payload.customerName?.trim() || '',
     customerEmail: payload.customerEmail?.trim()?.toLowerCase() || '',
+    customerPhone: String(payload.customerPhone || '').trim(),
+    customerAddress: String(payload.customerAddress || '').trim(),
     paymentMethod: payload.paymentMethod?.trim() || 'Cash',
     status: 'Completed',
     subtotal,
     discountType,
     discountValue,
     discountAmount,
+    deliveryFee,
     amountTendered: Number(payload.amountTendered || 0),
     changeAmount: Number(payload.changeAmount || 0),
     total,
@@ -120,6 +124,8 @@ const normalizeSaleForHash = (sale) => {
       total: Number(item?.total || 0)
     })),
     customerName: raw?.customerName || '',
+    customerPhone: raw?.customerPhone || '',
+    customerAddress: raw?.customerAddress || '',
     paymentMethod: raw?.paymentMethod || '',
     status: raw?.status || '',
     returnReason: raw?.returnReason || '',
@@ -133,6 +139,7 @@ const normalizeSaleForHash = (sale) => {
     discountType: raw?.discountType || '',
     discountValue: Number(raw?.discountValue || 0),
     discountAmount: Number(raw?.discountAmount || 0),
+    deliveryFee: Number(raw?.deliveryFee || 0),
     amountTendered: Number(raw?.amountTendered || 0),
     changeAmount: Number(raw?.changeAmount || 0),
     total: Number(raw?.total || 0),
@@ -346,6 +353,8 @@ const buildReceiptEmailHtml = (sale) => {
           <div style="margin-bottom:20px;">
             <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;">Customer</div>
             <div style="font-size:15px;font-weight:600;margin-top:4px;">${sale.customerName || 'Walk-in Customer'}</div>
+            ${sale.customerPhone ? `<div style="font-size:13px;color:#64748b;margin-top:4px;">${sale.customerPhone}</div>` : ''}
+            ${sale.customerAddress ? `<div style="font-size:13px;color:#64748b;margin-top:4px;">${sale.customerAddress}</div>` : ''}
           </div>
           <table style="width:100%;border-collapse:collapse;">
             <thead>
@@ -360,6 +369,7 @@ const buildReceiptEmailHtml = (sale) => {
           </table>
           <div style="margin-top:24px;padding-top:20px;border-top:1px dashed #cbd5e1;">
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Subtotal</span><strong>PHP ${Number(sale.subtotal || 0).toFixed(2)}</strong></div>
+            ${Number(sale.deliveryFee || 0) > 0 ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Delivery Fee</span><strong>PHP ${Number(sale.deliveryFee || 0).toFixed(2)}</strong></div>` : ''}
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Total</span><strong>PHP ${Number(sale.total || 0).toFixed(2)}</strong></div>
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Payment Method</span><strong>${sale.paymentMethod || 'Cash'}</strong></div>
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Amount Tendered</span><strong>PHP ${Number(sale.amountTendered || 0).toFixed(2)}</strong></div>

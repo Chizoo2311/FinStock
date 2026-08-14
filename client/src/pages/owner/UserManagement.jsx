@@ -31,6 +31,7 @@ import {
   Power,
   Edit,
   Trash2,
+  Check,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authAPI, userAPI } from '../../services/api';
@@ -1644,6 +1645,9 @@ const UserManagement = () => {
                         checked={permissionModules.every(m => Boolean(newUser.permissions[m.key]))}
                         onChange={toggleSelectAllPermissions}
                       />
+                      <span className="um-permissions-check-box">
+                        {permissionModules.every(m => Boolean(newUser.permissions[m.key])) && <Check size={14} />}
+                      </span>
                       <span>Select All</span>
                     </label>
                     <span className="um-permissions-count">
@@ -1659,7 +1663,7 @@ const UserManagement = () => {
                           checked={Boolean(newUser.permissions[module.key])}
                           onChange={() => handlePermissionChange(module.key)}
                         />
-                        <span className="um-permission-chip-check">✓</span>
+                        {Boolean(newUser.permissions[module.key]) && <Check size={12} className="um-permission-chip-check" />}
                         <span>{module.label}</span>
                       </label>
                     ))}
