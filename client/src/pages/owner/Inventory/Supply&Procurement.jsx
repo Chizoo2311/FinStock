@@ -55,8 +55,6 @@ const SupplierManagement = () => {
   const [activeTab, setActiveTab] = useState('suppliers');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchInput, setSearchInput] = useState('');
-  const pageSize = 10;
-  const [currentPage, setCurrentPage] = useState(1);
   const [activeMenu, setActiveMenu] = useState(null);
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
@@ -91,10 +89,6 @@ const SupplierManagement = () => {
   const poSupplierFilterRef = useRef(null);
   const [poSearchQuery, setPoSearchQuery] = useState('');
   const [poSearchInput, setPoSearchInput] = useState('');
-
-  // PO pagination
-  const poPageSize = 10;
-  const [poCurrentPage, setPoCurrentPage] = useState(1);
 
   // PO view details modal
   const [showViewPOModal, setShowViewPOModal] = useState(false);
@@ -279,23 +273,6 @@ const SupplierManagement = () => {
   };
 
   const filteredSuppliers = getFilteredSuppliers();
-
-  // Pagination
-  const totalPages = Math.ceil(filteredSuppliers.length / pageSize);
-  const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = startIndex + pageSize;
-  const paginatedSuppliers = filteredSuppliers.slice(startIndex, endIndex);
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    const newTotalPages = Math.ceil(getFilteredSuppliers().length / pageSize);
-    if (currentPage > newTotalPages && newTotalPages > 0) {
-      setCurrentPage(1);
-    } else if (newTotalPages === 0) {
-      setCurrentPage(1);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, pageSize]);
 
   // debounce supplier search input
   useEffect(() => {
@@ -873,11 +850,6 @@ const SupplierManagement = () => {
   // PO status options
   const poStatusOptions = ['All', 'Pending', 'Partial', 'Received', 'Cancelled'];
 
-  // Reset PO page when filters change
-  useEffect(() => {
-    setPoCurrentPage(1);
-  }, [poStatusFilter, poSupplierFilter, poSearchQuery]);
-
   // Get unique suppliers from POs for the filter
   const poSupplierNames = ['All', ...Array.from(new Set(purchaseOrders.map((po) => po.supplier).filter(Boolean)))];
 
@@ -895,12 +867,6 @@ const SupplierManagement = () => {
     }
     return true;
   });
-
-  // PO Pagination calculations
-  const poTotalPages = Math.ceil(filteredPurchaseOrders.length / poPageSize);
-  const poStartIndex = (poCurrentPage - 1) * poPageSize;
-  const poEndIndex = poStartIndex + poPageSize;
-  const paginatedPOs = filteredPurchaseOrders.slice(poStartIndex, poEndIndex);
 
   // Receiving tab - filter POs for card dropdown
   const pendingPOs = purchaseOrders.filter((po) => ['Pending', 'Partial'].includes(po.status));
@@ -926,14 +892,6 @@ const SupplierManagement = () => {
       row.notes?.toLowerCase().includes(search)
     );
   });
-  // Receiving tab pagination
-  const receivePageSize = 10;
-  const [receiveCurrentPage, setReceiveCurrentPage] = useState(1);
-  const receiveTotalPages = Math.ceil(filteredReceivingHistory.length / receivePageSize);
-  const receiveStartIndex = (receiveCurrentPage - 1) * receivePageSize;
-  const receiveEndIndex = receiveStartIndex + receivePageSize;
-  const paginatedReceivingHistory = filteredReceivingHistory.slice(receiveStartIndex, receiveEndIndex);
-
   const escapeCsvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
   const downloadCsv = (filename, headers, rows) => {
@@ -1395,7 +1353,7 @@ const SupplierManagement = () => {
                 <p className="st-empty-title">Loading suppliers...</p>
                 <p className="st-empty-desc">Please wait while we fetch the data</p>
               </div>
-            ) : paginatedSuppliers.length === 0 ? (
+            ) : filteredSuppliers.length === 0 ? (
               <div className="st-empty">
                 <div className="st-empty-icon">
                   <Building2 size={32} />
@@ -1417,7 +1375,7 @@ const SupplierManagement = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedSuppliers.map((supplier) => (
+                    {filteredSuppliers.map((supplier) => (
                       <tr key={supplier._id} className="st-row">
                         <td>
                           <div className="st-supplier-cell">
@@ -1510,47 +1468,6 @@ const SupplierManagement = () => {
             )}
           </div>
 
-          {/* Pagination */}
-          {filteredSuppliers.length > 0 && (
-            <div className="st-pagination">
-              <span className="st-pagination-info">
-                Showing <strong>{startIndex + 1}-{Math.min(endIndex, filteredSuppliers.length)}</strong> of <strong>{filteredSuppliers.length}</strong>
-              </span>
-              <div className="st-pagination-controls">
-                <button
-                  type="button"
-                  className="st-page-btn"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                >
-                  <ChevronDown size={16} className="st-chevron-left" />
-                  Prev
-                </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
-                  Math.max(0, currentPage - 3),
-                  Math.min(totalPages, currentPage + 2)
-                ).map((page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    className={`st-page-num ${page === currentPage ? 'active' : ''}`}
-                    onClick={() => setCurrentPage(page)}
-                  >
-                    {page}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="st-page-btn"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                >
-                  Next
-                  <ChevronDown size={16} className="st-chevron-right" />
-                </button>
-              </div>
-            </div>
-          )}
         </>
       )}
 
@@ -1703,7 +1620,7 @@ const SupplierManagement = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedPOs.map((po) => (
+                    {filteredPurchaseOrders.map((po) => (
                       <tr key={po._id || po.poNumber} className="st-row">
                         <td>
                           <span className="po-number-cell">{po.poNumber || po.id}</span>
@@ -1871,47 +1788,6 @@ const SupplierManagement = () => {
             )}
           </div>
 
-          {/* PO Pagination */}
-          {filteredPurchaseOrders.length > 0 && (
-            <div className="st-pagination">
-              <span className="st-pagination-info">
-                Showing <strong>{poStartIndex + 1}-{Math.min(poEndIndex, filteredPurchaseOrders.length)}</strong> of <strong>{filteredPurchaseOrders.length}</strong>
-              </span>
-              <div className="st-pagination-controls">
-                <button
-                  type="button"
-                  className="st-page-btn"
-                  onClick={() => setPoCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={poCurrentPage === 1}
-                >
-                  <ChevronDown size={16} className="st-chevron-left" />
-                  Prev
-                </button>
-                {Array.from({ length: poTotalPages }, (_, i) => i + 1).slice(
-                  Math.max(0, poCurrentPage - 3),
-                  Math.min(poTotalPages, poCurrentPage + 2)
-                ).map((page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    className={`st-page-num ${page === poCurrentPage ? 'active' : ''}`}
-                    onClick={() => setPoCurrentPage(page)}
-                  >
-                    {page}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="st-page-btn"
-                  onClick={() => setPoCurrentPage((p) => Math.min(poTotalPages, p + 1))}
-                  disabled={poCurrentPage === poTotalPages}
-                >
-                  Next
-                  <ChevronDown size={16} className="st-chevron-right" />
-                </button>
-              </div>
-            </div>
-          )}
         </>
       )}
 
@@ -1955,7 +1831,7 @@ const SupplierManagement = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedReceivingHistory.map((row) => (
+                  {filteredReceivingHistory.map((row) => (
                     <tr key={row._id || row.id} className="st-row">
                       <td className="sp-mono">{row.poNumber || row.id}</td>
                       <td>{row.receivedDate ? formatReceivingDateTime(row.receivedDate) : row.receivedDate}</td>
@@ -1977,47 +1853,6 @@ const SupplierManagement = () => {
                 </tbody>
               </table>
             </div>
-            {/* Receiving Pagination */}
-            {filteredReceivingHistory.length > 0 && (
-              <div className="st-pagination">
-                <span className="st-pagination-info">
-                  Showing <strong>{receiveStartIndex + 1}-{Math.min(receiveEndIndex, filteredReceivingHistory.length)}</strong> of <strong>{filteredReceivingHistory.length}</strong>
-                </span>
-                <div className="st-pagination-controls">
-                  <button
-                    type="button"
-                    className="st-page-btn"
-                    onClick={() => setReceiveCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={receiveCurrentPage === 1}
-                  >
-                    <ChevronDown size={16} className="st-chevron-left" />
-                    Prev
-                  </button>
-                  {Array.from({ length: receiveTotalPages }, (_, i) => i + 1).slice(
-                    Math.max(0, receiveCurrentPage - 3),
-                    Math.min(receiveTotalPages, receiveCurrentPage + 2)
-                  ).map((page) => (
-                    <button
-                      key={page}
-                      type="button"
-                      className={`st-page-num ${page === receiveCurrentPage ? 'active' : ''}`}
-                      onClick={() => setReceiveCurrentPage(page)}
-                    >
-                      {page}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="st-page-btn"
-                    onClick={() => setReceiveCurrentPage((p) => Math.min(receiveTotalPages, p + 1))}
-                    disabled={receiveCurrentPage === receiveTotalPages}
-                  >
-                    Next
-                    <ChevronDown size={16} className="st-chevron-right" />
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         </>
       )}

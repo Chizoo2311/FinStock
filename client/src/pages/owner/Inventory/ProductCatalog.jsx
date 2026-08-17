@@ -56,8 +56,6 @@ const ProductCatalog = () => {
   const [openMenu, setOpenMenu] = useState(null);
   const productMenuRefs = useRef({});
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState('all');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
@@ -420,15 +418,6 @@ const ProductCatalog = () => {
   };
 
   const filteredList = filteredProducts();
-  const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const startIndex = (safePage - 1) * pageSize;
-  const endIndex = startIndex + pageSize;
-  const paginatedProducts = filteredList.slice(startIndex, endIndex);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, categoryFilter, stockFilter]);
 
   const getStatusClass = (status) => {
     switch (status) {
@@ -550,15 +539,13 @@ const ProductCatalog = () => {
 
   // (Manage variants UI removed)
 
-  // (Archive feature removed - use Delete to permanently remove products)
-
-  // Delete Handler (permanent delete from DB)
+  // Archive Handler
   const handleDeleteProduct = async (product) => {
     setOpenMenu(null);
     const confirmed = await confirmAction({
-      title: 'Delete product?',
-      text: 'This will permanently delete the product from the database. This action cannot be undone.',
-      confirmText: 'Delete',
+      title: 'Archive product?',
+      text: `${product.name} will move to Settings > Archive. You can restore it later.`,
+      confirmText: 'Archive',
       cancelText: 'Cancel',
       icon: 'warning'
     });
@@ -567,13 +554,13 @@ const ProductCatalog = () => {
 
     try {
       setSubmitting(true);
-      await productAPI.delete(product._id);
+      await productAPI.archive(product._id);
       setProducts(products.filter(p => p._id !== product._id));
-      notify.success('Product deleted successfully');
+      notify.success('Product archived successfully');
       setError(null);
     } catch (err) {
-      console.error('Failed to delete product:', err);
-      const msg = err.response?.data?.message || 'Failed to delete product';
+      console.error('Failed to archive product:', err);
+      const msg = err.response?.data?.message || 'Failed to archive product';
       setError(msg);
       notify.error(msg);
     } finally {
@@ -2799,7 +2786,7 @@ return (
                 </tr>
               </thead>
               <tbody>
-                {paginatedProducts.map(product => (
+                {filteredList.map(product => (
                   <tr key={product._id} className="product-row">
                     <td className="product-col">
                       <div className="product-info">
@@ -2992,52 +2979,11 @@ return (
 
             {/* MOBILE CARDS */}
             <div className="mobile-cards-container">
-              {paginatedProducts.map(product => (
+              {filteredList.map(product => (
                 <ProductCard key={product._id} product={product} />
               ))}
             </div>
 
-            {/* Pagination */}
-            {filteredList.length > 0 && (
-              <div className="st-pagination">
-                <span className="st-pagination-info">
-                  Showing <strong>{startIndex + 1}-{Math.min(startIndex + pageSize, filteredList.length)}</strong> of <strong>{filteredList.length}</strong>
-                </span>
-                <div className="st-pagination-controls">
-                  <button
-                    type="button"
-                    className="st-page-btn"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={safePage === 1}
-                  >
-                    <ChevronDown size={16} className="st-chevron-left" />
-                    Prev
-                  </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
-                    Math.max(0, safePage - 3),
-                    Math.min(totalPages, safePage + 2)
-                  ).map((page) => (
-                    <button
-                      key={page}
-                      type="button"
-                      className={`st-page-num ${page === safePage ? 'active' : ''}`}
-                      onClick={() => setCurrentPage(page)}
-                    >
-                      {page}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="st-page-btn"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={safePage === totalPages}
-                  >
-                    Next
-                    <ChevronDown size={16} className="st-chevron-right" />
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         </>
       )}

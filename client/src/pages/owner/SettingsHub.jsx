@@ -1,0 +1,816 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  Archive,
+  Building2,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Image as ImageIcon,
+  Info,
+  KeyRound,
+  Lock,
+  Mail,
+  Pencil,
+  Phone,
+  RotateCcw,
+  Save,
+  Search,
+  ShieldCheck,
+  Store,
+  Trash2,
+  Upload,
+  UserRound,
+  X
+} from 'lucide-react';
+import { auditLogAPI, authAPI, productAPI, userAPI } from '../../services/api';
+import { confirmAction, notify } from '../../services/notify';
+
+const SETTINGS_TABS = [
+  { id: 'company', label: 'Company Information', hint: 'Business details', icon: Building2, permission: 'settingsCompanyInformation' },
+  { id: 'branding', label: 'Branding', hint: 'Company logo', icon: ImageIcon, permission: 'settingsBranding' },
+  { id: 'account', label: 'Accounts & Security', hint: 'Profile and password', icon: ShieldCheck, permission: 'settingsAccountsSecurity' },
+  { id: 'activity', label: 'System Activity', hint: 'Audit history', icon: Activity, permission: 'settingsSystemActivity' },
+  { id: 'archive', label: 'Archive', hint: 'Restore records', icon: Archive, permission: 'settingsArchive' }
+];
+
+const ACTIVITY_DATE_OPTIONS = [
+  { value: '', label: 'Any date' },
+  { value: '1', label: 'Last 24 hours' },
+  { value: '7', label: 'Last 7 days' },
+  { value: '30', label: 'Last 30 days' },
+  { value: '90', label: 'Last 90 days' },
+  { value: '365', label: 'Last 12 months' }
+];
+
+const startCase = (value) => String(value || '')
+  .replace(/([a-z])([A-Z])/g, '$1 $2')
+  .replace(/[_-]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .replace(/\b\w/g, (char) => char.toUpperCase());
+
+const parseDetails = (value) => {
+  if (!value) return null;
+  if (typeof value === 'object') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+};
+
+const formatDateTime = (value) => {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return 'Not available';
+  return date.toLocaleString('en-PH', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+};
+
+const formatActivityTimestamp = (value) => {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) {
+    return { date: 'Not available', time: '' };
+  }
+
+  return {
+    date: date.toLocaleDateString('en-PH', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    }),
+    time: date.toLocaleTimeString('en-PH', {
+      hour: 'numeric',
+      minute: '2-digit'
+    })
+  };
+};
+
+const getActivitySummary = (entry) => {
+  const details = parseDetails(entry?.details);
+  if (details && typeof details === 'object') {
+    const record = details.product || details.user || details.sale || details.category;
+    const name = record?.name || record?.fullName || record?.sku;
+    if (name) return `${startCase(entry.action)} ${name}`;
+    if (details.detail) return startCase(details.detail);
+  }
+  if (typeof details === 'string' && details.trim()) return details;
+  return `${startCase(entry?.action)} ${startCase(entry?.entity)}`.trim();
+};
+
+const SectionHeading = ({ icon, title, description, action }) => (
+  <div className="settings-module-heading">
+    <div>
+      <div className="settings-module-title-row">
+        <span className="settings-module-icon">{React.createElement(icon, { size: 20 })}</span>
+        <h2>{title}</h2>
+      </div>
+      <p>{description}</p>
+    </div>
+    {action}
+  </div>
+);
+
+const Field = ({ label, icon, error, hint, className = '', children }) => (
+  <div className={`settings-hub-field ${className}`.trim()}>
+    <label>
+      {icon && React.createElement(icon, { size: 15 })}
+      {label}
+    </label>
+    {children}
+    {error && <span className="settings-hub-error">{error}</span>}
+    {!error && hint && <span className="settings-hub-hint">{hint}</span>}
+  </div>
+);
+
+const ActivityFilterDropdown = ({ id, icon: Icon, value, options, open, onToggle, onChange }) => {
+  const selectedOption = options.find((option) => option.value === value) || options[0];
+
+  return (
+    <div className={`settings-activity-dropdown ${open ? 'open' : ''}`} onClick={(event) => event.stopPropagation()}>
+      <button
+        type="button"
+        className="settings-activity-dropdown-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        {Icon && <Icon size={18} />}
+        <span>{selectedOption?.label}</span>
+        <ChevronDown size={17} />
+      </button>
+      {open && (
+        <div className="settings-activity-dropdown-menu" role="listbox" aria-label={id}>
+          {options.map((option) => {
+            const selected = option.value === value;
+
+            return (
+              <button
+                key={option.value || 'all'}
+                type="button"
+                className={selected ? 'selected' : ''}
+                role="option"
+                aria-selected={selected}
+                onClick={() => onChange(option.value)}
+              >
+                <span>{option.label}</span>
+                {selected && <Check size={16} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const SettingsHub = ({
+  companyForm,
+  brandingForm,
+  companyErrors,
+  isEditMode,
+  currentLogo,
+  storedUser,
+  logoInputRef,
+  onCompanyChange,
+  onLogoUpload,
+  onRemoveLogo,
+  onUnlockEdit,
+  onCancelEdit,
+  onSaveCompany,
+  onSaveBranding
+}) => {
+  const [activeTab, setActiveTab] = useState('company');
+  const [profile, setProfile] = useState(storedUser || {});
+  const [profileName, setProfileName] = useState(storedUser?.fullName || storedUser?.name || '');
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [passwordErrors, setPasswordErrors] = useState({});
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
+  const [activityEntries, setActivityEntries] = useState([]);
+  const [activityTotal, setActivityTotal] = useState(0);
+  const [activityOptions, setActivityOptions] = useState({ entities: [], actions: [] });
+  const [activityFilters, setActivityFilters] = useState({ q: '', entity: '', action: '', days: '' });
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState('');
+  const [selectedActivity, setSelectedActivity] = useState(null);
+  const [openActivityFilter, setOpenActivityFilter] = useState('');
+  const [openArchiveFilter, setOpenArchiveFilter] = useState('');
+  const [archiveItems, setArchiveItems] = useState([]);
+  const [archiveSearch, setArchiveSearch] = useState('');
+  const [archiveType, setArchiveType] = useState('all');
+  const [archiveCategory, setArchiveCategory] = useState('all');
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
+
+  const normalizedRole = String(profile?.role || storedUser?.role || '').toLowerCase();
+  const isOwner = normalizedRole === 'admin' || normalizedRole === 'owner';
+  const userPermissions = useMemo(() => storedUser?.permissions || {}, [storedUser]);
+  const hasSettingsPermission = useCallback((permissionKey) => (
+    isOwner || Boolean(userPermissions[permissionKey]) || Boolean(userPermissions.settings)
+  ), [isOwner, userPermissions]);
+  const accessibleSettingsTabs = useMemo(() => (
+    SETTINGS_TABS.filter((tab) => hasSettingsPermission(tab.permission))
+  ), [hasSettingsPermission]);
+  const canViewArchive = hasSettingsPermission('settingsArchive');
+  const canRestoreProducts = isOwner || Boolean(userPermissions.productCatalog);
+  const canRestoreUsers = isOwner || Boolean(userPermissions.userManagement);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadProfile = async () => {
+      try {
+        const response = await authAPI.getProfile();
+        if (!mounted) return;
+        const nextProfile = response?.user || storedUser || {};
+        setProfile(nextProfile);
+        setProfileName(nextProfile.fullName || nextProfile.name || '');
+      } catch (error) {
+        console.error('Failed to load settings profile', error);
+      }
+    };
+    loadProfile();
+    return () => { mounted = false; };
+  }, [storedUser]);
+
+  useEffect(() => {
+    if (activeTab !== 'activity') return undefined;
+    let mounted = true;
+    const timer = setTimeout(async () => {
+      try {
+        setActivityLoading(true);
+        setActivityError('');
+        const response = await auditLogAPI.getEntries({
+          page: 1,
+          limit: 100,
+          ...(activityFilters.q.trim() ? { q: activityFilters.q.trim() } : {}),
+          ...(activityFilters.entity ? { entity: activityFilters.entity } : {}),
+          ...(activityFilters.action ? { action: activityFilters.action } : {}),
+          ...(activityFilters.days ? { days: activityFilters.days } : {})
+        });
+        if (!mounted) return;
+        setActivityEntries(response.entries || []);
+        setActivityTotal(response.total || 0);
+      } catch (error) {
+        console.error('Failed to load settings activity', error);
+        if (mounted) setActivityError(error.response?.data?.message || 'Failed to load system activity.');
+      } finally {
+        if (mounted) setActivityLoading(false);
+      }
+    }, 250);
+    return () => {
+      mounted = false;
+      clearTimeout(timer);
+    };
+  }, [activeTab, activityFilters]);
+
+  useEffect(() => {
+    if (activeTab !== 'activity') return;
+    auditLogAPI.getFilterOptions()
+      .then((response) => setActivityOptions({
+        entities: response.entities || [],
+        actions: response.actions || []
+      }))
+      .catch((error) => console.error('Failed to load activity filters', error));
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!openActivityFilter && !openArchiveFilter) return undefined;
+
+    const closeDropdown = () => {
+      setOpenActivityFilter('');
+      setOpenArchiveFilter('');
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') closeDropdown();
+    };
+
+    document.addEventListener('click', closeDropdown);
+    document.addEventListener('keydown', closeOnEscape);
+
+    return () => {
+      document.removeEventListener('click', closeDropdown);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [openActivityFilter, openArchiveFilter]);
+
+  useEffect(() => {
+    if (activeTab !== 'archive' || !canViewArchive) return;
+    let mounted = true;
+    const loadArchive = async () => {
+      try {
+        setArchiveLoading(true);
+        setArchiveError('');
+        const [products, users] = await Promise.all([
+          canRestoreProducts ? productAPI.getArchived() : Promise.resolve([]),
+          canRestoreUsers ? userAPI.getArchived() : Promise.resolve([])
+        ]);
+        if (mounted) {
+          setArchiveItems([
+            ...(products || []).map((item) => ({ ...item, archiveType: 'product' })),
+            ...(users || []).map((item) => ({ ...item, archiveType: 'user' }))
+          ]);
+        }
+      } catch (error) {
+        console.error('Failed to load archive', error);
+        if (mounted) setArchiveError(error.response?.data?.message || 'Failed to load archived records.');
+      } finally {
+        if (mounted) setArchiveLoading(false);
+      }
+    };
+    loadArchive();
+    return () => { mounted = false; };
+  }, [activeTab, canRestoreProducts, canRestoreUsers, canViewArchive]);
+
+  useEffect(() => {
+    if (!accessibleSettingsTabs.length) return;
+    if (!accessibleSettingsTabs.some((tab) => tab.id === activeTab)) {
+      setActiveTab(accessibleSettingsTabs[0].id);
+    }
+  }, [accessibleSettingsTabs, activeTab]);
+
+  const archiveCategories = useMemo(() => (
+    Array.from(new Set(archiveItems.filter((item) => item.archiveType === 'product').map((item) => item.category).filter(Boolean))).sort()
+  ), [archiveItems]);
+
+  const filteredArchiveItems = useMemo(() => {
+    const query = archiveSearch.trim().toLowerCase();
+    return archiveItems.filter((item) => {
+      const searchable = item.archiveType === 'user'
+        ? `${item.fullName || item.name} ${item.email || item.ownerEmailAddress} ${item.role} ${item.archivedBy}`
+        : `${item.name} ${item.sku} ${item.category} ${item.archivedBy}`;
+      const matchesQuery = !query || searchable.toLowerCase().includes(query);
+      const matchesType = archiveType === 'all' || item.archiveType === archiveType;
+      const matchesCategory = archiveCategory === 'all' || (item.archiveType === 'product' && item.category === archiveCategory);
+      return matchesQuery && matchesType && matchesCategory;
+    });
+  }, [archiveCategory, archiveItems, archiveSearch, archiveType]);
+
+  const saveProfile = async () => {
+    const name = profileName.trim();
+    if (name.length < 2 || name.length > 100) {
+      notify.error('Display name must be between 2 and 100 characters.');
+      return;
+    }
+    try {
+      setProfileLoading(true);
+      const response = await authAPI.updateProfile({ fullName: name });
+      const updated = response?.user || { ...profile, fullName: name };
+      setProfile(updated);
+      const storageKey = localStorage.getItem('user') ? 'local' : 'session';
+      const mergedUser = { ...(storedUser || {}), ...updated, fullName: name };
+      if (storageKey === 'local') localStorage.setItem('user', JSON.stringify(mergedUser));
+      else sessionStorage.setItem('user', JSON.stringify(mergedUser));
+      notify.success('Profile updated.');
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Failed to update profile.');
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  const validatePassword = () => {
+    const errors = {};
+    if (!passwordForm.currentPassword) errors.currentPassword = 'Enter your current password.';
+    if (passwordForm.newPassword.length < 8) errors.newPassword = 'Use at least 8 characters.';
+    else if (!/[A-Z]/.test(passwordForm.newPassword) || !/[a-z]/.test(passwordForm.newPassword) || !/\d/.test(passwordForm.newPassword) || !/[^A-Za-z0-9]/.test(passwordForm.newPassword)) {
+      errors.newPassword = 'Include uppercase, lowercase, number, and symbol.';
+    }
+    if (passwordForm.confirmPassword !== passwordForm.newPassword) errors.confirmPassword = 'Passwords do not match.';
+    setPasswordErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const changePassword = async () => {
+    if (!validatePassword()) return;
+    try {
+      setPasswordLoading(true);
+      const response = await authAPI.changePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword
+      });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPasswordErrors({});
+      notify.success(response?.message || 'Password changed successfully.');
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Failed to change password.');
+    } finally {
+      setPasswordLoading(false);
+    }
+  };
+
+  const restoreProduct = async (item) => {
+    const confirmed = await confirmAction({
+      title: 'Restore this product?',
+      text: `${item.name} (${item.sku}) will return to the Product Catalog.`,
+      confirmText: 'Restore Product',
+      cancelText: 'Cancel'
+    });
+    if (!confirmed) return;
+    try {
+      await productAPI.restore(item._id);
+      setArchiveItems((items) => items.filter((current) => current._id !== item._id));
+      notify.success('Product restored to the catalog.');
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Failed to restore product.');
+    }
+  };
+
+  const restoreUser = async (item) => {
+    const name = item.fullName || item.name || item.email || 'This user';
+    const confirmed = await confirmAction({
+      title: 'Restore this user?',
+      text: `${name} will return to User Management and can be activated again.`,
+      confirmText: 'Restore User',
+      cancelText: 'Cancel'
+    });
+    if (!confirmed) return;
+    try {
+      await userAPI.restore(item.id || item._id);
+      setArchiveItems((items) => items.filter((current) => (current.id || current._id) !== (item.id || item._id)));
+      notify.success('User restored to User Management.');
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Failed to restore user.');
+    }
+  };
+
+  const restoreArchivedItem = (item) => {
+    if (item.archiveType === 'user') return restoreUser(item);
+    return restoreProduct(item);
+  };
+
+  const renderCompany = () => (
+    <div className="settings-module-stack">
+      <SectionHeading
+        icon={Building2}
+        title="Company Information"
+        description="Business information used on receipts, reports, and official records."
+        action={!isEditMode ? (
+          <button type="button" className="settings-hub-secondary-btn" onClick={onUnlockEdit}>
+            <Pencil size={16} /> Edit
+          </button>
+        ) : null}
+      />
+      <section className="settings-hub-panel">
+        <div className="settings-hub-grid">
+          <Field label="Business Name" error={companyErrors.businessName}>
+            <input value={companyForm.businessName} onChange={onCompanyChange('businessName')} disabled={!isEditMode} maxLength={100} />
+          </Field>
+          <Field label="Business Type / Industry" error={companyErrors.businessType}>
+            <input value={companyForm.businessType} onChange={onCompanyChange('businessType')} disabled={!isEditMode} maxLength={100} />
+          </Field>
+          <Field label="Business Contact Number" icon={Phone} error={companyErrors.contactNumber}>
+            <input value={companyForm.contactNumber} onChange={onCompanyChange('contactNumber')} disabled={!isEditMode} inputMode="numeric" maxLength={15} />
+          </Field>
+          <Field label="Business Email" icon={Mail} error={companyErrors.businessEmail}>
+            <input type="email" value={companyForm.businessEmail} onChange={onCompanyChange('businessEmail')} disabled={!isEditMode} maxLength={64} />
+          </Field>
+          <Field label="Business Address" error={companyErrors.businessAddress} className="settings-hub-span-full">
+            <input value={companyForm.businessAddress} onChange={onCompanyChange('businessAddress')} disabled={!isEditMode} maxLength={100} />
+          </Field>
+        </div>
+        {isEditMode && (
+          <div className="settings-hub-actions">
+            <span>Editing is unlocked for this session.</span>
+            <button type="button" className="settings-hub-secondary-btn" onClick={onCancelEdit}><X size={16} /> Cancel</button>
+            <button type="button" className="settings-hub-primary-btn" onClick={onSaveCompany}><Save size={16} /> Save Changes</button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+
+  const renderBranding = () => (
+    <div className="settings-module-stack">
+      <SectionHeading
+        icon={ImageIcon}
+        title="Branding"
+        description="Manage the company logo shown in navigation, receipts, and reports."
+        action={!isEditMode ? (
+          <button type="button" className="settings-hub-secondary-btn" onClick={onUnlockEdit}>
+            <Pencil size={16} /> Edit
+          </button>
+        ) : null}
+      />
+      <section className="settings-hub-panel settings-branding-layout">
+        <div className="settings-current-logo">
+          <span>Current Logo</span>
+          <div className="settings-current-logo-frame">
+            <img src={currentLogo} alt="Current company logo" />
+          </div>
+        </div>
+        <div className="settings-branding-controls">
+          <input
+            ref={logoInputRef}
+            type="file"
+            accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
+            className="logo-upload-input"
+            onChange={onLogoUpload}
+            disabled={!isEditMode}
+          />
+          <button type="button" className="settings-logo-dropzone" onClick={() => isEditMode && logoInputRef.current?.click()} disabled={!isEditMode}>
+            <span><Upload size={20} /></span>
+            <strong>Click to upload company logo</strong>
+            <small>PNG, JPG, or SVG up to 5MB</small>
+          </button>
+          <div className="settings-branding-buttons">
+            <button type="button" className="settings-hub-secondary-btn" onClick={() => logoInputRef.current?.click()} disabled={!isEditMode}>
+              <Upload size={16} /> {brandingForm.logoUrl ? 'Replace Logo' : 'Upload Logo'}
+            </button>
+            <button type="button" className="settings-hub-danger-btn" onClick={onRemoveLogo} disabled={!isEditMode || !brandingForm.logoUrl}>
+              <Trash2 size={16} /> Remove Logo
+            </button>
+          </div>
+          <p>For best results, use a square image at least 256 x 256 pixels with a transparent or white background.</p>
+        </div>
+        {isEditMode && (
+          <div className="settings-hub-actions settings-hub-span-full">
+            <span>Preview your changes before saving.</span>
+            <button type="button" className="settings-hub-secondary-btn" onClick={onCancelEdit}><X size={16} /> Cancel</button>
+            <button type="button" className="settings-hub-primary-btn" onClick={onSaveBranding}><Save size={16} /> Save Branding</button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+
+  const renderAccount = () => (
+    <div className="settings-module-stack settings-module-stack-spacious">
+      <div>
+        <SectionHeading icon={UserRound} title="My Profile" description="These details identify you inside FinStock and in the audit log." />
+        <section className="settings-hub-panel">
+          <div className="settings-hub-grid">
+            <Field label="Display Name">
+              <input value={profileName} onChange={(event) => setProfileName(event.target.value)} maxLength={100} />
+            </Field>
+            <Field label="Role" hint="Roles are managed by the owner in User Management.">
+              <input value={startCase(profile?.customRoleName || profile?.role || 'User')} disabled />
+            </Field>
+            <Field label="Account Email" hint="This email is used to sign in and recover your account." className="settings-hub-span-full">
+              <input value={profile?.ownerEmailAddress || profile?.businessEmail || storedUser?.email || ''} disabled />
+            </Field>
+          </div>
+          <div className="settings-hub-actions">
+            <span />
+            <button type="button" className="settings-hub-primary-btn" onClick={saveProfile} disabled={profileLoading || profileName.trim() === (profile?.fullName || '')}>
+              <Save size={16} /> {profileLoading ? 'Saving...' : 'Save Profile'}
+            </button>
+          </div>
+        </section>
+      </div>
+      <div>
+        <SectionHeading icon={KeyRound} title="Password" description="Change your own password without asking the owner." />
+        <section className="settings-hub-panel">
+          <div className="settings-hub-grid">
+            <Field label="Current Password" icon={KeyRound} error={passwordErrors.currentPassword} className="settings-hub-span-full">
+              <input type={showPasswords ? 'text' : 'password'} value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((form) => ({ ...form, currentPassword: event.target.value }))} autoComplete="current-password" />
+            </Field>
+            <Field label="New Password" error={passwordErrors.newPassword} hint="At least 8 characters with uppercase, lowercase, number, and symbol.">
+              <input type={showPasswords ? 'text' : 'password'} value={passwordForm.newPassword} onChange={(event) => setPasswordForm((form) => ({ ...form, newPassword: event.target.value }))} autoComplete="new-password" />
+            </Field>
+            <Field label="Confirm New Password" error={passwordErrors.confirmPassword}>
+              <input type={showPasswords ? 'text' : 'password'} value={passwordForm.confirmPassword} onChange={(event) => setPasswordForm((form) => ({ ...form, confirmPassword: event.target.value }))} autoComplete="new-password" />
+            </Field>
+          </div>
+          <div className="settings-password-strength" aria-label="Password requirements">
+            {[8, 10, 12, 14].map((length) => <span key={length} className={passwordForm.newPassword.length >= length ? 'active' : ''} />)}
+          </div>
+          <div className="settings-hub-actions">
+            <button type="button" className="settings-password-toggle" onClick={() => setShowPasswords((visible) => !visible)}>
+              {showPasswords ? <EyeOff size={16} /> : <Eye size={16} />}
+              {showPasswords ? 'Hide passwords' : 'Show passwords'}
+            </button>
+            <button type="button" className="settings-hub-primary-btn" onClick={changePassword} disabled={passwordLoading}>
+              <KeyRound size={16} /> {passwordLoading ? 'Changing...' : 'Change Password'}
+            </button>
+          </div>
+        </section>
+        <p className="settings-security-note"><Info size={16} /> Use a password that you do not reuse on another account.</p>
+      </div>
+    </div>
+  );
+
+  const renderActivity = () => (
+    <div className="settings-module-stack">
+      <SectionHeading icon={Activity} title="System Activity" description="A readable history of who changed what in FinStock and when." />
+      <section className="settings-table-panel settings-activity-panel">
+        <div className="settings-activity-toolbar">
+          <div className="settings-activity-heading">
+            <h3>All Audit Entries</h3>
+            <span>{activityTotal}</span>
+          </div>
+          <div className="settings-activity-filters">
+            <div className="settings-search-control">
+              <Search size={17} />
+              <input placeholder="Search activity, user, or record" value={activityFilters.q} onChange={(event) => setActivityFilters((filters) => ({ ...filters, q: event.target.value }))} />
+            </div>
+            <ActivityFilterDropdown
+              id="Filter by entity"
+              value={activityFilters.entity}
+              options={[{ value: '', label: 'All Entities' }, ...activityOptions.entities.map((entity) => ({ value: entity, label: startCase(entity) }))]}
+              open={openActivityFilter === 'entity'}
+              onToggle={() => setOpenActivityFilter((current) => (current === 'entity' ? '' : 'entity'))}
+              onChange={(value) => {
+                setActivityFilters((filters) => ({ ...filters, entity: value }));
+                setOpenActivityFilter('');
+              }}
+            />
+            <ActivityFilterDropdown
+              id="Filter by action"
+              value={activityFilters.action}
+              options={[{ value: '', label: 'All Actions' }, ...activityOptions.actions.map((action) => ({ value: action, label: startCase(action) }))]}
+              open={openActivityFilter === 'action'}
+              onToggle={() => setOpenActivityFilter((current) => (current === 'action' ? '' : 'action'))}
+              onChange={(value) => {
+                setActivityFilters((filters) => ({ ...filters, action: value }));
+                setOpenActivityFilter('');
+              }}
+            />
+            <ActivityFilterDropdown
+              id="Filter by date"
+              icon={CalendarDays}
+              value={activityFilters.days}
+              options={ACTIVITY_DATE_OPTIONS.map((option) => ({ ...option, label: option.value ? option.label : 'All Time' }))}
+              open={openActivityFilter === 'days'}
+              onToggle={() => setOpenActivityFilter((current) => (current === 'days' ? '' : 'days'))}
+              onChange={(value) => {
+                setActivityFilters((filters) => ({ ...filters, days: value }));
+                setOpenActivityFilter('');
+              }}
+            />
+            <button type="button" className="settings-hub-secondary-btn" onClick={() => setActivityFilters({ q: '', entity: '', action: '', days: '' })}>
+              <X size={16} /> Clear
+            </button>
+          </div>
+        </div>
+        {activityError && <div className="settings-state-message error">{activityError}</div>}
+        {activityLoading ? (
+          <div className="settings-state-message">Loading system activity...</div>
+        ) : activityEntries.length === 0 ? (
+          <div className="settings-empty-state"><Activity size={24} /><strong>No activity matches your filters</strong><span>Try another keyword or reset the filters.</span></div>
+        ) : (
+          <div className="settings-table-scroll">
+            <table className="settings-hub-table settings-activity-table">
+              <thead><tr><th>Date & Time</th><th>Entity</th><th>Action</th><th>Actor</th><th>Actions</th></tr></thead>
+              <tbody>
+                {activityEntries.map((entry) => {
+                  const timestamp = formatActivityTimestamp(entry.timestamp);
+
+                  return (
+                    <tr key={entry.id}>
+                      <td className="settings-activity-date"><strong>{timestamp.date}</strong><small>{timestamp.time}</small></td>
+                      <td className="settings-activity-entity">{startCase(entry.entity)}</td>
+                      <td className="settings-activity-action"><strong>{startCase(entry.action)}</strong><small>{getActivitySummary(entry)}</small></td>
+                      <td className="settings-activity-actor"><strong>{entry.actor || entry.actorId || 'Unknown user'}</strong></td>
+                      <td><button type="button" className="settings-icon-action settings-activity-view-btn" onClick={() => setSelectedActivity(entry)} title="View activity details"><Eye size={22} strokeWidth={2.4} /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+
+  const renderArchive = () => (
+    <div className="settings-module-stack">
+      <SectionHeading icon={Archive} title="Archive" description="Products and users removed from daily work are kept here so they can be restored later." />
+      {!canViewArchive ? (
+        <section className="settings-restricted-state"><Lock size={24} /><strong>Archive access required</strong><span>Ask the owner to grant Product Catalog or User Management permission before viewing archived records.</span></section>
+      ) : (
+        <>
+          <section className="settings-filter-panel settings-archive-filters">
+            <div className="settings-search-control">
+              <Search size={17} />
+              <input placeholder="Search products, users, SKU, category, or email" value={archiveSearch} onChange={(event) => setArchiveSearch(event.target.value)} />
+            </div>
+            <ActivityFilterDropdown
+              id="Filter archived records by type"
+              value={archiveType}
+              options={[
+                { value: 'all', label: 'All Types' },
+                { value: 'product', label: 'Products' },
+                { value: 'user', label: 'Users' }
+              ]}
+              open={openArchiveFilter === 'type'}
+              onToggle={() => setOpenArchiveFilter((current) => (current === 'type' ? '' : 'type'))}
+              onChange={(value) => {
+                setArchiveType(value);
+                setOpenArchiveFilter('');
+              }}
+            />
+            <ActivityFilterDropdown
+              id="Filter archived products by category"
+              value={archiveCategory}
+              options={[{ value: 'all', label: 'All Categories' }, ...archiveCategories.map((category) => ({ value: category, label: category }))]}
+              open={openArchiveFilter === 'category'}
+              onToggle={() => setOpenArchiveFilter((current) => (current === 'category' ? '' : 'category'))}
+              onChange={(value) => {
+                setArchiveCategory(value);
+                setOpenArchiveFilter('');
+              }}
+            />
+            <button type="button" className="settings-hub-secondary-btn" onClick={() => { setArchiveSearch(''); setArchiveType('all'); setArchiveCategory('all'); }}><X size={16} /> Clear</button>
+          </section>
+          <section className="settings-table-panel">
+            <div className="settings-table-summary">{filteredArchiveItems.length} archived {filteredArchiveItems.length === 1 ? 'record' : 'records'}</div>
+            {archiveError && <div className="settings-state-message error">{archiveError}</div>}
+            {archiveLoading ? (
+              <div className="settings-state-message">Loading archive...</div>
+            ) : filteredArchiveItems.length === 0 ? (
+              <div className="settings-empty-state"><Archive size={24} /><strong>{archiveItems.length ? 'No archived records match your filters' : 'Nothing archived yet'}</strong><span>Archived products and users will appear here and can be restored later.</span></div>
+            ) : (
+              <div className="settings-table-scroll">
+                <table className="settings-hub-table settings-archive-table">
+                  <thead><tr><th>Record</th><th>Type</th><th>Details</th><th>Archived By</th><th>Date Archived</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+                  <tbody>
+                    {filteredArchiveItems.map((item) => {
+                      const isUserRecord = item.archiveType === 'user';
+                      const recordId = item.id || item._id;
+                      const name = isUserRecord ? (item.fullName || item.name || 'Unnamed user') : item.name;
+                      const subtext = isUserRecord ? (item.email || item.ownerEmailAddress || 'No email') : item.sku;
+                      const details = isUserRecord ? startCase(item.role || 'staff') : (item.category || 'Uncategorized');
+
+                      return (
+                        <tr key={`${item.archiveType}-${recordId}`}>
+                          <td><strong>{name}</strong><small>{subtext}</small></td>
+                          <td>{isUserRecord ? 'User' : 'Product'}</td>
+                          <td>{details}</td>
+                          <td>{item.archivedBy || 'Unknown user'}</td>
+                          <td>{formatDateTime(item.archivedAt || item.updatedAt)}</td>
+                          <td><span className="settings-status-pill"><CheckCircle2 size={13} /> Archived</span></td>
+                          <td><button type="button" className="settings-restore-btn" onClick={() => restoreArchivedItem(item)}><RotateCcw size={15} /> Restore</button></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+
+  const renderActiveTab = () => {
+    if (activeTab === 'branding') return renderBranding();
+    if (activeTab === 'account') return renderAccount();
+    if (activeTab === 'activity') return renderActivity();
+    if (activeTab === 'archive') return renderArchive();
+    return renderCompany();
+  };
+
+  return (
+    <div className="settings-hub">
+      <nav className="settings-hub-tabs" aria-label="Settings sections">
+        {accessibleSettingsTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button key={tab.id} type="button" className={active ? 'active' : ''} onClick={() => setActiveTab(tab.id)} title={tab.hint} aria-current={active ? 'page' : undefined}>
+              <Icon size={17} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+      <div className="settings-hub-body">
+        {accessibleSettingsTabs.length ? renderActiveTab() : (
+          <section className="settings-restricted-state"><Lock size={24} /><strong>No settings access</strong><span>Ask the owner to grant access to at least one settings module.</span></section>
+        )}
+      </div>
+
+      {selectedActivity && (
+        <div className="settings-details-backdrop" onClick={() => setSelectedActivity(null)}>
+          <div className="settings-details-modal" role="dialog" aria-modal="true" aria-labelledby="activity-details-title" onClick={(event) => event.stopPropagation()}>
+            <div className="settings-details-header">
+              <div><h3 id="activity-details-title">Activity Details</h3><p>A complete accountability record for this action.</p></div>
+              <button type="button" onClick={() => setSelectedActivity(null)} title="Close"><X size={18} /></button>
+            </div>
+            <dl>
+              <div><dt>Date & Time</dt><dd>{formatDateTime(selectedActivity.timestamp)}</dd></div>
+              <div><dt>User</dt><dd>{selectedActivity.actor || selectedActivity.actorId || 'Unknown user'}</dd></div>
+              <div><dt>Module</dt><dd>{startCase(selectedActivity.entity)}</dd></div>
+              <div><dt>Activity</dt><dd>{startCase(selectedActivity.action)}</dd></div>
+              <div><dt>Summary</dt><dd>{getActivitySummary(selectedActivity)}</dd></div>
+            </dl>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default SettingsHub;

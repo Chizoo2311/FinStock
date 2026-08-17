@@ -318,6 +318,40 @@ const getAllProducts = async (req, res, next) => {
   }
 };
 
+// Get archived products
+const getArchivedProducts = async (req, res, next) => {
+  try {
+    const { category, search } = req.query;
+    const filter = { userId: req.user.effectiveUserId, archived: true };
+
+    if (category && category !== 'all') {
+      filter.category = category;
+    }
+
+    if (search) {
+      filter.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { sku: { $regex: search, $options: 'i' } },
+        { category: { $regex: search, $options: 'i' } },
+        { archivedBy: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const products = await Product.find(filter)
+      .sort({ archivedAt: -1, updatedAt: -1 })
+      .lean();
+
+    const normalizedProducts = products.map(withProductDefaults);
+    res.json({
+      success: true,
+      products: normalizedProducts,
+      count: normalizedProducts.length
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Get single product
 const getProduct = async (req, res, next) => {
   try {
@@ -602,7 +636,11 @@ const archiveProduct = async (req, res, next) => {
         _id: id,
         userId: req.user.effectiveUserId
       },
-      { archived: true },
+      {
+        archived: true,
+        archivedAt: new Date(),
+        archivedBy: req.user?.email || req.user?.fullName || req.user?.id || 'Unknown user'
+      },
       { new: true }
     );
 
@@ -625,6 +663,49 @@ const archiveProduct = async (req, res, next) => {
       success: true,
       message: 'Product archived successfully',
       product
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Restore archived product
+const restoreProduct = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const product = await Product.findOneAndUpdate(
+      {
+        _id: id,
+        userId: req.user.effectiveUserId,
+        archived: true
+      },
+      {
+        archived: false,
+        archivedAt: null,
+        archivedBy: ''
+      },
+      { new: true }
+    );
+
+    if (!product) {
+      return res.status(404).json({ message: 'Archived product not found' });
+    }
+
+    await safeAuditLog({
+      req,
+      entity: 'Product',
+      action: 'Restore',
+      details: { product }
+    });
+    logSuspicious(req, 'sensitive_action', 'product_restore', {
+      entityId: product._id?.toString?.() || null,
+      sku: product.sku
+    });
+
+    return res.json({
+      success: true,
+      message: 'Product restored successfully',
+      product: withProductDefaults(product.toObject())
     });
   } catch (error) {
     next(error);
@@ -742,7 +823,9 @@ module.exports = {
   getProduct,
   createProduct,
   updateProduct,
+  getArchivedProducts,
   archiveProduct,
+  restoreProduct,
   deleteProduct,
   getProductsByCategory,
   getLowStockProducts,

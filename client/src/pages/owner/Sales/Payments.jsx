@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { 
   Wallet, 
-  Banknote,
   CreditCard,
   X,
   ArrowDownLeft,
@@ -112,38 +111,6 @@ const Payments = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const normalizePaymentMethod = (method) => {
-    const value = String(method || '').toLowerCase();
-    if (value.includes('online') || value.includes('gcash')) return 'online';
-    if (value.includes('card') || value.includes('debit') || value.includes('credit')) return 'card';
-    return 'cash';
-  };
-
-  const paymentSummary = useMemo(() => {
-    const completed = sales.filter((s) => isRevenueSale(s));
-    const totals = { cash: { amount: 0, count: 0 }, online: { amount: 0, count: 0 }, card: { amount: 0, count: 0 } };
-
-    completed.forEach((s) => {
-      const key = normalizePaymentMethod(s.paymentMethod);
-      const amt = Number(s.total) || 0;
-      totals[key].amount += amt;
-      totals[key].count += 1;
-    });
-
-    const totalAmount = totals.cash.amount + totals.online.amount + totals.card.amount;
-    const percent = (amt) => (totalAmount > 0 ? Math.round((amt / totalAmount) * 100) : 0);
-
-    return {
-      totals,
-      totalAmount,
-      percents: {
-        cash: percent(totals.cash.amount),
-        online: percent(totals.online.amount),
-        card: percent(totals.card.amount)
-      }
-    };
-  }, [sales]);
-
   const todaySummary = useMemo(() => {
     const today = new Date();
     const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -183,12 +150,8 @@ const Payments = () => {
       const amount = Number(adj.amount) || 0;
       return adj.type === 'remove' ? sum - amount : sum + amount;
     }, 0);
-    const cashSales = sales.filter(
-      (s) => hasSaleCashImpact(s) && normalizePaymentMethod(s.paymentMethod) === 'cash'
-    );
-    const refundedCash = sales.filter(
-      (s) => isCompletedReturnStatus(s.status) && !isReplacementSale(s) && normalizePaymentMethod(s.paymentMethod) === 'cash'
-    );
+    const cashSales = sales.filter((s) => hasSaleCashImpact(s));
+    const refundedCash = sales.filter((s) => isCompletedReturnStatus(s.status) && !isReplacementSale(s));
 
     const salesAdded = cashSales.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
     const refunds = refundedCash.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
@@ -385,7 +348,7 @@ const Payments = () => {
           className={`payment-tab ${activeTab === 'summary' ? 'active' : ''}`}
           onClick={() => setActiveTab('summary')}
         >
-          Payment Summary
+          Sales Summary
         </button>
         <button
           className={`payment-tab ${activeTab === 'adjustments' ? 'active' : ''}`}
@@ -397,78 +360,6 @@ const Payments = () => {
 
       {activeTab === 'summary' && (
         <>
-      {/* Payment Summary Cards */}
-      <div className="payment-summary-grid">
-        <div className="payment-method-card cash-card">
-          <div className="payment-card-header">
-            <div className="payment-icon cash">
-              <Banknote size={24} />
-            </div>
-            <div className="payment-percentage">{paymentSummary.percents.cash}%</div>
-          </div>
-          <h3 className="payment-method-name">Cash</h3>
-          <div className="payment-stats">
-            <div className="payment-stat">
-              <span className="stat-label">Transactions</span>
-              <span className="stat-value">{paymentSummary.totals.cash.count}</span>
-            </div>
-            <div className="payment-stat">
-              <span className="stat-label">Total Amount</span>
-              <span className="stat-value">₱{paymentSummary.totals.cash.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-          </div>
-          <div className="payment-progress-bar">
-            <div className="payment-progress cash" style={{ width: `${paymentSummary.percents.cash}%` }}></div>
-          </div>
-        </div>
-
-        <div className="payment-method-card online-card">
-          <div className="payment-card-header">
-            <div className="payment-icon online">
-              <Wallet size={24} />
-            </div>
-            <div className="payment-percentage">{paymentSummary.percents.online}%</div>
-          </div>
-          <h3 className="payment-method-name">Online</h3>
-          <div className="payment-stats">
-            <div className="payment-stat">
-              <span className="stat-label">Transactions</span>
-              <span className="stat-value">{paymentSummary.totals.online.count}</span>
-            </div>
-            <div className="payment-stat">
-              <span className="stat-label">Total Amount</span>
-              <span className="stat-value">₱{paymentSummary.totals.online.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-          </div>
-          <div className="payment-progress-bar">
-            <div className="payment-progress online" style={{ width: `${paymentSummary.percents.online}%` }}></div>
-          </div>
-        </div>
-
-        <div className="payment-method-card card-card">
-          <div className="payment-card-header">
-            <div className="payment-icon card">
-              <CreditCard size={24} />
-            </div>
-            <div className="payment-percentage">{paymentSummary.percents.card}%</div>
-          </div>
-          <h3 className="payment-method-name">Card</h3>
-          <div className="payment-stats">
-            <div className="payment-stat">
-              <span className="stat-label">Transactions</span>
-              <span className="stat-value">{paymentSummary.totals.card.count}</span>
-            </div>
-            <div className="payment-stat">
-              <span className="stat-label">Total Amount</span>
-              <span className="stat-value">₱{paymentSummary.totals.card.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-          </div>
-          <div className="payment-progress-bar">
-            <div className="payment-progress card" style={{ width: `${paymentSummary.percents.card}%` }}></div>
-          </div>
-        </div>
-      </div>
-
       {/* Today's Summary */}
       <div className="todays-summary-section">
         <div className="summary-header">

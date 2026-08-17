@@ -159,6 +159,16 @@ const saleSchema = new mongoose.Schema({
     default: 0,
     min: 0
   },
+  taxRate: {
+    type: Number,
+    default: 0.12,
+    min: 0
+  },
+  taxAmount: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
   deliveryFee: {
     type: Number,
     default: 0,

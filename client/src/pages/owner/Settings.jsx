@@ -20,14 +20,6 @@ import {
   ClipboardList,
   AlertTriangle,
   Truck,
-  Save,
-  Pencil,
-  ShieldCheck,
-  Building2,
-  Phone,
-  Mail,
-  Image as ImageIcon,
-  Store,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import './CSS/CSS.css';
@@ -37,6 +29,7 @@ import { confirmAction, notify, promptInput } from '../../services/notify';
 import { useOwnerNotifications } from '../../hooks/useOwnerNotifications';
 import { emitCompanyLogoUpdated, useCompanyLogo } from '../../hooks/useCompanyLogo';
 import logoImage from '../../assets/david.svg';
+import SettingsHub from './SettingsHub';
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/svg+xml'];
@@ -300,7 +293,6 @@ const Settings = () => {
         { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' },
       ],
     },
-    { id: 'audit-log', icon: ShieldCheck, label: 'Audit Log', route: '/owner/sales/audit-log' },
     { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
     { id: 'settings', icon: SettingsIcon, label: 'Settings', route: '/owner/settings' },
   ];
@@ -326,6 +318,13 @@ const Settings = () => {
   const avatarText = lastName
     ? `${firstName.charAt(0).toUpperCase()}${lastName.charAt(0).toUpperCase()}`
     : firstName.charAt(0).toUpperCase();
+  const settingsPermissionKeys = [
+    'settingsCompanyInformation',
+    'settingsBranding',
+    'settingsAccountsSecurity',
+    'settingsSystemActivity',
+    'settingsArchive'
+  ];
 
   const menuPermissionMap = {
     dashboard: 'dashboard',
@@ -339,12 +338,18 @@ const Settings = () => {
     'item-replacements': 'returnsRefunds',
     'payments-cash': 'paymentsCash',
     'sales-reports': 'salesReports',
-    'audit-log': 'salesReports',
     'user-management': 'userManagement',
-    settings: 'settings'
+    settings: settingsPermissionKeys
   };
 
-  const canAccess = (key) => isAdminUser || Boolean(userPermissions[key]);
+  const canAccess = (key) => {
+    if (isAdminUser) return true;
+    const keys = Array.isArray(key) ? key : [key];
+    return keys.some((permissionKey) => (
+      Boolean(userPermissions[permissionKey])
+      || (String(permissionKey).startsWith('settings') && Boolean(userPermissions.settings))
+    ));
+  };
 
   const filteredMenuItems = menuItems.reduce((acc, item) => {
     if (item.hasSubmenu) {
@@ -439,33 +444,24 @@ const Settings = () => {
     }
   };
 
-  const handleSaveAll = async () => {
-    const validationErrors = validateCompanyForm(companyForm);
-    setCompanyErrors(validationErrors);
-    if (Object.keys(validationErrors).length > 0) {
-      flashMessage('Please fix the company information errors.');
-      return;
-    }
-
+  const handleCancelEdit = async () => {
     try {
-      const updated = await settingsAPI.update({
-        company: {
-          ...companyForm,
-          businessName: companyForm.businessName.trim(),
-          businessType: companyForm.businessType.trim(),
-          businessAddress: companyForm.businessAddress.trim(),
-          businessEmail: companyForm.businessEmail.trim(),
-          address: companyForm.businessAddress.trim(),
-          phone: companyForm.contactNumber,
-          email: companyForm.businessEmail.trim()
-        },
-        branding: brandingForm
-      }, settingsEditToken);
-      handleSettingsSaved(updated);
+      const data = await settingsAPI.get();
+      setCompanyForm({
+        businessName: data?.company?.businessName || '',
+        businessType: data?.company?.businessType || '',
+        businessAddress: data?.company?.businessAddress || data?.company?.address || '',
+        contactNumber: data?.company?.contactNumber || data?.company?.phone || '',
+        businessEmail: data?.company?.businessEmail || data?.company?.email || ''
+      });
+      setBrandingForm({ logoUrl: data?.branding?.logoUrl || '' });
+      emitCompanyLogoUpdated(data?.branding?.logoUrl || '');
     } catch (error) {
-      console.error('Failed to save settings', error);
-      setSaveMessage(error.response?.data?.message || 'Failed to save settings.');
-      setTimeout(() => setSaveMessage(''), 2500);
+      console.error('Failed to restore saved settings', error);
+    } finally {
+      setCompanyErrors({});
+      setIsEditMode(false);
+      setSettingsEditToken('');
     }
   };
 
@@ -671,188 +667,22 @@ const Settings = () => {
         {/* SETTINGS CONTENT */}
         <div className="content">
           <div className="settings-container">
-            <div className="settings-page-intro">
-            </div>
-
-            <div className="settings-sections">
-              <div className="settings-content">
-                <div className="settings-page">
-                  <div className="settings-header">
-                    <h2 className="settings-title">
-                      <span className="settings-title-icon"><Building2 size={24} /></span>
-                      <span>Company Information</span>
-                    </h2>
-                    <p className="settings-description">Basic information about your business</p>
-                  </div>
-
-                  <form className="settings-form" onSubmit={(e) => { e.preventDefault(); handleSave('company', companyForm); }}>
-                    <div className="form-section">
-                      <div className="form-grid">
-                        <div className="form-field">
-                          <label className="field-label">Business Name</label>
-                          <input
-                            type="text"
-                            className="field-input"
-                            value={companyForm.businessName}
-                            onChange={handleCompanyChange('businessName')}
-                            placeholder="Enter business name"
-                            maxLength={100}
-                            disabled={!isEditMode}
-                          />
-                          {companyErrors.businessName && <span className="field-error">{companyErrors.businessName}</span>}
-                        </div>
-
-                        <div className="form-field">
-                          <label className="field-label">Business Type/Industry</label>
-                          <input
-                            type="text"
-                            className="field-input"
-                            value={companyForm.businessType}
-                            onChange={handleCompanyChange('businessType')}
-                            placeholder="e.g., Retail, Restaurant, Services"
-                            maxLength={100}
-                            disabled={!isEditMode}
-                          />
-                          {companyErrors.businessType && <span className="field-error">{companyErrors.businessType}</span>}
-                        </div>
-                      </div>
-
-                      <div className="form-grid">
-                        <div className="form-field">
-                          <label className="field-label">
-                            <Phone size={18} />
-                            Business Contact Number
-                          </label>
-                          <input
-                            type="tel"
-                            className="field-input"
-                            value={companyForm.contactNumber}
-                            onChange={handleCompanyChange('contactNumber')}
-                            placeholder="09123456789"
-                            inputMode="numeric"
-                            maxLength={15}
-                            disabled={!isEditMode}
-                          />
-                          {companyErrors.contactNumber && <span className="field-error">{companyErrors.contactNumber}</span>}
-                        </div>
-
-                        <div className="form-field">
-                          <label className="field-label">
-                            <Mail size={18} />
-                            Business Email
-                          </label>
-                          <input
-                            type="email"
-                            className="field-input"
-                            value={companyForm.businessEmail}
-                            onChange={handleCompanyChange('businessEmail')}
-                            placeholder="business@example.com"
-                            maxLength={64}
-                            disabled={!isEditMode}
-                          />
-                          {companyErrors.businessEmail && <span className="field-error">{companyErrors.businessEmail}</span>}
-                        </div>
-                      </div>
-
-                      <div className="form-field form-field-span-full">
-                        <label className="field-label">Business Address</label>
-                        <input
-                          type="text"
-                          className="field-input"
-                          value={companyForm.businessAddress}
-                          onChange={handleCompanyChange('businessAddress')}
-                          placeholder="Enter your business address"
-                          maxLength={100}
-                          disabled={!isEditMode}
-                        />
-                        {companyErrors.businessAddress && <span className="field-error">{companyErrors.businessAddress}</span>}
-                      </div>
-                    </div>
-                  </form>
-                </div>
-              </div>
-
-              <div className="settings-content">
-                <div className="settings-page">
-                  <div className="settings-header">
-                    <h2 className="settings-title">
-                      <span className="settings-title-icon"><ImageIcon size={24} /></span>
-                      <span>Appearance</span>
-                    </h2>
-                    <p className="settings-description">Your company logo used across the system and receipts</p>
-                  </div>
-
-                  <form className="settings-form" onSubmit={(e) => { e.preventDefault(); handleSave('branding', brandingForm); }}>
-                    <div className="form-section">
-                      <div className="form-field form-field-span-full">
-                        <label className="field-label">Company Logo</label>
-                        <div className="logo-upload-section">
-                          <input
-                            ref={logoInputRef}
-                            type="file"
-                            accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
-                            className="logo-upload-input"
-                            onChange={handleLogoUpload}
-                            disabled={!isEditMode}
-                          />
-                          <button
-                            type="button"
-                            className={`logo-upload-empty ${brandingForm.logoUrl ? 'has-image' : ''}`}
-                            onClick={() => {
-                              if (!isEditMode) return;
-                              logoInputRef.current?.click();
-                            }}
-                            disabled={!isEditMode}
-                          >
-                            {brandingForm.logoUrl ? (
-                              <>
-                                <div className="logo-upload-preview">
-                                  <img src={brandingForm.logoUrl} alt="Company logo preview" />
-                                </div>
-                                <p>Click to replace logo</p>
-                                <span>PNG, JPG, SVG up to 5MB</span>
-                              </>
-                            ) : (
-                              <>
-                                <Store size={40} />
-                                <p>Click to upload company logo</p>
-                                <span>PNG, JPG, SVG up to 5MB</span>
-                              </>
-                            )}
-                          </button>
-                          {brandingForm.logoUrl && (
-                            <button
-                              type="button"
-                              className="logo-remove-btn"
-                              onClick={handleRemoveLogo}
-                              disabled={!isEditMode}
-                            >
-                              Remove Logo
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            </div>
-
-            <div className="settings-save-floating">
-              <button
-                type="button"
-                className="settings-edit-btn"
-                onClick={handleEnableEdit}
-                disabled={isEditMode}
-              >
-                <Pencil size={18} />
-                Edit
-              </button>
-              <button className="settings-save-btn" onClick={handleSaveAll} disabled={!isEditMode}>
-                <Save size={18} />
-                Save Changes
-              </button>
-            </div>
+            <SettingsHub
+              companyForm={companyForm}
+              brandingForm={brandingForm}
+              companyErrors={companyErrors}
+              isEditMode={isEditMode}
+              currentLogo={currentLogo}
+              storedUser={storedUser}
+              logoInputRef={logoInputRef}
+              onCompanyChange={handleCompanyChange}
+              onLogoUpload={handleLogoUpload}
+              onRemoveLogo={handleRemoveLogo}
+              onUnlockEdit={handleEnableEdit}
+              onCancelEdit={handleCancelEdit}
+              onSaveCompany={() => handleSave('company', companyForm)}
+              onSaveBranding={() => handleSave('branding', brandingForm)}
+            />
           </div>
         </div>
       </main>

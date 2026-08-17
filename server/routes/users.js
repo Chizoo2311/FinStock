@@ -9,6 +9,9 @@ const { isStrongPassword } = require('../controllers/authController');
 // Get all users
 router.get('/', authenticateToken, requireAdmin, userController.getAllUsers);
 
+// Get archived staff users
+router.get('/archived', authenticateToken, requireAdmin, userController.getArchivedUsers);
+
 // Create user
 router.post('/', authenticateToken, requireAdmin, [
   body('fullName').trim().notEmpty().matches(/^[A-Za-z\s]+$/).isLength({ max: 129 }),
@@ -39,7 +42,17 @@ router.patch('/:id/status', authenticateToken, requireAdmin, [
   body('isActive').isBoolean()
 ], validateExpress, userController.updateUserStatus);
 
-// Delete staff user
+// Archive staff user
+router.patch('/:id/archive', authenticateToken, requireAdmin, [
+  param('id').isMongoId()
+], validateExpress, userController.archiveUser);
+
+// Restore archived staff user
+router.patch('/:id/restore', authenticateToken, requireAdmin, [
+  param('id').isMongoId()
+], validateExpress, userController.restoreUser);
+
+// Delete staff user (kept as archive for existing callers)
 router.delete('/:id', authenticateToken, requireAdmin, [
   param('id').isMongoId()
 ], validateExpress, userController.deleteUser);

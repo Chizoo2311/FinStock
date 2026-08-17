@@ -3,7 +3,7 @@ import {
   Menu, X, Bell, TrendingUp, Package, Users, ShoppingCart, DollarSign, 
   AlertTriangle, Sparkles, ChevronDown, FileText, LogOut, User, 
   Grid, Settings, Tag, ClipboardList, Boxes, Truck, RotateCcw, 
-  CreditCard, BarChart, ShieldCheck
+  CreditCard, BarChart
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -27,7 +27,31 @@ import './CSS/CSS.css';
 const WEEK_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const formatCurrency = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { maximumFractionDigits: 0 })}`;
-const formatPesoK = (value) => `₱${Math.round(Number(value || 0) / 1000)}k`;
+const formatPesoAxis = (value) => {
+  const amount = Number(value || 0);
+  if (Math.abs(amount) < 1000) return formatCurrency(amount);
+  return `₱${Number(amount / 1000).toLocaleString('en-PH', { maximumFractionDigits: 1 })}k`;
+};
+
+const getNiceWeeklyAxisMax = (value) => {
+  const amount = Math.max(0, Number(value || 0));
+  if (amount <= 0) return 1000;
+
+  const targetStep = (amount * 1.15) / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const normalized = targetStep / magnitude;
+  const niceMultiplier = normalized <= 1
+    ? 1
+    : normalized <= 2
+      ? 2
+      : normalized <= 2.5
+        ? 2.5
+        : normalized <= 5
+          ? 5
+          : 10;
+
+  return niceMultiplier * magnitude * 4;
+};
 
 const percentChange = (current, previous) => {
   const curr = Number(current || 0);
@@ -204,7 +228,6 @@ const Dashboard = () => {
         { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' }
       ]
     },
-    { id: 'audit-log', icon: ShieldCheck, label: 'Audit Log', route: '/owner/sales/audit-log' },
     { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
     { id: 'settings', icon: Settings, label: 'Settings', route: '/owner/settings' }
   ];
@@ -230,6 +253,13 @@ const Dashboard = () => {
   const avatarText = lastName
     ? `${firstName.charAt(0).toUpperCase()}${lastName.charAt(0).toUpperCase()}`
     : firstName.charAt(0).toUpperCase();
+  const settingsPermissionKeys = [
+    'settingsCompanyInformation',
+    'settingsBranding',
+    'settingsAccountsSecurity',
+    'settingsSystemActivity',
+    'settingsArchive'
+  ];
 
   const menuPermissionMap = {
     dashboard: 'dashboard',
@@ -243,12 +273,18 @@ const Dashboard = () => {
     'item-replacements': 'returnsRefunds',
     'payments-cash': 'paymentsCash',
     'sales-reports': 'salesReports',
-    'audit-log': 'salesReports',
     'user-management': 'userManagement',
-    settings: 'settings'
+    settings: settingsPermissionKeys
   };
 
-  const canAccess = (key) => isAdminUser || Boolean(userPermissions[key]);
+  const canAccess = (key) => {
+    if (isAdminUser) return true;
+    const keys = Array.isArray(key) ? key : [key];
+    return keys.some((permissionKey) => (
+      Boolean(userPermissions[permissionKey])
+      || (String(permissionKey).startsWith('settings') && Boolean(userPermissions.settings))
+    ));
+  };
 
   const filteredMenuItems = menuItems.reduce((acc, item) => {
     if (item.hasSubmenu) {
@@ -370,8 +406,8 @@ const Dashboard = () => {
       weeklySalesMap[key] += Number(sale?.total || 0);
     });
     const weeklyData = WEEK_SHORT.map((day) => ({ day, value: Math.round(weeklySalesMap[day] || 0) }));
-    const weeklyMaxValue = Math.max(100000, ...weeklyData.map((d) => d.value));
-    const weeklyYAxisMax = Math.ceil(weeklyMaxValue / 25000) * 25000;
+    const weeklyMaxValue = Math.max(0, ...weeklyData.map((d) => d.value));
+    const weeklyYAxisMax = getNiceWeeklyAxisMax(weeklyMaxValue);
 
     const monthlyProductSales = new Map();
     sales.forEach((sale) => {
@@ -452,8 +488,8 @@ const Dashboard = () => {
   }, [dashboardPayload]);
 
   const weeklyTicks = useMemo(() => {
-    const max = Math.max(100000, Number(computed.weeklyYAxisMax || 100000));
-    const step = Math.max(25000, Math.ceil(max / 4 / 5000) * 5000);
+    const max = Math.max(1000, Number(computed.weeklyYAxisMax || 1000));
+    const step = max / 4;
     return [0, step, step * 2, step * 3, step * 4];
   }, [computed.weeklyYAxisMax]);
 
@@ -671,7 +707,7 @@ const Dashboard = () => {
                     axisLine={false}
                     tickLine={false}
                     tick={{ fill: '#66758c', fontSize: 12 }}
-                    tickFormatter={formatPesoK}
+                    tickFormatter={formatPesoAxis}
                   />
                   <RechartsTooltip
                     content={<WeeklyTooltip />}

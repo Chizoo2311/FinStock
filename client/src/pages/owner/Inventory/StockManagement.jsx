@@ -57,8 +57,6 @@ const StockManagement = () => {
   const dropdownRef = useRef(null);
   const [copySuccess, setCopySuccess] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
   const [filterType, setFilterType] = useState('all');
   const [filterDateRange, setFilterDateRange] = useState('all');
   const [showDateDropdown, setShowDateDropdown] = useState(false);
@@ -244,15 +242,6 @@ const StockManagement = () => {
 
     return matchesSearch && matchesTab && matchesFilterType && matchesDate;
   });
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, activeTab, filterType, filterDateRange]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredMovements.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const startIndex = (safePage - 1) * pageSize;
-  const paginatedMovements = filteredMovements.slice(startIndex, startIndex + pageSize);
 
   useEffect(() => {
     let mounted = true;
@@ -1043,8 +1032,8 @@ const StockManagement = () => {
               </tr>
             </thead>
             <tbody>
-              {paginatedMovements.length > 0 ? (
-                paginatedMovements.map((movement) => {
+              {filteredMovements.length > 0 ? (
+                filteredMovements.map((movement) => {
                   const Icon = movement.icon;
                   return (
                     <tr key={movement.id}>
@@ -1107,9 +1096,9 @@ const StockManagement = () => {
         </div>
 
         {/* Mobile Cards */}
-        {paginatedMovements.length > 0 ? (
+        {filteredMovements.length > 0 ? (
           <div className="stock-mobile-list mobile-view">
-            {paginatedMovements.map((movement) => {
+            {filteredMovements.map((movement) => {
               const Icon = movement.icon;
               return (
                 <div key={movement.id} className="stock-mobile-card">
@@ -1174,47 +1163,6 @@ const StockManagement = () => {
           </div>
         )}
 
-        {/* Pagination */}
-        {filteredMovements.length > 0 && (
-          <div className="st-pagination">
-            <span className="st-pagination-info">
-              Showing <strong>{startIndex + 1}-{Math.min(startIndex + pageSize, filteredMovements.length)}</strong> of <strong>{filteredMovements.length}</strong>
-            </span>
-            <div className="st-pagination-controls">
-              <button
-                type="button"
-                className="st-page-btn"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={safePage === 1}
-              >
-                <ChevronDown size={16} className="st-chevron-left" />
-                Prev
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
-                Math.max(0, safePage - 3),
-                Math.min(totalPages, safePage + 2)
-              ).map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  className={`st-page-num ${page === safePage ? 'active' : ''}`}
-                  onClick={() => setCurrentPage(page)}
-                >
-                  {page}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="st-page-btn"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={safePage === totalPages}
-              >
-                Next
-                <ChevronDown size={16} className="st-chevron-right" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* View Movement Modal */}

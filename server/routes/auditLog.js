@@ -6,7 +6,7 @@ const auditLogController = require('../controllers/auditLogController');
 
 const router = express.Router();
 
-router.use(authenticateToken, requireAnyPermission(['salesReports']));
+router.use(authenticateToken, requireAnyPermission(['salesReports', 'settings', 'settingsSystemActivity']));
 
 const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).optional(),
@@ -21,4 +21,3 @@ router.get('/', validateQuery(paginationSchema), auditLogController.getAllLogs);
 router.get('/filters', auditLogController.getFilterOptions);
 
 module.exports = router;
-

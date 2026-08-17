@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { 
   Search, 
-  Filter, 
   Calendar, 
   Eye, 
   X,
@@ -23,16 +22,12 @@ import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchVal
 
 const Transactions = () => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [paymentFilter, setPaymentFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
   const [transactions, setTransactions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isEmailingReceipt, setIsEmailingReceipt] = useState(false);
   const [dateFilter, setDateFilter] = useState('last-7');
-  const [showPaymentDD, setShowPaymentDD] = useState(false);
   const [showStatusDD, setShowStatusDD] = useState(false);
   const [showDateDD, setShowDateDD] = useState(false);
   const dropdownRef = useRef(null);
@@ -83,13 +78,6 @@ const Transactions = () => {
     data: null,
     error: ''
   });
-
-  const paymentOptions = [
-    { value: 'all', label: 'All Payments' },
-    { value: 'cash', label: 'Cash' },
-    { value: 'card', label: 'Card' },
-    { value: 'online', label: 'Online' }
-  ];
 
   const statusOptions = [
     { value: 'all', label: 'All Status' },
@@ -162,7 +150,9 @@ const Transactions = () => {
     const code = `TXN-${year}-${shortId || '0000'}`;
 
     const rawSubtotal = Number(t.subtotal || t.total || 0);
-    const rawTotal = Number(t.total || rawSubtotal);
+    const rawTaxAmount = Number(t.taxAmount || 0);
+    const rawDeliveryFee = Number(t.deliveryFee || 0);
+    const rawTotal = Number(t.total || (rawSubtotal + rawTaxAmount + rawDeliveryFee));
     const rawAmountTendered = Number(t.amountTendered || 0);
     const derivedTendered = rawAmountTendered || rawTotal || 0;
     const rawChangeAmount = Number(t.changeAmount || 0);
@@ -176,14 +166,20 @@ const Transactions = () => {
       time: dateObj ? dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '-',
       customer: t.customerName?.trim() || '',
       customerEmail: t.customerEmail?.trim() || '',
+      customerPhone: t.customerPhone?.trim() || '',
+      customerAddress: t.customerAddress?.trim() || '',
+      notes: t.notes || '',
       items: Array.isArray(t.items) ? t.items.length : 0,
       total: rawTotal,
       subtotal: rawSubtotal,
+      taxRate: Number(t.taxRate || 0),
+      taxAmount: rawTaxAmount,
+      deliveryFee: rawDeliveryFee,
+      discountType: t.discountType || 'percent',
+      discountValue: Number(t.discountValue || 0),
       discountAmount: Number(t.discountAmount || 0),
       amountTendered: derivedTendered,
       changeAmount: derivedChange,
-      payment: t.paymentMethod || 'Cash',
-      paymentNormalized: String(t.paymentMethod || 'Cash').toLowerCase().replace(/\s+/g, ''),
       status: t.status || 'Completed',
       statusNormalized: String(t.status || 'Completed').toLowerCase().replace(/\s+/g, '-'),
       itemsList: Array.isArray(t.items) ? t.items : [],
@@ -226,24 +222,13 @@ const Transactions = () => {
       transaction.id.toLowerCase().includes(query) ||
       (transaction.code || '').toLowerCase().includes(query) ||
       transaction.customer.toLowerCase().includes(query);
-    const matchesPayment = paymentFilter === 'all' || transaction.paymentNormalized === String(paymentFilter).toLowerCase().replace(/\s+/g, '');
     const matchesStatus = statusFilter === 'all' || transaction.statusNormalized === String(statusFilter).toLowerCase().replace(/\s+/g, '-');
     const matchesDate =
       !transaction.dateObj ||
       (!rangeStart && !rangeEnd) ||
       (rangeStart && rangeEnd && transaction.dateObj >= rangeStart && transaction.dateObj <= rangeEnd);
-    return matchesSearch && matchesPayment && matchesStatus && matchesDate;
+    return matchesSearch && matchesStatus && matchesDate;
   });
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, paymentFilter, statusFilter, dateFilter]);
-
-  // Pagination
-  const totalPages = Math.ceil(filteredTransactions.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const currentTransactions = filteredTransactions.slice(startIndex, endIndex);
 
   const viewTransaction = (transaction) => {
     setSelectedTransaction(transaction);
@@ -313,16 +298,43 @@ const Transactions = () => {
       notify.info('No transactions to export.');
       return;
     }
-    const headers = ['Transaction ID', 'Date', 'Time', 'Customer', 'Items', 'Total', 'Payment', 'Status'];
+    const headers = [
+      'Transaction ID',
+      'Date',
+      'Time',
+      'Customer',
+      'Email',
+      'Contact Number',
+      'Delivery Address',
+      'Items',
+      'Subtotal',
+      'Discount',
+      'VAT',
+      'Delivery Fee',
+      'Total',
+      'Amount Tendered',
+      'Change',
+      'Status',
+      'Notes'
+    ];
     const rows = filteredTransactions.map(t => ([
       t.id,
       t.date,
       t.time,
       `"${(t.customer || '').toString().replace(/"/g, '""')}"`,
+      `"${(t.customerEmail || '').toString().replace(/"/g, '""')}"`,
+      `"${(t.customerPhone || '').toString().replace(/"/g, '""')}"`,
+      `"${(t.customerAddress || '').toString().replace(/"/g, '""')}"`,
       t.items,
+      t.subtotal,
+      t.discountAmount,
+      t.taxAmount,
+      t.deliveryFee,
       t.total,
-      t.payment,
-      t.status
+      t.amountTendered,
+      t.changeAmount,
+      t.status,
+      `"${(t.notes || '').toString().replace(/"/g, '""')}"`
     ].join(',')));
     const csv = [headers.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -351,11 +363,9 @@ const Transactions = () => {
     && !transactionAnchored
   );
 
-  const getPaymentLabel = () => paymentOptions.find(o => o.value === paymentFilter)?.label || 'All Payments';
   const getStatusLabel = () => statusOptions.find(o => o.value === statusFilter)?.label || 'All Status';
 
   const closeAllDropdowns = () => {
-    setShowPaymentDD(false);
     setShowStatusDD(false);
     setShowDateDD(false);
   };
@@ -511,38 +521,9 @@ const Transactions = () => {
               <div className="filters-group">
               <div className="filter-dropdown-container">
                 <button
-                  className={`filter-dropdown-btn ${paymentFilter !== 'all' || showPaymentDD ? 'active' : ''}`}
-                  onClick={() => {
-                    setShowPaymentDD(!showPaymentDD);
-                    setShowStatusDD(false);
-                    setShowDateDD(false);
-                  }}
-                >
-                  <span>{getPaymentLabel()}</span>
-                  <ChevronDown size={16} className="chevron-icon" />
-                </button>
-                {showPaymentDD && (
-                  <div className="filter-dropdown-menu">
-                    {paymentOptions.map(opt => (
-                      <button
-                        key={opt.value}
-                        className={`filter-dropdown-item ${paymentFilter === opt.value ? 'active' : ''}`}
-                        onClick={() => { setPaymentFilter(opt.value); setShowPaymentDD(false); }}
-                      >
-                        <span>{opt.label}</span>
-                        {paymentFilter === opt.value && <span className="checkmark">✓</span>}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="filter-dropdown-container">
-                <button
                   className={`filter-dropdown-btn ${statusFilter !== 'all' || showStatusDD ? 'active' : ''}`}
                   onClick={() => {
                     setShowStatusDD(!showStatusDD);
-                    setShowPaymentDD(false);
                     setShowDateDD(false);
                   }}
                 >
@@ -570,7 +551,6 @@ const Transactions = () => {
                   className={`filter-dropdown-btn ${dateFilter !== 'last-7' || showDateDD ? 'active' : ''}`}
                   onClick={() => {
                     setShowDateDD(!showDateDD);
-                    setShowPaymentDD(false);
                     setShowStatusDD(false);
                   }}
                 >
@@ -609,7 +589,6 @@ const Transactions = () => {
                 <th>Customer</th>
                 <th>Items</th>
                 <th>Total</th>
-                <th>Payment</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -617,10 +596,10 @@ const Transactions = () => {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan="8" className="empty-state">Loading transactions...</td>
+                  <td colSpan="7" className="empty-state">Loading transactions...</td>
                 </tr>
-              ) : currentTransactions.length > 0 ? (
-                currentTransactions.map((transaction) => (
+              ) : filteredTransactions.length > 0 ? (
+                filteredTransactions.map((transaction) => (
                   <tr key={transaction.id}>
                     <td>
                       <span className="transaction-id">{transaction.code}</span>
@@ -631,17 +610,12 @@ const Transactions = () => {
                         <span className="time">{transaction.time}</span>
                       </div>
                     </td>
-                    <td>{transaction.customer}</td>
+                    <td>{transaction.customer || 'Walk-in Customer'}</td>
                     <td>
                       <span className="items-count">{transaction.items} items</span>
                     </td>
                     <td>
                       <span className="total-amount">₱{transaction.total.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
-                    </td>
-                    <td>
-                      <span className={`payment-badge payment-${transaction.payment.toLowerCase()}`}>
-                        {transaction.payment}
-                      </span>
                     </td>
                     <td>
                       <span className={`status-badge status-${transaction.status.toLowerCase().replace(' ', '-')}`}>
@@ -663,54 +637,13 @@ const Transactions = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="8" className="empty-state">No transactions found</td>
+                  <td colSpan="7" className="empty-state">No transactions found</td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Pagination */}
-        {filteredTransactions.length > 0 && (
-          <div className="st-pagination">
-            <span className="st-pagination-info">
-              Showing <strong>{startIndex + 1}-{Math.min(endIndex, filteredTransactions.length)}</strong> of <strong>{filteredTransactions.length}</strong>
-            </span>
-            <div className="st-pagination-controls">
-              <button
-                type="button"
-                className="st-page-btn"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-              >
-                <ChevronDown size={16} className="st-chevron-left" />
-                Prev
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
-                Math.max(0, currentPage - 3),
-                Math.min(totalPages, currentPage + 2)
-              ).map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  className={`st-page-num ${page === currentPage ? 'active' : ''}`}
-                  onClick={() => setCurrentPage(page)}
-                >
-                  {page}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="st-page-btn"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-              >
-                Next
-                <ChevronDown size={16} className="st-chevron-right" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Transaction Details Modal */}
@@ -740,9 +673,7 @@ const Transactions = () => {
 
               <div className="receipt-meta">
                 <div className="receipt-value">
-                  {`TXN-${new Date().getFullYear()}-${String(selectedTransaction.id || '')
-                    .slice(-4)
-                    .toUpperCase()}`}
+                  {selectedTransaction.code}
                 </div>
                 <div className="receipt-muted">
                   {selectedTransaction.date} at {selectedTransaction.time}
@@ -781,23 +712,31 @@ const Transactions = () => {
                   <span>Subtotal</span>
                   <span>₱{Number(selectedTransaction.subtotal || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                 </div>
+                {Number(selectedTransaction.discountAmount || 0) > 0 && (
+                  <div className="receipt-row">
+                    <span>Discount</span>
+                    <span>-₱{Number(selectedTransaction.discountAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
                 <div className="receipt-row">
-                  <span>VAT (12%)</span>
-                  <span>₱{(Number(selectedTransaction.subtotal || 0) * 0.12).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                  <span>VAT ({(Number(selectedTransaction.taxRate || 0) * 100).toFixed(0)}%)</span>
+                  <span>₱{Number(selectedTransaction.taxAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                 </div>
+                {Number(selectedTransaction.deliveryFee || 0) > 0 && (
+                  <div className="receipt-row">
+                    <span>Delivery Fee</span>
+                    <span>₱{Number(selectedTransaction.deliveryFee || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
                 <div className="receipt-row total">
                   <span>TOTAL</span>
-                  <span>₱{(Number(selectedTransaction.subtotal || 0) * 1.12).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                  <span>₱{Number(selectedTransaction.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                 </div>
               </div>
 
               <div className="receipt-divider dashed" />
 
               <div className="receipt-payment">
-                <div className="receipt-row">
-                  <span>Payment Method</span>
-                  <span>{selectedTransaction.payment}</span>
-                </div>
                 <div className="receipt-row">
                   <span>Amount Tendered</span>
                   <span>₱{Number(selectedTransaction.amountTendered || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
@@ -806,6 +745,35 @@ const Transactions = () => {
                   <span>Change</span>
                   <span>₱{Number(selectedTransaction.changeAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                 </div>
+                <div className="receipt-inline-divider" />
+                <div className="receipt-row">
+                  <span>Customer Name</span>
+                  <span>{selectedTransaction.customer || 'Walk-in Customer'}</span>
+                </div>
+                {selectedTransaction.customerPhone && (
+                  <div className="receipt-row">
+                    <span>Contact Number</span>
+                    <span>{selectedTransaction.customerPhone}</span>
+                  </div>
+                )}
+                {selectedTransaction.customerEmail && (
+                  <div className="receipt-row">
+                    <span>Email</span>
+                    <span>{selectedTransaction.customerEmail}</span>
+                  </div>
+                )}
+                {selectedTransaction.customerAddress && (
+                  <div className="receipt-row">
+                    <span>Delivery Address</span>
+                    <span>{selectedTransaction.customerAddress}</span>
+                  </div>
+                )}
+                {selectedTransaction.notes && (
+                  <div className="receipt-row">
+                    <span>Notes</span>
+                    <span>{selectedTransaction.notes}</span>
+                  </div>
+                )}
               </div>
 
               <div className="receipt-divider dashed" />

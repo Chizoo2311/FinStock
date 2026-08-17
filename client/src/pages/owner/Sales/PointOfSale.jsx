@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, ShoppingCart, User, DollarSign, CreditCard, Smartphone, X, Receipt, CheckCircle, Printer, Mail, Eye, ChevronDown, Phone, MapPin } from 'lucide-react';
+import { Search, ShoppingCart, User, X, Receipt, CheckCircle, Printer, Mail, Eye, Phone, MapPin } from 'lucide-react';
 import '../CSS/CSS.css';
 import '../CSS/PointOfSale.css';
 import { productAPI, salesAPI } from '../../../services/api';
@@ -24,7 +24,6 @@ const PointOfSale = () => {
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [cart, setCart] = useState([]);
-  const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessingSale, setIsProcessingSale] = useState(false);
@@ -36,10 +35,8 @@ const PointOfSale = () => {
   const [deliveryFee, setDeliveryFee] = useState('');
   const [completedSale, setCompletedSale] = useState(null);
   const [pendingSalePayload, setPendingSalePayload] = useState(null);
-  const [receiptMeta, setReceiptMeta] = useState({ tendered: 0, change: 0, paymentMethod: 'Cash', deliveryFee: 0 });
-  const [showPaymentMethodDD, setShowPaymentMethodDD] = useState(false);
+  const [receiptMeta, setReceiptMeta] = useState({ tendered: 0, change: 0, deliveryFee: 0 });
   const [isEmailingReceipt, setIsEmailingReceipt] = useState(false);
-  const paymentDDRef = useRef(null);
   const posReceiptRef = useRef(null);
   const posContainerRef = useRef(null);
   const isUsableProductImage = (image) => {
@@ -88,28 +85,6 @@ const PointOfSale = () => {
     printWindow.focus();
     setTimeout(() => { printWindow.print(); printWindow.close(); }, 300);
   };
-
-  const paymentMethodOptions = [
-    { value: 'Cash', label: 'Cash' },
-    { value: 'Card', label: 'Credit/Debit Card' },
-    { value: 'Online', label: 'Online Payment' },
-  ];
-
-  const getPaymentLabel = (val) => {
-    const opt = paymentMethodOptions.find((o) => o.value === val);
-    return opt ? opt.label : val;
-  };
-
-  // Close payment method dropdown on click outside
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (paymentDDRef.current && !paymentDDRef.current.contains(e.target)) {
-        setShowPaymentMethodDD(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -413,7 +388,6 @@ const PointOfSale = () => {
       customerEmail: normalizedCustomerEmail || undefined,
       customerPhone: normalizedCustomerPhone || undefined,
       customerAddress: normalizedCustomerAddress || undefined,
-      paymentMethod,
       deliveryFee: normalizedDeliveryFee,
       amountTendered: normalizedTendered,
       changeAmount: normalizedChange,
@@ -436,17 +410,18 @@ const PointOfSale = () => {
         customerEmail: pendingSalePayload.customerEmail,
         customerPhone: pendingSalePayload.customerPhone,
         customerAddress: pendingSalePayload.customerAddress,
-        paymentMethod: pendingSalePayload.paymentMethod,
+        taxRate: VAT_RATE,
         deliveryFee: pendingSalePayload.deliveryFee,
-        amountTendered: pendingSalePayload.amountTendered,
-        changeAmount: pendingSalePayload.changeAmount
+        amountTendered: pendingSalePayload.amountTendered
       });
       setCompletedSale(sale);
       setReceiptMeta({
-        tendered: pendingSalePayload.amountTendered,
-        change: pendingSalePayload.changeAmount,
-        paymentMethod: pendingSalePayload.paymentMethod,
-        deliveryFee: pendingSalePayload.deliveryFee
+        tendered: Number(sale.amountTendered || pendingSalePayload.amountTendered || 0),
+        change: Number(sale.changeAmount || pendingSalePayload.changeAmount || 0),
+        deliveryFee: Number(sale.deliveryFee || pendingSalePayload.deliveryFee || 0),
+        customerEmail: sale.customerEmail || pendingSalePayload.customerEmail || '',
+        customerPhone: sale.customerPhone || pendingSalePayload.customerPhone || '',
+        customerAddress: sale.customerAddress || pendingSalePayload.customerAddress || ''
       });
       setIsPaymentModalOpen(false);
       setIsReceiptOpen(true);
@@ -696,22 +671,6 @@ const PointOfSale = () => {
           </div>
         </div>
 
-        {/* Payment Methods */}
-        <div className="payment-methods">
-          <button className={`payment-btn ${paymentMethod === 'Cash' ? 'active' : ''}`} onClick={() => setPaymentMethod('Cash')}>
-            <DollarSign size={20} />
-            <span>Cash</span>
-          </button>
-          <button className={`payment-btn ${paymentMethod === 'Card' ? 'active' : ''}`} onClick={() => setPaymentMethod('Card')}>
-            <CreditCard size={20} />
-            <span>Card</span>
-          </button>
-          <button className={`payment-btn ${paymentMethod === 'Online' ? 'active' : ''}`} onClick={() => setPaymentMethod('Online')}>
-            <Smartphone size={20} />
-            <span>Online</span>
-          </button>
-        </div>
-
         {/* Complete Sale Button */}
         <button className="complete-sale-btn" onClick={openPaymentModal} disabled={isProcessingSale}>
           <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
@@ -742,10 +701,6 @@ const PointOfSale = () => {
                 <div className="pos-confirm-row">
                   <span>Items</span>
                   <strong>{cart.length}</strong>
-                </div>
-                <div className="pos-confirm-row">
-                  <span>Payment Method</span>
-                  <strong>{pendingSalePayload.paymentMethod}</strong>
                 </div>
                 {pendingSalePayload.customerPhone && (
                   <div className="pos-confirm-row">
@@ -822,36 +777,6 @@ const PointOfSale = () => {
                 min="0"
                 step="0.01"
               />
-
-              <label className="pos-label">Payment Method</label>
-              <div className="filter-dropdown-container" ref={paymentDDRef}>
-                <button
-                  type="button"
-                  className={`filter-dropdown-btn ${(paymentMethod || showPaymentMethodDD) ? 'active' : ''}`}
-                  onClick={() => setShowPaymentMethodDD(!showPaymentMethodDD)}
-                >
-                  <span>{getPaymentLabel(paymentMethod)}</span>
-                  <ChevronDown size={16} className="chevron-icon" />
-                </button>
-                {showPaymentMethodDD && (
-                  <div className="filter-dropdown-menu">
-                    {paymentMethodOptions.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`filter-dropdown-item ${paymentMethod === opt.value ? 'active' : ''}`}
-                        onClick={() => {
-                          setPaymentMethod(opt.value);
-                          setShowPaymentMethodDD(false);
-                        }}
-                      >
-                        {paymentMethod === opt.value && <span className="checkmark">✓</span>}
-                        <span>{opt.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
 
               <>
                 <label className="pos-label">Amount Received (Tendered)</label>
@@ -969,7 +894,7 @@ const PointOfSale = () => {
 
               <div className="receipt-meta">
                 <div className="receipt-value">
-                  {`TXN-${new Date().getFullYear()}-${String(completedSale._id || '')
+                  {`TXN-${new Date(completedSale.createdAt || Date.now()).getFullYear()}-${String(completedSale._id || '')
                     .slice(-4)
                     .toUpperCase()}`}
                 </div>
@@ -1005,9 +930,15 @@ const PointOfSale = () => {
                   <span>Subtotal</span>
                   <span>₱{Number(completedSale.subtotal || 0).toFixed(2)}</span>
                 </div>
+                {Number(completedSale.discountAmount || 0) > 0 && (
+                  <div className="receipt-row">
+                    <span>Discount</span>
+                    <span>-₱{Number(completedSale.discountAmount || 0).toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="receipt-row">
-                  <span>VAT (12%)</span>
-                  <span>₱{(Number(completedSale.subtotal || 0) * VAT_RATE).toFixed(2)}</span>
+                  <span>VAT ({(Number(completedSale.taxRate ?? VAT_RATE) * 100).toFixed(0)}%)</span>
+                  <span>₱{Number(completedSale.taxAmount ?? (Number(completedSale.subtotal || 0) * VAT_RATE)).toFixed(2)}</span>
                 </div>
                 {Number(completedSale.deliveryFee || receiptMeta.deliveryFee || 0) > 0 && (
                   <div className="receipt-row">
@@ -1017,10 +948,7 @@ const PointOfSale = () => {
                 )}
                 <div className="receipt-row total">
                   <span>TOTAL</span>
-                  <span>₱{(
-                    Number(completedSale.subtotal || 0) * (1 + VAT_RATE)
-                    + Number(completedSale.deliveryFee || receiptMeta.deliveryFee || 0)
-                  ).toFixed(2)}</span>
+                  <span>₱{Number(completedSale.total || 0).toFixed(2)}</span>
                 </div>
               </div>
 
@@ -1028,29 +956,36 @@ const PointOfSale = () => {
 
               <div className="receipt-payment">
                 <div className="receipt-row">
-                  <span>Payment Method</span>
-                  <span>{receiptMeta.paymentMethod}</span>
-                </div>
-                {completedSale.customerPhone && (
-                  <div className="receipt-row">
-                    <span>Contact Number</span>
-                    <span>{completedSale.customerPhone}</span>
-                  </div>
-                )}
-                {completedSale.customerAddress && (
-                  <div className="receipt-row">
-                    <span>Delivery Address</span>
-                    <span>{completedSale.customerAddress}</span>
-                  </div>
-                )}
-                <div className="receipt-row">
                   <span>Amount Tendered</span>
-                  <span>₱{Number(receiptMeta.tendered || 0).toFixed(2)}</span>
+                  <span>₱{Number(completedSale.amountTendered || receiptMeta.tendered || 0).toFixed(2)}</span>
                 </div>
                 <div className="receipt-row highlight">
                   <span>Change</span>
-                  <span>₱{Number(receiptMeta.change || 0).toFixed(2)}</span>
+                  <span>₱{Number(completedSale.changeAmount || receiptMeta.change || 0).toFixed(2)}</span>
                 </div>
+                <div className="receipt-inline-divider" />
+                <div className="receipt-row">
+                  <span>Customer Name</span>
+                  <span>{completedSale.customerName || 'Walk-in Customer'}</span>
+                </div>
+                {(completedSale.customerPhone || receiptMeta.customerPhone) && (
+                  <div className="receipt-row">
+                    <span>Contact Number</span>
+                    <span>{completedSale.customerPhone || receiptMeta.customerPhone}</span>
+                  </div>
+                )}
+                {(completedSale.customerEmail || receiptMeta.customerEmail) && (
+                  <div className="receipt-row">
+                    <span>Email</span>
+                    <span>{completedSale.customerEmail || receiptMeta.customerEmail}</span>
+                  </div>
+                )}
+                {(completedSale.customerAddress || receiptMeta.customerAddress) && (
+                  <div className="receipt-row">
+                    <span>Delivery Address</span>
+                    <span>{completedSale.customerAddress || receiptMeta.customerAddress}</span>
+                  </div>
+                )}
               </div>
 
               <div className="receipt-divider dashed" />

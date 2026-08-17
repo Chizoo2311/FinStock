@@ -242,13 +242,6 @@ const SalesReport = () => {
     }
   };
 
-  const normalizePaymentMethod = (method) => {
-    const value = String(method || '').toLowerCase();
-    if (value.includes('online') || value.includes('gcash')) return 'online';
-    if (value.includes('card') || value.includes('debit') || value.includes('credit')) return 'card';
-    return 'cash';
-  };
-
   const normalizeLookupValue = (value) => String(value || '').trim().toLowerCase();
 
   const getTrendSeries = (item, horizonOverride) => {
@@ -399,7 +392,7 @@ const SalesReport = () => {
     downloadTextFile(`sales-insights-${horizon}d.csv`, csv, 'text/csv;charset=utf-8;');
   };
 
-  const { summaryStats, dailySalesData, monthlySalesData, categoryData, topProducts, topProductsTotal, returnsByReason, returnsMetrics, cashSummary } = useMemo(() => {
+  const { summaryStats, dailySalesData, monthlySalesData, categoryData, topProducts, returnsByReason, returnsMetrics } = useMemo(() => {
     const productsById = new Map();
     const productsBySku = new Map();
     const productsByName = new Map();
@@ -586,41 +579,6 @@ const SalesReport = () => {
       rate: inRange.length ? (refunded.length / inRange.length) * 100 : 0
     };
 
-    const paymentTotals = {
-      cash: { amount: 0, transactions: 0, color: '#10b981' },
-      online: { amount: 0, transactions: 0, color: '#1e3a5f' },
-      card: { amount: 0, transactions: 0, color: '#6366f1' }
-    };
-    completed.forEach((s) => {
-      const key = normalizePaymentMethod(s.paymentMethod);
-      paymentTotals[key].amount += Number(s.total) || 0;
-      paymentTotals[key].transactions += 1;
-    });
-    const paymentTotalAmount = paymentTotals.cash.amount + paymentTotals.online.amount + paymentTotals.card.amount;
-    const cashList = [
-      {
-        method: 'Cash Sales',
-        amount: paymentTotals.cash.amount,
-        percentage: paymentTotalAmount ? Math.round((paymentTotals.cash.amount / paymentTotalAmount) * 100) : 0,
-        color: paymentTotals.cash.color,
-        transactions: paymentTotals.cash.transactions
-      },
-      {
-        method: 'Online Sales',
-        amount: paymentTotals.online.amount,
-        percentage: paymentTotalAmount ? Math.round((paymentTotals.online.amount / paymentTotalAmount) * 100) : 0,
-        color: paymentTotals.online.color,
-        transactions: paymentTotals.online.transactions
-      },
-      {
-        method: 'Card Sales',
-        amount: paymentTotals.card.amount,
-        percentage: paymentTotalAmount ? Math.round((paymentTotals.card.amount / paymentTotalAmount) * 100) : 0,
-        color: paymentTotals.card.color,
-        transactions: paymentTotals.card.transactions
-      }
-    ];
-
     return {
       summaryStats: summary,
       dailySalesData: daily,
@@ -629,8 +587,7 @@ const SalesReport = () => {
       topProducts: top,
       topProductsTotal: productMap.size,
       returnsByReason: returnsList,
-      returnsMetrics,
-      cashSummary: cashList
+      returnsMetrics
     };
   }, [dateFilter, products, sales]);
 
@@ -996,14 +953,6 @@ const SalesReport = () => {
           <RotateCcw size={16} />
           Returns Summary
         </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'cash-summary' ? 'active' : ''}`}
-          onClick={() => setActiveTab('cash-summary')}
-        >
-          <DollarSign size={16} />
-          Cash Summary
-        </button>
       </div>
 
       {/* Tab Content */}
@@ -1170,9 +1119,6 @@ const SalesReport = () => {
                 </tbody>
               </table>
             </div>
-            <div className="pagination-info">
-              Showing {topProducts.length} of {topProductsTotal} products
-            </div>
           </div>
         )}
 
@@ -1237,43 +1183,6 @@ const SalesReport = () => {
           </div>
         )}
 
-        {/* Cash Summary */}
-        {activeTab === 'cash-summary' && (
-          <div className="cash-summary-grid">
-            {cashSummary.map((method, i) => (
-              <div key={i} className="cash-summary-card">
-                <div className="cash-card-header">
-                  <div className="cash-icon" style={{ background: `${method.color}20`, color: method.color }}>
-                    {method.method.includes('Cash') && <DollarSign size={24} />}
-                    {method.method.includes('Online') && <ShoppingCart size={24} />}
-                    {method.method.includes('Card') && <BarChart3 size={24} />}
-                  </div>
-                  <div className="cash-percentage">{method.percentage}%</div>
-                </div>
-                <h3 className="cash-method-name">{method.method}</h3>
-                <div className="cash-stats">
-                  <div className="cash-stat">
-                    <span className="stat-label">Total Amount</span>
-                    <span className="stat-value">₱{method.amount.toLocaleString()}</span>
-                  </div>
-                  <div className="cash-stat">
-                    <span className="stat-label">Transactions</span>
-                    <span className="stat-value">{method.transactions}</span>
-                  </div>
-                </div>
-                <div className="cash-progress-bar">
-                  <div
-                    className="cash-progress"
-                    style={{
-                      width: `${method.percentage}%`,
-                      background: method.color,
-                    }}
-                  ></div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       {selectedInsight && (

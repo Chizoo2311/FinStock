@@ -1093,6 +1093,44 @@
   padding-bottom: 10px;
 }
 
+/* Dashboard-style white neumorphism refresh */
+.transactions-container {
+  --module-panel: #f8fafc;
+  --module-line: rgba(148, 163, 184, 0.28);
+  --module-ink: #10213d;
+  --module-muted: #66758c;
+  --module-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --module-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+
+.transactions-container :is(
+  .transactions-stat-card,
+  .receipt-modal,
+  .transaction-details-modal
+) {
+  background: var(--module-panel) !important;
+  border: 1px solid var(--module-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--module-shadow) !important;
+}
+
+.transactions-container :is(.transactions-stat-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--module-shadow-hover) !important;
+}
+
+.transactions-container :is(.transactions-stat-value, .transactions-header-title h1) {
+  color: var(--module-ink) !important;
+}
+
+.transactions-container :is(.transactions-stat-label, .transactions-header-title p) {
+  color: var(--module-muted) !important;
+}
+
+.receipt-item > div:first-child {
+  min-width: 0;
+}
+
 .receipt-item-name {
   font-size: 14px;
   font-weight: 600;
@@ -1126,8 +1164,20 @@
 .receipt-row {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
   font-size: 13px;
   color: #475569;
+}
+
+.receipt-row span:first-child {
+  flex: 0 0 auto;
+}
+
+.receipt-row span:last-child {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .receipt-row.total {
@@ -1139,6 +1189,11 @@
 .receipt-row.highlight {
   font-weight: 700;
   color: #0f172a;
+}
+
+.receipt-inline-divider {
+  border-top: 1px dashed #cbd5e1;
+  margin: 8px 0 2px;
 }
 
 .receipt-payment {
@@ -1502,4 +1557,30 @@
     width: 44px;
     height: 44px;
   }
+}
+
+/* Final dashboard-style card refresh */
+.transactions-container {
+  --module-panel: #f8fafc;
+  --module-line: rgba(148, 163, 184, 0.28);
+  --module-ink: #10213d;
+  --module-muted: #66758c;
+  --module-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --module-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+.transactions-container :is(.transactions-stat-card, .receipt-modal, .transaction-details-modal) {
+  background: var(--module-panel) !important;
+  border: 1px solid var(--module-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--module-shadow) !important;
+}
+.transactions-container :is(.transactions-stat-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--module-shadow-hover) !important;
+}
+.transactions-container :is(.transactions-stat-value, .transactions-header-title h1) { color: var(--module-ink) !important; }
+.transactions-container :is(.transactions-stat-label, .transactions-header-title p) { color: var(--module-muted) !important; }
+
+.transactions-container :is(.transactions-content .st-table-card, .transactions-table-wrapper, .transactions-toolbar, .transactions-table-controls):hover {
+  transform: none !important;
 }

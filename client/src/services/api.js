@@ -112,6 +112,18 @@ export const userAPI = {
     const response = await api.patch(`/users/${id}/status`, { isActive });
     return response.data.user;
   },
+  getArchived: async () => {
+    const response = await api.get('/users/archived');
+    return response.data.users || [];
+  },
+  archive: async (id) => {
+    const response = await api.patch(`/users/${id}/archive`);
+    return response.data.user;
+  },
+  restore: async (id) => {
+    const response = await api.patch(`/users/${id}/restore`);
+    return response.data.user;
+  },
   delete: async (id) => {
     const response = await api.delete(`/users/${id}`);
     return response.data;
@@ -140,6 +152,10 @@ export const productAPI = {
     const response = await api.get('/products');
     return response.data.products || [];
   },
+  getArchived: async (params) => {
+    const response = await api.get('/products/archived', { params });
+    return response.data.products || [];
+  },
   getById: async (id) => {
     const response = await api.get(`/products/${id}`);
     return response.data.product;
@@ -152,7 +168,14 @@ export const productAPI = {
     const response = await api.put(`/products/${id}`, productData);
     return response.data.product;
   },
-  // archive: removed from client API (archive action handled via delete or backend)
+  archive: async (id) => {
+    const response = await api.patch(`/products/${id}/archive`);
+    return response.data.product;
+  },
+  restore: async (id) => {
+    const response = await api.patch(`/products/${id}/restore`);
+    return response.data.product;
+  },
   delete: async (id) => {
     await api.delete(`/products/${id}`);
     return { ok: true };

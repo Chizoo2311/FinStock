@@ -99,6 +99,49 @@
   box-shadow: 0 12px 32px rgba(30, 58, 138, 0.12);
 }
 
+/* Dashboard-style white neumorphism refresh. Primary card is kept for Total Sales. */
+.sales-report-container {
+  --module-panel: #f8fafc;
+  --module-line: rgba(148, 163, 184, 0.28);
+  --module-ink: #10213d;
+  --module-muted: #66758c;
+  --module-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --module-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+
+.sales-report-container :is(
+  .stat-card:not(.primary),
+  .smart-insights-section,
+  .forecast-card,
+  .insight-card,
+  .tab-content,
+  .daily-sales-card,
+  .cash-summary-card,
+  .insight-chart-card
+) {
+  background: var(--module-panel) !important;
+  border: 1px solid var(--module-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--module-shadow) !important;
+}
+
+.sales-report-container :is(.stat-card:not(.primary), .forecast-card, .insight-card, .tab-content, .daily-sales-card, .cash-summary-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--module-shadow-hover) !important;
+}
+
+.sales-report-container .forecast-btn {
+  border-radius: 10px !important;
+}
+
+.sales-report-container :is(.stat-card:not(.primary) .stat-value, .chart-title, .table-title, .forecast-title, .section-title) {
+  color: var(--module-ink) !important;
+}
+
+.sales-report-container :is(.stat-card:not(.primary) .stat-label, .forecast-subtitle, .insights-subtitle, .header-title-section p) {
+  color: var(--module-muted) !important;
+}
+
 .stat-card.primary {
   background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-blue-light) 100%);
   border: none;
@@ -1618,7 +1661,8 @@
   gap: 22px;
   align-items: flex-end;
   position: relative;
-  padding: 6px 0 0;
+  padding: 6px 14px 0;
+  box-sizing: border-box;
   border-left: 2px solid #8895ab;
   border-bottom: 2px solid #8895ab;
   background-image:
@@ -1670,7 +1714,8 @@
 .ms-bar-label-row {
   display: flex;
   gap: 22px;
-  padding: 10px 0 0 2px;
+  padding: 10px 14px 0;
+  box-sizing: border-box;
 }
 
 .ms-bar-label {
@@ -1838,72 +1883,56 @@
 .daily-sales-card {
   background: #ffffff;
   border: 1px solid #d5dbe6;
-  border-radius: 14px;
-  padding: 22px 22px 18px;
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.daily-sales-card-header {
+  min-height: 44px;
+  margin-bottom: 16px;
 }
 
 .daily-sales-card-title {
   font-size: 16px;
-  font-weight: 700;
-  color: #102446;
-  margin-bottom: 18px;
+  font-weight: 750;
+  line-height: 1.3;
+  color: #101d33;
+}
+
+.daily-sales-card-subtitle {
+  margin: 4px 0 0;
+  color: #66758c;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .daily-sales-chart {
   width: 100%;
-  height: 380px;
-  padding: 0 4px 8px 0;
+  height: 300px;
+  padding: 0;
   box-sizing: border-box;
 }
 
 .daily-sales-tooltip {
-  background: #ffffff;
-  border: 1px solid #d8dee9;
-  border-radius: 10px;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
-  padding: 10px 12px;
-  color: #102446;
-  font-size: 13px;
-  line-height: 1.5;
+  background: #f8fafc;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+  padding: 14px 16px;
+  color: #1f2937;
 }
 
 .daily-sales-tooltip-date {
-  font-weight: 600;
-  margin-bottom: 2px;
+  color: #1f2937;
+  font-size: 14px;
+  line-height: 1.1;
+  margin-bottom: 10px;
 }
 
 .daily-sales-tooltip-value {
-  color: #0f2f66;
-  font-weight: 600;
-}
-
-.daily-sales-legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: #0f2f66;
-  font-weight: 600;
-}
-
-.daily-sales-legend-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  position: relative;
-  width: 26px;
-  height: 2px;
-  background: #0f2f66;
-}
-
-.daily-sales-legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #0f2f66;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  color: #f59e0b;
+  font-size: 14px;
+  line-height: 1.2;
 }
 
 /* Hide Daily Sales chart styles since chart was removed from JSX */
@@ -2206,7 +2235,8 @@
 
 .returns-table-section,
 .returns-analysis-section {
-  background: white;
+  min-width: 0;
+  background: transparent;
 }
 
 .section-title {
@@ -2659,4 +2689,30 @@
     width: 44px;
     height: 44px;
   }
+}
+
+/* Final dashboard-style card refresh. Keep primary Total Sales card colored. */
+.sales-report-container {
+  --module-panel: #f8fafc;
+  --module-line: rgba(148, 163, 184, 0.28);
+  --module-ink: #10213d;
+  --module-muted: #66758c;
+  --module-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --module-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+.sales-report-container :is(.stat-card:not(.primary), .smart-insights-section, .forecast-card, .insight-card, .tab-content, .daily-sales-card, .cash-summary-card, .insight-chart-card) {
+  background: var(--module-panel) !important;
+  border: 1px solid var(--module-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--module-shadow) !important;
+}
+.sales-report-container :is(.stat-card:not(.primary), .forecast-card, .insight-card, .tab-content, .daily-sales-card, .cash-summary-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--module-shadow-hover) !important;
+}
+.sales-report-container :is(.stat-card:not(.primary) .stat-value, .chart-title, .table-title, .forecast-title, .section-title) { color: var(--module-ink) !important; }
+.sales-report-container :is(.stat-card:not(.primary) .stat-label, .forecast-subtitle, .insights-subtitle, .header-title-section p) { color: var(--module-muted) !important; }
+
+.sales-report-container .tab-content:hover {
+  transform: none !important;
 }

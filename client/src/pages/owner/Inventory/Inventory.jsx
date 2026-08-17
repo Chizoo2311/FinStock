@@ -21,7 +21,6 @@ import {
   RotateCcw,
   CreditCard,
   BarChart,
-  ShieldCheck,
 } from 'lucide-react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { confirmAction } from '../../../services/notify';
@@ -141,7 +140,6 @@ const OwnerInventory = () => {
         { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' }
       ]
     },
-    { id: 'audit-log', icon: ShieldCheck, label: 'Audit Log', route: '/owner/sales/audit-log' },
     { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
     { id: 'settings', icon: Settings, label: 'Settings', route: '/owner/settings' }
   ];
@@ -167,6 +165,13 @@ const OwnerInventory = () => {
   const avatarText = lastName
     ? `${firstName.charAt(0).toUpperCase()}${lastName.charAt(0).toUpperCase()}`
     : firstName.charAt(0).toUpperCase();
+  const settingsPermissionKeys = [
+    'settingsCompanyInformation',
+    'settingsBranding',
+    'settingsAccountsSecurity',
+    'settingsSystemActivity',
+    'settingsArchive'
+  ];
 
   const menuPermissionMap = {
     dashboard: 'dashboard',
@@ -180,12 +185,18 @@ const OwnerInventory = () => {
     'returns-refunds': 'returnsRefunds',
     'payments-cash': 'paymentsCash',
     'sales-reports': 'salesReports',
-    'audit-log': 'salesReports',
     'user-management': 'userManagement',
-    settings: 'settings'
+    settings: settingsPermissionKeys
   };
 
-  const canAccess = (key) => isAdminUser || Boolean(userPermissions[key]);
+  const canAccess = (key) => {
+    if (isAdminUser) return true;
+    const keys = Array.isArray(key) ? key : [key];
+    return keys.some((permissionKey) => (
+      Boolean(userPermissions[permissionKey])
+      || (String(permissionKey).startsWith('settings') && Boolean(userPermissions.settings))
+    ));
+  };
 
   const filteredMenuItems = menuItems.reduce((acc, item) => {
     if (item.hasSubmenu) {

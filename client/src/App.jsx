@@ -1,6 +1,6 @@
 
 import { useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import LandingPage from './pages/landing page/LandingPage';
 import FeaturesPage from './pages/landing page/FeaturesPage';
 import LoginPage from './pages/login/Login';
@@ -66,6 +66,16 @@ const PermissionRoute = ({ children, permissionKey }) => {
   return <Navigate to={getDefaultOwnerRoute(user)} replace />;
 };
 
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [pathname]);
+
+  return null;
+};
+
 function App() {
   useEffect(() => {
     const handleInputCapture = (event) => {
@@ -106,6 +116,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Routes>
         {/* Landing pages */}
         <Route path="/" element={<LandingPage />} />

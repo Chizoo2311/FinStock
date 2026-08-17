@@ -103,6 +103,9 @@ router.delete('/categories/:id', requirePermission('productCatalog'), validatePa
 // GET all products
 router.get('/', requireProductReadAccess, validateQuery(listQuerySchema), productController.getAllProducts);
 
+// GET archived products
+router.get('/archived', requirePermission('productCatalog'), validateQuery(listQuerySchema), productController.getArchivedProducts);
+
 // GET single product
 router.get('/:id', requireProductReadAccess, validateParams(objectIdParam), productController.getProduct);
 
@@ -114,6 +117,9 @@ router.put('/:id', requirePermission('productCatalog'), validateParams(objectIdP
 
 // ARCHIVE product
 router.patch('/:id/archive', requirePermission('productCatalog'), validateParams(objectIdParam), productController.archiveProduct);
+
+// RESTORE archived product
+router.patch('/:id/restore', requirePermission('productCatalog'), validateParams(objectIdParam), productController.restoreProduct);
 
 // DELETE product
 router.delete('/:id', requirePermission('productCatalog'), validateParams(objectIdParam), productController.deleteProduct);

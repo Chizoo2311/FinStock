@@ -1225,6 +1225,10 @@
   padding-bottom: 10px;
 }
 
+.receipt-item > div:first-child {
+  min-width: 0;
+}
+
 .receipt-item-name {
   font-size: 14px;
   font-weight: 600;
@@ -1258,8 +1262,20 @@
 .receipt-row {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
   font-size: 13px;
   color: #475569;
+}
+
+.receipt-row span:first-child {
+  flex: 0 0 auto;
+}
+
+.receipt-row span:last-child {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .receipt-row.discount {
@@ -1275,6 +1291,11 @@
 .receipt-row.highlight {
   font-weight: 700;
   color: #0f172a;
+}
+
+.receipt-inline-divider {
+  border-top: 1px dashed #cbd5e1;
+  margin: 8px 0 2px;
 }
 
 .receipt-payment {

@@ -88,14 +88,24 @@ const authenticateToken = async (req, res, next) => {
       return res.status(401).json({ message: 'Token is no longer valid' });
     }
 
-    jwt.verify(token, process.env.JWT_SECRET, (err, user) => {
+    jwt.verify(token, process.env.JWT_SECRET, async (err, user) => {
       if (err) {
         return res.status(403).json({ message: 'Invalid or expired token' });
       }
-      req.user = user;
-      req.user.effectiveUserId = getEffectiveUserId(user);
-      updateLastActive(user.id);
-      next();
+      try {
+        const User = require('../models/User');
+        const activeUser = await User.findById(user.id).select('isActive archived').lean();
+        if (!activeUser || activeUser.isActive === false || activeUser.archived === true) {
+          return res.status(401).json({ message: 'Account is deactivated' });
+        }
+
+        req.user = user;
+        req.user.effectiveUserId = getEffectiveUserId(user);
+        updateLastActive(user.id);
+        return next();
+      } catch (lookupError) {
+        return next(lookupError);
+      }
     });
   } catch (err) {
     return res.status(500).json({ message: 'Authentication error' });
@@ -103,14 +113,14 @@ const authenticateToken = async (req, res, next) => {
 };
 
 const requirePermission = (permissionKey) => (req, res, next) => {
-  if (req.user?.role === 'admin') return next();
+  if (req.user?.role === 'admin' || req.user?.role === 'owner') return next();
   const permissions = req.user?.permissions || {};
   if (permissions[permissionKey]) return next();
   return res.status(403).json({ message: 'Access denied' });
 };
 
 const requireAnyPermission = (permissionKeys) => (req, res, next) => {
-  if (req.user?.role === 'admin') return next();
+  if (req.user?.role === 'admin' || req.user?.role === 'owner') return next();
   const permissions = req.user?.permissions || {};
   const allowed = (permissionKeys || []).some((key) => Boolean(permissions[key]));
   if (allowed) return next();

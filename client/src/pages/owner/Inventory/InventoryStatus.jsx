@@ -38,8 +38,6 @@ const InventoryStatus = () => {
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const pageSize = 10;
-  const [currentPage, setCurrentPage] = useState(1);
 
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -269,15 +267,6 @@ const InventoryStatus = () => {
   };
 
   const activeRecords = isReplacementTab ? filteredReplacementEntries : filteredProducts;
-  const totalPages = Math.ceil(activeRecords.length / pageSize);
-  const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = startIndex + pageSize;
-  const paginatedProducts = filteredProducts.slice(startIndex, endIndex);
-  const paginatedReplacementEntries = filteredReplacementEntries.slice(startIndex, endIndex);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [activeTab, selectedCategory, searchQuery]);
 
   const getStatusBadgeClass = (status) => {
     switch (status) {
@@ -720,7 +709,7 @@ const InventoryStatus = () => {
             </thead>
             <tbody>
               {isReplacementTab ? (
-                paginatedReplacementEntries.map((entry) => (
+                filteredReplacementEntries.map((entry) => (
                   <tr key={entry.id}>
                     <td className="replacement-date-cell">{formatHistoryDate(entry.date)}</td>
                     <td className="replacement-sku-cell"><span className="sku-text">{entry.originalProductId}</span></td>
@@ -738,7 +727,7 @@ const InventoryStatus = () => {
                   </tr>
                 ))
               ) : (
-                paginatedProducts.map((product, index) => {
+                filteredProducts.map((product, index) => {
                   const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
 
                   return (
@@ -871,7 +860,7 @@ const InventoryStatus = () => {
               {isReplacementTab ? 'No replacement records found matching your criteria' : 'No products found matching your criteria'}
             </div>
           ) : isReplacementTab ? (
-            paginatedReplacementEntries.map((entry) => (
+            filteredReplacementEntries.map((entry) => (
               <div key={entry.id} className="mobile-inventory-card mobile-replacement-card">
                 <div className="mobile-card-header">
                   <span className="mobile-card-sku">{entry.originalProductId}</span>
@@ -902,7 +891,7 @@ const InventoryStatus = () => {
               </div>
             ))
           ) : (
-            paginatedProducts.map((product, index) => {
+            filteredProducts.map((product, index) => {
               const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
               return (
                 <div key={product._id || index} className="mobile-inventory-card">
@@ -943,47 +932,6 @@ const InventoryStatus = () => {
         </div>
       </div>
 
-      {/* Pagination */}
-      {activeRecords.length > 0 && (
-        <div className="st-pagination">
-          <span className="st-pagination-info">
-            Showing <strong>{startIndex + 1}-{Math.min(endIndex, activeRecords.length)}</strong> of <strong>{activeRecords.length}</strong>
-          </span>
-          <div className="st-pagination-controls">
-            <button
-              type="button"
-              className="st-page-btn"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-            >
-              <ChevronDown size={16} className="st-chevron-left" />
-              Prev
-            </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
-              Math.max(0, currentPage - 3),
-              Math.min(totalPages, currentPage + 2)
-            ).map((page) => (
-              <button
-                key={page}
-                type="button"
-                className={`st-page-num ${page === currentPage ? 'active' : ''}`}
-                onClick={() => setCurrentPage(page)}
-              >
-                {page}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="st-page-btn"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-            >
-              Next
-              <ChevronDown size={16} className="st-chevron-right" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* View Product Modal */}
       {showViewModal && <ViewProductModal />}

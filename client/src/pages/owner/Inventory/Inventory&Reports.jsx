@@ -68,11 +68,7 @@ const InventoryReports = () => {
   const [isMovementTypeMenuOpen, setIsMovementTypeMenuOpen] = useState(false);
   const [lowStockSearchTerm, setLowStockSearchTerm] = useState('');
   const [movementSearchTerm, setMovementSearchTerm] = useState('');
-  const [entriesPerPage, setEntriesPerPage] = useState(10);
-  const [lowStockPage, setLowStockPage] = useState(1);
-  const [movementPage, setMovementPage] = useState(1);
   const [movementTypeFilter, setMovementTypeFilter] = useState('all');
-  const lowStockPerPage = 10;
   const [dateFilter, setDateFilter] = useState('Last 30 Days');
   const [insightHorizon, setInsightHorizon] = useState('7');
   const [insightRefreshToken, setInsightRefreshToken] = useState(0);
@@ -448,24 +444,6 @@ const InventoryReports = () => {
     );
   });
 
-  useEffect(() => {
-    setLowStockPage(1);
-  }, [selectedCategory, lowStockSearchTerm]);
-
-  useEffect(() => {
-    setMovementPage(1);
-  }, [movementTypeFilter, movementSearchTerm, entriesPerPage]);
-
-  const lowStockTotalPages = Math.max(1, Math.ceil(filteredLowStockItems.length / lowStockPerPage));
-  const safeLowStockPage = Math.min(lowStockPage, lowStockTotalPages);
-  const lowStockStart = (safeLowStockPage - 1) * lowStockPerPage;
-  const paginatedLowStockItems = filteredLowStockItems.slice(lowStockStart, lowStockStart + lowStockPerPage);
-
-  const movementTotalPages = Math.max(1, Math.ceil(filteredMovementHistory.length / entriesPerPage));
-  const safeMovementPage = Math.min(movementPage, movementTotalPages);
-  const movementStart = (safeMovementPage - 1) * entriesPerPage;
-  const paginatedMovementHistory = filteredMovementHistory.slice(movementStart, movementStart + entriesPerPage);
-
   const forecastOptions = [
     { value: '7', label: '7 Day Horizon' },
     { value: '14', label: '14 Day Horizon' },
@@ -739,8 +717,8 @@ const InventoryReports = () => {
             </tr>
           </thead>
           <tbody>
-            {paginatedLowStockItems.length ? (
-              paginatedLowStockItems.map((item, index) => (
+            {filteredLowStockItems.length ? (
+              filteredLowStockItems.map((item, index) => (
                 <tr key={index}>
                   <td>
                     <div className="product-cell">
@@ -770,48 +748,6 @@ const InventoryReports = () => {
           </tbody>
         </table>
       </div>
-      {filteredLowStockItems.length > 0 && (
-        <div className="st-pagination">
-          <span className="st-pagination-info">
-            Showing <strong>{lowStockStart + 1}-{Math.min(lowStockStart + lowStockPerPage, filteredLowStockItems.length)}</strong> of <strong>{filteredLowStockItems.length}</strong>
-          </span>
-          <div className="st-pagination-controls">
-            <button
-              type="button"
-              className="st-page-btn"
-              onClick={() => setLowStockPage((p) => Math.max(1, p - 1))}
-              disabled={safeLowStockPage === 1}
-            >
-              <ChevronDown size={16} className="st-chevron-left" />
-              Prev
-            </button>
-            {Array.from({ length: lowStockTotalPages }, (_, i) => i + 1)
-              .slice(
-                Math.max(0, safeLowStockPage - 3),
-                Math.min(lowStockTotalPages, safeLowStockPage + 2)
-              )
-              .map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  className={`st-page-num ${page === safeLowStockPage ? 'active' : ''}`}
-                  onClick={() => setLowStockPage(page)}
-                >
-                  {page}
-                </button>
-              ))}
-            <button
-              type="button"
-              className="st-page-btn"
-              onClick={() => setLowStockPage((p) => Math.min(lowStockTotalPages, p + 1))}
-              disabled={safeLowStockPage === lowStockTotalPages}
-            >
-              Next
-              <ChevronDown size={16} className="st-chevron-right" />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 
@@ -890,8 +826,8 @@ const InventoryReports = () => {
             </tr>
           </thead>
           <tbody>
-            {paginatedMovementHistory.length ? (
-              paginatedMovementHistory.map((movement, index) => (
+            {filteredMovementHistory.length ? (
+              filteredMovementHistory.map((movement, index) => (
                 <tr key={index}>
                   <td>{formatMovementDate(movement.date)}</td>
                   <td>
@@ -924,48 +860,6 @@ const InventoryReports = () => {
           </tbody>
         </table>
       </div>
-      {filteredMovementHistory.length > 0 && (
-        <div className="st-pagination">
-          <span className="st-pagination-info">
-            Showing <strong>{movementStart + 1}-{Math.min(movementStart + entriesPerPage, filteredMovementHistory.length)}</strong> of <strong>{filteredMovementHistory.length}</strong>
-          </span>
-          <div className="st-pagination-controls">
-            <button
-              type="button"
-              className="st-page-btn"
-              onClick={() => setMovementPage((p) => Math.max(1, p - 1))}
-              disabled={safeMovementPage === 1}
-            >
-              <ChevronDown size={16} className="st-chevron-left" />
-              Prev
-            </button>
-            {Array.from({ length: movementTotalPages }, (_, i) => i + 1)
-              .slice(
-                Math.max(0, safeMovementPage - 3),
-                Math.min(movementTotalPages, safeMovementPage + 2)
-              )
-              .map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  className={`st-page-num ${page === safeMovementPage ? 'active' : ''}`}
-                  onClick={() => setMovementPage(page)}
-                >
-                  {page}
-                </button>
-              ))}
-            <button
-              type="button"
-              className="st-page-btn"
-              onClick={() => setMovementPage((p) => Math.min(movementTotalPages, p + 1))}
-              disabled={safeMovementPage === movementTotalPages}
-            >
-              Next
-              <ChevronDown size={16} className="st-chevron-right" />
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 

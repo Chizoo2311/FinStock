@@ -1,12 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer
 } from 'recharts';
 import '../CSS/SalesReport.css';
@@ -16,8 +15,7 @@ const TABS = [
   'Monthly Trend',
   'By Category',
   'Top Products',
-  'Returns Summary',
-  'Cash Summary'
+  'Returns Summary'
 ];
 
 const mockDailySales = [
@@ -37,19 +35,10 @@ const CustomTooltip = ({ active, payload }) => {
   return (
     <div className="daily-sales-tooltip">
       <div className="daily-sales-tooltip-date">{date}</div>
-      <div className="daily-sales-tooltip-value">Sales (₱) : {value}</div>
+      <div className="daily-sales-tooltip-value">Sales : ₱{formatPeso(value)}</div>
     </div>
   );
 };
-
-const CustomLegend = () => (
-  <div className="daily-sales-legend">
-    <span className="daily-sales-legend-line">
-      <span className="daily-sales-legend-dot" />
-    </span>
-    <span>Sales (₱)</span>
-  </div>
-);
 
 const DailySalesDashboard = ({ data, showTabs = true }) => {
   const [activeTab, setActiveTab] = useState('Daily Sales');
@@ -82,11 +71,20 @@ const DailySalesDashboard = ({ data, showTabs = true }) => {
       )}
 
       <div className="daily-sales-card">
-        <div className="daily-sales-card-title">Daily Sales Trend</div>
+        <div className="daily-sales-card-header">
+          <div className="daily-sales-card-title">Daily Sales Trend</div>
+          <p className="daily-sales-card-subtitle">Sales for the selected period</p>
+        </div>
         <div className="daily-sales-chart">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 12, right: 32, left: 16, }}>
-              <CartesianGrid stroke="#d5dbe6" strokeDasharray="4 6" vertical={false} />
+            <AreaChart data={chartData} margin={{ top: 12, right: 32, left: 16 }}>
+              <defs>
+                <linearGradient id="dailySalesFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#2f80c9" stopOpacity={0.28} />
+                  <stop offset="100%" stopColor="#2f80c9" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="#d8e0ea" strokeDasharray="4 5" vertical={false} />
               <XAxis
                 dataKey="date"
                 axisLine={{ stroke: '#94a3b8' }}
@@ -108,24 +106,20 @@ const DailySalesDashboard = ({ data, showTabs = true }) => {
               />
               <Tooltip
                 content={<CustomTooltip />}
-                cursor={{ stroke: '#cbd5e1', strokeWidth: 1 }}
+                cursor={{ stroke: '#9db7d4', strokeDasharray: '4 4' }}
+                wrapperStyle={{ outline: 'none' }}
               />
-              <Line
+              <Area
                 type="monotone"
                 dataKey="value"
                 name="Sales (₱)"
-                stroke="#0f2f66"
+                stroke="#2f80c9"
                 strokeWidth={3}
-                dot={{ r: 4, fill: '#0f2f66', stroke: '#0f2f66', strokeWidth: 2 }}
-                activeDot={{ r: 5, fill: '#0f2f66', stroke: '#0f2f66', strokeWidth: 2 }}
+                fill="url(#dailySalesFill)"
+                dot={{ r: 4, fill: '#2f80c9', stroke: '#ffffff', strokeWidth: 2 }}
+                activeDot={{ r: 6, fill: '#f5b51b', stroke: '#ffffff', strokeWidth: 2 }}
               />
-              <Legend
-                verticalAlign="bottom"
-                align="center"
-                content={<CustomLegend />}
-                wrapperStyle={{ width: '100%', display: 'flex', justifyContent: 'center', paddingTop: '8px' }}
-              />
-            </LineChart>
+            </AreaChart>
           </ResponsiveContainer>
         </div>
       </div>

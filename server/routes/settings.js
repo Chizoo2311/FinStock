@@ -1,11 +1,18 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
-const { authenticateToken, requirePermission } = require('../middleware/auth');
+const { authenticateToken, requireAnyPermission } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validation');
 const settingsController = require('../controllers/settingsController');
 const router = express.Router();
-router.use(authenticateToken, requirePermission('settings'));
+router.use(authenticateToken, requireAnyPermission([
+  'settings',
+  'settingsCompanyInformation',
+  'settingsBranding',
+  'settingsAccountsSecurity',
+  'settingsSystemActivity',
+  'settingsArchive'
+]));
 
 const lettersAndSpacesRegex = /^[A-Za-z\s]+$/;
 const digitsOnlyRegex = /^\d+$/;

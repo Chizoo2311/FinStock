@@ -32,7 +32,47 @@ const saleCreateSchema = z.object({
     },
     z.string().email().optional()
   ),
+  customerPhone: z.preprocess(
+    (value) => {
+      if (value === '' || value === null || value === undefined) return undefined;
+      return typeof value === 'string' ? value.trim() : value;
+    },
+    z.string().regex(/^\d+$/, 'Customer contact number must contain digits only').max(15).optional()
+  ),
+  customerAddress: z.preprocess(
+    (value) => {
+      if (value === '' || value === null || value === undefined) return undefined;
+      return typeof value === 'string' ? value.trim() : value;
+    },
+    z.string().max(160).optional()
+  ),
   paymentMethod: z.string().optional(),
+  taxRate: z.preprocess(
+    (value) => {
+      if (value === '' || value === null || value === undefined) return undefined;
+      if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed) return undefined;
+        const parsed = Number(trimmed);
+        return Number.isFinite(parsed) ? parsed : value;
+      }
+      return value;
+    },
+    z.number().min(0).optional()
+  ),
+  deliveryFee: z.preprocess(
+    (value) => {
+      if (value === '' || value === null || value === undefined) return undefined;
+      if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed) return undefined;
+        const parsed = Number(trimmed);
+        return Number.isFinite(parsed) ? parsed : value;
+      }
+      return value;
+    },
+    z.number().min(0).optional()
+  ),
   amountTendered: z.preprocess(
     (value) => {
       if (value === '' || value === null || value === undefined) return undefined;

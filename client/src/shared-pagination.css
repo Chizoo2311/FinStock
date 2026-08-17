@@ -1,0 +1,149 @@
+/* Shared owner pagination. The #root scope prevents page-level CSS from leaking in. */
+#root .st-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: 12px 16px;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  border-radius: 0 0 10px 10px;
+  box-shadow: none;
+}
+
+#root .st-pagination-info {
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+#root .st-pagination-info strong {
+  color: #334155;
+  font-weight: 600;
+}
+
+#root .st-pagination-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+
+#root .st-page-btn,
+#root .st-page-num {
+  min-height: 36px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: none;
+  transform: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+#root .st-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#root .st-page-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+  cursor: pointer;
+}
+
+#root .st-page-btn:hover:not(:disabled),
+#root .st-page-num:hover:not(.active) {
+  background: #f8fafc;
+  border-color: #c5d1e2;
+  color: #1f355a;
+}
+
+#root .st-page-btn:focus-visible,
+#root .st-page-num:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.3);
+  outline-offset: 2px;
+}
+
+#root .st-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#root .st-page-num.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+#root .st-chevron-left {
+  transform: rotate(90deg);
+}
+
+#root .st-chevron-right {
+  transform: rotate(-90deg);
+}
+
+/* These paginators are not enclosed by a table card. */
+#root .inventory-status-container > .st-pagination,
+#root .audit-log-page > .st-pagination {
+  margin-top: 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+/* Inventory report tables and pagination form one continuous surface. */
+#root .inventory-reports-container :is(.low-stock-content, .movements-content) .reports-table-wrapper {
+  margin-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  box-shadow: none;
+}
+
+#root .inventory-reports-container :is(.low-stock-content, .movements-content) .st-pagination {
+  border: 1px solid #e2e8f0;
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+}
+
+@media (max-width: 700px) {
+  #root .st-pagination {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  #root .st-pagination-info {
+    text-align: center;
+    white-space: normal;
+  }
+
+  #root .st-pagination-controls {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  #root .st-page-btn {
+    padding: 0 10px;
+  }
+}

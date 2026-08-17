@@ -161,6 +161,44 @@
   box-shadow: 0 6px 24px rgba(30, 58, 138, 0.08);
 }
 
+/* Dashboard-style white neumorphism refresh */
+.stock-management-container {
+  --module-panel: #f8fafc;
+  --module-line: rgba(148, 163, 184, 0.28);
+  --module-ink: #10213d;
+  --module-muted: #66758c;
+  --module-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --module-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+
+.stock-management-container :is(
+  .stock-stat-card,
+  .adjustment-card,
+  .movement-card
+) {
+  background: var(--module-panel) !important;
+  border: 1px solid var(--module-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--module-shadow) !important;
+}
+
+.stock-management-container :is(.stock-stat-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--module-shadow-hover) !important;
+}
+
+.stock-management-container :is(.stock-tab.active, .stock-action-btn) {
+  border-radius: 10px !important;
+}
+
+.stock-management-container :is(.stock-stat-value, .stock-header-left h1, .stock-history-title) {
+  color: var(--module-ink) !important;
+}
+
+.stock-management-container :is(.stock-stat-label, .stock-header-left p) {
+  color: var(--module-muted) !important;
+}
+
 .stock-stat-card:hover {
   transform: translateY(-4px);
   box-shadow: 0 12px 32px rgba(30, 58, 138, 0.12);
@@ -2617,4 +2655,30 @@ input[type='number'] {
   .sm-view-modal .sa-modal-footer {
     padding: 12px;
   }
+}
+
+/* Final dashboard-style card refresh */
+.stock-management-container {
+  --module-panel: #f8fafc;
+  --module-line: rgba(148, 163, 184, 0.28);
+  --module-ink: #10213d;
+  --module-muted: #66758c;
+  --module-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --module-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+.stock-management-container :is(.stock-stat-card, .adjustment-card, .movement-card) {
+  background: var(--module-panel) !important;
+  border: 1px solid var(--module-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--module-shadow) !important;
+}
+.stock-management-container :is(.stock-stat-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--module-shadow-hover) !important;
+}
+.stock-management-container :is(.stock-stat-value, .stock-header-left h1, .stock-history-title) { color: var(--module-ink) !important; }
+.stock-management-container :is(.stock-stat-label, .stock-header-left p) { color: var(--module-muted) !important; }
+
+.stock-management-container :is(.stock-table-wrapper, .st-table-card):hover {
+  transform: none !important;
 }

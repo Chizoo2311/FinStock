@@ -9,6 +9,40 @@
   background: #ffffff;
 }
 
+/* Dashboard-style white neumorphism refresh */
+.inventory-status-container {
+  --module-panel: #f8fafc;
+  --module-line: rgba(148, 163, 184, 0.28);
+  --module-ink: #10213d;
+  --module-muted: #66758c;
+  --module-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --module-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+
+.inventory-status-container :is(
+  .stat-card,
+  .inventory-status-modal-container,
+  .stock-level-container
+) {
+  background: var(--module-panel) !important;
+  border: 1px solid var(--module-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--module-shadow) !important;
+}
+
+.inventory-status-container :is(.stat-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--module-shadow-hover) !important;
+}
+
+.inventory-status-container :is(.stat-value, .page-title, .modal-title) {
+  color: var(--module-ink) !important;
+}
+
+.inventory-status-container :is(.stat-label, .page-description) {
+  color: var(--module-muted) !important;
+}
+
 /* ===================================
    SUCCESS MESSAGE
    =================================== */
@@ -2492,4 +2526,30 @@
   .is-vd-footer {
     padding: 12px;
   }
+}
+
+/* Final dashboard-style card refresh */
+.inventory-status-container {
+  --module-panel: #f8fafc;
+  --module-line: rgba(148, 163, 184, 0.28);
+  --module-ink: #10213d;
+  --module-muted: #66758c;
+  --module-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --module-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+.inventory-status-container :is(.stat-card, .inventory-status-modal-container, .stock-level-container) {
+  background: var(--module-panel) !important;
+  border: 1px solid var(--module-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--module-shadow) !important;
+}
+.inventory-status-container :is(.stat-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--module-shadow-hover) !important;
+}
+.inventory-status-container :is(.stat-value, .page-title, .modal-title) { color: var(--module-ink) !important; }
+.inventory-status-container :is(.stat-label, .page-description) { color: var(--module-muted) !important; }
+
+.inventory-status-container :is(.table-container, .inventory-table-wrapper, .search-filter-section, .search-filter-section-mobile):hover {
+  transform: none !important;
 }

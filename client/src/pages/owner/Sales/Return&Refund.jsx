@@ -66,8 +66,6 @@ const ItemReplacement = () => {
   const [issuedReplacementItems, setIssuedReplacementItems] = useState([]);
   const [replacementProductSearch, setReplacementProductSearch] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
   const [showDateDD, setShowDateDD] = useState(false);
   const [showStatusDD, setShowStatusDD] = useState(false);
   const [showReasonDD, setShowReasonDD] = useState(false);
@@ -262,15 +260,6 @@ const ItemReplacement = () => {
 
     return matchesSearch && matchesStatus && matchesTab && matchesDate;
   });
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter, activeTab, dateFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredReplacements.length / pageSize));
-  const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = startIndex + pageSize;
-  const paginatedReplacements = filteredReplacements.slice(startIndex, endIndex);
 
   const handleExportReport = () => {
     if (!filteredReplacements.length) {
@@ -804,8 +793,8 @@ const ItemReplacement = () => {
                   <tr>
                     <td colSpan="7" className="empty-state">Loading replacements...</td>
                   </tr>
-                ) : paginatedReplacements.length > 0 ? (
-                  paginatedReplacements.map((replacementItem) => (
+                ) : filteredReplacements.length > 0 ? (
+                  filteredReplacements.map((replacementItem) => (
                     <tr key={replacementItem.id}>
                       <td>
                         <span className="return-id-v2">{replacementItem.code}</span>
@@ -847,47 +836,6 @@ const ItemReplacement = () => {
             </table>
           </div>
 
-          {/* Pagination */}
-          {filteredReplacements.length > 0 && (
-            <div className="st-pagination">
-              <span className="st-pagination-info">
-                Showing <strong>{startIndex + 1}-{Math.min(endIndex, filteredReplacements.length)}</strong> of <strong>{filteredReplacements.length}</strong>
-              </span>
-              <div className="st-pagination-controls">
-                <button
-                  type="button"
-                  className="st-page-btn"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                >
-                  <ChevronDown size={16} className="st-chevron-left" />
-                  Prev
-                </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
-                  Math.max(0, currentPage - 3),
-                  Math.min(totalPages, currentPage + 2)
-                ).map((page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    className={`st-page-num ${page === currentPage ? 'active' : ''}`}
-                    onClick={() => setCurrentPage(page)}
-                  >
-                    {page}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="st-page-btn"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                >
-                  Next
-                  <ChevronDown size={16} className="st-chevron-right" />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 

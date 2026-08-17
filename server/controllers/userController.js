@@ -17,8 +17,44 @@ const getAllUsers = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const staff = await User.find({ ownerId: owner._id, accountType: 'staff' }).lean();
+    const staff = await User.find({ ownerId: owner._id, accountType: 'staff', archived: { $ne: true } }).lean();
     res.json({ users: staff });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const formatUserResponse = (user) => ({
+  id: user._id,
+  fullName: user.fullName,
+  email: user.ownerEmailAddress,
+  role: normalizeRole(user.role),
+  customRoleName: user.customRoleName || '',
+  ownerContactNumber: user.ownerContactNumber,
+  permissions: user.permissions,
+  isActive: user.isActive,
+  lastActive: user.lastActive,
+  lastLogin: user.lastLogin,
+  createdAt: user.createdAt,
+  archived: user.archived,
+  archivedAt: user.archivedAt,
+  archivedBy: user.archivedBy
+});
+
+const getArchivedUsers = async (req, res, next) => {
+  try {
+    const owner = await User.findById(req.user.id).lean();
+    if (!owner) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const users = await User.find({
+      ownerId: owner._id,
+      accountType: 'staff',
+      archived: true
+    }).sort({ archivedAt: -1, updatedAt: -1 }).lean();
+
+    res.json({ users: users.map(formatUserResponse) });
   } catch (error) {
     next(error);
   }
@@ -257,41 +293,90 @@ const updateUserStatus = async (req, res, next) => {
   }
 };
 
-// Delete staff user
-const deleteUser = async (req, res, next) => {
+const archiveUser = async (req, res, next) => {
   try {
     const owner = await User.findById(req.user.id).lean();
     if (!owner) {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const user = await User.findOneAndDelete({
-      _id: req.params.id,
-      ownerId: owner._id,
-      accountType: 'staff'
-    }).lean();
+    const archivedBy = req.user?.email || req.user?.fullName || req.user?.id || 'Unknown user';
+    const user = await User.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        ownerId: owner._id,
+        accountType: 'staff',
+        archived: { $ne: true }
+      },
+      {
+        $set: {
+          archived: true,
+          archivedAt: new Date(),
+          archivedBy,
+          isActive: false
+        }
+      },
+      { new: true, runValidators: true }
+    ).lean();
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
     res.json({
-      message: 'User deleted successfully',
-      user: {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.ownerEmailAddress,
-        role: normalizeRole(user.role),
-        ownerContactNumber: user.ownerContactNumber,
-        permissions: user.permissions,
-        isActive: user.isActive
-      }
+      message: 'User archived successfully',
+      user: formatUserResponse(user)
     });
 
     await safeAuditLog({
       req,
       entity: 'User',
-      action: 'Delete',
+      action: 'Archive',
+      details: { user: serializeDoc(user) }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const restoreUser = async (req, res, next) => {
+  try {
+    const owner = await User.findById(req.user.id).lean();
+    if (!owner) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const user = await User.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        ownerId: owner._id,
+        accountType: 'staff',
+        archived: true
+      },
+      {
+        $set: {
+          archived: false,
+          archivedAt: null,
+          archivedBy: '',
+          isActive: true
+        }
+      },
+      { new: true, runValidators: true }
+    ).lean();
+
+    if (!user) {
+      return res.status(404).json({ message: 'Archived user not found' });
+    }
+
+    res.json({
+      message: 'User restored successfully',
+      user: formatUserResponse(user)
+    });
+
+    await safeAuditLog({
+      req,
+      entity: 'User',
+      action: 'Restore',
       details: { user: serializeDoc(user) }
     });
   } catch (error) {
@@ -301,8 +386,11 @@ const deleteUser = async (req, res, next) => {
 
 module.exports = {
   getAllUsers,
+  getArchivedUsers,
   createUser,
   updateUser,
   updateUserStatus,
-  deleteUser
+  archiveUser,
+  restoreUser,
+  deleteUser: archiveUser
 };

@@ -48,6 +48,42 @@
   box-shadow: 0 6px 24px rgba(30, 58, 138, 0.08);
 }
 
+/* Dashboard-style white neumorphism refresh */
+.dashboard-container {
+  --um-panel: #f8fafc;
+  --um-line: rgba(148, 163, 184, 0.28);
+  --um-ink: #10213d;
+  --um-muted: #66758c;
+  --um-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --um-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+
+.dashboard-container :is(.um-stat-card, .um-table-container, .um-role-card) {
+  background: var(--um-panel) !important;
+  border: 1px solid var(--um-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--um-shadow) !important;
+}
+
+.dashboard-container .user-mgmt-modal {
+  background: #ffffff !important;
+  border: 1px solid rgba(203, 213, 225, 0.78) !important;
+  box-shadow: 0 22px 55px rgba(15, 23, 42, 0.22) !important;
+}
+
+.dashboard-container :is(.um-stat-card, .um-role-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--um-shadow-hover) !important;
+}
+
+.dashboard-container :is(.um-stat-number, .um-role-title, .um-modal-title) {
+  color: var(--um-ink) !important;
+}
+
+.dashboard-container :is(.um-stat-label, .um-role-description, .um-modal-subtitle) {
+  color: var(--um-muted) !important;
+}
+
 .um-stat-card:hover {
   box-shadow: 0 12px 32px rgba(30, 58, 138, 0.12);
   transform: translateY(-4px);
@@ -1052,14 +1088,45 @@
 }
 
 /* Permissions Grid */
+.um-permission-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.um-permission-group-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #f0dfaa;
+  border-radius: 12px;
+  background: #fffdf7;
+}
+
+.um-permission-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.um-permission-group-header strong {
+  color: #1f2937;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.um-permission-group-header span {
+  color: #8a6a0a;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .um-permissions-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
-  background: #fffdf7;
-  padding: 1rem;
-  border-radius: 16px;
-  border: 1px solid #f6e7b0;
+  gap: 8px;
 }
 
 .um-checkbox-label {
@@ -1167,7 +1234,6 @@
   border-top: 1px solid #e5e7eb;
   position: relative;
   background: #fff;
-  backdrop-filter: blur(8px);
   flex-shrink: 0;
   z-index: 1;
 }
@@ -1344,7 +1410,7 @@
     grid-template-columns: 1fr;
   }
 
-  .um-permissions-grid {
+  .um-permission-groups {
     grid-template-columns: 1fr;
   }
 
@@ -1355,4 +1421,43 @@
   .um-modal-body {
     padding: 1.25rem;
   }
+}
+
+/* Final dashboard-style card refresh */
+.dashboard-container {
+  --um-panel: #f8fafc;
+  --um-line: rgba(148, 163, 184, 0.28);
+  --um-ink: #10213d;
+  --um-muted: #66758c;
+  --um-shadow: 10px 10px 24px rgba(148, 163, 184, 0.24), -10px -10px 24px rgba(255, 255, 255, 0.88);
+  --um-shadow-hover: 13px 13px 28px rgba(148, 163, 184, 0.28), -11px -11px 26px rgba(255, 255, 255, 0.94);
+}
+.dashboard-container :is(.um-stat-card, .um-table-container, .um-role-card) {
+  background: var(--um-panel) !important;
+  border: 1px solid var(--um-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--um-shadow) !important;
+}
+
+.dashboard-container .user-mgmt-modal {
+  background: #ffffff !important;
+  border: 1px solid rgba(203, 213, 225, 0.9) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18) !important;
+}
+
+.dashboard-container .user-mgmt-modal .um-add-user-section {
+  background: #f8fafc !important;
+  border: 1px solid #dbe3ee !important;
+  box-shadow: none !important;
+}
+.dashboard-container :is(.um-stat-card, .um-role-card):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--um-shadow-hover) !important;
+}
+.dashboard-container :is(.um-stat-number, .um-role-title, .um-modal-title) { color: var(--um-ink) !important; }
+.dashboard-container :is(.um-stat-label, .um-role-description, .um-modal-subtitle) { color: var(--um-muted) !important; }
+
+.dashboard-container :is(.um-table-container):hover {
+  transform: none !important;
 }

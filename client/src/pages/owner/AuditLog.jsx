@@ -3,7 +3,7 @@ import { Eye, X, ShieldCheck, ChevronDown, Calendar } from 'lucide-react';
 import './CSS/AuditLog.css';
 import { auditLogAPI } from '../../services/api';
 
-const PAGE_SIZE = 10;
+const AUDIT_FETCH_LIMIT = 200;
 
 const EMPTY_FILTERS = {
   entity: '',
@@ -182,7 +182,6 @@ const buildDetailRows = (entry) => {
 const AuditLog = () => {
   const [entries, setEntries] = useState([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [viewEntry, setViewEntry] = useState(null);
@@ -193,15 +192,13 @@ const AuditLog = () => {
   const [showActionDropdown, setShowActionDropdown] = useState(false);
   const [showDaysDropdown, setShowDaysDropdown] = useState(false);
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  const loadEntries = useCallback(async (nextPage, activeFilters) => {
+  const loadEntries = useCallback(async (activeFilters) => {
     try {
       setLoading(true);
       setLoadError('');
       let filterParams = {
-        page: nextPage,
-        limit: PAGE_SIZE,
+        page: 1,
+        limit: AUDIT_FETCH_LIMIT,
         ...(activeFilters.entity ? { entity: activeFilters.entity } : {}),
         ...(activeFilters.action ? { action: activeFilters.action } : {})
       };
@@ -215,9 +212,18 @@ const AuditLog = () => {
       } else if (activeFilters.days !== '0') {
         filterParams.days = activeFilters.days;
       }
-      const response = await auditLogAPI.getEntries(filterParams);
-      setEntries(response.entries || []);
-      setTotal(response.total || 0);
+      const firstResponse = await auditLogAPI.getEntries(filterParams);
+      const loadedEntries = [...(firstResponse.entries || [])];
+      const nextTotal = firstResponse.total || loadedEntries.length;
+      const totalPagesToLoad = Math.ceil(nextTotal / AUDIT_FETCH_LIMIT);
+
+      for (let pageToLoad = 2; pageToLoad <= totalPagesToLoad; pageToLoad += 1) {
+        const response = await auditLogAPI.getEntries({ ...filterParams, page: pageToLoad });
+        loadedEntries.push(...(response.entries || []));
+      }
+
+      setEntries(loadedEntries);
+      setTotal(nextTotal);
     } catch (error) {
       console.error('Failed to load audit log', error);
       setLoadError('Failed to load audit log.');
@@ -229,8 +235,7 @@ const AuditLog = () => {
   }, []);
 
   useEffect(() => {
-    setPage(1);
-    loadEntries(1, EMPTY_FILTERS);
+    loadEntries(EMPTY_FILTERS);
   }, [loadEntries]);
 
   useEffect(() => {
@@ -266,8 +271,7 @@ const AuditLog = () => {
       [field]: value
     };
     setFilters(nextFilters);
-    setPage(1);
-    await loadEntries(1, nextFilters);
+    await loadEntries(nextFilters);
   };
 
   const mergedEntityOptions = useMemo(() => {
@@ -289,14 +293,6 @@ const AuditLog = () => {
     return date.toLocaleString();
   };
 
-  const goToPage = async (next) => {
-    const safePage = Math.min(Math.max(next, 1), totalPages);
-    setPage(safePage);
-    await loadEntries(safePage, filters);
-  };
-
-  const pageStart = total ? (page - 1) * PAGE_SIZE + 1 : 0;
-  const pageEnd = Math.min(page * PAGE_SIZE, total);
   const viewEntryDetails = useMemo(() => (viewEntry ? buildDetailRows(viewEntry) : null), [viewEntry]);
 
   return (
@@ -491,46 +487,6 @@ const AuditLog = () => {
         )}
       </div>
 
-      {entries.length > 0 && (
-        <div className="st-pagination">
-          <span className="st-pagination-info">
-            Showing <strong>{pageStart}-{pageEnd}</strong> of <strong>{total}</strong>
-          </span>
-          <div className="st-pagination-controls">
-            <button
-              type="button"
-              className="st-page-btn"
-              onClick={() => goToPage(page - 1)}
-              disabled={page <= 1}
-            >
-              <ChevronDown size={16} className="st-chevron-left" />
-              Prev
-            </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
-              Math.max(0, page - 3),
-              Math.min(totalPages, page + 2)
-            ).map((p) => (
-              <button
-                key={p}
-                type="button"
-                className={`st-page-num ${p === page ? 'active' : ''}`}
-                onClick={() => goToPage(p)}
-              >
-                {p}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="st-page-btn"
-              onClick={() => goToPage(page + 1)}
-              disabled={page >= totalPages}
-            >
-              Next
-              <ChevronDown size={16} className="st-chevron-right" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {viewEntry && (
         <div className="audit-modal-backdrop" onClick={() => setViewEntry(null)}>

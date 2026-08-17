@@ -69,21 +69,70 @@ const UserManagement = () => {
     return passwordChars.sort(() => Math.random() - 0.5).join('');
   };
 
-  const permissionModules = useMemo(() => [
-    { key: 'dashboard', label: 'Dashboard' },
-    { key: 'productCatalog', label: 'Product Catalog' },
-    { key: 'stockManagement', label: 'Stock Management' },
-    { key: 'inventoryStatus', label: 'Inventory Status' },
-    { key: 'supplyProcurement', label: 'Supply & Procurement' },
-    { key: 'inventoryReports', label: 'Inventory Reports' },
-    { key: 'pointOfSale', label: 'Point of Sale' },
-    { key: 'transactions', label: 'Transactions' },
-    { key: 'returnsRefunds', label: 'Item Replacements' },
-    { key: 'paymentsCash', label: 'Payments & Cash' },
-    { key: 'salesReports', label: 'Sales Reports' },
-    { key: 'userManagement', label: 'User Management' },
-    { key: 'settings', label: 'Settings' },
+  const permissionGroupsConfig = useMemo(() => [
+    {
+      id: 'general',
+      label: 'General',
+      permissions: [
+        { key: 'dashboard', label: 'Dashboard' }
+      ]
+    },
+    {
+      id: 'inventory',
+      label: 'Inventory',
+      permissions: [
+        { key: 'productCatalog', label: 'Product Catalog' },
+        { key: 'stockManagement', label: 'Stock Management' },
+        { key: 'inventoryStatus', label: 'Inventory Status' },
+        { key: 'supplyProcurement', label: 'Supply & Procurement' },
+        { key: 'inventoryReports', label: 'Inventory Reports' }
+      ]
+    },
+    {
+      id: 'sales',
+      label: 'Sales',
+      permissions: [
+        { key: 'pointOfSale', label: 'Point of Sale' },
+        { key: 'transactions', label: 'Transactions' },
+        { key: 'returnsRefunds', label: 'Item Replacements' },
+        { key: 'paymentsCash', label: 'Payments & Cash' },
+        { key: 'salesReports', label: 'Sales Reports' }
+      ]
+    },
+    {
+      id: 'administration',
+      label: 'Administration',
+      permissions: [
+        { key: 'userManagement', label: 'User Management' }
+      ]
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      permissions: [
+        { key: 'settingsCompanyInformation', label: 'Company Information' },
+        { key: 'settingsBranding', label: 'Branding' },
+        { key: 'settingsAccountsSecurity', label: 'Accounts & Security' },
+        { key: 'settingsSystemActivity', label: 'System Activity' },
+        { key: 'settingsArchive', label: 'Archive' }
+      ]
+    }
   ], []);
+  const permissionModules = useMemo(() => (
+    permissionGroupsConfig.flatMap((group) => group.permissions)
+  ), [permissionGroupsConfig]);
+
+  const settingsPermissionKeys = useMemo(() => (
+    permissionGroupsConfig.find((group) => group.id === 'settings')?.permissions.map((permission) => permission.key) || []
+  ), [permissionGroupsConfig]);
+
+  const expandLegacyPermissions = useCallback((permissions = {}) => {
+    if (!permissions.settings) return permissions;
+    return settingsPermissionKeys.reduce((nextPermissions, key) => {
+      nextPermissions[key] = true;
+      return nextPermissions;
+    }, { ...permissions });
+  }, [settingsPermissionKeys]);
 
   const buildDefaultPermissions = useCallback(() =>
     permissionModules.reduce((acc, module) => {
@@ -94,7 +143,11 @@ const UserManagement = () => {
   const buildPermissionsFromList = (permissionList) => {
     const base = buildDefaultPermissions();
     (permissionList || []).forEach((key) => {
-      if (key in base) {
+      if (key === 'settings') {
+        settingsPermissionKeys.forEach((settingsKey) => {
+          base[settingsKey] = true;
+        });
+      } else if (key in base) {
         base[key] = true;
       }
     });
@@ -151,8 +204,6 @@ const UserManagement = () => {
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const roleFilterRef = useRef(null);
   const statusFilterRef = useRef(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [showEditUserModal, setShowEditUserModal] = useState(false);
   const [_showAddRoleModal] = useState(false);
@@ -338,7 +389,9 @@ const UserManagement = () => {
       permissions.supplyProcurement || permissions.inventoryReports
     );
     const hasManagementAccess = Boolean(
-      permissions.userManagement || permissions.settings
+      permissions.userManagement
+      || permissions.settings
+      || settingsPermissionKeys.some((key) => Boolean(permissions[key]))
     );
     if (hasManagementAccess && (hasSalesAccess || hasInventoryAccess)) return 'Manager';
     if (hasSalesAccess && hasInventoryAccess) return 'Supervisor';
@@ -346,7 +399,7 @@ const UserManagement = () => {
     if (hasInventoryAccess && !hasSalesAccess) return 'Inventory Staff';
     if (hasSalesAccess || hasInventoryAccess) return 'Custom';
     return 'Custom';
-  }, []);
+  }, [settingsPermissionKeys]);
   const getRoleValue = (label) => {
     const normalized = String(label || '').toLowerCase();
     return normalized === 'admin' ? 'admin' : 'employee';
@@ -376,9 +429,9 @@ const UserManagement = () => {
       created: user.createdAt ? String(user.createdAt).slice(0, 10) : '',
       avatar: firstName && lastName ? getInitials(firstName, lastName) : 'US',
       roleColor: getRoleColor(roleLabel),
-      permissions: user.permissions || buildDefaultPermissions()
+      permissions: expandLegacyPermissions(user.permissions || buildDefaultPermissions())
     };
-  }, [buildDefaultPermissions, getRoleLabel, getRoleColor, getInitials]);
+  }, [buildDefaultPermissions, expandLegacyPermissions, getRoleLabel, getRoleColor, getInitials]);
 
   // CREATE - Add new user
   const handleCreateUser = async (e) => {
@@ -676,29 +729,20 @@ const UserManagement = () => {
     const user = users.find(u => u.id === userId);
     if (!user) return;
     const confirmDelete = await confirmAction({
-      title: 'Delete user?',
-      text: `Delete ${user.name} (${user.email})? This action cannot be undone.`,
-      confirmText: 'Delete',
+      title: 'Archive user?',
+      text: `${user.name} (${user.email}) will move to Settings > Archive. You can restore the account later.`,
+      confirmText: 'Archive',
       cancelText: 'Cancel'
     });
     
     if (confirmDelete) {
-      const doubleConfirm = await confirmAction({
-        title: 'Final confirmation',
-        text: `Permanently delete "${user.name}"?`,
-        confirmText: 'Yes, delete',
-        cancelText: 'Cancel'
-      });
-      
-      if (doubleConfirm) {
-        try {
-          await userAPI.delete(userId);
-          setUsers((prev) => prev.filter((u) => u.id !== userId));
-          notify.success(`User "${user.name}" has been permanently deleted.`);
-        } catch (err) {
-          console.error('Failed to delete user', err);
-          notify.error(err.response?.data?.message || 'Failed to delete user');
-        }
+      try {
+        await userAPI.archive(userId);
+        setUsers((prev) => prev.filter((u) => u.id !== userId));
+        notify.success(`User "${user.name}" has been archived.`);
+      } catch (err) {
+        console.error('Failed to archive user', err);
+        notify.error(err.response?.data?.message || 'Failed to archive user');
       }
     }
     setActiveUserMenu(null);
@@ -786,7 +830,6 @@ const UserManagement = () => {
         { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' }
       ]
     },
-    { id: 'audit-log', icon: ShieldCheck, label: 'Audit Log', route: '/owner/sales/audit-log' },
     { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
     { id: 'settings', icon: Settings, label: 'Settings', route: '/owner/settings' }
   ];
@@ -825,12 +868,18 @@ const UserManagement = () => {
     'item-replacements': 'returnsRefunds',
     'payments-cash': 'paymentsCash',
     'sales-reports': 'salesReports',
-    'audit-log': 'salesReports',
     'user-management': 'userManagement',
-    settings: 'settings'
+    settings: settingsPermissionKeys
   };
 
-  const canAccess = (key) => isAdminUser || Boolean(userPermissions[key]);
+  const canAccess = (key) => {
+    if (isAdminUser) return true;
+    const keys = Array.isArray(key) ? key : [key];
+    return keys.some((permissionKey) => (
+      Boolean(userPermissions[permissionKey])
+      || (String(permissionKey).startsWith('settings') && Boolean(userPermissions.settings))
+    ));
+  };
 
   const filteredMenuItems = menuItems.reduce((acc, item) => {
     if (item.hasSubmenu) {
@@ -904,7 +953,11 @@ const UserManagement = () => {
         'paymentsCash',
         'salesReports',
         'userManagement',
-        'settings'
+        'settingsCompanyInformation',
+        'settingsBranding',
+        'settingsAccountsSecurity',
+        'settingsSystemActivity',
+        'settingsArchive'
       ]
     },
     {
@@ -919,7 +972,7 @@ const UserManagement = () => {
 
   const activeUsers = users.filter(u => u.status === 'Active').length;
   const totalRoles = roles.length;
-  const permissionGroups = permissionModules.length;
+  const permissionGroups = permissionGroupsConfig.length;
   const roleFilterOptions = ['All Roles', ...roles.map((r) => r.name)];
 
   // Auto-refresh relative times every 60 seconds
@@ -962,15 +1015,37 @@ const UserManagement = () => {
     const matchesStatus = statusFilter === 'all' || user.status === statusFilter;
     return matchesSearch && matchesRole && matchesStatus;
   });
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, users.length]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
-  const startIndex = (currentPage - 1) * pageSize;
-  const endIndex = startIndex + pageSize;
-  const paginatedUsers = filteredUsers.slice(startIndex, endIndex);
   const selectedNewUserPermissionsCount = permissionModules.filter((module) => Boolean(newUser.permissions[module.key])).length;
+  const renderPermissionGroups = (permissions, onChange) => (
+    <div className="um-permission-groups">
+      {permissionGroupsConfig.map((group) => {
+        const selectedCount = group.permissions.filter((permission) => Boolean(permissions[permission.key])).length;
+
+        return (
+          <section key={group.id} className="um-permission-group-card">
+            <div className="um-permission-group-header">
+              <strong>{group.label}</strong>
+              <span>{selectedCount} / {group.permissions.length}</span>
+            </div>
+            <div className="um-permissions-grid">
+              {group.permissions.map((module) => (
+                <label key={module.key} className="um-permission-chip">
+                  <input
+                    type="checkbox"
+                    className="um-checkbox"
+                    checked={Boolean(permissions[module.key])}
+                    onChange={() => onChange(module.key)}
+                  />
+                  {Boolean(permissions[module.key]) && <Check size={12} className="um-permission-chip-check" />}
+                  <span>{module.label}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="dashboard-container">
@@ -1299,7 +1374,7 @@ const UserManagement = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedUsers.map((user) => (
+                  {filteredUsers.map((user) => (
                     <tr key={user.id}>
                       <td>
                         <div className="um-user-cell">
@@ -1389,46 +1464,6 @@ const UserManagement = () => {
               </table>
             </div>
 
-            {filteredUsers.length > 0 && (
-              <div className="st-pagination">
-                <span className="st-pagination-info">
-                  Showing <strong>{startIndex + 1}-{Math.min(endIndex, filteredUsers.length)}</strong> of <strong>{filteredUsers.length}</strong>
-                </span>
-                <div className="st-pagination-controls">
-                  <button
-                    type="button"
-                    className="st-page-btn"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                  >
-                    <ChevronDown size={16} className="st-chevron-left" />
-                    Prev
-                  </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).slice(
-                    Math.max(0, currentPage - 3),
-                    Math.min(totalPages, currentPage + 2)
-                  ).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      className={`st-page-num ${p === currentPage ? 'active' : ''}`}
-                      onClick={() => setCurrentPage(p)}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="st-page-btn"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                  >
-                    Next
-                    <ChevronDown size={16} className="st-chevron-right" />
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="um-section">
@@ -1654,20 +1689,7 @@ const UserManagement = () => {
                       {selectedNewUserPermissionsCount} / {permissionModules.length} selected
                     </span>
                   </div>
-                  <div className="um-permissions-grid">
-                    {permissionModules.map((module) => (
-                      <label key={module.key} className="um-permission-chip">
-                        <input
-                          type="checkbox"
-                          className="um-checkbox"
-                          checked={Boolean(newUser.permissions[module.key])}
-                          onChange={() => handlePermissionChange(module.key)}
-                        />
-                        {Boolean(newUser.permissions[module.key]) && <Check size={12} className="um-permission-chip-check" />}
-                        <span>{module.label}</span>
-                      </label>
-                    ))}
-                  </div>
+                  {renderPermissionGroups(newUser.permissions, handlePermissionChange)}
                 </div>
               </div>
               </div>
@@ -1882,19 +1904,7 @@ const UserManagement = () => {
                   />
                   <span>Select All</span>
                 </label>
-                <div className="um-permissions-grid">
-                  {permissionModules.map((module) => (
-                    <label key={module.key} className="um-checkbox-label">
-                      <input
-                        type="checkbox"
-                        className="um-checkbox"
-                        checked={Boolean(editUser.permissions[module.key])}
-                        onChange={() => handleEditPermissionChange(module.key)}
-                      />
-                      <span>{module.label}</span>
-                    </label>
-                  ))}
-                </div>
+                {renderPermissionGroups(editUser.permissions, handleEditPermissionChange)}
               </div>
 
               <div className="um-modal-footer">

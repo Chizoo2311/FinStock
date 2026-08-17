@@ -81,6 +81,19 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  archived: {
+    type: Boolean,
+    default: false
+  },
+  archivedAt: {
+    type: Date,
+    default: null
+  },
+  archivedBy: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   emailVerified: {
     type: Boolean,
     default: false

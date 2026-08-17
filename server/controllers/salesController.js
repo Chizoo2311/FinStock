@@ -18,6 +18,7 @@ const {
 // ===== CONSTANTS =====
 const FORECAST_LOOKBACK_DAYS = 120;
 const FORECAST_CACHE_TTL_MS = Number(process.env.FORECAST_CACHE_TTL_MS || 5 * 60 * 1000);
+const DEFAULT_TAX_RATE = 0.12;
 
 // ===== ERROR CLASSES =====
 class SaleError extends Error {
@@ -48,6 +49,24 @@ const computeDiscount = (subtotal, type, value) => {
   return Math.max(0, numericValue);
 };
 
+const roundCurrency = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+
+const invalidateSalesCache = async (userId) => {
+  try {
+    const { getRedisClient } = require('../utils/redisClient');
+    const redisClient = getRedisClient();
+    if (!redisClient) return;
+
+    const pattern = `salesList:${userId}:*`;
+    const keys = await redisClient.keys(pattern);
+    if (keys.length > 0) {
+      await redisClient.del(...keys);
+    }
+  } catch (cacheError) {
+    console.error('Sales cache invalidation error:', cacheError);
+  }
+};
+
 const buildSale = (productsMap, items, payload, userId) => {
   const saleItems = items.map((item) => {
     const product = productsMap.get(item.productId.toString());
@@ -63,12 +82,23 @@ const buildSale = (productsMap, items, payload, userId) => {
     };
   });
 
-  const subtotal = saleItems.reduce((sum, i) => sum + i.total, 0);
+  const subtotal = roundCurrency(saleItems.reduce((sum, i) => sum + i.total, 0));
   const discountType = payload.discountType === 'amount' ? 'amount' : 'percent';
   const discountValue = Number(payload.discountValue) || 0;
-  const discountAmount = Math.min(computeDiscount(subtotal, discountType, discountValue), subtotal);
-  const deliveryFee = Math.max(0, Number(payload.deliveryFee || 0));
-  const total = Math.max(0, subtotal - discountAmount + deliveryFee);
+  const discountAmount = roundCurrency(Math.min(computeDiscount(subtotal, discountType, discountValue), subtotal));
+  const taxableSubtotal = Math.max(0, subtotal - discountAmount);
+  const taxRate = Number.isFinite(Number(payload.taxRate)) ? Math.max(0, Number(payload.taxRate)) : DEFAULT_TAX_RATE;
+  const taxAmount = roundCurrency(taxableSubtotal * taxRate);
+  const deliveryFee = roundCurrency(Math.max(0, Number(payload.deliveryFee || 0)));
+  const total = roundCurrency(Math.max(0, taxableSubtotal + taxAmount + deliveryFee));
+  const hasTenderedAmount = payload.amountTendered !== undefined && payload.amountTendered !== null && payload.amountTendered !== '';
+  const amountTendered = hasTenderedAmount
+    ? roundCurrency(Math.max(0, Number(payload.amountTendered || 0)))
+    : total;
+  if (amountTendered < total) {
+    throw new SaleError(`Insufficient amount tendered. Total is PHP ${total.toFixed(2)}.`, 400);
+  }
+  const changeAmount = roundCurrency(Math.max(0, amountTendered - total));
 
   return new Sale({
     items: saleItems,
@@ -82,9 +112,11 @@ const buildSale = (productsMap, items, payload, userId) => {
     discountType,
     discountValue,
     discountAmount,
+    taxRate,
+    taxAmount,
     deliveryFee,
-    amountTendered: Number(payload.amountTendered || 0),
-    changeAmount: Number(payload.changeAmount || 0),
+    amountTendered,
+    changeAmount,
     total,
     notes: payload.notes?.trim() || '',
     userId
@@ -139,6 +171,8 @@ const normalizeSaleForHash = (sale) => {
     discountType: raw?.discountType || '',
     discountValue: Number(raw?.discountValue || 0),
     discountAmount: Number(raw?.discountAmount || 0),
+    taxRate: Number(raw?.taxRate || 0),
+    taxAmount: Number(raw?.taxAmount || 0),
     deliveryFee: Number(raw?.deliveryFee || 0),
     amountTendered: Number(raw?.amountTendered || 0),
     changeAmount: Number(raw?.changeAmount || 0),
@@ -317,6 +351,10 @@ const buildReceiptEmailHtml = (sale) => {
   const transactionCode = `TXN-${createdAt.getFullYear()}-${String(sale?._id || '')
     .slice(-4)
     .toUpperCase() || '0000'}`;
+  const discountAmount = Number(sale.discountAmount || 0);
+  const taxRate = Number(sale.taxRate || 0);
+  const taxAmount = Number(sale.taxAmount || 0);
+  const deliveryFee = Number(sale.deliveryFee || 0);
   const itemsHtml = Array.isArray(sale?.items) && sale.items.length > 0
     ? sale.items.map((item) => `
       <tr>
@@ -350,12 +388,6 @@ const buildReceiptEmailHtml = (sale) => {
               <div style="font-size:15px;font-weight:600;margin-top:4px;">${createdAt.toLocaleString()}</div>
             </div>
           </div>
-          <div style="margin-bottom:20px;">
-            <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;">Customer</div>
-            <div style="font-size:15px;font-weight:600;margin-top:4px;">${sale.customerName || 'Walk-in Customer'}</div>
-            ${sale.customerPhone ? `<div style="font-size:13px;color:#64748b;margin-top:4px;">${sale.customerPhone}</div>` : ''}
-            ${sale.customerAddress ? `<div style="font-size:13px;color:#64748b;margin-top:4px;">${sale.customerAddress}</div>` : ''}
-          </div>
           <table style="width:100%;border-collapse:collapse;">
             <thead>
               <tr>
@@ -369,16 +401,78 @@ const buildReceiptEmailHtml = (sale) => {
           </table>
           <div style="margin-top:24px;padding-top:20px;border-top:1px dashed #cbd5e1;">
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Subtotal</span><strong>PHP ${Number(sale.subtotal || 0).toFixed(2)}</strong></div>
-            ${Number(sale.deliveryFee || 0) > 0 ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Delivery Fee</span><strong>PHP ${Number(sale.deliveryFee || 0).toFixed(2)}</strong></div>` : ''}
-            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Total</span><strong>PHP ${Number(sale.total || 0).toFixed(2)}</strong></div>
-            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Payment Method</span><strong>${sale.paymentMethod || 'Cash'}</strong></div>
+            ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Discount</span><strong>-PHP ${discountAmount.toFixed(2)}</strong></div>` : ''}
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>VAT (${(taxRate * 100).toFixed(0)}%)</span><strong>PHP ${taxAmount.toFixed(2)}</strong></div>
+            ${deliveryFee > 0 ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Delivery Fee</span><strong>PHP ${deliveryFee.toFixed(2)}</strong></div>` : ''}
+            <div style="display:flex;justify-content:space-between;padding:8px 0 4px;border-top:2px solid #0f172a;color:#0f172a;font-size:16px;"><span>Total</span><strong>PHP ${Number(sale.total || 0).toFixed(2)}</strong></div>
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Amount Tendered</span><strong>PHP ${Number(sale.amountTendered || 0).toFixed(2)}</strong></div>
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#16a34a;"><span>Change</span><strong>PHP ${Number(sale.changeAmount || 0).toFixed(2)}</strong></div>
+            <div style="border-top:1px dashed #cbd5e1;margin:8px 0 2px;"></div>
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Customer Name</span><strong>${sale.customerName || 'Walk-in Customer'}</strong></div>
+            ${sale.customerPhone ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Contact Number</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerPhone}</strong></div>` : ''}
+            ${sale.customerEmail ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Email</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerEmail}</strong></div>` : ''}
+            ${sale.customerAddress ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Delivery Address</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerAddress}</strong></div>` : ''}
+            ${sale.notes ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Notes</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.notes}</strong></div>` : ''}
           </div>
         </div>
       </div>
     </div>
   `;
+};
+
+const buildReceiptEmailText = (sale, transactionCode) => {
+  const createdAt = sale?.createdAt ? new Date(sale.createdAt) : new Date();
+  const lines = [
+    'David\'s Home Finishing Center',
+    'Official Receipt',
+    '',
+    `Transaction: ${transactionCode}`,
+    `Date: ${createdAt.toLocaleString()}`,
+    '',
+    'Items:'
+  ];
+
+  if (Array.isArray(sale?.items) && sale.items.length > 0) {
+    sale.items.forEach((item) => {
+      lines.push(
+        `- ${item.name || 'Item'} (${item.sku || 'No SKU'}): ${Number(item.quantity || 0)} x PHP ${Number(item.price || 0).toFixed(2)} = PHP ${Number(item.total || 0).toFixed(2)}`
+      );
+    });
+  } else {
+    lines.push('- No items found');
+  }
+
+  lines.push(
+    '',
+    `Subtotal: PHP ${Number(sale.subtotal || 0).toFixed(2)}`
+  );
+
+  if (Number(sale.discountAmount || 0) > 0) {
+    lines.push(`Discount: -PHP ${Number(sale.discountAmount || 0).toFixed(2)}`);
+  }
+
+  lines.push(`VAT (${(Number(sale.taxRate || 0) * 100).toFixed(0)}%): PHP ${Number(sale.taxAmount || 0).toFixed(2)}`);
+
+  if (Number(sale.deliveryFee || 0) > 0) {
+    lines.push(`Delivery Fee: PHP ${Number(sale.deliveryFee || 0).toFixed(2)}`);
+  }
+
+  lines.push(
+    `Total: PHP ${Number(sale.total || 0).toFixed(2)}`,
+    `Amount Tendered: PHP ${Number(sale.amountTendered || 0).toFixed(2)}`,
+    `Change: PHP ${Number(sale.changeAmount || 0).toFixed(2)}`,
+    '',
+    `Customer Name: ${sale.customerName || 'Walk-in Customer'}`
+  );
+
+  if (sale.customerPhone) lines.push(`Contact Number: ${sale.customerPhone}`);
+  if (sale.customerEmail) lines.push(`Email: ${sale.customerEmail}`);
+  if (sale.customerAddress) lines.push(`Delivery Address: ${sale.customerAddress}`);
+  if (sale.notes) lines.push(`Notes: ${sale.notes}`);
+
+  lines.push('', 'Thank you for shopping!', 'This serves as your official receipt.');
+
+  return lines.join('\n');
 };
 
 // Helper function to process sale (shared between create and fallback handling)
@@ -692,12 +786,23 @@ const emailSaleReceipt = async (req, res, next) => {
       .slice(-4)
       .toUpperCase() || '0000'}`;
 
-    await sendEmail({
-      to: email,
-      subject: `Receipt for ${transactionCode}`,
-      html: buildReceiptEmailHtml(sale),
-      text: `Receipt ${transactionCode}\nCustomer: ${sale.customerName || 'Walk-in Customer'}\nTotal: PHP ${Number(sale.total || 0).toFixed(2)}`
-    });
+    const receiptSale = {
+      ...sale,
+      customerEmail: email
+    };
+
+    try {
+      await sendEmail({
+        to: email,
+        subject: `Receipt for ${transactionCode}`,
+        html: buildReceiptEmailHtml(receiptSale),
+        text: buildReceiptEmailText(receiptSale, transactionCode)
+      });
+    } catch (sendError) {
+      return res.status(503).json({
+        message: 'Failed to send receipt email. Please check SMTP settings or try again later.'
+      });
+    }
 
     if (email !== String(sale.customerEmail || '').trim().toLowerCase()) {
       await Sale.updateOne({ _id: sale._id }, { $set: { customerEmail: email } });
@@ -1133,6 +1238,7 @@ const completeSale = async (req, res, next) => {
       action: 'Create',
       details: { sale }
     });
+    await invalidateSalesCache(req.user.effectiveUserId);
     logSuspicious(req, 'sensitive_action', 'sale_create', {
       entityId: sale?._id?.toString?.() || null,
       total: sale?.total || 0
@@ -1161,6 +1267,7 @@ const completeSale = async (req, res, next) => {
           action: 'Create',
           details: { sale }
         });
+        await invalidateSalesCache(req.user.effectiveUserId);
         logSuspicious(req, 'sensitive_action', 'sale_create', {
           entityId: sale?._id?.toString?.() || null,
           total: sale?.total || 0
