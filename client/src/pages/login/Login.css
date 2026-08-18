@@ -9,7 +9,9 @@
   display: grid;
   grid-template-columns: 1fr;
   min-height: 100vh;
+  min-height: 100dvh;
   background: #f4f5fa;
+  overflow-x: hidden;
 }
 
 .login-page-wrapper * {
@@ -195,6 +197,7 @@
   display: grid;
   align-content: center;
   justify-items: center;
+  min-width: 0;
 }
 
 .login-form-topbar {
@@ -232,6 +235,7 @@
   box-shadow: 0 16px 38px -28px rgba(17, 24, 39, 0.8);
   padding: 20px 16px;
   animation: loginEnterRight 0.7s ease-out;
+  min-width: 0;
 }
 
 .login-form-header {
@@ -425,6 +429,11 @@
   flex-wrap: wrap;
 }
 
+.login-inline-actions .login-button,
+.login-inline-actions .login-social-button {
+  flex: 1 1 160px;
+}
+
 .login-button {
   min-height: 50px;
   border: 0;
@@ -461,13 +470,13 @@
 }
 
 .login-policy-check {
-  display: grid;
-  grid-template-columns: 20px 1fr;
+  display: flex;
   gap: 10px;
   align-items: flex-start;
   color: #616b7f;
   cursor: pointer;
   line-height: 1.5;
+  text-align: left;
 }
 
 .login-policy-check input {
@@ -479,7 +488,8 @@
 .login-policy-checkmark {
   width: 18px;
   height: 18px;
-  margin-top: 2px;
+  flex: 0 0 18px;
+  margin-top: 1px;
   border-radius: 5px;
   border: 1px solid #c7d0df;
   background: #ffffff;
@@ -518,10 +528,13 @@
 }
 
 .login-terms-text {
-  margin: 2px 0 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
   color: #616b7f;
   font-size: 0.8rem;
   line-height: 1.5;
+  text-align: left;
 }
 
 .login-terms-link {
@@ -762,6 +775,16 @@
 }
 
 @media (max-width: 959px) {
+  .login-page-wrapper {
+    display: flex;
+    flex-direction: column-reverse;
+    min-height: auto;
+  }
+
+  .login-welcome-section {
+    min-height: auto;
+  }
+
   .login-welcome-content {
     width: 100%;
     padding: 28px 22px 32px;
@@ -799,6 +822,16 @@
     font-size: 0.95rem;
   }
 
+  .login-form-section {
+    align-content: start;
+    padding: 24px 18px 32px;
+  }
+
+  .login-form-topbar,
+  .login-form-card {
+    width: min(560px, 100%);
+  }
+
   .login-policy-overlay {
     padding: 12px;
   }
@@ -817,6 +850,138 @@
 
   .login-policy-footer .login-button {
     width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .login-welcome-content {
+    padding: 22px 16px 24px;
+  }
+
+  .login-brand-row {
+    gap: 12px;
+    align-items: flex-start;
+  }
+
+  .login-logo-section {
+    width: 52px;
+    height: 52px;
+    flex-basis: 52px;
+    border-radius: 12px;
+  }
+
+  .login-main-logo {
+    width: 43px;
+    height: 43px;
+  }
+
+  .login-brand-name {
+    font-size: 0.94rem;
+  }
+
+  .login-brand-system {
+    font-size: 0.82rem;
+  }
+
+  .login-system-pill {
+    margin-top: 24px;
+    min-height: 36px;
+    padding: 0 13px;
+    font-size: 0.82rem;
+  }
+
+  .login-welcome-title {
+    margin-top: 20px;
+    font-size: clamp(2rem, 13vw, 2.45rem);
+    line-height: 1.06;
+  }
+
+  .login-welcome-subtitle {
+    margin-top: 16px;
+    font-size: 0.93rem;
+  }
+
+  .login-feature-list {
+    margin-top: 22px;
+    gap: 10px;
+  }
+
+  .login-feature-icon {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+    border-radius: 12px;
+  }
+
+  .login-feature-item {
+    gap: 11px;
+    font-size: 0.9rem;
+  }
+
+  .login-welcome-copy {
+    padding-top: 22px;
+    font-size: 0.82rem;
+  }
+
+  .login-form-section {
+    padding: 18px 12px 24px;
+  }
+
+  .login-back-button {
+    min-height: 42px;
+    padding: 8px 10px;
+  }
+
+  .login-form-card {
+    border-radius: 14px;
+    padding: 18px 14px;
+  }
+
+  .login-form-title {
+    font-size: 1.08rem;
+  }
+
+  .login-input-shell {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+
+  .login-password-wrapper {
+    grid-template-columns: 42px minmax(0, 1fr) 42px;
+  }
+
+  .login-input {
+    min-width: 0;
+    font-size: 0.86rem;
+  }
+
+  .login-inline-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .login-button,
+  .login-social-button {
+    width: 100%;
+  }
+
+  .login-policy-check {
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  .login-terms-text {
+    font-size: 0.78rem;
+    line-height: 1.4;
+  }
+
+  .login-policy-overlay {
+    padding: 8px;
+    align-items: end;
+  }
+
+  .login-policy-modal {
+    max-height: calc(100dvh - 16px);
+    border-radius: 16px 16px 0 0;
   }
 }
 

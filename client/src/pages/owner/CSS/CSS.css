@@ -2227,6 +2227,200 @@
     height: 38px;
   }
 }
+
+/*
+ * Mobile browsers can request a desktop-sized CSS viewport.  Keep the
+ * navigation as a drawer on touch devices so the fixed sidebar does not
+ * compress the application into a narrow strip.
+ */
+@media (hover: none) and (pointer: coarse) and (max-width: 1100px) {
+  .dashboard-container {
+    display: block;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  .sidebar {
+    left: -260px;
+    height: 100dvh;
+    transform: translateX(0);
+  }
+
+  .sidebar.open {
+    transform: translateX(260px);
+  }
+
+  .sidebar-close,
+  .menu-toggle {
+    display: flex;
+  }
+
+  .main-content {
+    width: 100%;
+    margin-left: 0;
+    min-width: 0;
+  }
+
+  .header {
+    padding: 14px 16px;
+    gap: 12px;
+  }
+
+  .header-left {
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .header-title {
+    font-size: 20px;
+    line-height: 1.2;
+  }
+
+  .header-subtitle {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .header-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .notification-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .user-chip {
+    min-height: 38px;
+    max-width: 150px;
+    gap: 7px;
+    padding: 3px 8px 3px 4px;
+  }
+
+  .user-avatar-header {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+
+  .content {
+    padding: 20px 16px 32px;
+  }
+
+  /* Sales sub-modules */
+  .dashboard-container :is(
+    .sales-report-container,
+    .return-refund-container,
+    .payments-container,
+    .staff-accounts-container
+  ) {
+    margin: 0;
+    padding: 20px 16px 32px;
+  }
+
+  .dashboard-container :is(
+    .sales-report-container .reports-header,
+    .return-refund-container .reports-header,
+    .staff-accounts-container .staff-controls
+  ) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .dashboard-container :is(
+    .sales-report-container .summary-stats-grid,
+    .return-refund-container .summary-stats-grid,
+    .payments-container .payment-summary-grid,
+    .payments-container .summary-grid,
+    .payments-container .drawer-shift-cards
+  ) {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-container :is(
+    .sales-report-container .export-report-btn,
+    .return-refund-container .export-report-btn,
+    .payments-container .adjust-cash-btn,
+    .staff-accounts-container .add-staff-btn
+  ) {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .dashboard-container :is(
+    .sales-report-container .report-tabs,
+    .return-refund-container .return-toolbar-tabs,
+    .payments-container .payment-tabs
+  ) {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: thin;
+  }
+
+  .dashboard-container .pos-container {
+    height: auto;
+    min-height: calc(100dvh - 70px);
+    padding: 16px;
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .dashboard-container .pos-right {
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
+  }
+
+  /* User Management and Staff Accounts */
+  .dashboard-container .um-header-actions {
+    justify-content: stretch;
+  }
+
+  .dashboard-container .um-add-btn,
+  .dashboard-container .um-add-role-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .dashboard-container :is(.um-stats-grid, .um-roles-grid) {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-container .um-section {
+    padding: 1rem;
+  }
+
+  .dashboard-container .um-section-header,
+  .dashboard-container .um-staff-controls {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 0.75rem !important;
+  }
+
+  .dashboard-container .um-staff-controls :is(
+    .search-wrapper,
+    .search-input,
+    .filter-dropdown-container,
+    .filter-dropdown-btn
+  ) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .dashboard-container .um-staff-controls .filter-dropdowns {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .dashboard-container :is(.um-table-container, .staff-table-container) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 /* Print Styles */
 @media print {
   .sidebar,
