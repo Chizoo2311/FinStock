@@ -4559,3 +4559,278 @@
 .supplier-management-page :is(.st-table-card, .supplier-table-wrapper, .table-controls-bar):hover {
   transform: none !important;
 }
+
+/* Supply & Procurement alignment with Stock Management */
+.supply-procurement-main {
+  background: #f3f7fb;
+}
+
+.supply-procurement-main > .header {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 18px 34px 20px;
+  align-items: center;
+  border-bottom: 1px solid #dbe3ef;
+}
+
+.supply-procurement-main > .header .header-left {
+  min-width: 0;
+}
+
+.supply-procurement-main > .header .header-title {
+  color: #0f172a;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+.supply-procurement-main > .header .header-subtitle {
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.supply-procurement-main > .header .header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+
+.supplier-management-page {
+  padding: 28px 30px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  box-sizing: border-box;
+}
+
+.supply-header-export,
+.supply-header-primary {
+  min-height: 50px;
+}
+
+.supply-header-primary {
+  border-radius: 12px;
+  padding: 0 18px;
+  background: #244f80;
+}
+
+.supply-header-primary:hover {
+  background: #1e426c;
+}
+
+.supplier-management-page .sp-tabs {
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.supplier-management-page .sp-tab {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.supplier-management-page .sp-tab.active {
+  background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-blue-light) 100%);
+  color: #ffffff;
+}
+
+.supplier-management-page .st-stats-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 28px;
+}
+
+.supplier-management-page .supplier-stats-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.supplier-management-page .st-stat-card,
+.supplier-management-page .sp-po-stat-card {
+  background: #ffffff !important;
+  border: 1px solid #d9e2ee !important;
+  border-radius: 18px !important;
+  padding: 16px 18px !important;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04), 0 14px 28px rgba(15, 23, 42, 0.08) !important;
+}
+
+.supplier-management-page .st-stat-card:hover,
+.supplier-management-page .sp-po-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(15, 23, 42, 0.05), 0 18px 34px rgba(15, 23, 42, 0.1) !important;
+}
+
+.supplier-management-page .st-stat-icon-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.supplier-management-page .st-stat-value {
+  color: #001f4d !important;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.supplier-management-page .st-stat-label {
+  margin-top: 6px;
+  color: #64748b !important;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.supplier-management-page .st-table-card,
+.supplier-management-page .supplier-table-wrapper {
+  overflow: hidden !important;
+  background: #ffffff !important;
+  border: 2px solid #e2e8f0 !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
+}
+
+.supplier-management-page .st-table-header {
+  padding: 24px;
+  background: #ffffff !important;
+  border-bottom: 2px solid #e2e8f0;
+  gap: 16px;
+}
+
+.supplier-management-page .table-controls-bar {
+  padding: 16px 24px;
+  background: #ffffff !important;
+  border-bottom: 2px solid #e2e8f0;
+  gap: 16px;
+}
+
+.supplier-management-page .st-table-title {
+  color: #0f172a !important;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.supplier-management-page .st-table-count {
+  background: #eef2ff;
+  color: #1e3a8a;
+  font-weight: 700;
+}
+
+.supplier-management-page .search-input,
+.supplier-management-page .filter-dropdown-btn,
+.supplier-management-page .po-filter-btn,
+.supplier-management-page .entries-dropdown-btn {
+  min-height: 44px;
+  border: 2px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.supplier-management-page .po-filter-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 160px;
+  padding: 10px 16px;
+  color: #0f172a;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.supplier-management-page .po-filter-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.supplier-management-page .po-filter-btn.active {
+  border-color: var(--primary-blue);
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.supplier-management-page .po-filter-btn .chevron-icon {
+  color: #64748b;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.supplier-management-page table thead,
+.supplier-management-page .supplier-table thead,
+.supplier-management-page .st-data-table thead {
+  background: #f8fafc;
+  border-bottom: 2px solid #e2e8f0;
+}
+
+.supplier-management-page table th {
+  padding: 14px 20px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.supplier-management-page table td {
+  padding: 16px 20px;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.supplier-management-page table tbody tr {
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.supplier-management-page table tbody tr:hover {
+  background: #f8fafc;
+}
+
+@media (max-width: 1200px) {
+  .supplier-management-page .st-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .supplier-management-page .supplier-stats-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .supplier-management-page {
+    padding: 16px !important;
+  }
+
+  .supply-procurement-main > .header {
+    padding: 16px 20px;
+  }
+
+  .supply-procurement-main > .header .header-title {
+    font-size: 26px;
+  }
+
+  .supply-procurement-main > .header .header-subtitle {
+    font-size: 14px;
+  }
+
+  .supplier-management-page .supplier-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .supplier-management-page {
+    padding: 12px !important;
+  }
+
+  .supplier-management-page .st-stats-row {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+}

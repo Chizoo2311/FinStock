@@ -39,7 +39,7 @@ import { supplierAPI, procurementAPI, productAPI } from '../../../services/api';
 import { notify, confirmAction } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
 
-const SupplierManagement = () => {
+const SupplierManagement = ({ setHeaderActions }) => {
   const getCurrentReceiveTimeParts = () => {
     const now = new Date();
     const hour24 = now.getHours();
@@ -982,6 +982,50 @@ const SupplierManagement = () => {
     notify.success(`Exported ${filteredReceivingHistory.length} receiving record${filteredReceivingHistory.length === 1 ? '' : 's'}.`);
   };
 
+  useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <>
+        <button className="stock-action-btn export-btn supply-header-export" type="button" onClick={handleExportActiveTab}>
+          <Upload size={18} />
+          Export
+        </button>
+        {activeTab === 'suppliers' && (
+          <button className="um-add-btn supply-header-primary" onClick={handleOpenModal} type="button">
+            <Plus size={18} />
+            <span>Add Supplier</span>
+          </button>
+        )}
+        {activeTab === 'purchase' && (
+          <button className="um-add-btn supply-header-primary" type="button" onClick={() => setShowCreatePOModal(true)}>
+            <Plus size={18} />
+            <span>Create PO</span>
+          </button>
+        )}
+        {activeTab === 'receiving' && (
+          <button className="um-add-btn supply-header-primary" type="button" onClick={() => setShowReceiveModal(true)}>
+            <Plus size={18} />
+            <span>Receive Items</span>
+          </button>
+        )}
+      </>
+    );
+
+    return () => setHeaderActions(null);
+  }, [
+    setHeaderActions,
+    activeTab,
+    suppliers,
+    purchaseOrders,
+    receivingHistory,
+    searchQuery,
+    poSearchQuery,
+    receiveSearchQuery,
+    poStatusFilter,
+    poSupplierFilter
+  ]);
+
   // Get selected supplier's categories to filter products
   const selectedSupplierObj = suppliers.find((s) => s.company === poForm.supplier);
   const supplierCategories = selectedSupplierObj?.categories || [];
@@ -1229,36 +1273,6 @@ const SupplierManagement = () => {
         </div>
       )}
 
-      {/* Header */}
-      <div className="supplier-header">
-        <div className="supplier-header-content">
-          <h1 className="supplier-title">Supplier Management</h1>
-          <p className="supplier-subtitle">Manage your suppliers and their information</p>
-        </div>
-        <button className="stock-action-btn export-btn" type="button" onClick={handleExportActiveTab}>
-          <Upload size={18} />
-          Export
-        </button>
-        {activeTab === 'suppliers' && (
-          <button className="um-add-btn" onClick={handleOpenModal}>
-            <Plus size={20} />
-            <span>Add Supplier</span>
-          </button>
-        )}
-        {activeTab === 'purchase' && (
-          <button className="um-add-btn" type="button" onClick={() => setShowCreatePOModal(true)}>
-            <Plus size={20} />
-            <span>Create PO</span>
-          </button>
-        )}
-        {activeTab === 'receiving' && (
-          <button className="um-add-btn" type="button" onClick={() => setShowReceiveModal(true)}>
-            <Plus size={20} />
-            <span>Receive Items</span>
-          </button>
-        )}
-      </div>
-
       {/* Tabs */}
       <div className="sp-tabs">
         <button
@@ -1287,7 +1301,7 @@ const SupplierManagement = () => {
       {activeTab === 'suppliers' && (
         <>
           {/* Stats Cards */}
-          <div className="st-stats-row">
+          <div className="st-stats-row supplier-stats-row">
             <div className="st-stat-card">
               <div className="st-stat-icon-wrap st-stat-blue">
                 <Building2 size={20} />

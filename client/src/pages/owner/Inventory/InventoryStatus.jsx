@@ -29,7 +29,7 @@ import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 
 
-const InventoryStatus = () => {
+const InventoryStatus = ({ setHeaderActions }) => {
   const [products, setProducts] = useState([]);
   const [stockMovements, setStockMovements] = useState([]);
   const [replacementHistory, setReplacementHistory] = useState([]);
@@ -268,6 +268,19 @@ const InventoryStatus = () => {
 
   const activeRecords = isReplacementTab ? filteredReplacementEntries : filteredProducts;
 
+  useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <button className="inventory-action-btn export-btn inventory-header-export" type="button" onClick={handleExportInventoryStatus}>
+        <Upload size={18} />
+        Export
+      </button>
+    );
+
+    return () => setHeaderActions(null);
+  }, [setHeaderActions, activeTab, searchQuery, selectedCategory, products, replacementHistory]);
+
   const getStatusBadgeClass = (status) => {
     switch (status) {
       case 'Low Stock':
@@ -493,22 +506,6 @@ const InventoryStatus = () => {
           {successMessage}
         </div>
       )}
-
-      {/* Header */}
-      <div className="inventory-header">
-        <div className="inventory-header-content">
-          <h1 className="inventory-title">Inventory Status</h1>
-          <p className="inventory-subtitle">
-            Monitor stock levels, manage alerts, and track product conditions
-          </p>
-        </div>
-        <div className="inventory-header-actions">
-          <button className="inventory-action-btn export-btn" type="button" onClick={handleExportInventoryStatus}>
-            <Upload size={18} />
-            Export
-          </button>
-        </div>
-      </div>
 
       {/* Stats Cards */}
       <div className="inventory-stats">

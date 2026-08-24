@@ -41,6 +41,7 @@ const OwnerInventory = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [inventoryHeaderActions, setInventoryHeaderActions] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
     sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
   ));
@@ -50,6 +51,33 @@ const OwnerInventory = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const isProductCatalogPage = location.pathname.includes('/owner/inventory/product-catalog');
+  const isStockManagementPage = location.pathname.includes('/owner/inventory/stock-management');
+  const isInventoryStatusPage = location.pathname.includes('/owner/inventory/inventory-status');
+  const isSupplyProcurementPage = location.pathname.includes('/owner/inventory/supply-procurement');
+  const isInventoryReportsPage = location.pathname.includes('/owner/inventory/inventory-reports');
+  const inventoryHeaderTitle = isProductCatalogPage
+    ? 'Product Catalog'
+    : isStockManagementPage
+    ? 'Stock Management'
+    : isInventoryStatusPage
+    ? 'Inventory Status'
+    : isSupplyProcurementPage
+    ? 'Supply & Procurement'
+    : isInventoryReportsPage
+    ? 'Inventory Reports'
+    : 'Inventory Management';
+  const inventoryHeaderSubtitle = isProductCatalogPage
+    ? 'Manage your products, pricing and stock levels'
+    : isStockManagementPage
+    ? 'Manage stock movements, adjustments, and transfers'
+    : isInventoryStatusPage
+    ? 'Monitor stock levels, manage alerts, and track product conditions'
+    : isSupplyProcurementPage
+    ? 'Manage suppliers, purchase orders, and receiving'
+    : isInventoryReportsPage
+    ? 'Analytics, insights, and performance metrics'
+    : 'Manage your products and stock levels';
   const dropdownRef = useRef(null);
   const notificationRef = useRef(null);
   const {
@@ -313,7 +341,7 @@ const OwnerInventory = () => {
       </aside>
 
       {/* MAIN CONTENT */}
-      <main className="main-content">
+      <main className={`main-content ${isProductCatalogPage ? 'product-catalog-main' : ''} ${isStockManagementPage ? 'stock-management-main' : ''} ${isInventoryStatusPage ? 'inventory-status-main' : ''} ${isSupplyProcurementPage ? 'supply-procurement-main' : ''} ${isInventoryReportsPage ? 'inventory-reports-main' : ''}`}>
         {/* HEADER */}
         <header className="header">
           <div className="header-left">
@@ -321,11 +349,16 @@ const OwnerInventory = () => {
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
             <div>
-              <h1 className="header-title">Inventory Management</h1>
-              <p className="header-subtitle">Manage your products and stock levels</p>
+              <h1 className="header-title">
+                {inventoryHeaderTitle}
+              </h1>
+              <p className="header-subtitle">
+                {inventoryHeaderSubtitle}
+              </p>
             </div>
           </div>
           <div className="header-right">
+            {(isProductCatalogPage || isStockManagementPage || isInventoryStatusPage || isSupplyProcurementPage || isInventoryReportsPage) && inventoryHeaderActions}
             <div className="notification-wrapper" ref={notificationRef}>
               <button className="notification-btn" onClick={toggleNotification}>
                 <Bell size={18} />
@@ -380,14 +413,14 @@ const OwnerInventory = () => {
         {/* ROUTED PAGES CONTENT */}
         <Routes>
           {/* Default route - redirects to product catalog */}
-          <Route index element={<ProductCatalog />} />
+          <Route index element={<ProductCatalog setHeaderActions={setInventoryHeaderActions} />} />
           
           {/* All inventory sub-routes */}
-          <Route path="product-catalog" element={<ProductCatalog />} />
-          <Route path="stock-management" element={<StockManagement />} />
-          <Route path="inventory-status" element={<InventoryStatus />} />
-          <Route path="supply-procurement" element={<Suppliers />} />
-          <Route path="inventory-reports" element={<InventoryReports />} />
+          <Route path="product-catalog" element={<ProductCatalog setHeaderActions={setInventoryHeaderActions} />} />
+          <Route path="stock-management" element={<StockManagement setHeaderActions={setInventoryHeaderActions} />} />
+          <Route path="inventory-status" element={<InventoryStatus setHeaderActions={setInventoryHeaderActions} />} />
+          <Route path="supply-procurement" element={<Suppliers setHeaderActions={setInventoryHeaderActions} />} />
+          <Route path="inventory-reports" element={<InventoryReports setHeaderActions={setInventoryHeaderActions} />} />
         </Routes>
       </main>
     </div>

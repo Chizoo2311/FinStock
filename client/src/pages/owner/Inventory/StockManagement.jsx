@@ -37,7 +37,7 @@ import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '..
 const STOCK_OUT_REASON_OPTIONS = ['Sale', 'Return', 'Damage', 'Transfer', 'Expired', 'Other'];
 const STOCK_OUT_OTHER_REASON_MAX_LENGTH = 120;
 
-const StockManagement = () => {
+const StockManagement = ({ setHeaderActions }) => {
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -105,10 +105,12 @@ const StockManagement = () => {
     const stockInQty = todayMovements
       .filter((m) => m.type === 'Stock In')
       .reduce((sum, m) => sum + (Number(m.quantity) || 0), 0);
+    const stockInCount = todayMovements.filter((m) => m.type === 'Stock In').length;
 
     const stockOutQty = todayMovements
       .filter((m) => m.type === 'Stock Out')
       .reduce((sum, m) => sum + (Number(m.quantity) || 0), 0);
+    const stockOutCount = todayMovements.filter((m) => m.type === 'Stock Out').length;
 
     const adjustmentsCount = todayMovements.filter((m) => m.type === 'Adjustment').length;
     const netChange = stockInQty - stockOutQty;
@@ -120,6 +122,7 @@ const StockManagement = () => {
         icon: TrendingUp,
         bgColor: '#dcfce7',
         iconColor: '#10b981',
+        description: `${stockInCount.toLocaleString()} ${stockInCount === 1 ? 'receipt' : 'receipts'} recorded`,
       },
       {
         title: stockOutQty.toLocaleString(),
@@ -127,6 +130,7 @@ const StockManagement = () => {
         icon: TrendingDown,
         bgColor: '#fee2e2',
         iconColor: '#ef4444',
+        description: `${stockOutCount.toLocaleString()} ${stockOutCount === 1 ? 'release' : 'releases'} recorded`,
       },
       {
         title: adjustmentsCount.toLocaleString(),
@@ -134,6 +138,9 @@ const StockManagement = () => {
         icon: RefreshCw,
         bgColor: '#fef3c7',
         iconColor: '#facc15',
+        description: adjustmentsCount > 0
+          ? `${adjustmentsCount.toLocaleString()} ${adjustmentsCount === 1 ? 'correction' : 'corrections'} recorded`
+          : 'No corrections yet',
       },
       {
         title: `${netChange >= 0 ? '+' : ''}${netChange.toLocaleString()}`,
@@ -141,6 +148,7 @@ const StockManagement = () => {
         icon: Package,
         bgColor: '#dbeafe',
         iconColor: '#1e3a5f',
+        description: 'Across all products',
       },
     ];
   }, [stockMovements]);
@@ -597,6 +605,19 @@ const StockManagement = () => {
     URL.revokeObjectURL(url);
   };
 
+  useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <button className="stock-action-btn export-btn stock-header-export" onClick={handleExportCSV} type="button">
+        <Upload size={18} />
+        Export
+      </button>
+    );
+
+    return () => setHeaderActions(null);
+  }, [setHeaderActions, stockMovements]);
+
   // View Modal Component
   const ViewMovementModal = () => {
     if (!selectedMovement) return null;
@@ -813,41 +834,6 @@ const StockManagement = () => {
         </div>
       )}
 
-      {/* Page Header */}
-      <div className="stock-header">
-        <div className="stock-header-left">
-          <h1>Stock Management</h1>
-          <p>Manage stock movements, adjustments, and transfers</p>
-        </div>
-        <div className="stock-header-actions">
-          <button className="stock-action-btn export-btn" onClick={handleExportCSV}>
-            <Upload size={18} />
-            Export
-          </button>
-          <button
-            className="stock-action-btn stock-in-btn"
-            onClick={() => setShowStockInModal(true)}
-          >
-            <Plus size={18} />
-            Stock In
-          </button>
-          <button
-            className="stock-action-btn stock-out-btn"
-            onClick={() => setShowStockOutModal(true)}
-          >
-            <Minus size={18} />
-            Stock Out
-          </button>
-          <button
-            className="stock-action-btn adjustment-btn"
-            onClick={() => setShowAdjustmentModal(true)}
-          >
-            <ArrowUpDown size={18} />
-            Adjustment
-          </button>
-        </div>
-      </div>
-
       {/* Stats Cards */}
       <div className="stock-stats-grid">
         {stats.map((stat, index) => {
@@ -858,11 +844,12 @@ const StockManagement = () => {
                 className="stock-stat-icon"
                 style={{ background: stat.bgColor }}
               >
-                <Icon size={24} color={stat.iconColor} strokeWidth={2.5} />
+                <Icon size={20} color={stat.iconColor} strokeWidth={2.5} />
               </div>
+              <p className="stock-stat-description">{stat.description}</p>
               <div className="stock-stat-info">
-                <h3 className="stock-stat-value">{stat.title}</h3>
                 <p className="stock-stat-label">{stat.subtitle}</p>
+                <h3 className="stock-stat-value">{stat.title}</h3>
               </div>
             </div>
           );
@@ -876,6 +863,33 @@ const StockManagement = () => {
             <Calendar size={20} />
             <h2 className="history-title">Stock Movement History</h2>
             <span className="section-count-badge">{filteredMovements.length}</span>
+          </div>
+
+          <div className="stock-header-actions stock-history-actions">
+            <button
+              className="stock-action-btn stock-in-btn"
+              onClick={() => setShowStockInModal(true)}
+              type="button"
+            >
+              <TrendingUp size={18} />
+              Stock In
+            </button>
+            <button
+              className="stock-action-btn stock-out-btn"
+              onClick={() => setShowStockOutModal(true)}
+              type="button"
+            >
+              <TrendingDown size={18} />
+              Stock Out
+            </button>
+            <button
+              className="stock-action-btn adjustment-btn"
+              onClick={() => setShowAdjustmentModal(true)}
+              type="button"
+            >
+              <ArrowUpDown size={18} />
+              Adjustment
+            </button>
           </div>
         </div>
 
@@ -1171,15 +1185,15 @@ const StockManagement = () => {
       {/* Adjustment Modal */}
       {showAdjustmentModal && (
         <div className="um-modal-overlay" onClick={handleCloseAdjustmentModal}>
-          <div className="sa-modal" onClick={e => e.stopPropagation()}>
+          <div className="sa-modal sm-action-modal sm-adjustment-modal" onClick={e => e.stopPropagation()}>
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">
-                <div className="sa-modal-icon">
+                <div className="sa-modal-icon sm-adjustment-icon">
                   <RefreshCw size={22} />
                 </div>
                 <div>
-                  <h2 className="sa-modal-title">Stock Adjustment</h2>
-                  <p className="sa-modal-subtitle">Adjust stock quantity for inventory corrections</p>
+                  <h2 className="sa-modal-title">Stock adjustment</h2>
+                  <p className="sa-modal-subtitle">Correct stock quantity after a recount or write-off</p>
                 </div>
               </div>
               <button className="modal-close-btn5" onClick={handleCloseAdjustmentModal} title="Close">
@@ -1260,9 +1274,9 @@ const StockManagement = () => {
                 <button type="button" className="sa-btn-cancel" onClick={handleCloseAdjustmentModal}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-btn-submit">
+                <button type="submit" className="sa-btn-submit sm-adjustment-submit">
                   <RefreshCw size={16} />
-                  Save Adjustment
+                  Save adjustment
                 </button>
               </div>
             </form>
@@ -1273,14 +1287,14 @@ const StockManagement = () => {
       {/* Stock In Modal */}
       {showStockInModal && (
         <div className="um-modal-overlay" onClick={handleCloseStockInModal}>
-          <div className="sa-modal" onClick={e => e.stopPropagation()}>
+          <div className="sa-modal sm-action-modal sm-stock-in-modal" onClick={e => e.stopPropagation()}>
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">
-                <div className="sa-modal-icon">
-                  <Plus size={22} />
+                <div className="sa-modal-icon sm-stock-in-icon">
+                  <TrendingUp size={22} />
                 </div>
                 <div>
-                  <h2 className="sa-modal-title">Stock In</h2>
+                  <h2 className="sa-modal-title">Stock in</h2>
                   <p className="sa-modal-subtitle">Record new stock received from supplier</p>
                 </div>
               </div>
@@ -1352,9 +1366,9 @@ const StockManagement = () => {
                 <button type="button" className="sa-btn-cancel" onClick={handleCloseStockInModal}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-btn-submit">
+                <button type="submit" className="sa-btn-submit sm-stock-in-submit">
                   <Plus size={16} />
-                  Receive Stock
+                  Receive stock
                 </button>
               </div>
             </form>
@@ -1365,14 +1379,14 @@ const StockManagement = () => {
       {/* Stock Out Modal */}
       {showStockOutModal && (
         <div className="um-modal-overlay" onClick={handleCloseStockOutModal}>
-          <div className="sa-modal" onClick={e => e.stopPropagation()}>
+          <div className="sa-modal sm-action-modal sm-stock-out-modal" onClick={e => e.stopPropagation()}>
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">
-                <div className="sa-modal-icon">
-                  <Minus size={22} />
+                <div className="sa-modal-icon sm-stock-out-icon">
+                  <TrendingDown size={22} />
                 </div>
                 <div>
-                  <h2 className="sa-modal-title">Stock Out</h2>
+                  <h2 className="sa-modal-title">Stock out</h2>
                   <p className="sa-modal-subtitle">Record stock released or sold</p>
                 </div>
               </div>
@@ -1474,9 +1488,9 @@ const StockManagement = () => {
                 <button type="button" className="sa-btn-cancel" onClick={handleCloseStockOutModal}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-btn-submit">
+                <button type="submit" className="sa-btn-submit sm-stock-out-submit">
                   <Minus size={16} />
-                  Release Stock
+                  Release stock
                 </button>
               </div>
             </form>

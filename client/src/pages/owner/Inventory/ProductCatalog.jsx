@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Search,
   Plus,
-  MoreVertical,
   MoreHorizontal,
   Eye,
   Edit,
@@ -51,7 +50,7 @@ const CATEGORY_NAME_REGEX = /^[A-Za-z\s]+$/;
 const PRODUCT_NAME_REGEX = /^[A-Za-z0-9\s]+$/;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-const ProductCatalog = () => {
+const ProductCatalog = ({ setHeaderActions }) => {
   const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState(null);
   const productMenuRefs = useRef({});
@@ -62,7 +61,6 @@ const ProductCatalog = () => {
   const [showStockDropdown, setShowStockDropdown] = useState(false);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
-  const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showCategoryCreateModal, setShowCategoryCreateModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryDescription, setNewCategoryDescription] = useState('');
@@ -80,7 +78,6 @@ const ProductCatalog = () => {
   
   const [isEditingWizard, setIsEditingWizard] = useState(false);
   const [editWizardProductId, setEditWizardProductId] = useState(null);
-  const settingsMenuRef = useRef(null);
   const stepsContainerRef = useRef(null);
 
   // Modal states
@@ -356,6 +353,60 @@ const ProductCatalog = () => {
     return 'In Stock';
   };
 
+  const formatPeso = (value) =>
+    `₱${Math.max(0, Number(value) || 0).toLocaleString('en-PH', {
+      maximumFractionDigits: 0
+    })}`;
+
+  const formatStatusLabel = (status) => String(status || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+    .replace(/^\w/, (char) => char.toUpperCase());
+
+  const getProductUnit = (product) => product?.unit || 'pcs';
+
+  const getReorderPoint = (product) =>
+    Math.max(0, Number(product?.reorderLevel ?? product?.reorderPoint ?? 0) || 0);
+
+  const getMaximumStock = (product) => {
+    const candidates = [
+      product?.maximumStock,
+      product?.maxStock,
+      product?.maximumLevel,
+      product?.maxLevel,
+      product?.stockLimit
+    ];
+
+    const value = candidates
+      .map((candidate) => Number(candidate))
+      .find((candidate) => Number.isFinite(candidate) && candidate > 0);
+
+    return value || 0;
+  };
+
+  const getStockMetrics = (product) => {
+    const currentStock = Math.max(0, Number(product?.stock ?? 0) || 0);
+    const unitPrice = Math.max(0, Number(product?.price ?? 0) || 0);
+    const reorderPoint = getReorderPoint(product);
+    const maximumStock = getMaximumStock(product);
+    const stockPercent = maximumStock > 0
+      ? Math.min(100, Math.max(0, Math.round((currentStock / maximumStock) * 100)))
+      : 0;
+
+    return {
+      currentStock,
+      unitPrice,
+      reorderPoint,
+      maximumStock,
+      stockPercent,
+      vsReorder: currentStock - reorderPoint,
+      stockValue: currentStock * unitPrice,
+      reorderValue: reorderPoint * unitPrice,
+      unit: getProductUnit(product)
+    };
+  };
+
   const getProductDetail = (product) => {
     const byCategory = {
       Tiles: [product.tileType, product.texture],
@@ -566,377 +617,6 @@ const ProductCatalog = () => {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  // ===== MODAL COMPONENTS =====
-
-  // View Product Modal
-  const ViewProductModal = ({ product }) => {
-    const margin = (product.price - product.cost);
-    const marginPercent = ((margin / product.cost) * 100).toFixed(2);
-
-    return (
-      <div className="um-modal-overlay">
-        <div className="um-modal" onClick={(e) => e.stopPropagation()}>
-          <div className="um-modal-header">
-            <div>
-              <h2 className="um-modal-title">Product Details</h2>
-              <p className="um-modal-subtitle">{product.sku}</p>
-            </div>
-            <button
-              className="um-modal-close"
-              onClick={handleCloseViewModal}
-              aria-label="Close modal"
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="um-modal-body view-modal-body">
-            {/* Product Header */}
-            <div className="view-product-header">
-              <div className="view-product-icon">
-                <Package size={32} />
-              </div>
-              <div className="view-product-title">
-                <h3>{product.name}</h3>
-                <p>{product.brand || 'N/A'} • {product.detail || getProductDetail(product)}</p>
-              </div>
-              <div className={`status-badge ${getStatusClass(resolveStatus(product))}`}>
-                {resolveStatus(product)}
-              </div>
-            </div>
-
-            {/* Description */}
-            {product.description && (
-              <div className="view-section">
-                <h4 className="view-section-title">Description</h4>
-                <p className="view-description">{product.description}</p>
-              </div>
-            )}
-
-            {/* Basic Information */}
-            <div className="view-section">
-              <h4 className="view-section-title">Basic Information</h4>
-              <div className="view-grid-2">
-                <div className="view-item">
-                  <span className="view-label">Category</span>
-                  <span className="view-value">{product.category} - {product.subcategory}</span>
-                </div>
-                <div className="view-item">
-                  <span className="view-label">SKU</span>
-                  <span className="view-value sku-mono">{product.sku}</span>
-                </div>
-                <div className="view-item">
-                  <span className="view-label">Brand</span>
-                  <span className="view-value">{product.brand}</span>
-                </div>
-                <div className="view-item">
-                  <span className="view-label">Size</span>
-                  <span className="view-value">{product.size}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Specifications */}
-            <div className="view-section">
-              <h4 className="view-section-title">Specifications</h4>
-              <div className="view-grid-2">
-                <div className="view-item">
-                  <span className="view-label">Material</span>
-                  <span className="view-value">{product.material}</span>
-                </div>
-                <div className="view-item">
-                  <span className="view-label">Color</span>
-                  <span className="view-value">{product.color}</span>
-                </div>
-                <div className="view-item">
-                  <span className="view-label">Weight</span>
-                  <span className="view-value">{product.weight}</span>
-                </div>
-                <div className="view-item">
-                  <span className="view-label">Barcode</span>
-                  <span className="view-value sku-mono">{product.barcode}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Pricing */}
-            <div className="view-section">
-              <h4 className="view-section-title">Pricing</h4>
-              <div className="pricing-cards">
-                <div className="pricing-card">
-                  <span className="pricing-label">Cost Price</span>
-                  <span className="pricing-value">₱{product.cost.toLocaleString()}</span>
-                </div>
-                <div className="pricing-card">
-                  <span className="pricing-label">Selling Price</span>
-                  <span className="pricing-value highlight">₱{product.price.toLocaleString()}</span>
-                </div>
-                <div className="pricing-card">
-                  <span className="pricing-label">Margin</span>
-                  <span className="pricing-value">₱{margin.toLocaleString()}</span>
-                </div>
-                <div className="pricing-card">
-                  <span className="pricing-label">Margin %</span>
-                  <span className="pricing-value">{marginPercent}%</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Stock */}
-            <div className="view-section">
-              <h4 className="view-section-title">Stock Information</h4>
-              <div className="view-grid-2">
-                <div className="view-item">
-                  <span className="view-label">Current Stock</span>
-                  <span className="view-value">{product.stock} {product.unit}</span>
-                </div>
-                <div className="view-item">
-                  <span className="view-label">Unit</span>
-                  <span className="view-value">{product.unit}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Variants */}
-            {product.variants && product.variants.length > 0 && (
-              <div className="view-section">
-                <h4 className="view-section-title">Variants ({product.variants.length})</h4>
-                <div className="variants-display-list">
-                  {product.variants.map((variant) => (
-                    <div key={variant.id} className="variant-display-item">
-                      <div className="variant-display-header">
-                        <span className="variant-display-name">{variant.name}</span>
-                        <span className="variant-display-sku">{variant.sku}</span>
-                      </div>
-                      <div className="variant-display-price">
-                        ₱{parseFloat(variant.price).toLocaleString()}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="um-modal-footer">
-            <button className="um-btn-secondary" onClick={handleCloseViewModal}>
-              Close
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Edit Product Modal
-  const EditProductModal = ({ product }) => {
-    return (
-      <div className="um-modal-overlay">
-        <div className="um-modal" onClick={(e) => e.stopPropagation()}>
-          <div className="um-modal-header">
-            <div>
-              <h2 className="um-modal-title">Edit Product</h2>
-              <p className="um-modal-subtitle">{product.sku}</p>
-            </div>
-            <button
-              className="um-modal-close"
-              onClick={handleCancelEdit}
-              aria-label="Close modal"
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="um-modal-body">
-            <div className="edit-form">
-              {/* Basic Information Section */}
-              <div className="form-section">
-                <h4 className="form-section-title">Basic Information</h4>
-                <div className="form-group">
-                  <label className="form-label">Product Name *</label>
-                  <input
-                    type="text"
-                    className="form-input wizard-input"
-                    value={editingProduct.name}
-                    onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Description</label>
-                  <textarea
-                    className="form-textarea wizard-textarea"
-                    value={editingProduct.description || ''}
-                    onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Category</label>
-                    <select
-                      className="form-input wizard-input"
-                      value={editingProduct.category}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}
-                    >
-                      <option value="Tiles">Tiles</option>
-                      <option value="Fixtures">Fixtures</option>
-                      <option value="Lighting">Lighting</option>
-                      <option value="Furniture">Furniture</option>
-                      <option value="Adhesives">Adhesives</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Brand</label>
-                    <input
-                      type="text"
-                      className="form-input wizard-input"
-                      value={editingProduct.brand}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, brand: e.target.value })}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Specifications Section */}
-              <div className="form-section">
-                <h4 className="form-section-title">Specifications</h4>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Size</label>
-                    <input
-                      type="text"
-                      className="form-input wizard-input"
-                      value={editingProduct.size}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, size: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Weight</label>
-                    <input
-                      type="text"
-                      className="form-input wizard-input"
-                      value={editingProduct.weight}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, weight: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Material</label>
-                    <input
-                      type="text"
-                      className="form-input wizard-input"
-                      value={editingProduct.material}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, material: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Color</label>
-                    <input
-                      type="text"
-                      className="form-input wizard-input"
-                      value={editingProduct.color}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, color: e.target.value })}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Pricing Section */}
-              <div className="form-section">
-                <h4 className="form-section-title">Pricing</h4>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Cost Price *</label>
-                    <div className="form-input-prefix">
-                      <span className="prefix">₱</span>
-                      <input
-                        type="number"
-                        className="form-input wizard-input"
-                        value={editingProduct.cost}
-                        onChange={(e) => { const v = parseFloat(e.target.value) || 0; setEditingProduct({ ...editingProduct, cost: Math.min(Math.max(v, 0), 999999) }); }}
-                        min="0"
-                        max="999999"
-                      />
-                    </div>
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Selling Price *</label>
-                    <div className="form-input-prefix">
-                      <span className="prefix">₱</span>
-                      <input
-                        type="number"
-                        className="form-input wizard-input"
-                        value={editingProduct.price}
-                        onChange={(e) => { const v = parseFloat(e.target.value) || 0; setEditingProduct({ ...editingProduct, price: Math.min(Math.max(v, 0), 999999) }); }}
-                        min="0"
-                        max="999999"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {editingProduct.cost && editingProduct.price && (
-                  <div className="price-summary">
-                    <div className="summary-row">
-                      <span>Margin:</span>
-                      <strong>₱{(editingProduct.price - editingProduct.cost).toFixed(2)}</strong>
-                    </div>
-                    <div className="summary-row">
-                      <span>Margin %:</span>
-                      <strong>{(((editingProduct.price - editingProduct.cost) / editingProduct.cost) * 100).toFixed(2)}%</strong>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Stock Section */}
-              <div className="form-section">
-                <h4 className="form-section-title">Stock</h4>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">Stock Quantity</label>
-                    <input
-                      type="number"
-                      className="form-input wizard-input"
-                      value={editingProduct.stock}
-                      onChange={(e) => { const v = parseInt(e.target.value) || 0; setEditingProduct({ ...editingProduct, stock: Math.min(Math.max(v, 0), 99999) }); }}
-                      min="0"
-                      max="99999"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Status</label>
-                    <select
-                      className="form-input wizard-input"
-                      value={editingProduct.status}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, status: e.target.value })}
-                    >
-                      <option value="In Stock">In Stock</option>
-                      <option value="Low Stock">Low Stock</option>
-                      <option value="Out of Stock">Out of Stock</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="um-modal-footer">
-            <button className="um-btn-secondary" onClick={handleCancelEdit}>
-              Cancel
-            </button>
-            <button className="um-btn-primary" onClick={handleSaveEdit}>
-              Save Changes
-            </button>
-          </div>
-        </div>
-      </div>
-    );
   };
 
   // Manage variants UI removed
@@ -1197,22 +877,6 @@ const ProductCatalog = () => {
       setError('Failed to save draft');
     }
   };
-
-  
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (settingsMenuRef.current && !settingsMenuRef.current.contains(event.target)) {
-        setShowSettingsMenu(false);
-      }
-    };
-
-    if (showSettingsMenu) {
-      window.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => window.removeEventListener('mousedown', handleClickOutside);
-  }, [showSettingsMenu]);
 
   useEffect(() => {
     if (!showAddProductModal) return;
@@ -1559,6 +1223,34 @@ const ProductCatalog = () => {
 
     notify.success(`Exported ${filteredList.length} product${filteredList.length === 1 ? '' : 's'}.`);
   };
+
+  useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <div className="catalog-header-actions product-catalog-header-actions">
+        <button className="catalog-action-btn export-btn" onClick={handleExportProducts} type="button">
+          <Upload size={18} />
+          Export
+        </button>
+        <button
+          className="catalog-action-btn add-btn"
+          onClick={() => {
+            setIsEditingWizard(false);
+            setEditWizardProductId(null);
+            resetForm();
+            setShowAddProductModal(true);
+          }}
+          type="button"
+        >
+          <Plus size={18} />
+          Add Product
+        </button>
+      </div>
+    );
+
+    return () => setHeaderActions(null);
+  }, [categoryFilter, products, searchQuery, setHeaderActions, stockFilter]);
 
   const renderStep1Classification = () => (
     <div className="product-wizard-content">
@@ -2671,8 +2363,13 @@ return (
             <div className="catalog-table-header">
               <div className="catalog-table-title-wrap">
                 <Package size={20} />
-                <h2 className="catalog-table-title">Product Catalog</h2>
-                <span className="count-badge">{filteredList.length}</span>
+                <div>
+                  <div className="catalog-table-title-row">
+                    <h2 className="catalog-table-title">Products</h2>
+                    <span className="count-badge">{filteredList.length}</span>
+                  </div>
+                  <p className="catalog-table-subtitle">All items available for sale</p>
+                </div>
               </div>
 
               <div className="search-filter-right">
@@ -2680,7 +2377,7 @@ return (
                   <Search size={20} className="search-icon" />
                   <input
                     type="text"
-                    placeholder="Search by name, barcode, category..."
+                    placeholder="Search by name, SKU or category..."
                     className="search-input"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(sanitizeSearchInput(e.target.value))}
@@ -2777,10 +2474,9 @@ return (
               <thead>
                 <tr>
                   <th className="product-col">Product</th>
-                  <th className="sku-col">SKU</th>
                   <th className="category-col">Category</th>
                   <th className="price-col">Price</th>
-                  <th className="stock-col">Stock</th>
+                  <th className="stock-col">On hand</th>
                   <th className="status-col">Status</th>
                   <th>Actions</th>
                 </tr>
@@ -2792,12 +2488,9 @@ return (
                       <div className="product-info">
                         <div className="product-details">
                           <div className="product-name">{product.name}</div>
-                          <div className="product-brand">{product.brand || 'N/A'} • {product.detail || getProductDetail(product)}</div>
+                          <div className="product-sku-pill">{product.sku || 'N/A'}</div>
                         </div>
                       </div>
-                    </td>
-                    <td className="sku-col">
-                      <span className="sku-text">{product.sku}</span>
                     </td>
                     <td className="category-col">
                       <div className="category-info">
@@ -2945,7 +2638,7 @@ return (
                       setShowCategoryDropdown(false);
                     }}
                   >
-                    <span>{stockFilter === 'all' ? 'Stock' : stockFilter}</span>
+                    <span>{stockFilter === 'all' ? 'All Stock Status' : stockFilter}</span>
                     <ChevronDown size={16} className="chevron-icon" />
                   </button>
                   {showStockDropdown && (
@@ -2989,74 +2682,87 @@ return (
       )}
 
       {/* MODALS - RENDERED INLINE TO AVOID REACT ERRORS */}
-      {viewModalProduct && (
+      {viewModalProduct && (() => {
+        const metrics = getStockMetrics(viewModalProduct);
+        const statusLabel = formatStatusLabel(resolveStatus(viewModalProduct));
+        const conditionLabel = viewModalProduct.condition || viewModalProduct.productCondition || viewModalProduct.itemCondition || null;
+
+        return (
         <div className="pc-modal-overlay">
-          <div className="pc-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="um-modal-header">
-              <div>
-                <h2 className="um-modal-title">Product Details</h2>
-                <p className="um-modal-subtitle">{viewModalProduct.sku}</p>
+          <div className="pc-modal product-detail-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="product-detail-modal-header">
+              <div className="product-detail-heading">
+                <div className="product-detail-icon"><Package size={24} /></div>
+                <div>
+                  <h2>{viewModalProduct.name}</h2>
+                  <p>SKU {viewModalProduct.sku || 'N/A'}</p>
+                </div>
               </div>
-              <button className="um-modal-close" onClick={handleCloseViewModal} aria-label="Close modal">
+              <button className="product-detail-close" onClick={handleCloseViewModal} aria-label="Close modal">
                 <X size={20} />
               </button>
             </div>
-            <div className="um-modal-body view-modal-body">
-              <div className="view-product-header">
-                <div className="view-product-icon"><Package size={32} /></div>
-                <div className="view-product-title">
-                  <h3>{viewModalProduct.name}</h3>
-                  <p>{viewModalProduct.category || 'N/A'} • {viewModalProduct.supplierName || viewModalProduct.suppliers?.[0]?.name || viewModalProduct.suppliers?.[0] || 'No supplier'}</p>
-                </div>
-                <div className={`status-badge ${getStatusClass(resolveStatus(viewModalProduct))}`}>{resolveStatus(viewModalProduct)}</div>
+
+            <div className="product-detail-body">
+              <div className="product-detail-badges">
+                <span className={`detail-badge ${getStatusClass(resolveStatus(viewModalProduct))}`}>{statusLabel}</span>
+                {conditionLabel && <span className="detail-badge neutral">{conditionLabel}</span>}
+                <span className="detail-badge category">{viewModalProduct.category || 'Uncategorized'}</span>
               </div>
-              <div className="view-summary-strip">
-                <div className="view-summary-card">
-                  <span className="view-summary-label">Selling Price</span>
-                  <strong className="view-summary-value">₱{Number(viewModalProduct.price || 0).toLocaleString()}</strong>
+
+              <section className="stock-level-card">
+                <div className="stock-level-top">
+                  <div className="stock-level-title">
+                    <Layers size={18} />
+                    <span>Stock level</span>
+                  </div>
+                  <strong>{metrics.stockPercent}%</strong>
                 </div>
-                <div className="view-summary-card">
-                  <span className="view-summary-label">Current Stock</span>
-                  <strong className="view-summary-value">{viewModalProduct.stock ?? 0} {viewModalProduct.unit || 'pcs'}</strong>
+                <div className="stock-progress-track">
+                  <div className={`stock-progress-fill ${getStatusClass(resolveStatus(viewModalProduct))}`} style={{ width: `${metrics.stockPercent}%` }} />
                 </div>
-                <div className="view-summary-card">
-                  <span className="view-summary-label">Margin</span>
-                  <strong className="view-summary-value">₱{(Number(viewModalProduct.price || 0) - Number(viewModalProduct.cost || 0)).toLocaleString()}</strong>
+                <div className="stock-progress-labels">
+                  <span>0</span>
+                  <span>Reorder {metrics.reorderPoint}</span>
+                  <span>Max {metrics.maximumStock || 'N/A'}</span>
                 </div>
+              </section>
+
+              <section className="stock-summary-card">
+                <div className="stock-summary-item">
+                  <span>On hand</span>
+                  <strong>{metrics.currentStock} {metrics.unit}</strong>
+                </div>
+                <div className="stock-summary-item">
+                  <span>Vs reorder</span>
+                  <strong className={metrics.vsReorder < 0 ? 'negative' : 'positive'}>{metrics.vsReorder}</strong>
+                </div>
+                <div className="stock-summary-item">
+                  <span>Stock value</span>
+                  <strong>{formatPeso(metrics.stockValue)}</strong>
+                </div>
+              </section>
+
+              <div className="detail-info-grid">
+                <section className="detail-info-card">
+                  <h3>Product Information</h3>
+                  <div className="detail-info-row"><span>Category</span><strong>{viewModalProduct.category || 'N/A'}</strong></div>
+                  <div className="detail-info-row"><span>Unit price</span><strong>{formatPeso(metrics.unitPrice)}</strong></div>
+                  <div className="detail-info-row"><span>Unit</span><strong>{metrics.unit}</strong></div>
+                </section>
+
+                <section className="detail-info-card">
+                  <h3>Stock Levels</h3>
+                  <div className="detail-info-row"><span>Reorder point</span><strong>{metrics.reorderPoint} {metrics.unit}</strong></div>
+                  <div className="detail-info-row"><span>Maximum level</span><strong>{metrics.maximumStock ? `${metrics.maximumStock} ${metrics.unit}` : 'N/A'}</strong></div>
+                  <div className="detail-info-row"><span>Reorder value</span><strong>{formatPeso(metrics.reorderValue)}</strong></div>
+                </section>
               </div>
-              {viewModalProduct.description && (
-                <div className="view-section">
-                  <h4 className="view-section-title">Description</h4>
-                  <p className="view-description">{viewModalProduct.description}</p>
-                </div>
-              )}
-              <div className="view-section">
-                <h4 className="view-section-title">Overview</h4>
-                <div className="view-info-grid">
-                  <div className="view-info-card"><span className="view-label">Category</span><span className="view-value">{viewModalProduct.category || 'N/A'}</span></div>
-                  <div className="view-info-card"><span className="view-label">SKU</span><span className="view-value sku-mono">{viewModalProduct.sku || 'N/A'}</span></div>
-                  <div className="view-info-card"><span className="view-label">Barcode</span><span className="view-value sku-mono">{viewModalProduct.barcode || 'N/A'}</span></div>
-                  <div className="view-info-card"><span className="view-label">Supplier</span><span className="view-value">{viewModalProduct.supplierName || viewModalProduct.suppliers?.[0]?.name || viewModalProduct.suppliers?.[0] || 'No supplier'}</span></div>
-                </div>
-              </div>
-              <div className="view-section">
-                <h4 className="view-section-title">Pricing & Stock</h4>
-                <div className="pricing-cards pricing-cards-expanded">
-                  <div className="pricing-card"><span className="pricing-label">Cost Price</span><span className="pricing-value">₱{Number(viewModalProduct.cost || 0).toLocaleString()}</span></div>
-                  <div className="pricing-card"><span className="pricing-label">Selling Price</span><span className="pricing-value highlight">₱{Number(viewModalProduct.price || 0).toLocaleString()}</span></div>
-                  <div className="pricing-card"><span className="pricing-label">Margin</span><span className="pricing-value">₱{(Number(viewModalProduct.price || 0) - Number(viewModalProduct.cost || 0)).toLocaleString()}</span></div>
-                  <div className="pricing-card"><span className="pricing-label">Margin %</span><span className="pricing-value">{Number(viewModalProduct.cost || 0) > 0 ? (((Number(viewModalProduct.price || 0) - Number(viewModalProduct.cost || 0)) / Number(viewModalProduct.cost || 0)) * 100).toFixed(2) : '0.00'}%</span></div>
-                  <div className="pricing-card"><span className="pricing-label">Stock Quantity</span><span className="pricing-value">{viewModalProduct.stock ?? 0}</span></div>
-                  <div className="pricing-card"><span className="pricing-label">Stock Status</span><span className={`pricing-value ${getStatusClass(resolveStatus(viewModalProduct))}`}>{resolveStatus(viewModalProduct)}</span></div>
-                </div>
-              </div>
-            </div>
-            <div className="um-modal-footer">
-              <button className="um-btn-secondary" onClick={handleCloseViewModal}>Close</button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
       {editingProduct && (
         <div className="pc-modal-overlay">
           <div className="pc-modal" onClick={(e) => e.stopPropagation()}>

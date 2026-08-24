@@ -60,7 +60,7 @@ const StockDistributionTooltip = ({ active, payload }) => {
   );
 };
 
-const InventoryReports = () => {
+const InventoryReports = ({ setHeaderActions }) => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('summary');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -367,6 +367,30 @@ const InventoryReports = () => {
     const horizon = forecastData?.forecastDays || insightHorizon || '7';
     downloadTextFile(`inventory-insights-${horizon}d.csv`, csv, 'text/csv;charset=utf-8;');
   };
+
+  useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <>
+        <button className="export-report-btn" type="button" onClick={downloadForecastReport}>
+          <Upload size={18} />
+          <span>Export</span>
+        </button>
+        <div className="date-filter-dropdown inventory-report-header-filter">
+          <Calendar size={18} />
+          <select className="date-select" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)}>
+            <option>Last 7 Days</option>
+            <option>Last 30 Days</option>
+            <option>Last 90 Days</option>
+            <option>This Year</option>
+          </select>
+        </div>
+      </>
+    );
+
+    return () => setHeaderActions(null);
+  }, [setHeaderActions, forecastData, insightHorizon, dateFilter]);
 
   const normalizeForecast = (forecast) => {
     if (!forecast) return null;
@@ -704,8 +728,8 @@ const InventoryReports = () => {
         </div>
       </div>
 
-      <div className="reports-table-wrapper">
-        <table className="reports-table">
+      <div className="reports-table-wrapper movements-table-wrapper">
+        <table className="reports-table movements-table">
           <thead>
             <tr>
               <th>Product</th>
@@ -847,7 +871,7 @@ const InventoryReports = () => {
                     </span>
                   </td>
                   <td><span className="reference-text">{movement.reference}</span></td>
-                  <td>{movement.performedBy}</td>
+                  <td className="performed-by-cell">{movement.performedBy}</td>
                 </tr>
               ))
             ) : (
@@ -926,29 +950,6 @@ const InventoryReports = () => {
 
   return (
     <div className="inventory-reports-container">
-      {/* Header */}
-      <div className="reports-header">
-        <div className="header-title-section">
-          <h1>Inventory Reports</h1>
-          <p>Analytics, insights, and performance metrics</p>
-        </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <div className="date-filter-dropdown">
-            <Calendar size={18} />
-            <select className="date-select" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)}>
-              <option>Last 7 Days</option>
-              <option>Last 30 Days</option>
-              <option>Last 90 Days</option>
-              <option>This Year</option>
-            </select>
-          </div>
-          <button className="export-report-btn" type="button" onClick={downloadForecastReport}>
-            <Upload size={18} />
-            <span>Export Report</span>
-          </button>
-        </div>
-      </div>
-
       {/* Summary Stats Cards */}
       <div className="summary-stats-grid">
         <div className="stat-card primary">
