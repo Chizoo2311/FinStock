@@ -765,20 +765,22 @@ const PointOfSale = () => {
               {/* Removed small close button beside total per UX request */}
             </div>
 
-            <div className="pos-modal-body">
-              <label className="pos-label">Delivery Fee (Optional)</label>
-              <input
-                type="number"
-                className="pos-input pos-payment-input"
-                placeholder="₱ 0.00"
-                value={deliveryFee}
-                onChange={handleDeliveryFeeChange}
-                max="999999999.99"
-                min="0"
-                step="0.01"
-              />
+            <div className="pos-modal-body pos-payment-body">
+              <div className="pos-payment-section">
+                <div className="pos-section-heading">Payment Details</div>
 
-              <>
+                <label className="pos-label">Delivery Fee (Optional)</label>
+                <input
+                  type="number"
+                  className="pos-input pos-payment-input"
+                  placeholder="₱ 0.00"
+                  value={deliveryFee}
+                  onChange={handleDeliveryFeeChange}
+                  max="999999999.99"
+                  min="0"
+                  step="0.01"
+                />
+
                 <label className="pos-label">Amount Received (Tendered)</label>
                 <input
                   type="number"
@@ -794,60 +796,64 @@ const PointOfSale = () => {
                   <div className="pos-change-label">{isInsufficient ? 'Insufficient Amount' : 'Change'}</div>
                   <div className="pos-change-value">₱{(isInsufficient ? remainingAmount : changeAmount).toFixed(2)}</div>
                 </div>
-              </>
-
-              <label className="pos-label">Customer Name (Optional)</label>
-              <div className="pos-input-with-icon pos-customer-input">
-                <input
-                  type="text"
-                  className="pos-input pos-customer-field"
-                  placeholder="Customer name or ID"
-                  value={customerName}
-                  onChange={handleCustomerNameChange}
-                  maxLength={CUSTOMER_FIELD_MAX_LENGTH}
-                />
-                <User size={16} />
               </div>
 
-              <label className="pos-label">Contact Number (Optional)</label>
-              <div className="pos-input-with-icon pos-customer-input">
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  className="pos-input pos-customer-field"
-                  placeholder="e.g. 09171234567"
-                  value={customerPhone}
-                  onChange={handleCustomerPhoneChange}
-                  maxLength={CONTACT_NUMBER_MAX_LENGTH}
-                />
-                <Phone size={16} />
-              </div>
+              <div className="pos-payment-section pos-customer-section">
+                <div className="pos-section-heading">Customer Details</div>
 
-              <label className="pos-label">Delivery Address (Optional)</label>
-              <div className="pos-input-with-icon pos-customer-input">
-                <input
-                  type="text"
-                  className="pos-input pos-customer-field"
-                  placeholder="Street, barangay, city"
-                  value={customerAddress}
-                  onChange={handleCustomerAddressChange}
-                  maxLength={DELIVERY_ADDRESS_MAX_LENGTH}
-                />
-                <MapPin size={16} />
-              </div>
+                <label className="pos-label">Customer Name (Optional)</label>
+                <div className="pos-input-with-icon pos-customer-input">
+                  <input
+                    type="text"
+                    className="pos-input pos-customer-field"
+                    placeholder="Customer name or ID"
+                    value={customerName}
+                    onChange={handleCustomerNameChange}
+                    maxLength={CUSTOMER_FIELD_MAX_LENGTH}
+                  />
+                  <User size={16} />
+                </div>
 
-              <label className="pos-label">Customer Email (Optional)</label>
-              <div className="pos-input-with-icon pos-customer-input">
-                <input
-                  type="email"
-                  className="pos-input pos-customer-field"
-                  placeholder="customer@example.com"
-                  value={customerEmail}
-                  onChange={handleCustomerEmailChange}
-                  maxLength={CUSTOMER_FIELD_MAX_LENGTH}
-                />
-                <Mail size={16} />
+                <label className="pos-label">Contact Number (Optional)</label>
+                <div className="pos-input-with-icon pos-customer-input">
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    className="pos-input pos-customer-field"
+                    placeholder="e.g. 09171234567"
+                    value={customerPhone}
+                    onChange={handleCustomerPhoneChange}
+                    maxLength={CONTACT_NUMBER_MAX_LENGTH}
+                  />
+                  <Phone size={16} />
+                </div>
+
+                <label className="pos-label">Delivery Address (Optional)</label>
+                <div className="pos-input-with-icon pos-customer-input">
+                  <input
+                    type="text"
+                    className="pos-input pos-customer-field"
+                    placeholder="Street, barangay, city"
+                    value={customerAddress}
+                    onChange={handleCustomerAddressChange}
+                    maxLength={DELIVERY_ADDRESS_MAX_LENGTH}
+                  />
+                  <MapPin size={16} />
+                </div>
+
+                <label className="pos-label">Customer Email (Optional)</label>
+                <div className="pos-input-with-icon pos-customer-input">
+                  <input
+                    type="email"
+                    className="pos-input pos-customer-field"
+                    placeholder="customer@example.com"
+                    value={customerEmail}
+                    onChange={handleCustomerEmailChange}
+                    maxLength={CUSTOMER_FIELD_MAX_LENGTH}
+                  />
+                  <Mail size={16} />
+                </div>
               </div>
             </div>
 

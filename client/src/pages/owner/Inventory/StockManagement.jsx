@@ -840,16 +840,16 @@ const StockManagement = ({ setHeaderActions }) => {
           const Icon = stat.icon;
           return (
             <div key={index} className="stock-stat-card">
+              <div className="stock-stat-info">
+                <p className="stock-stat-label">{stat.subtitle}</p>
+                <h3 className="stock-stat-value">{stat.title}</h3>
+                <p className="stock-stat-description">{stat.description}</p>
+              </div>
               <div
                 className="stock-stat-icon"
                 style={{ background: stat.bgColor }}
               >
                 <Icon size={20} color={stat.iconColor} strokeWidth={2.5} />
-              </div>
-              <p className="stock-stat-description">{stat.description}</p>
-              <div className="stock-stat-info">
-                <p className="stock-stat-label">{stat.subtitle}</p>
-                <h3 className="stock-stat-value">{stat.title}</h3>
               </div>
             </div>
           );

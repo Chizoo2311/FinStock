@@ -27,17 +27,17 @@
 }
 
 .stock-management-main > .header .header-title {
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: #0f172a;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: normal;
+  color: #111827;
   letter-spacing: 0;
 }
 
 .stock-management-main > .header .header-subtitle {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
-  color: #64748b;
+  color: #6b7280;
   margin-top: 4px;
 }
 
@@ -135,7 +135,11 @@
 }
 
 .stock-header-export {
-  min-height: 50px;
+  min-height: auto;
+  padding: 12px 22px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .export-btn {
@@ -198,10 +202,9 @@
   border-radius: 18px;
   padding: 16px 18px;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 44px;
   align-items: start;
-  column-gap: 16px;
-  row-gap: 8px;
+  gap: 12px;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04), 0 14px 28px rgba(15, 23, 42, 0.08);
 }
@@ -235,11 +238,11 @@
   border-radius: 10px !important;
 }
 
-.stock-management-container :is(.stock-stat-value, .stock-header-left h1, .stock-history-title) {
+.stock-management-container :is(.stock-header-left h1, .stock-history-title) {
   color: var(--module-ink) !important;
 }
 
-.stock-management-container :is(.stock-stat-label, .stock-header-left p) {
+.stock-management-container .stock-header-left p {
   color: var(--module-muted) !important;
 }
 
@@ -247,6 +250,8 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -254,7 +259,7 @@
 }
 
 .stock-stat-info {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
   flex: 1;
   min-width: 0;
@@ -264,25 +269,22 @@
   font-size: 25px;
   font-weight: 600;
   line-height: 1;
-  color: #0f172a;
-  margin: 4px 0 0;
+  color: #001f4d;
+  margin: 0 0 10px;
   letter-spacing: 0;
 }
 
 .stock-stat-label {
   font-size: 13px;
-  color: #59687d;
-  margin: 0;
+  color: #5b6c82;
+  margin: 0 0 4px;
   font-weight: 700;
   line-height: 1.2;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .stock-stat-description {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  align-self: end;
   margin: 0;
   color: #64748b;
   font-size: 13px;
@@ -2762,8 +2764,8 @@ input[type='number'] {
   border-radius: 16px !important;
   box-shadow: var(--module-shadow) !important;
 }
-.stock-management-container :is(.stock-stat-value, .stock-header-left h1, .stock-history-title) { color: var(--module-ink) !important; }
-.stock-management-container :is(.stock-stat-label, .stock-header-left p) { color: var(--module-muted) !important; }
+.stock-management-container :is(.stock-header-left h1, .stock-history-title) { color: var(--module-ink) !important; }
+.stock-management-container .stock-header-left p { color: var(--module-muted) !important; }
 
 .stock-management-container :is(.stock-table-wrapper, .st-table-card):hover {
   transform: none !important;
@@ -3016,4 +3018,105 @@ input[type='number'] {
 .stock-management-container .sm-action-modal .sm-adjustment-submit:hover {
   background: #f0a500 !important;
   box-shadow: 0 8px 18px rgba(245, 158, 11, 0.24);
+}
+
+/* Inventory-wide rounded search radius */
+.stock-management-container .search-input {
+  border-radius: 999px !important;
+}
+
+/* Stock Management typography aligned with the Dashboard feel */
+.stock-management-container {
+  color: #071a38;
+}
+
+.stock-management-container :is(.stock-history-title, .history-title, .stock-header-left h1) {
+  color: #071a38 !important;
+  font-weight: 600 !important;
+  letter-spacing: 0;
+}
+
+.stock-management-container :is(.stock-header-left p, .modal-subtitle, .vd-subtitle) {
+  color: #66758c !important;
+  font-weight: 400 !important;
+}
+
+.stock-management-container .stock-stat-card .stock-stat-label {
+  margin: 0 0 4px !important;
+  color: #8793a6 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+}
+
+.stock-management-container .stock-stat-card .stock-stat-value {
+  margin: 0 0 10px !important;
+  color: #001f4d !important;
+  font-size: 25px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+}
+
+.stock-management-container .stock-stat-card .stock-stat-description {
+  margin: 0 !important;
+  color: #64748b !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.25 !important;
+}
+
+.stock-management-container :is(.search-input, .filter-dropdown-btn, .filter-dropdown-item, .date-filter-btn) {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.stock-management-container .filter-dropdown-btn {
+  font-weight: 500;
+}
+
+.stock-management-container .stock-table th {
+  color: #66758c;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.stock-management-container .stock-table td {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.stock-management-container :is(.product-name, .stock-table td strong, .vd-title, .modal-title) {
+  color: #071a38 !important;
+  font-weight: 600 !important;
+}
+
+.stock-management-container :is(.quantity-positive, .quantity-negative, .type-badge, .type-badge-large, .vd-qty-badge) {
+  font-weight: 500 !important;
+}
+
+.stock-management-container :is(.vd-flow-label, .vd-row-label, .vd-card-header, .view-section-title) {
+  color: #66758c;
+  font-weight: 600 !important;
+}
+
+.stock-management-container :is(.vd-flow-value, .vd-row-value) {
+  color: #10213d;
+  font-weight: 500 !important;
+}
+
+/* Consistent KPI number typography */
+.stock-management-container .stock-stat-card .stock-stat-value {
+  margin: 0 0 10px !important;
+  color: #001f4d !important;
+  font-size: 25px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
 }

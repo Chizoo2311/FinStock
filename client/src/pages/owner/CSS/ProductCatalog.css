@@ -41,16 +41,16 @@
 }
 
 .product-catalog-main > .header .header-title {
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: #0f172a;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: normal;
+  color: #111827;
 }
 
 .product-catalog-main > .header .header-subtitle {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 400;
-  color: #64748b;
+  color: #6b7280;
   margin-top: 4px;
 }
 
@@ -1443,22 +1443,23 @@ input[type='number'] {
 }
 
 .product-detail-close {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #93c5fd;
-  border-radius: 999px;
+  border: 0;
+  border-radius: 50%;
   background: transparent;
-  color: #64748b;
+  color: #5f6f84;
   cursor: pointer;
   padding: 0;
+  transition: all 0.2s ease;
 }
 
 .product-detail-close:hover {
-  background: #eff6ff;
-  color: #1e3a8a;
+  background: #eaf0f7;
+  color: #0f172a;
 }
 
 .product-detail-body {
@@ -2434,4 +2435,119 @@ select.wizard-input {
   .catalog-page { padding: 0; }
   .mobile-view { display: none; }
   .desktop-view { display: block; }
+}
+
+/* Inventory-wide rounded search radius */
+.catalog-page .search-input {
+  border-radius: 999px !important;
+}
+
+/* Product Catalog typography aligned with the Dashboard feel */
+.catalog-page {
+  color: #071a38;
+}
+
+.catalog-page .catalog-table-title,
+.catalog-page .products-count-inside h2 {
+  color: #071a38;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.catalog-page .catalog-table-subtitle {
+  color: #66758c;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.catalog-page .count-badge {
+  color: #244f80;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.catalog-page .search-input,
+.catalog-page .filter-dropdown-btn,
+.catalog-page .filter-dropdown-item {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.catalog-page .filter-dropdown-btn {
+  font-weight: 500;
+}
+
+.catalog-page .products-table th {
+  color: #66758c;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.catalog-page .products-table td {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.catalog-page .product-name {
+  color: #071a38;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.catalog-page .products-table .product-sku-pill,
+.catalog-page .sku-text,
+.catalog-page .sku-mono {
+  color: #66758c;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.catalog-page .category-main,
+.catalog-page .stock-value,
+.catalog-page .size-text,
+.catalog-page .cost-value {
+  color: #53657d;
+  font-weight: 400;
+}
+
+.catalog-page .price-value {
+  color: #071a38;
+  font-weight: 600;
+}
+
+.catalog-page .status-badge {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.catalog-page .mobile-product-name {
+  color: #071a38;
+  font-weight: 600;
+}
+
+.catalog-page .mobile-meta-label,
+.catalog-page .mobile-meta-value,
+.catalog-page .mobile-price-value,
+.catalog-page .stock-label {
+  font-weight: 500;
+}
+
+.catalog-page .pc-modal-title,
+.catalog-page .detail-modal-title,
+.catalog-page .um-modal-title {
+  color: #071a38;
+  font-weight: 600;
+}
+
+.catalog-page .pc-modal-subtitle,
+.catalog-page .detail-modal-subtitle,
+.catalog-page .um-modal-subtitle {
+  color: #66758c;
+  font-weight: 400;
 }

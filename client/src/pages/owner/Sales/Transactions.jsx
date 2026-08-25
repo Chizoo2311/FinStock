@@ -20,7 +20,7 @@ import { salesAPI } from '../../../services/api';
 import { notify, promptInput } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 
-const Transactions = () => {
+const Transactions = ({ setHeaderActions }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -413,6 +413,19 @@ const Transactions = () => {
   };
 
   useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <button className="export-btn sales-header-action" onClick={handleExport} type="button">
+        <Upload size={18} />
+        <span>Export</span>
+      </button>
+    );
+
+    return () => setHeaderActions(null);
+  }, [setHeaderActions, filteredTransactions.length, searchQuery, statusFilter, dateFilter, transactions.length]);
+
+  useEffect(() => {
     const handleClickOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
         closeAllDropdowns();
@@ -424,20 +437,6 @@ const Transactions = () => {
 
   return (
     <div className="transactions-container">
-      {/* Header */}
-      <div className="transactions-header">
-        <div className="transactions-header-title">
-          <h1>Transaction History</h1>
-          <p>View and manage all sales transactions</p>
-        </div>
-        <div className="header-actions">
-          <button className="export-btn" onClick={handleExport}>
-            <Upload size={18} />
-            <span>Export</span>
-          </button>
-        </div>
-      </div>
-
       {/* Stats Cards */}
       <div className="transactions-stats-grid">
         <div className="transactions-stat-card primary">

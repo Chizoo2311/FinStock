@@ -1635,3 +1635,24 @@ input:checked + .slider:before {
     width: 100%;
   }
 }
+
+/* Match Settings search controls with the rounded module search style */
+.settings-search-control input {
+  height: 44px;
+  padding: 10px 42px 10px 44px;
+  border: 2px solid #dbe4ef;
+  border-radius: 999px;
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.settings-search-control input:focus {
+  border-color: #b8c7da;
+  box-shadow: 0 0 0 3px rgba(36, 79, 128, 0.08);
+}
+
+.settings-search-control svg {
+  left: 16px;
+  color: #6f8097;
+}

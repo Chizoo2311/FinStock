@@ -39,7 +39,7 @@ const hasSaleCashImpact = (sale) => {
     || isCompletedReturnStatus(normalized);
 };
 
-const Payments = () => {
+const Payments = ({ setHeaderActions }) => {
   const [showCashAdjustmentModal, setShowCashAdjustmentModal] = useState(false);
   const [adjustmentType, setAdjustmentType] = useState('add');
   const [adjustmentAmount, setAdjustmentAmount] = useState('');
@@ -247,6 +247,18 @@ const Payments = () => {
     return parsed.toLocaleString();
   };
 
+  useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <button className="adjust-cash-btn sales-header-action" onClick={() => openCashAdjustment('add')} type="button">
+        + Adjust Cash
+      </button>
+    );
+
+    return () => setHeaderActions(null);
+  }, [setHeaderActions]);
+
   return (
     <div className="sales-transactions-content payments-container">
       {/* Cash Balance Section */}
@@ -262,9 +274,6 @@ const Payments = () => {
                 {isLoading ? 'Loading...' : `₱${cashData.currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
               </div>
             </div>
-            <button className="adjust-cash-btn" onClick={() => openCashAdjustment('add')}>
-              + Adjust Cash
-            </button>
           </div>
 
           <div className="cash-breakdown-grid">

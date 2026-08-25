@@ -1307,8 +1307,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <Building2 size={20} />
               </div>
               <div className="st-stat-info">
-                <span className="st-stat-value">{stats.total}</span>
                 <span className="st-stat-label">Total Suppliers</span>
+                <span className="st-stat-value">{stats.total}</span>
               </div>
             </div>
             <div className="st-stat-card">
@@ -1316,8 +1316,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <UserCheck size={20} />
               </div>
               <div className="st-stat-info">
-                <span className="st-stat-value">{stats.active}</span>
                 <span className="st-stat-label">Active</span>
+                <span className="st-stat-value">{stats.active}</span>
               </div>
             </div>
             <div className="st-stat-card">
@@ -1325,8 +1325,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <UserX size={20} />
               </div>
               <div className="st-stat-info">
-                <span className="st-stat-value">{stats.inactive}</span>
                 <span className="st-stat-label">Inactive</span>
+                <span className="st-stat-value">{stats.inactive}</span>
               </div>
             </div>
           </div>
@@ -1494,8 +1494,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <Clock size={20} />
               </div>
               <div className="st-stat-info">
-                <span className="st-stat-value">{poStats.pending}</span>
                 <span className="st-stat-label">Pending</span>
+                <span className="st-stat-value">{poStats.pending}</span>
               </div>
             </div>
             <div className="st-stat-card">
@@ -1503,8 +1503,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <Truck size={20} />
               </div>
               <div className="st-stat-info">
-                <span className="st-stat-value">{poStats.partial}</span>
                 <span className="st-stat-label">Partial</span>
+                <span className="st-stat-value">{poStats.partial}</span>
               </div>
             </div>
             <div className="st-stat-card">
@@ -1512,8 +1512,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <CircleCheck size={20} />
               </div>
               <div className="st-stat-info">
-                <span className="st-stat-value">{poStats.received}</span>
                 <span className="st-stat-label">Received</span>
+                <span className="st-stat-value">{poStats.received}</span>
               </div>
             </div>
             <div className="st-stat-card">
@@ -1521,8 +1521,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <Ban size={20} />
               </div>
               <div className="st-stat-info">
-                <span className="st-stat-value">{poStats.cancelled}</span>
                 <span className="st-stat-label">Cancelled</span>
+                <span className="st-stat-value">{poStats.cancelled}</span>
               </div>
             </div>
           </div>

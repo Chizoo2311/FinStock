@@ -35,7 +35,7 @@ import '../CSS/SalesReport.css';
 import { productAPI, salesAPI, insightsAPI } from '../../../services/api';
 import DailySalesDashboard from './DailySalesDashboard';
 
-const SalesReport = () => {
+const SalesReport = ({ setHeaderActions }) => {
   const [activeTab, setActiveTab] = useState('daily-sales');
   const [dateFilter, setDateFilter] = useState('Last 7 Day Horizon');
   const [sales, setSales] = useState([]);
@@ -591,6 +591,36 @@ const SalesReport = () => {
     };
   }, [dateFilter, products, sales]);
 
+  useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <div className="sales-header-actions">
+        <div className="date-filter-dropdown sales-report-header-filter">
+          <Calendar size={18} />
+          <select
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="date-select"
+          >
+            <option>Last 7 Day Horizon</option>
+            <option>Last 30 Day Horizon</option>
+            <option>Last 3 Months</option>
+            <option>Last 6 Months</option>
+            <option>Last Year</option>
+            <option>Custom Range</option>
+          </select>
+        </div>
+        <button className="export-report-btn sales-header-action" type="button" onClick={downloadForecastReport}>
+          <Upload size={18} />
+          <span>Export Report</span>
+        </button>
+      </div>
+    );
+
+    return () => setHeaderActions(null);
+  }, [setHeaderActions, dateFilter, forecastData, forecastHorizon]);
+
   const toNiceMax = (value) => {
     if (!Number.isFinite(value) || value <= 0) return 1;
     const magnitude = 10 ** Math.floor(Math.log10(value));
@@ -619,34 +649,6 @@ const SalesReport = () => {
 
   return (
     <div className="sales-report-container">
-      {/* Header */}
-      <div className="reports-header">
-        <div className="header-title-section">
-          <h1>Sales Reports</h1>
-          <p>Comprehensive sales analytics and performance insights</p>
-        </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <div className="date-filter-dropdown">
-            <Calendar size={18} />
-            <select
-              value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
-              className="date-select"
-            >
-              <option>Last 7 Day Horizon</option>
-              <option>Last 30 Day Horizon</option>
-              <option>Last 3 Months</option>
-              <option>Last 6 Months</option>
-              <option>Last Year</option>
-              <option>Custom Range</option>
-            </select>
-          </div>
-          <button className="export-report-btn" type="button" onClick={downloadForecastReport}>
-            <Upload size={18} />
-            <span>Export Report</span>
-          </button>
-        </div>
-      </div>
       {isLoading && !loadError && <div className="report-empty">Loading report...</div>}
       {loadError && <div className="report-empty">{loadError}</div>}
 

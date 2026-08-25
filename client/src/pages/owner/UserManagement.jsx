@@ -1157,6 +1157,17 @@ const UserManagement = () => {
             </div>
           </div>
           <div className="header-right">
+            <button
+              className="um-add-btn um-header-add-btn"
+              onClick={() => {
+                setNewUser(buildDefaultNewUser());
+                setShowAddUserModal(true);
+              }}
+            >
+              <Plus size={18} />
+              <span>Add User</span>
+            </button>
+
             <div className="notification-wrapper" ref={notificationRef}>
               <button className="notification-btn" onClick={toggleNotification}>
                 <Bell size={18} />
@@ -1215,8 +1226,8 @@ const UserManagement = () => {
                 <User size={20} />
               </div>
               <div className="um-stat-content">
-                <div className="um-stat-value">{users.length}</div>
                 <div className="um-stat-label">Total Users</div>
+                <div className="um-stat-value">{users.length}</div>
               </div>
             </div>
 
@@ -1225,8 +1236,8 @@ const UserManagement = () => {
                 <Power size={20} />
               </div>
               <div className="um-stat-content">
-                <div className="um-stat-value">{activeUsers}</div>
                 <div className="um-stat-label">Active Users</div>
+                <div className="um-stat-value">{activeUsers}</div>
               </div>
             </div>
 
@@ -1235,8 +1246,8 @@ const UserManagement = () => {
                 <Shield size={20} />
               </div>
               <div className="um-stat-content">
-                <div className="um-stat-value">{totalRoles}</div>
                 <div className="um-stat-label">Roles Defined</div>
+                <div className="um-stat-value">{totalRoles}</div>
               </div>
             </div>
 
@@ -1245,8 +1256,8 @@ const UserManagement = () => {
                 <ShieldCheck size={20} />
               </div>
               <div className="um-stat-content">
-                <div className="um-stat-value">{permissionGroups}</div>
                 <div className="um-stat-label">Permission Groups</div>
+                <div className="um-stat-value">{permissionGroups}</div>
               </div>
             </div>
           </div>
@@ -1257,13 +1268,13 @@ const UserManagement = () => {
                 <h2 className="um-section-title">Staff Accounts</h2>
                 <span className="um-section-count">{users.length}</span>
               </div>
-              <div className="um-staff-controls" style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                <div className="search-wrapper">
-                  <Search className="search-icon" size={18} />
+              <div className="um-staff-controls">
+                <div className="search-wrapper um-search-wrapper">
+                  <Search className="search-icon um-search-icon" size={18} />
                   <input
                     type="text"
                     placeholder="Search users..."
-                    className="search-input"
+                    className="search-input um-search-input"
                     value={searchInput}
                     onChange={(e) => setSearchInput(sanitizeSearchInput(e.target.value))}
                     maxLength={SEARCH_MAX_LENGTH}
@@ -1278,7 +1289,7 @@ const UserManagement = () => {
                     </button>
                   )}
                 </div>
-                <div className="filter-dropdowns" style={{ display: 'flex', gap: '0.5rem' }} ref={roleFilterRef}>
+                <div className="filter-dropdowns" ref={roleFilterRef}>
                   <div className="filter-dropdown-container">
                     <button
                       className={`filter-dropdown-btn ${(roleFilter !== 'all' || showRoleDropdown) ? 'active' : ''}`}
@@ -1347,16 +1358,6 @@ const UserManagement = () => {
                     )}
                   </div>
                 </div>
-                <button
-                  className="um-add-btn"
-                  onClick={() => {
-                    setNewUser(buildDefaultNewUser());
-                    setShowAddUserModal(true);
-                  }}
-                >
-                  <Plus size={18} />
-                  <span>Add User</span>
-                </button>
               </div>
             </div>
 
@@ -1713,7 +1714,7 @@ const UserManagement = () => {
       {/* Edit User Modal */}
       {showEditUserModal && (
         <div className="user-mgmt-modal-overlay">
-          <div className="user-mgmt-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="user-mgmt-modal user-mgmt-modal-wide" onClick={(e) => e.stopPropagation()}>
             <div className="um-modal-header">
               <div>
                 <h2 className="um-modal-title">Edit User</h2>

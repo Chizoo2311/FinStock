@@ -4578,17 +4578,17 @@
 }
 
 .supply-procurement-main > .header .header-title {
-  color: #0f172a;
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.2;
+  color: #111827;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: normal;
   letter-spacing: 0;
 }
 
 .supply-procurement-main > .header .header-subtitle {
   margin-top: 4px;
-  color: #64748b;
-  font-size: 16px;
+  color: #6b7280;
+  font-size: 14px;
   font-weight: 400;
 }
 
@@ -4608,12 +4608,14 @@
 
 .supply-header-export,
 .supply-header-primary {
-  min-height: 50px;
+  min-height: auto;
+  padding: 12px 22px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .supply-header-primary {
-  border-radius: 12px;
-  padding: 0 18px;
   background: #244f80;
 }
 
@@ -4659,6 +4661,13 @@
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.04), 0 14px 28px rgba(15, 23, 42, 0.08) !important;
 }
 
+.supplier-management-page .st-stat-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: start;
+  gap: 12px;
+}
+
 .supplier-management-page .st-stat-card:hover,
 .supplier-management-page .sp-po-stat-card:hover {
   transform: translateY(-2px);
@@ -4669,6 +4678,14 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.supplier-management-page .st-stat-info {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
 }
 
 .supplier-management-page .st-stat-value {
@@ -4676,14 +4693,17 @@
   font-size: 25px;
   font-weight: 600;
   line-height: 1;
+  margin: 0 0 10px;
 }
 
 .supplier-management-page .st-stat-label {
-  margin-top: 6px;
-  color: #64748b !important;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.25;
+  margin: 0 0 4px !important;
+  color: #8793a6 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
 }
 
 .supplier-management-page .st-table-card,
@@ -4833,4 +4853,99 @@
     grid-template-columns: 1fr;
     gap: 14px;
   }
+}
+
+/* Inventory-wide rounded search radius */
+.supplier-management-page .search-input,
+.supplier-management-page .st-search-input,
+.st-table-card .search-input {
+  border-radius: 999px !important;
+}
+
+/* Supply & Procurement typography aligned with the Dashboard feel */
+.supplier-management-page {
+  color: #071a38;
+}
+
+.supplier-management-page :is(.supplier-title, .st-table-title, .st-supplier-company, .sa-modal-title, .sv-detail-title) {
+  color: #071a38 !important;
+  font-weight: 600 !important;
+  letter-spacing: 0;
+}
+
+.supplier-management-page :is(.supplier-subtitle, .st-supplier-contact, .st-empty-desc, .sa-modal-subtitle, .sv-detail-subtitle) {
+  color: #66758c !important;
+  font-weight: 400 !important;
+}
+
+.supplier-management-page .st-stat-label,
+.supplier-management-page .stat-label,
+.supplier-management-page .sp-po-stat-label {
+  color: #8793a6 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+}
+
+.supplier-management-page :is(.st-stat-value, .stat-value, .sp-po-stat-value) {
+  color: #001f4d !important;
+  font-size: 25px;
+  font-weight: 600 !important;
+  line-height: 1;
+  margin: 0 0 10px;
+}
+
+.supplier-management-page :is(.sp-tab, .search-input, .st-search-input, .filter-dropdown-btn, .filter-dropdown-item, .po-filter-btn, .entries-dropdown-btn) {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.supplier-management-page :is(.sp-tab, .filter-dropdown-btn, .po-filter-btn, .entries-dropdown-btn) {
+  font-weight: 500;
+}
+
+.supplier-management-page :is(table th, .supplier-table th, .st-table th, .sp-po-table th) {
+  color: #66758c;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.supplier-management-page :is(table td, .supplier-table td, .st-table td, .sp-po-table td) {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.supplier-management-page :is(.st-email, .st-cell-with-icon, .st-category-tag, .st-category-more, .st-status-pill) {
+  font-weight: 500 !important;
+}
+
+.supplier-management-page :is(.supplier-action-title, .um-user-menu-text strong) {
+  color: #071a38;
+  font-weight: 600 !important;
+}
+
+.supplier-management-page :is(.supplier-action-desc, .um-user-menu-text small) {
+  color: #66758c;
+  font-weight: 400 !important;
+}
+
+/* Keep original supplier details design, but avoid the bright side glow. */
+.supplier-management-page .sv-detail-modal {
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.28) !important;
+}
+
+/* Consistent KPI number typography */
+.supplier-management-page :is(.st-stat-card .st-stat-value, .sp-po-stat-card .sp-po-stat-value, .stat-card .stat-value) {
+  margin: 0 0 10px !important;
+  color: #001f4d !important;
+  font-size: 25px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
 }

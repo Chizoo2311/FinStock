@@ -680,7 +680,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
             {isReplacementTab ? 'No replacement records found matching your criteria' : 'No products found matching your criteria'}
           </div>
         ) : (
-          <table className={`inventory-table ${isReplacementTab ? 'replacement-table' : ''}`}>
+          <table className={`inventory-table ${isReplacementTab ? 'replacement-table' : 'inventory-stock-table'}`}>
             <thead>
               {isReplacementTab ? (
                 <tr>
@@ -694,8 +694,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
                 </tr>
               ) : (
                 <tr>
-                  <th>Product Name</th>
-                  <th>SKU</th>
+                  <th className="is-product-col">Product</th>
                   <th>Category</th>
                   <th>Quantity</th>
                   <th>Reorder Level</th>
@@ -729,11 +728,11 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
                   return (
                     <tr key={product._id || index}>
-                      <td>
-                        <span className="product-name">{product.productName}</span>
-                      </td>
-                      <td>
-                        <span className="sku-text">{product.productId}</span>
+                      <td className="is-product-col">
+                        <div className="is-product-cell">
+                          <span className="product-name">{product.productName}</span>
+                          <span className="product-sku-pill">{product.productId || 'N/A'}</span>
+                        </div>
                       </td>
                       <td>
                         <span className="category-text">{product.category || 'N/A'}</span>

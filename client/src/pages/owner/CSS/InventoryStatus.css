@@ -27,17 +27,17 @@
 }
 
 .inventory-status-main > .header .header-title {
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: #0f172a;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: normal;
+  color: #111827;
   letter-spacing: 0;
 }
 
 .inventory-status-main > .header .header-subtitle {
   margin-top: 4px;
-  color: #64748b;
-  font-size: 16px;
+  color: #6b7280;
+  font-size: 14px;
   font-weight: 400;
 }
 
@@ -2775,4 +2775,383 @@
     grid-template-columns: 1fr;
     gap: 14px;
   }
+}
+
+/* Product Catalog-aligned Inventory Status table and details modal */
+.inventory-status-container .inventory-stock-table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+}
+
+.inventory-status-container .inventory-stock-table th:nth-child(1),
+.inventory-status-container .inventory-stock-table td:nth-child(1) {
+  width: 30%;
+}
+
+.inventory-status-container .inventory-stock-table th:nth-child(2),
+.inventory-status-container .inventory-stock-table td:nth-child(2) {
+  width: 20%;
+}
+
+.inventory-status-container .inventory-stock-table th:nth-child(3),
+.inventory-status-container .inventory-stock-table td:nth-child(3),
+.inventory-status-container .inventory-stock-table th:nth-child(4),
+.inventory-status-container .inventory-stock-table td:nth-child(4),
+.inventory-status-container .inventory-stock-table th:nth-child(5),
+.inventory-status-container .inventory-stock-table td:nth-child(5) {
+  width: 14%;
+}
+
+.inventory-status-container .inventory-stock-table th:nth-child(6),
+.inventory-status-container .inventory-stock-table td:nth-child(6) {
+  width: 8%;
+  min-width: 92px;
+  text-align: center;
+}
+
+.inventory-status-container .is-product-col {
+  text-align: left !important;
+}
+
+.inventory-status-container .is-product-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inventory-status-container .inventory-stock-table .product-name {
+  display: block;
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.inventory-status-container .inventory-stock-table .product-sku-pill {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #52657f;
+  font-family: 'SF Mono', 'Monaco', 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.inventory-status-modal-overlay {
+  background: rgba(0, 0, 0, 0.5) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.inventory-status-modal-container.is-vd-modal {
+  width: min(650px, calc(100vw - 32px)) !important;
+  max-width: 650px !important;
+  max-height: 90vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #f8fbff !important;
+  border: 1px solid #dbe3ef !important;
+  border-radius: 18px !important;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.22) !important;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-accent {
+  display: none;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-header {
+  padding: 18px 24px;
+  background: #f8fbff;
+  border-bottom: 1px solid #dbe3ef;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-icon-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #fff3cf !important;
+  color: #f5a400 !important;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-sku {
+  margin-top: 4px;
+  color: #64748b;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.inventory-status-modal-container.is-vd-modal .modal-close-btn5 {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #5f6f84;
+  box-shadow: none;
+  padding: 0;
+  transition: all 0.2s ease;
+}
+
+.inventory-status-modal-container.is-vd-modal .modal-close-btn5:hover {
+  background: #eaf0f7;
+  color: #0f172a;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-body {
+  padding: 20px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-badges {
+  margin: 0;
+}
+
+.inventory-status-modal-container.is-vd-modal :is(.is-vd-gauge-card, .is-vd-metrics, .is-vd-card) {
+  background: #f8fbff !important;
+  border: 1px solid #dbe3ef !important;
+  border-radius: 20px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-gauge-card {
+  padding: 18px;
+  margin: 0;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-gauge-header {
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-gauge-pct {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-gauge-bar-bg {
+  height: 10px;
+  background: #e8eef6;
+  border-radius: 999px;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-gauge-bar-fill {
+  min-width: 10px;
+  border-radius: 999px;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-gauge-marker {
+  display: none;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-gauge-labels {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-gauge-reorder {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-metrics {
+  margin: 0;
+  padding: 0;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-metric {
+  min-height: 70px;
+  justify-content: center;
+  padding: 14px 10px;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-metric-label,
+.inventory-status-modal-container.is-vd-modal .is-vd-card-header {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-metric-value {
+  color: #0f172a;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-metric-value small {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-card {
+  padding: 18px;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-card-header {
+  padding: 0;
+  margin: 0 0 14px;
+  background: transparent;
+  border-bottom: none;
+  color: #64748b;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-card-rows {
+  padding: 0;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-card-row {
+  padding: 11px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-card-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-row-label {
+  color: #64748b;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-row-value {
+  color: #0f172a;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-price,
+.inventory-status-modal-container.is-vd-modal .is-vd-metric-value.is-vd-primary {
+  color: #0f172a;
+}
+
+.inventory-status-modal-container.is-vd-modal .is-vd-footer {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .inventory-status-container .inventory-stock-table {
+    min-width: 0;
+  }
+
+  .inventory-status-modal-container.is-vd-modal {
+    width: min(100%, calc(100vw - 24px)) !important;
+    max-width: min(100%, calc(100vw - 24px)) !important;
+    border-radius: 16px !important;
+  }
+
+  .inventory-status-modal-container.is-vd-modal .is-vd-header,
+  .inventory-status-modal-container.is-vd-modal .is-vd-body {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .inventory-status-modal-container.is-vd-modal .is-vd-metrics,
+  .inventory-status-modal-container.is-vd-modal .is-vd-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Inventory-wide rounded search radius */
+.inventory-status-container .search-input {
+  border-radius: 999px !important;
+}
+
+/* Inventory Status typography aligned with the Dashboard feel */
+.inventory-status-container {
+  color: #071a38;
+}
+
+.inventory-status-container :is(.inventory-table-title, .inventory-title, .page-title, .modal-title, .is-vd-title) {
+  color: #071a38 !important;
+  font-weight: 600 !important;
+  letter-spacing: 0;
+}
+
+.inventory-status-container :is(.inventory-subtitle, .page-description, .stat-description, .is-vd-sku, .is-vd-gauge-labels, .is-vd-row-label) {
+  color: #66758c !important;
+  font-weight: 400 !important;
+}
+
+.inventory-status-container .stat-label {
+  color: #66758c !important;
+  font-size: 12px;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em;
+}
+
+.inventory-status-container .stat-value {
+  color: #071a38 !important;
+  font-weight: 600 !important;
+}
+
+.inventory-status-container :is(.search-input, .filter-dropdown-btn, .filter-dropdown-item, .inventory-tab) {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.inventory-status-container :is(.filter-dropdown-btn, .inventory-tab) {
+  font-weight: 500;
+}
+
+.inventory-status-container :is(.inventory-table th, .inventory-stock-table th) {
+  color: #66758c;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.inventory-status-container :is(.inventory-table td, .inventory-stock-table td) {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.inventory-status-container :is(.product-name, .price-text, .quantity-text, .reorder-text, .is-vd-row-value, .is-vd-metric-value) {
+  color: #071a38 !important;
+  font-weight: 600 !important;
+}
+
+.inventory-status-container :is(.product-sku-pill, .status-badge, .is-vd-badge, .is-vd-condition-badge) {
+  font-weight: 500 !important;
+}
+
+.inventory-status-container :is(.is-vd-metric-label, .is-vd-card-header, .is-vd-gauge-header) {
+  color: #66758c;
+  font-weight: 600 !important;
 }

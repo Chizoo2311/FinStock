@@ -39,6 +39,7 @@ const OwnerSales = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [headerActions, setHeaderActions] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
     sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
   ));
@@ -223,10 +224,37 @@ const OwnerSales = () => {
   }, []);
 
   const isAuditLogRoute = location.pathname === '/owner/sales/audit-log';
-  const headerTitle = isAuditLogRoute ? 'Audit Log' : 'Sales Management';
+  const isPointOfSaleRoute = location.pathname === '/owner/sales/point-of-sale';
+  const isTransactionsRoute = location.pathname === '/owner/sales/transactions';
+  const isItemReplacementRoute = location.pathname === '/owner/sales/returns-refunds';
+  const isPaymentsRoute = location.pathname === '/owner/sales/payments-cash';
+  const isSalesReportsRoute = location.pathname === '/owner/sales/sales-reports';
+  const headerTitle = isAuditLogRoute
+    ? 'Audit Log'
+    : isPointOfSaleRoute
+      ? 'Point of Sale'
+      : isTransactionsRoute
+        ? 'Transaction History'
+        : isItemReplacementRoute
+          ? 'Item Replacements'
+          : isPaymentsRoute
+            ? 'Payments & Cash'
+            : isSalesReportsRoute
+              ? 'Sales Reports'
+              : 'Sales Management';
   const headerSubtitle = isAuditLogRoute
     ? 'Review and monitor recorded system activity'
-    : 'Track and manage all sales activities';
+    : isPointOfSaleRoute
+      ? 'Search products, build orders, and complete sales'
+      : isTransactionsRoute
+        ? 'View and manage all sales transactions'
+        : isItemReplacementRoute
+          ? 'Track, manage, and analyze item replacements'
+          : isPaymentsRoute
+            ? 'Monitor cash balance, sales totals, and adjustments'
+            : isSalesReportsRoute
+              ? 'Comprehensive sales analytics and performance insights'
+              : 'Track and manage all sales activities';
 
   return (
     <div className="dashboard-container">
@@ -348,6 +376,8 @@ const OwnerSales = () => {
           </div>
 
           <div className="header-right">
+            {headerActions}
+
             {/* Notification Panel */}
             <div className="notification-wrapper" ref={notificationRef}>
               <button className="notification-btn" onClick={toggleNotification}>
@@ -405,10 +435,10 @@ const OwnerSales = () => {
         <Routes>
           <Route index element={<PointOfSale />} />
           <Route path="point-of-sale" element={<PointOfSale />} />
-          <Route path="transactions" element={<Transactions />} />
-          <Route path="payments-cash" element={<Payments />} />
-          <Route path="returns-refunds" element={<ItemReplacement />} />
-          <Route path="sales-reports" element={<SalesReport />} />
+          <Route path="transactions" element={<Transactions setHeaderActions={setHeaderActions} />} />
+          <Route path="payments-cash" element={<Payments setHeaderActions={setHeaderActions} />} />
+          <Route path="returns-refunds" element={<ItemReplacement setHeaderActions={setHeaderActions} />} />
+          <Route path="sales-reports" element={<SalesReport setHeaderActions={setHeaderActions} />} />
           <Route path="audit-log" element={<AuditLog />} />
         </Routes>
       </main>

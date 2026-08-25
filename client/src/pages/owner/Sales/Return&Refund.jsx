@@ -44,7 +44,7 @@ const formatPeso = (value) => (
 const clampQuantity = (value, max) => Math.max(0, Math.min(value, max));
 const clampIssuedQuantity = (value, max) => Math.max(1, Math.min(value, max));
 
-const ItemReplacement = () => {
+const ItemReplacement = ({ setHeaderActions }) => {
   const location = useLocation();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
@@ -602,52 +602,55 @@ const ItemReplacement = () => {
     }
   };
 
-  return (
-    <div className="return-refund-container">
-      {/* Header */}
-      <div className="reports-header">
-        <div className="header-title-section">
-          <h1>Item Replacements</h1>
-          <p>Track, manage, and analyze item replacements</p>
-        </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }} ref={headerDropdownRef}>
-          <div className="filter-dropdown-container">
-            <button
-              className={`filter-dropdown-btn ${dateFilter !== 'last-30' || showDateDD ? 'active' : ''}`}
-              onClick={() => { setShowDateDD(!showDateDD); setShowStatusDD(false); }}
-            >
-              <Calendar size={16} />
-              <span>{getDateLabel()}</span>
-              <ChevronDown size={16} className="chevron-icon" />
-            </button>
-            {showDateDD && (
-              <div className="filter-dropdown-menu">
-                {dateFilterOptions.map(opt => (
-                  <button
-                    key={opt.value}
-                    className={`filter-dropdown-item ${dateFilter === opt.value ? 'active' : ''}`}
-                    onClick={() => { setDateFilter(opt.value); setShowDateDD(false); }}
-                  >
-                    <span>{opt.label}</span>
-                    {dateFilter === opt.value && <span className="checkmark">✓</span>}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <button className="export-report-btn" type="button" onClick={handleExportReport}>
-            <Upload size={18} />
-            <span>Export Report</span>
+  useEffect(() => {
+    if (!setHeaderActions) return undefined;
+
+    setHeaderActions(
+      <div className="sales-header-actions" ref={headerDropdownRef}>
+        <div className="filter-dropdown-container">
+          <button
+            className={`filter-dropdown-btn sales-header-filter ${dateFilter !== 'last-30' || showDateDD ? 'active' : ''}`}
+            onClick={() => { setShowDateDD(!showDateDD); setShowStatusDD(false); }}
+            type="button"
+          >
+            <Calendar size={16} />
+            <span>{getDateLabel()}</span>
+            <ChevronDown size={16} className="chevron-icon" />
           </button>
-          {activeTab === 'all-replacements' && (
-            <button className="new-return-btn" onClick={openNewReplacementModal}>
-              <Plus size={18} />
-              New Replacement
-            </button>
+          {showDateDD && (
+            <div className="filter-dropdown-menu">
+              {dateFilterOptions.map(opt => (
+                <button
+                  key={opt.value}
+                  className={`filter-dropdown-item ${dateFilter === opt.value ? 'active' : ''}`}
+                  onClick={() => { setDateFilter(opt.value); setShowDateDD(false); }}
+                  type="button"
+                >
+                  <span>{opt.label}</span>
+                  {dateFilter === opt.value && <span className="checkmark">✓</span>}
+                </button>
+              ))}
+            </div>
           )}
         </div>
+        <button className="export-report-btn sales-header-action" type="button" onClick={handleExportReport}>
+          <Upload size={18} />
+          <span>Export Report</span>
+        </button>
+        {activeTab === 'all-replacements' && (
+          <button className="new-return-btn sales-header-action" onClick={openNewReplacementModal} type="button">
+            <Plus size={18} />
+            New Replacement
+          </button>
+        )}
       </div>
+    );
 
+    return () => setHeaderActions(null);
+  }, [setHeaderActions, activeTab, dateFilter, showDateDD, filteredReplacements.length, searchQuery, statusFilter, returns.length]);
+
+  return (
+    <div className="return-refund-container">
       <div className="return-refund-content">
         {/* Summary Stats Cards */}
         <div className="summary-stats-grid">
