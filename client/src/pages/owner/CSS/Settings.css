@@ -1769,6 +1769,7 @@ input:checked + .slider:before {
 
 .settings-activity-heading {
   gap: 12px;
+  min-width: max-content;
 }
 
 .settings-activity-heading h3 {
@@ -1842,4 +1843,852 @@ input:checked + .slider:before {
 
 .settings-activity-filters .settings-hub-secondary-btn {
   padding: 0 18px;
+}
+
+/* Lovable Settings reference alignment */
+.main-content:has(.settings-container),
+.main-content:has(.settings-container) > .content {
+  background: #f3f7fb;
+}
+
+.settings-container {
+  width: 100%;
+  max-width: none;
+  padding: 0 0 36px;
+}
+
+.settings-hub {
+  --settings-ink: #0a2342;
+  --settings-muted: #5e7088;
+  --settings-line: #dbe3ee;
+  --settings-surface: #ffffff;
+  --settings-subtle: #f2f6fa;
+  --settings-accent: #f5bd16;
+  --settings-accent-strong: #e0a400;
+  font-family: inherit;
+}
+
+.settings-hub-tabs {
+  margin: 0 0 34px;
+  padding: 34px 38px 0;
+  gap: 26px;
+  border-bottom: 1px solid #d3dce8;
+  background: transparent;
+}
+
+.settings-hub-tabs button {
+  min-height: 64px;
+  padding: 0 14px;
+  gap: 10px;
+  color: #69788c;
+  border-bottom: 2px solid transparent;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.settings-hub-tabs button:hover {
+  color: #0a2342;
+  background: transparent;
+}
+
+.settings-hub-tabs button.active {
+  color: #0a2342;
+  border-bottom-color: #f5bd16;
+}
+
+.settings-hub-tabs button svg {
+  width: 18px;
+  height: 18px;
+  color: #9aa7b7;
+  stroke-width: 2;
+}
+
+.settings-hub-tabs button.active svg {
+  color: #f5bd16;
+}
+
+.settings-hub-body {
+  padding: 0 38px;
+}
+
+.settings-module-stack {
+  gap: 26px;
+}
+
+.settings-module-stack-spacious {
+  gap: 42px;
+}
+
+.settings-module-heading {
+  margin: 0;
+  align-items: center;
+}
+
+.settings-module-title-row {
+  gap: 14px;
+}
+
+.settings-module-title-row h2 {
+  color: #0a2342;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.settings-module-icon {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  border: 1px solid #e2e9f2;
+  border-radius: 50%;
+  background: #f7fafd;
+  color: #0a2342;
+  box-shadow: 0 6px 14px rgba(15, 35, 64, 0.06);
+}
+
+.settings-module-heading p {
+  margin: 14px 0 0;
+  color: #5d6f86;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.settings-hub-panel,
+.settings-filter-panel,
+.settings-table-panel,
+.settings-restricted-state {
+  border: 1px solid #dbe3ee;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow: 0 16px 36px rgba(15, 35, 64, 0.06);
+}
+
+.settings-hub-panel {
+  padding: 36px;
+}
+
+.settings-hub-grid {
+  gap: 24px 28px;
+}
+
+.settings-hub-field {
+  gap: 11px;
+}
+
+.settings-hub-field > label {
+  color: #061b3a;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.settings-hub-field input,
+.settings-filter-panel input,
+.settings-filter-panel select,
+.settings-activity-filters input,
+.settings-activity-filters select {
+  height: 58px;
+  border: 1px solid #e5ebf2;
+  border-radius: 18px;
+  background: #f2f6fa;
+  color: #0a2342;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 0 20px;
+  box-shadow: inset 0 2px 5px rgba(15, 35, 64, 0.03);
+}
+
+.settings-hub-field input:disabled {
+  background: #f2f6fa;
+  color: #8390a2;
+  opacity: 1;
+}
+
+.settings-hub-field input:focus,
+.settings-filter-panel input:focus,
+.settings-filter-panel select:focus,
+.settings-activity-filters input:focus,
+.settings-activity-filters select:focus {
+  border-color: #b8c8db;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(36, 79, 128, 0.08);
+}
+
+.settings-hub-hint,
+.settings-hub-error {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.settings-hub-actions {
+  margin-top: 32px;
+  padding-top: 26px;
+  border-top-color: #d8e1ec;
+}
+
+.settings-hub-primary-btn,
+.settings-hub-secondary-btn,
+.settings-hub-danger-btn,
+.settings-restore-btn {
+  min-height: 46px;
+  padding: 0 24px;
+  border-radius: 16px;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 8px 18px rgba(15, 35, 64, 0.05);
+}
+
+.settings-hub-primary-btn {
+  border-color: #f7d778;
+  background: #f7d778;
+  color: #6f7f94;
+}
+
+.settings-hub-secondary-btn {
+  border-color: #e4ebf4;
+  background: #ffffff;
+  color: #0a2342;
+}
+
+.settings-hub-danger-btn {
+  border-color: transparent;
+  background: #ffffff;
+  color: #ef7d86;
+}
+
+.settings-branding-layout {
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 34px;
+}
+
+.settings-current-logo > span {
+  color: #061b3a;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.settings-current-logo-frame {
+  border: 0;
+  border-radius: 28px;
+  background: #f0f4f8;
+  box-shadow: inset 0 2px 7px rgba(15, 35, 64, 0.04);
+}
+
+.settings-logo-dropzone {
+  min-height: 274px;
+  border: 2px dashed #d2dde9;
+  border-radius: 30px;
+  background: #f8fbfd;
+  color: #6a7a90;
+}
+
+.settings-logo-dropzone > span {
+  width: 62px;
+  height: 62px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef3f8;
+  color: #0a2342;
+  box-shadow: 0 8px 18px rgba(15, 35, 64, 0.07);
+}
+
+.settings-logo-dropzone strong {
+  color: #061b3a;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.settings-logo-dropzone small,
+.settings-branding-controls > p {
+  color: #607188;
+  font-size: 14px;
+}
+
+.settings-password-strength {
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.settings-password-strength span {
+  height: 7px;
+  background: #e6ebf1;
+}
+
+.settings-password-toggle {
+  color: #607188;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.settings-security-note {
+  margin-top: 24px;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: 16px;
+  background: #edf3f8;
+  color: #5f7189;
+  font-size: 14px;
+}
+
+.settings-filter-panel {
+  padding: 26px;
+  box-shadow: 0 14px 30px rgba(15, 35, 64, 0.05);
+}
+
+.settings-archive-filters {
+  gap: 16px;
+}
+
+.settings-archive-filters .settings-search-control {
+  flex: 1 1 420px;
+}
+
+.settings-archive-filters .settings-activity-dropdown {
+  width: 240px;
+  flex: 0 1 240px;
+}
+
+.settings-search-control input {
+  height: 58px;
+  padding: 0 44px 0 52px;
+  border: 0;
+  border-radius: 18px;
+  background: #f2f6fa;
+  color: #0a2342;
+  font-size: 16px;
+  font-weight: 400;
+  box-shadow: inset 0 2px 6px rgba(15, 35, 64, 0.04);
+}
+
+.settings-search-control input:focus {
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(36, 79, 128, 0.08);
+}
+
+.settings-search-control svg {
+  left: 18px;
+  color: #75869b;
+}
+
+.settings-table-panel {
+  padding: 36px;
+  overflow: hidden;
+}
+
+.settings-activity-panel {
+  padding: 0;
+  overflow: visible;
+}
+
+.settings-activity-toolbar {
+  min-height: 110px;
+  padding: 26px;
+  border-bottom: 1px solid #dbe3ee;
+}
+
+.settings-activity-heading h3 {
+  color: #061b3a;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.settings-activity-heading span {
+  min-width: 76px;
+  height: 34px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #173f91;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings-activity-filters {
+  gap: 14px;
+}
+
+.settings-activity-filters .settings-search-control {
+  flex: 1 1 360px;
+  max-width: 450px;
+}
+
+.settings-activity-dropdown {
+  width: 186px;
+  flex: 0 0 186px;
+}
+
+.settings-activity-dropdown-trigger,
+.settings-activity-filters .settings-hub-secondary-btn,
+.settings-archive-filters .settings-hub-secondary-btn {
+  height: 58px;
+  min-height: 58px;
+  border: 0;
+  border-radius: 18px;
+  background: #f2f6fa;
+  color: #061b3a;
+  font-size: 16px;
+  font-weight: 500;
+  box-shadow: inset 0 2px 6px rgba(15, 35, 64, 0.04);
+}
+
+.settings-activity-dropdown.open .settings-activity-dropdown-trigger,
+.settings-activity-dropdown-trigger:focus-visible {
+  border-color: transparent;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(36, 79, 128, 0.08);
+}
+
+.settings-table-summary {
+  min-height: 48px;
+  padding: 0 24px 22px;
+  border-bottom: 0;
+  color: #061b3a;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.settings-table-scroll {
+  border-radius: 0;
+}
+
+.settings-hub-table {
+  min-width: 760px;
+  border-collapse: collapse;
+}
+
+.settings-hub-table thead {
+  background: #f2f6fa;
+}
+
+.settings-hub-table th,
+.settings-hub-table td {
+  padding: 20px 20px;
+  border-bottom: 1px solid #dfe6ef;
+  color: #51637b;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.settings-hub-table th {
+  color: #5c6d84;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.settings-hub-table td strong {
+  color: #061b3a;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.settings-hub-table td small {
+  color: #6f7f94;
+  font-size: 14px;
+}
+
+.settings-activity-table th,
+.settings-activity-table td {
+  padding: 20px 20px;
+}
+
+.settings-activity-date {
+  width: 240px;
+}
+
+.settings-activity-entity {
+  color: #061b3a;
+  font-weight: 500;
+}
+
+.settings-status-pill {
+  padding: 7px 16px;
+  background: #f6e6b8;
+  color: #0a2342;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-restore-btn,
+.settings-activity-view-btn {
+  min-height: 48px;
+  border: 0;
+  border-radius: 18px;
+  background: #f7fafc;
+  color: #0a2342;
+  box-shadow: 0 8px 16px rgba(15, 35, 64, 0.05);
+}
+
+.settings-activity-view-btn {
+  width: auto;
+  min-width: 52px;
+  padding: 0 14px;
+}
+
+.settings-details-modal {
+  border-radius: 24px;
+  box-shadow: 0 24px 70px rgba(10, 28, 52, 0.24);
+}
+
+.settings-details-header {
+  padding: 24px 28px;
+}
+
+.settings-details-header h3 {
+  color: #061b3a;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.settings-details-header p {
+  color: #607188;
+  font-size: 14px;
+}
+
+.settings-details-header button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f2f6fa;
+}
+
+.settings-details-modal dl {
+  padding: 12px 28px 28px;
+}
+
+.settings-details-modal dt {
+  color: #7a899d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-details-modal dd {
+  color: #23334a;
+  font-size: 15px;
+}
+
+@media (max-width: 1220px) {
+  .settings-hub-tabs {
+    gap: 14px;
+    padding-inline: 26px;
+  }
+
+  .settings-hub-body {
+    padding-inline: 26px;
+  }
+
+  .settings-branding-layout {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .settings-hub-tabs {
+    padding-top: 24px;
+  }
+
+  .settings-hub-panel,
+  .settings-table-panel,
+  .settings-filter-panel {
+    padding: 24px;
+  }
+
+  .settings-hub-grid,
+  .settings-branding-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-current-logo {
+    width: min(280px, 100%);
+  }
+}
+
+@media (max-width: 760px) {
+  .settings-hub-tabs {
+    margin-bottom: 24px;
+    padding: 18px 18px 0;
+  }
+
+  .settings-hub-body {
+    padding: 0 18px;
+  }
+
+  .settings-module-heading {
+    align-items: stretch;
+  }
+
+  .settings-module-heading p {
+    margin-left: 0;
+  }
+
+  .settings-module-title-row h2 {
+    font-size: 22px;
+  }
+
+  .settings-activity-toolbar,
+  .settings-activity-filters,
+  .settings-archive-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .settings-activity-dropdown,
+  .settings-archive-filters .settings-activity-dropdown {
+    width: 100%;
+    flex: initial;
+  }
+}
+
+/* Compact pass: keep the reference style without oversized spacing */
+.settings-container {
+  padding-bottom: 28px;
+}
+
+.settings-hub-tabs {
+  margin-bottom: 24px;
+  padding: 22px 28px 0;
+  gap: 18px;
+}
+
+.settings-hub-tabs button {
+  min-height: 52px;
+  padding: 0 10px;
+  font-size: 15px;
+}
+
+.settings-hub-body {
+  padding: 0 28px;
+}
+
+.settings-module-stack {
+  gap: 20px;
+}
+
+.settings-module-stack-spacious {
+  gap: 30px;
+}
+
+.settings-module-title-row {
+  gap: 12px;
+}
+
+.settings-module-title-row h2 {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.settings-module-icon {
+  width: 42px;
+  height: 42px;
+  flex-basis: 42px;
+}
+
+.settings-module-heading p {
+  margin-top: 9px;
+  font-size: 15px;
+}
+
+.settings-hub-panel,
+.settings-filter-panel,
+.settings-table-panel,
+.settings-restricted-state {
+  border-radius: 20px;
+  box-shadow: 0 10px 24px rgba(15, 35, 64, 0.055);
+}
+
+.settings-hub-panel {
+  padding: 28px 30px;
+}
+
+.settings-hub-grid {
+  gap: 20px 24px;
+}
+
+.settings-hub-field {
+  gap: 8px;
+}
+
+.settings-hub-field > label {
+  font-size: 15px;
+}
+
+.settings-hub-field input,
+.settings-filter-panel input,
+.settings-filter-panel select,
+.settings-activity-filters input,
+.settings-activity-filters select,
+.settings-search-control input,
+.settings-activity-dropdown-trigger,
+.settings-activity-filters .settings-hub-secondary-btn,
+.settings-archive-filters .settings-hub-secondary-btn {
+  height: 50px;
+  min-height: 50px;
+  border-radius: 16px;
+  font-size: 15px;
+}
+
+.settings-search-control input {
+  padding-left: 48px;
+}
+
+.settings-hub-actions {
+  margin-top: 24px;
+  padding-top: 20px;
+}
+
+.settings-hub-primary-btn,
+.settings-hub-secondary-btn,
+.settings-hub-danger-btn,
+.settings-restore-btn {
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+.settings-branding-layout {
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 28px;
+}
+
+.settings-logo-dropzone {
+  min-height: 210px;
+  border-radius: 24px;
+}
+
+.settings-logo-dropzone > span {
+  width: 52px;
+  height: 52px;
+}
+
+.settings-logo-dropzone strong {
+  font-size: 15px;
+}
+
+.settings-logo-dropzone small,
+.settings-branding-controls > p,
+.settings-hub-hint,
+.settings-hub-error,
+.settings-security-note {
+  font-size: 13px;
+}
+
+.settings-current-logo-frame {
+  border-radius: 22px;
+}
+
+.settings-filter-panel {
+  padding: 20px;
+}
+
+.settings-activity-toolbar {
+  min-height: 88px;
+  padding: 20px 24px;
+}
+
+.settings-activity-heading h3 {
+  font-size: 22px;
+}
+
+.settings-activity-heading span {
+  min-width: 58px;
+  height: 30px;
+  font-size: 14px;
+}
+
+.settings-activity-heading h3 {
+  white-space: nowrap;
+}
+
+.settings-activity-heading span {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-activity-toolbar {
+  flex-wrap: wrap;
+}
+
+.settings-activity-filters {
+  min-width: 0;
+  flex: 1 1 620px;
+}
+
+.settings-activity-filters .settings-search-control {
+  min-width: 260px;
+  flex: 1 1 260px;
+}
+
+.settings-activity-filters .settings-activity-dropdown {
+  flex: 1 1 150px;
+}
+
+.settings-activity-filters .settings-hub-secondary-btn {
+  flex: 0 0 auto;
+}
+
+.settings-activity-dropdown {
+  width: 170px;
+  flex-basis: 170px;
+}
+
+.settings-table-panel {
+  padding: 28px;
+}
+
+.settings-activity-panel {
+  padding: 0;
+}
+
+.settings-table-summary {
+  padding: 0 18px 18px;
+  font-size: 16px;
+}
+
+.settings-hub-table th,
+.settings-hub-table td,
+.settings-activity-table th,
+.settings-activity-table td {
+  padding: 16px 18px;
+  font-size: 14px;
+}
+
+.settings-hub-table th {
+  font-size: 12px;
+}
+
+.settings-hub-table td strong {
+  font-size: 14px;
+}
+
+.settings-hub-table td small {
+  font-size: 12px;
+}
+
+.settings-status-pill {
+  padding: 6px 13px;
+  font-size: 12px;
+}
+
+.settings-restore-btn,
+.settings-activity-view-btn {
+  min-height: 42px;
+  border-radius: 15px;
+}
+
+@media (max-width: 1220px) {
+  .settings-hub-tabs,
+  .settings-hub-body {
+    padding-inline: 22px;
+  }
+}
+
+@media (max-width: 900px) {
+  .settings-hub-panel,
+  .settings-table-panel,
+  .settings-filter-panel {
+    padding: 22px;
+  }
 }

@@ -32,7 +32,7 @@ import { confirmAction, notify } from '../../services/notify';
 const SETTINGS_TABS = [
   { id: 'company', label: 'Company Information', hint: 'Business details', icon: Building2, permission: 'settingsCompanyInformation' },
   { id: 'branding', label: 'Branding', hint: 'Company logo', icon: ImageIcon, permission: 'settingsBranding' },
-  { id: 'account', label: 'Accounts & Security', hint: 'Profile and password', icon: ShieldCheck, permission: 'settingsAccountsSecurity' },
+  { id: 'account', label: 'Account & Security', hint: 'Profile and password', icon: ShieldCheck, permission: 'settingsAccountsSecurity' },
   { id: 'activity', label: 'System Activity', hint: 'Audit history', icon: Activity, permission: 'settingsSystemActivity' },
   { id: 'archive', label: 'Archive', hint: 'Restore records', icon: Archive, permission: 'settingsArchive' }
 ];
@@ -453,7 +453,7 @@ const SettingsHub = ({
       <SectionHeading
         icon={Building2}
         title="Company Information"
-        description="Business information used on receipts, reports, and official records."
+        description="Basic information about your business. It appears on receipts and printed reports."
         action={!isEditMode ? (
           <button type="button" className="settings-hub-secondary-btn" onClick={onUnlockEdit}>
             <Pencil size={16} /> Edit
@@ -494,7 +494,7 @@ const SettingsHub = ({
       <SectionHeading
         icon={ImageIcon}
         title="Branding"
-        description="Manage the company logo shown in navigation, receipts, and reports."
+        description="Your company logo appears in the sidebar, on printed receipts and on reports."
         action={!isEditMode ? (
           <button type="button" className="settings-hub-secondary-btn" onClick={onUnlockEdit}>
             <Pencil size={16} /> Edit
@@ -568,7 +568,7 @@ const SettingsHub = ({
         </section>
       </div>
       <div>
-        <SectionHeading icon={KeyRound} title="Password" description="Change your own password without asking the owner." />
+        <SectionHeading icon={KeyRound} title="Password" description="Change your own password anytime - no need to ask the owner." />
         <section className="settings-hub-panel">
           <div className="settings-hub-grid">
             <Field label="Current Password" icon={KeyRound} error={passwordErrors.currentPassword} className="settings-hub-span-full">
@@ -601,7 +601,7 @@ const SettingsHub = ({
 
   const renderActivity = () => (
     <div className="settings-module-stack">
-      <SectionHeading icon={Activity} title="System Activity" description="A readable history of who changed what in FinStock and when." />
+      <SectionHeading icon={Activity} title="System Activity" description="A readable history of what happened in FinStock - who did it, what they did and when." />
       <section className="settings-table-panel settings-activity-panel">
         <div className="settings-activity-toolbar">
           <div className="settings-activity-heading">
@@ -685,7 +685,7 @@ const SettingsHub = ({
 
   const renderArchive = () => (
     <div className="settings-module-stack">
-      <SectionHeading icon={Archive} title="Archive" description="Products and users removed from daily work are kept here so they can be restored later." />
+      <SectionHeading icon={Archive} title="Archive" description="Records removed from Inventory, Sales and User Management are kept here instead of being deleted." />
       {!canViewArchive ? (
         <section className="settings-restricted-state"><Lock size={24} /><strong>Archive access required</strong><span>Ask the owner to grant Product Catalog or User Management permission before viewing archived records.</span></section>
       ) : (
