@@ -2865,3 +2865,70 @@
 .sales-report-container .stat-card:not(.primary) .stat-value {
   color: #001f4d !important;
 }
+
+/* Final report header filter fix: one visible pill, one full-click select */
+.main-content:has(.sales-report-container) .sales-report-header-filter {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-height: 44px !important;
+  min-width: 190px !important;
+  padding: 0 14px !important;
+  border: 2px solid #e2e8f0 !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+.main-content:has(.sales-report-container) .sales-report-header-filter svg {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.main-content:has(.sales-report-container) .sales-report-header-filter .date-select {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 32px 0 44px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: #071b39 !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  outline: none !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+.sales-report-container :is(.insights-dropdown-trigger, .insights-generate-btn),
+.sales-report-container :is(.insights-dropdown-trigger, .insights-generate-btn):is(:hover, :active, :focus, :focus-visible, .active) {
+  border-radius: 999px !important;
+}
+
+.sales-report-container .insights-dropdown-trigger {
+  min-width: 180px !important;
+  min-height: 44px !important;
+  padding: 0 16px !important;
+  border: 1px solid #d7e1ec !important;
+  background: #ffffff !important;
+  color: #071b39 !important;
+  box-shadow: none !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+}
+
+.sales-report-container .insights-dropdown-trigger:hover {
+  border-color: #c7d4e4 !important;
+  background: #ffffff !important;
+}
+
+.sales-report-container .insights-dropdown-trigger svg {
+  color: #071b39 !important;
+  margin-left: auto;
+}

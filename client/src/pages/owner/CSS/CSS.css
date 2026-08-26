@@ -2470,3 +2470,170 @@
   line-height: 1 !important;
   letter-spacing: 0 !important;
 }
+
+/* Shared rounded control shape for owner module filters and primary actions */
+.dashboard-container :is(
+  .filter-dropdown-btn,
+  .date-select,
+  .reports-filter-btn,
+  .entries-btn,
+  .insights-dropdown-trigger,
+  .sales-header-filter,
+  .sales-report-header-filter,
+  .inventory-action-btn,
+  .stock-action-btn,
+  .catalog-action-btn,
+  .sales-header-action,
+  .export-btn,
+  .export-report-btn,
+  .um-add-btn,
+  .um-add-role-btn,
+  .add-staff-btn,
+  .new-return-btn,
+  .adjust-cash-btn,
+  .stock-in-btn,
+  .stock-out-btn,
+  .adjustment-btn,
+  .tab,
+  .tab-btn,
+  .toolbar-tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .payment-tab,
+  .settings-hub-tabs button,
+  .secondary-btn,
+  .primary-btn
+) {
+  border-radius: 999px !important;
+  box-sizing: border-box;
+}
+
+.dashboard-container :is(
+  .filter-dropdown-btn,
+  .date-select,
+  .reports-filter-btn,
+  .entries-btn,
+  .insights-dropdown-trigger,
+  .sales-header-filter,
+  .sales-report-header-filter,
+  .export-btn,
+  .export-report-btn,
+  .stock-in-btn,
+  .stock-out-btn,
+  .adjustment-btn,
+  .tab,
+  .tab-btn,
+  .toolbar-tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .payment-tab,
+  .settings-hub-tabs button,
+  .secondary-btn
+) {
+  border: 1px solid #dbe4ef !important;
+}
+
+.dashboard-container :is(
+  .filter-dropdown-btn,
+  .date-select,
+  .reports-filter-btn,
+  .entries-btn,
+  .insights-dropdown-trigger,
+  .sales-header-filter,
+  .sales-report-header-filter,
+  .export-btn,
+  .export-report-btn,
+  .stock-in-btn,
+  .stock-out-btn,
+  .adjustment-btn,
+  .tab,
+  .tab-btn,
+  .toolbar-tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .payment-tab,
+  .settings-hub-tabs button,
+  .secondary-btn
+):focus,
+.dashboard-container :is(
+  .filter-dropdown-btn,
+  .date-select,
+  .reports-filter-btn,
+  .entries-btn,
+  .insights-dropdown-trigger,
+  .sales-header-filter,
+  .sales-report-header-filter,
+  .export-btn,
+  .export-report-btn,
+  .stock-in-btn,
+  .stock-out-btn,
+  .adjustment-btn,
+  .tab,
+  .tab-btn,
+  .toolbar-tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .payment-tab,
+  .settings-hub-tabs button,
+  .secondary-btn
+):focus-visible {
+  outline: none;
+  border-color: #b8c7da !important;
+  box-shadow: 0 0 0 3px rgba(36, 79, 128, 0.08) !important;
+}
+
+.dashboard-container :is(
+  .tab,
+  .tab-btn,
+  .toolbar-tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .payment-tab,
+  .settings-hub-tabs button
+):is(:hover, :active, :focus, :focus-visible, .active) {
+  border-radius: 999px !important;
+}
+
+/* Shared status/type badge borders across owner modules */
+.dashboard-container :is(
+  .status-badge,
+  .status-badge-return,
+  .status-badge-return-v2,
+  .replacement-status-badge,
+  .condition-badge,
+  .detail-badge,
+  .st-status-pill,
+  .type-badge,
+  .type-badge-large,
+  .um-status-badge,
+  .um-role-badge,
+  .staff-role-badge,
+  .settings-status-pill
+) {
+  border-radius: 999px !important;
+  border: 1px solid currentColor !important;
+  box-shadow: none !important;
+}
+
+.dashboard-container :is(
+  .status-badge,
+  .status-badge-return,
+  .status-badge-return-v2,
+  .replacement-status-badge,
+  .condition-badge,
+  .detail-badge,
+  .st-status-pill,
+  .type-badge,
+  .type-badge-large,
+  .um-status-badge,
+  .um-role-badge,
+  .staff-role-badge,
+  .settings-status-pill
+) {
+  border-color: color-mix(in srgb, currentColor 28%, transparent) !important;
+}

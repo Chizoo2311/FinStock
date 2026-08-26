@@ -62,9 +62,11 @@ async function buildTransport() {
   }
 }
 
-buildTransport().catch((err) => {
-  console.error('[mailer] Failed to initialize transport:', err.message);
-});
+if (process.env.NODE_ENV !== 'test') {
+  buildTransport().catch((err) => {
+    console.error('[mailer] Failed to initialize transport:', err.message);
+  });
+}
 
 async function sendOtpEmail(email, code) {
   if (!transporter) {

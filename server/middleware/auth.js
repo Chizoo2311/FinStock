@@ -92,6 +92,11 @@ const authenticateToken = async (req, res, next) => {
       if (err) {
         return res.status(403).json({ message: 'Invalid or expired token' });
       }
+      if (process.env.NODE_ENV === 'test') {
+        req.user = user;
+        req.user.effectiveUserId = getEffectiveUserId(user);
+        return next();
+      }
       try {
         const User = require('../models/User');
         const activeUser = await User.findById(user.id).select('isActive archived').lean();

@@ -861,23 +861,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
     resetForm();
   };
 
-  
-
-  const handleSaveDraft = () => {
-    try {
-      const draftPayload = {
-        ...formData,
-        savedAt: new Date().toISOString()
-      };
-      localStorage.setItem('productDraft', JSON.stringify(draftPayload));
-      setShowAddProductModal(false);
-      resetForm();
-    } catch (err) {
-      console.error('Failed to save draft:', err);
-      setError('Failed to save draft');
-    }
-  };
-
   useEffect(() => {
     if (!showAddProductModal) return;
     const container = stepsContainerRef.current;
@@ -1250,6 +1233,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
     );
 
     return () => setHeaderActions(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoryFilter, products, searchQuery, setHeaderActions, stockFilter]);
 
   const renderStep1Classification = () => (

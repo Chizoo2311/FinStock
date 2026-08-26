@@ -2577,7 +2577,7 @@
   position: fixed;
   min-width: 240px;
   max-width: min(260px, calc(100vw - 24px));
-  max-height: min(360px, calc(100vh - 24px));
+  max-height: min(260px, calc(100vh - 32px));
   overflow-y: auto;
   z-index: 1200;
   background: white;
@@ -2585,7 +2585,7 @@
   box-shadow: 0 12px 40px -8px rgba(0, 0, 0, 0.15), 0 4px 12px -4px rgba(0, 0, 0, 0.08);
   border: 1px solid #e8ecf1;
   margin-top: 0;
-  overflow: hidden;
+  overflow-x: hidden;
   animation: actionDropIn 0.16s ease-out;
 }
 
@@ -4708,11 +4708,133 @@
 
 .supplier-management-page .st-table-card,
 .supplier-management-page .supplier-table-wrapper {
-  overflow: hidden !important;
+  overflow: visible !important;
   background: #ffffff !important;
   border: 2px solid #e2e8f0 !important;
   border-radius: 14px !important;
   box-shadow: none !important;
+}
+
+.supplier-management-page .st-table-card {
+  isolation: isolate;
+}
+
+.supplier-management-page :is(.st-table-scroll, .supplier-table-scroll, .supplier-table-container) {
+  overflow-x: auto !important;
+  overflow-y: visible !important;
+}
+
+.supplier-management-page .supplier-action-dropdown {
+  background: #ffffff !important;
+  z-index: 5000 !important;
+  max-height: min(260px, calc(100vh - 32px)) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+.supplier-management-page .st-table .um-user-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(250px, calc(100vw - 32px));
+  max-height: min(280px, calc(100vh - 32px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  z-index: 5000;
+  background: #ffffff;
+  border: 1px solid #dbe4ef;
+  border-radius: 14px;
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.16);
+}
+
+.supplier-management-page .st-table .st-row:nth-last-child(-n + 3) .um-user-menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.supplier-management-page .st-table .um-user-menu-header {
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid #edf2f7;
+}
+
+.supplier-management-page .st-table .um-user-menu-label {
+  color: #8793a6;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.supplier-management-page .st-table .um-user-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: #071a38;
+  text-align: left;
+  cursor: pointer;
+}
+
+.supplier-management-page .st-table .um-user-menu-item:hover {
+  background: #f8fafc;
+}
+
+.supplier-management-page .st-table .um-user-menu-divider {
+  height: 1px;
+  margin: 4px 10px;
+  background: #edf2f7;
+}
+
+.supplier-management-page .st-table .um-user-menu-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.supplier-management-page .st-table .um-user-menu-icon.view {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.supplier-management-page .st-table .um-user-menu-icon.edit {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.supplier-management-page .st-table .um-user-menu-icon.danger {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.supplier-management-page .st-table .um-user-menu-icon.success {
+  background: #ecfdf5;
+  color: #16a34a;
+}
+
+.supplier-management-page .st-table .um-user-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.supplier-management-page .st-table .um-user-menu-text strong {
+  color: #071a38;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.supplier-management-page .st-table .um-user-menu-text small {
+  color: #66758c;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .supplier-management-page .st-table-header {

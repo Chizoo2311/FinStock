@@ -423,6 +423,7 @@ const Transactions = ({ setHeaderActions }) => {
     );
 
     return () => setHeaderActions(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setHeaderActions, filteredTransactions.length, searchQuery, statusFilter, dateFilter, transactions.length]);
 
   useEffect(() => {

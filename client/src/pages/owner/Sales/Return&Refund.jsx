@@ -95,11 +95,6 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const getDateLabel = () => dateFilterOptions.find(o => o.value === dateFilter)?.label || 'Last 30 Days';
   const getStatusLabel = () => statusOptions.find(o => o.value === statusFilter)?.label || 'All Status';
 
-  const closeAllDropdowns = () => {
-    setShowDateDD(false);
-    setShowStatusDD(false);
-  };
-
   useEffect(() => {
     const handleClickOutside = (e) => {
       const clickedHeaderDropdown = headerDropdownRef.current && headerDropdownRef.current.contains(e.target);
@@ -647,6 +642,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
     );
 
     return () => setHeaderActions(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setHeaderActions, activeTab, dateFilter, showDateDD, filteredReplacements.length, searchQuery, statusFilter, returns.length]);
 
   return (

@@ -24,14 +24,13 @@ import {
   Repeat,
 } from 'lucide-react';
 import '../CSS/InventoryStatus.css';
-import { productAPI, stockAPI, salesAPI } from '../../../services/api';
+import { productAPI, salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 
 
 const InventoryStatus = ({ setHeaderActions }) => {
   const [products, setProducts] = useState([]);
-  const [stockMovements, setStockMovements] = useState([]);
   const [replacementHistory, setReplacementHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('All Stock');
@@ -46,9 +45,8 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const fetchInventoryStatus = useCallback(async () => {
     try {
       setLoading(true);
-      const [productsData, movements, salesData] = await Promise.all([
+      const [productsData, salesData] = await Promise.all([
         productAPI.getAll(),
-        stockAPI.getAll(),
         salesAPI.getAll()
       ]);
 
@@ -70,18 +68,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
       }));
 
       setProducts(mapped);
-      setStockMovements((movements || []).map((movement) => ({
-        id: movement._id,
-        date: movement.date,
-        productName: movement.product?.name || 'Unknown',
-        productId: movement.product?.sku || movement.product?._id || '',
-        category: movement.product?.category || 'Other',
-        quantity: Number(movement.quantity || 0),
-        reason: movement.reason || '-',
-        type: movement.type || '-',
-        performedBy: movement.performedBy || 'User'
-      })));
-
       // Build replacement history from sales
       const replacements = (salesData || []).flatMap((sale) => {
         const replacedItems = sale.replacementItems || [];
@@ -103,7 +89,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
     } catch (error) {
       console.error('Error fetching inventory status:', error);
       setProducts([]);
-      setStockMovements([]);
       setReplacementHistory([]);
     } finally {
       setLoading(false);
@@ -279,6 +264,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
     );
 
     return () => setHeaderActions(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setHeaderActions, activeTab, searchQuery, selectedCategory, products, replacementHistory]);
 
   const getStatusBadgeClass = (status) => {

@@ -1,6 +1,5 @@
 // src/pages/owner/Inventory/InventoryReports.jsx
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   ResponsiveContainer,
   PieChart,
@@ -61,7 +60,6 @@ const StockDistributionTooltip = ({ active, payload }) => {
 };
 
 const InventoryReports = ({ setHeaderActions }) => {
-  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('summary');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
@@ -71,7 +69,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [movementTypeFilter, setMovementTypeFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('Last 30 Days');
   const [insightHorizon, setInsightHorizon] = useState('7');
-  const [insightRefreshToken, setInsightRefreshToken] = useState(0);
+  const [insightRefreshToken] = useState(0);
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
   const [forecastLoading, setForecastLoading] = useState(false);
@@ -270,28 +268,6 @@ const InventoryReports = ({ setHeaderActions }) => {
     return points;
   };
 
-  const buildLinePath = (values, maxValue = 100) => {
-    if (!Array.isArray(values) || values.length === 0) return '';
-    const safeMax = Math.max(1, Number(maxValue) || 1);
-    return values
-      .map((value, index) => {
-        const x = values.length === 1 ? 0 : (index / (values.length - 1)) * 100;
-        const y = 100 - (Math.max(0, Number(value) || 0) / safeMax) * 100;
-        return `${x},${Math.max(0, Math.min(100, y))}`;
-      })
-      .join(' ');
-  };
-
-  const buildAreaPath = (linePath) => {
-    if (!linePath) return '';
-    const points = linePath.split(' ');
-    const first = points[0];
-    const last = points[points.length - 1];
-    const [firstX] = first.split(',');
-    const [lastX] = last.split(',');
-    return `M ${first} L ${points.slice(1).join(' L ')} L ${lastX},100 L ${firstX},100 Z`;
-  };
-
   const toCsvSafe = (value) => {
     const text = String(value ?? '');
     if (text.includes(',') || text.includes('"') || text.includes('\n')) {
@@ -390,6 +366,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     );
 
     return () => setHeaderActions(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setHeaderActions, forecastData, insightHorizon, dateFilter]);
 
   const normalizeForecast = (forecast) => {
@@ -521,45 +498,6 @@ const InventoryReports = ({ setHeaderActions }) => {
       setForecastData(null);
     } finally {
       setForecastLoading(false);
-    }
-  };
-
-  const handleInsightAction = (action, insight) => {
-    const label = String(action?.label || '').toLowerCase();
-    if (!label) return;
-
-    if (label.includes('view product')) {
-      navigate('/owner/inventory/product-catalog');
-      return;
-    }
-
-    if (label.includes('view products')) {
-      navigate('/owner/inventory/product-catalog');
-      return;
-    }
-
-    if (label.includes('create po')) {
-      navigate('/owner/inventory/supply-procurement');
-      return;
-    }
-
-    if (label.includes('view history')) {
-      navigate('/owner/inventory/stock-management');
-      return;
-    }
-
-    if (label.includes('view trend') || label.includes('adjust level')) {
-      navigate('/owner/inventory/inventory-reports');
-      return;
-    }
-
-    if (label.includes('create promotion')) {
-      navigate('/owner/inventory/product-catalog');
-      return;
-    }
-
-    if (label.includes('schedule audit')) {
-      navigate('/owner/inventory/inventory-status');
     }
   };
 

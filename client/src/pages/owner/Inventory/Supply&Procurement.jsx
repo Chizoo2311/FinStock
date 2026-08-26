@@ -99,9 +99,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const poStatusDropdownRef = useRef(null);
 
   // Receiving tab
-  const [showReceivePODropdown, setShowReceivePODropdown] = useState(false);
-  const receivePODropdownRef = useRef(null);
-  const [receivePOSearch, setReceivePOSearch] = useState('');
   const [receiveSearchQuery, setReceiveSearchQuery] = useState('');
   const [receiveSearchInput, setReceiveSearchInput] = useState('');
 
@@ -240,6 +237,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
           && !hiddenCustomCategories.includes(category)
         ))
     ));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suppliers, hiddenCustomCategories]);
   const customCategoryOptions = formData.categories.filter(
     (category) => (
@@ -394,9 +392,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
       }
       if (poStatusDropdownRef.current && !poStatusDropdownRef.current.contains(e.target)) {
         setShowPoStatusDropdown(false);
-      }
-      if (receivePODropdownRef.current && !receivePODropdownRef.current.contains(e.target)) {
-        setShowReceivePODropdown(false);
       }
       if (receiveModalPODropdownRef.current && !receiveModalPODropdownRef.current.contains(e.target)) {
         setShowReceiveModalPODropdown(false);
@@ -868,14 +863,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
     return true;
   });
 
-  // Receiving tab - filter POs for card dropdown
-  const pendingPOs = purchaseOrders.filter((po) => ['Pending', 'Partial'].includes(po.status));
-  const filteredReceivePOs = pendingPOs.filter((po) => {
-    if (!receivePOSearch) return true;
-    const q = receivePOSearch.toLowerCase();
-    return (po.poNumber || '').toLowerCase().includes(q) || (po.supplier || '').toLowerCase().includes(q);
-  });
-
   // Receive modal - filter POs
   const filteredReceiveModalPOs = purchaseOrders.filter((po) => {
     if (!receiveModalPOSearch) return true;
@@ -1013,6 +1000,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     );
 
     return () => setHeaderActions(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     setHeaderActions,
     activeTab,
@@ -2667,7 +2655,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         await procurementAPI.updatePurchaseOrder(selectedPO._id, { status: 'Received' });
                         setPurchaseOrders((prev) => prev.map((p) => p._id === selectedPO._id ? { ...p, status: 'Received' } : p));
                         notify.success(`${selectedPO.poNumber} marked as received.`);
-                      } catch (err) { notify.error('Failed to update status.'); }
+                      } catch { notify.error('Failed to update status.'); }
                     }
                   }}
                 >

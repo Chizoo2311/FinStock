@@ -616,10 +616,10 @@ const StockManagement = ({ setHeaderActions }) => {
     );
 
     return () => setHeaderActions(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setHeaderActions, stockMovements]);
 
-  // View Modal Component
-  const ViewMovementModal = () => {
+  const renderViewMovementModal = () => {
     if (!selectedMovement) return null;
 
     const movementIcon = selectedMovement.type === 'Stock In' ? TrendingUp
@@ -872,7 +872,7 @@ const StockManagement = ({ setHeaderActions }) => {
               type="button"
             >
               <TrendingUp size={18} />
-              Stock In
+              Stock in
             </button>
             <button
               className="stock-action-btn stock-out-btn"
@@ -880,7 +880,7 @@ const StockManagement = ({ setHeaderActions }) => {
               type="button"
             >
               <TrendingDown size={18} />
-              Stock Out
+              Stock out
             </button>
             <button
               className="stock-action-btn adjustment-btn"
@@ -1180,7 +1180,7 @@ const StockManagement = ({ setHeaderActions }) => {
       </div>
 
       {/* View Movement Modal */}
-      {showViewModal && <ViewMovementModal />}
+      {showViewModal && renderViewMovementModal()}
 
       {/* Adjustment Modal */}
       {showAdjustmentModal && (

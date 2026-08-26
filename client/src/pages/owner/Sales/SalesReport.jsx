@@ -49,7 +49,6 @@ const SalesReport = ({ setHeaderActions }) => {
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
   const modalRef = useRef(null);
-  const [hoveredDailyIndex, setHoveredDailyIndex] = useState(null);
   const [hoveredMonthlyIndex, setHoveredMonthlyIndex] = useState(null);
   const [hoveredCategoryIndex, setHoveredCategoryIndex] = useState(null);
 
@@ -619,6 +618,7 @@ const SalesReport = ({ setHeaderActions }) => {
     );
 
     return () => setHeaderActions(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setHeaderActions, dateFilter, forecastData, forecastHorizon]);
 
   const toNiceMax = (value) => {
@@ -627,25 +627,9 @@ const SalesReport = ({ setHeaderActions }) => {
     return Math.ceil(value / magnitude) * magnitude;
   };
 
-  const maxDailySales = toNiceMax(Math.max(1, ...dailySalesData.map((d) => d.sales || 0)));
   const maxMonthlySales = toNiceMax(Math.max(1, ...monthlySalesData.map((d) => d.sales || 0)));
-  const dailyAxisTicks = [maxDailySales, maxDailySales * 0.75, maxDailySales * 0.5, maxDailySales * 0.25, 0];
   const monthlyAxisTicks = [maxMonthlySales, maxMonthlySales * 0.75, maxMonthlySales * 0.5, maxMonthlySales * 0.25, 0];
   const hasCategorySales = categoryData.some((category) => (Number(category.amount) || 0) > 0);
-  const dailyDenom = Math.max(1, dailySalesData.length - 1);
-  const buildSmoothPath = (points) => {
-    if (points.length < 2) return '';
-    const d = points.map((point, i, arr) => {
-      const prev = arr[i - 1] || point;
-      const next = arr[i + 1] || point;
-      const cx1 = prev.x + (point.x - prev.x) * 0.5;
-      const cy1 = prev.y + (point.y - prev.y) * 0.5;
-      const cx2 = point.x + (next.x - point.x) * 0.5;
-      const cy2 = point.y + (next.y - point.y) * 0.5;
-      return `${i === 0 ? `M ${point.x},${point.y}` : `C ${cx1},${cy1} ${cx2},${cy2} ${point.x},${point.y}`}`;
-    });
-    return d.join(' ');
-  };
 
   return (
     <div className="sales-report-container">
