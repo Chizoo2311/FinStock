@@ -1656,3 +1656,190 @@ input:checked + .slider:before {
   left: 16px;
   color: #6f8097;
 }
+
+/* Settings visual alignment with the inventory/sales module pages */
+.main-content:has(.settings-container) {
+  background: #f3f7fb;
+}
+
+.main-content:has(.settings-container) > .content {
+  background: #f3f7fb;
+}
+
+.settings-container {
+  width: 100%;
+  max-width: none;
+  padding: 0 0 32px;
+}
+
+.settings-hub {
+  color: #10213d;
+}
+
+.settings-hub-tabs {
+  margin: 0 0 30px;
+  padding: 0 22px;
+  background: transparent;
+  border-bottom: 1px solid #dce3ec;
+}
+
+.settings-hub-tabs button {
+  min-height: 54px;
+  padding: 0 20px;
+  gap: 9px;
+  color: #5f7189;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  border-bottom-width: 2px;
+}
+
+.settings-hub-tabs button:hover {
+  color: #10213d;
+  background: transparent;
+}
+
+.settings-hub-tabs button.active {
+  color: #10213d;
+  border-bottom-color: #f5b51b;
+}
+
+.settings-hub-tabs button svg {
+  color: #8a96a8;
+  width: 18px;
+  height: 18px;
+}
+
+.settings-hub-tabs button.active svg {
+  color: #f5b51b;
+}
+
+.settings-hub-body {
+  padding: 0 26px;
+}
+
+.settings-module-heading {
+  margin-bottom: 20px;
+}
+
+.settings-module-title-row {
+  gap: 14px;
+}
+
+.settings-module-title-row h2 {
+  color: #10213d;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.settings-module-icon {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+  border-radius: 50%;
+  background: #eef3f8;
+  border: 1px solid #dbe4ef;
+  color: #10213d;
+  box-shadow: 0 4px 12px rgba(15, 35, 64, 0.06);
+}
+
+.settings-module-heading p {
+  margin: 8px 0 0 54px;
+  color: #5f7189;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+/* System Activity toolbar typography aligned with Staff Accounts */
+.settings-activity-panel {
+  border-radius: 20px;
+  overflow: visible;
+}
+
+.settings-activity-toolbar {
+  min-height: 86px;
+  padding: 20px 24px;
+  gap: 18px;
+  background: #ffffff;
+  border-bottom: 1px solid #dbe3ef;
+}
+
+.settings-activity-heading {
+  gap: 12px;
+}
+
+.settings-activity-heading h3 {
+  color: #061b3a;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.settings-activity-heading span {
+  min-width: 42px;
+  height: 28px;
+  min-height: 0;
+  padding: 0 14px;
+  color: #244f80;
+  background: #eef2ff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-activity-filters {
+  align-items: center;
+  gap: 14px;
+}
+
+.settings-activity-filters .settings-search-control {
+  flex: 0 1 360px;
+  min-width: 240px;
+  max-width: 360px;
+}
+
+.settings-activity-dropdown {
+  width: 150px;
+  flex: 0 0 150px;
+}
+
+.settings-activity-dropdown-trigger,
+.settings-activity-filters .settings-hub-secondary-btn {
+  min-height: 44px;
+  height: 44px;
+  border: 2px solid #dbe4ef;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #071b39;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.settings-activity-dropdown.open .settings-activity-dropdown-trigger,
+.settings-activity-dropdown-trigger:focus-visible {
+  border-color: #b8c7da;
+  background: #ffffff;
+  color: #071b39;
+  box-shadow: 0 0 0 3px rgba(36, 79, 128, 0.08);
+}
+
+.settings-activity-dropdown-trigger svg {
+  color: #526783;
+}
+
+.settings-activity-dropdown-menu button {
+  color: #10213d;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.settings-activity-dropdown-menu button.selected {
+  font-weight: 500;
+}
+
+.settings-activity-filters .settings-hub-secondary-btn {
+  padding: 0 18px;
+}

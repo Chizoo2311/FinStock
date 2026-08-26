@@ -678,7 +678,7 @@ const PointOfSale = () => {
             <path d="M7 4V3C7 2.44772 7.44772 2 8 2H12C12.5523 2 13 2.44772 13 3V4" stroke="currentColor" strokeWidth="1.5" fill="none" />
             <line x1="3" y1="8" x2="17" y2="8" stroke="currentColor" strokeWidth="1.5" />
           </svg>
-          {isProcessingSale ? 'Processing...' : 'Complete Sale'}
+          {isProcessingSale ? 'Processing...' : 'Pay'}
         </button>
       </div>
 
