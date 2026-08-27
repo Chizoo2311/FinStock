@@ -26,7 +26,6 @@ import {
   FileText,
   Download,
   Lightbulb,
-  Calendar,
   Check,
   Eye,
   X
@@ -67,7 +66,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [lowStockSearchTerm, setLowStockSearchTerm] = useState('');
   const [movementSearchTerm, setMovementSearchTerm] = useState('');
   const [movementTypeFilter, setMovementTypeFilter] = useState('all');
-  const [dateFilter, setDateFilter] = useState('Last 30 Days');
+  const dateFilter = 'Last 30 Days';
   const [insightHorizon, setInsightHorizon] = useState('7');
   const [insightRefreshToken] = useState(0);
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
@@ -348,26 +347,17 @@ const InventoryReports = ({ setHeaderActions }) => {
     if (!setHeaderActions) return undefined;
 
     setHeaderActions(
-      <>
+      <div className="sales-header-actions">
         <button className="export-report-btn" type="button" onClick={downloadForecastReport}>
           <Upload size={18} />
           <span>Export</span>
         </button>
-        <div className="date-filter-dropdown inventory-report-header-filter">
-          <Calendar size={18} />
-          <select className="date-select" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)}>
-            <option>Last 7 Days</option>
-            <option>Last 30 Days</option>
-            <option>Last 90 Days</option>
-            <option>This Year</option>
-          </select>
-        </div>
-      </>
+      </div>
     );
 
     return () => setHeaderActions(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setHeaderActions, forecastData, insightHorizon, dateFilter]);
+  }, [setHeaderActions, forecastData, insightHorizon]);
 
   const normalizeForecast = (forecast) => {
     if (!forecast) return null;
@@ -775,12 +765,11 @@ const InventoryReports = ({ setHeaderActions }) => {
       </div>
 
       <div className="reports-table-wrapper">
-        <table className="reports-table">
+        <table className="reports-table stock-movements-report-table">
           <thead>
             <tr>
               <th>Date</th>
               <th>Product</th>
-              <th>SKU</th>
               <th>Type</th>
               <th>Quantity</th>
               <th>Reference</th>
@@ -795,9 +784,9 @@ const InventoryReports = ({ setHeaderActions }) => {
                   <td>
                     <div className="product-cell">
                       <span className="product-name">{movement.product}</span>
+                      <span className="sku-text">{movement.code || 'N/A'}</span>
                     </div>
                   </td>
-                  <td><span className="sku-text">{movement.code}</span></td>
                   <td>
                     <span className={`type-badge ${movement.type === 'Stock In' ? 'type-in' : 'type-out'}`}>
                       {movement.type}
@@ -814,7 +803,7 @@ const InventoryReports = ({ setHeaderActions }) => {
               ))
             ) : (
               <tr>
-                <td colSpan="7" className="reports-empty-cell">
+                <td colSpan="6" className="reports-empty-cell">
                   No stock movements match the current search and type filter.
                 </td>
               </tr>

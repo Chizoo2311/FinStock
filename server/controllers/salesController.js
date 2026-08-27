@@ -3,6 +3,8 @@ const crypto = require('crypto');
 const Sale = require('../models/Sale');
 const Product = require('../models/Product');
 const StockMovement = require('../models/StockMovement');
+const User = require('../models/User');
+const AuditLog = require('../models/AuditLog');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { sendEmail, isValidEmail } = require('../utils/mailer');
@@ -65,6 +67,148 @@ const invalidateSalesCache = async (userId) => {
   } catch (cacheError) {
     console.error('Sales cache invalidation error:', cacheError);
   }
+};
+
+const parseAuditDetails = (details) => {
+  if (!details) return {};
+  if (typeof details === 'object') return details;
+  try {
+    return JSON.parse(details);
+  } catch (error) {
+    return {};
+  }
+};
+
+const resolveActorNameFromLogs = async (logs) => {
+  const actorIds = Array.from(new Set(
+    (logs || [])
+      .map((log) => String(log?.actorId || '').trim().toLowerCase())
+      .filter(Boolean)
+  ));
+
+  if (!actorIds.length) {
+    return new Map();
+  }
+
+  const users = await User.find({
+    $or: [
+      { ownerEmailAddress: { $in: actorIds } },
+      { businessEmail: { $in: actorIds } }
+    ]
+  })
+    .select('fullName ownerEmailAddress businessEmail')
+    .lean();
+
+  const actorNameMap = new Map();
+  users.forEach((user) => {
+    const resolvedName = String(user?.fullName || '').trim();
+    const ownerEmail = String(user?.ownerEmailAddress || '').trim().toLowerCase();
+    const businessEmail = String(user?.businessEmail || '').trim().toLowerCase();
+
+    if (resolvedName && ownerEmail) actorNameMap.set(ownerEmail, resolvedName);
+    if (resolvedName && businessEmail) actorNameMap.set(businessEmail, resolvedName);
+  });
+
+  return actorNameMap;
+};
+
+const enrichSalesWithReturnActors = async (sales, ownerId) => {
+  const saleList = Array.isArray(sales) ? sales : [];
+  if (!saleList.length) return saleList;
+
+  const saleIds = saleList
+    .map((sale) => String(sale?._id || '').trim())
+    .filter(Boolean);
+
+  if (!saleIds.length) return saleList;
+
+  const auditLogs = await AuditLog.find({
+    ownerId: String(ownerId),
+    entity: 'Sale',
+    action: { $in: ['ReturnRequested', 'ReturnApproved', 'Return'] }
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const relevantLogs = auditLogs.filter((log) => {
+    const details = parseAuditDetails(log?.details);
+    const saleId = String(details?.saleId || details?.sale?._id || '').trim();
+    return saleIds.includes(saleId);
+  });
+
+  if (!relevantLogs.length) return saleList;
+
+  const actorNameMap = await resolveActorNameFromLogs(relevantLogs);
+  const saleActorMap = new Map();
+
+  relevantLogs.forEach((log) => {
+    const details = parseAuditDetails(log?.details);
+    const saleId = String(details?.saleId || details?.sale?._id || '').trim();
+    if (!saleId) return;
+
+    const existing = saleActorMap.get(saleId) || {};
+    const actorId = String(log?.actorId || '').trim().toLowerCase();
+    const actorLabel = String(actorNameMap.get(actorId) || log?.actor || log?.actorId || '').trim();
+
+    if (!actorLabel) return;
+
+    if (log.action === 'ReturnRequested' && !existing.returnRequestedBy) {
+      existing.returnRequestedBy = actorLabel;
+    }
+    if (log.action === 'ReturnApproved' && !existing.returnApprovedBy) {
+      existing.returnApprovedBy = actorLabel;
+    }
+    if (log.action === 'Return' && !existing.returnProcessedBy) {
+      existing.returnProcessedBy = actorLabel;
+    }
+
+    saleActorMap.set(saleId, existing);
+  });
+
+  return saleList.map((sale) => {
+    const saleId = String(sale?._id || '').trim();
+    const actorInfo = saleActorMap.get(saleId);
+    if (!actorInfo) return sale;
+
+    return {
+      ...sale,
+      returnRequestedBy: sale.returnRequestedBy || actorInfo.returnRequestedBy || '',
+      returnApprovedBy: sale.returnApprovedBy || actorInfo.returnApprovedBy || '',
+      returnProcessedBy: sale.returnProcessedBy || actorInfo.returnProcessedBy || ''
+    };
+  });
+};
+
+const getActorDisplayName = async (req) => {
+  const requestName = String(
+    req?.user?.fullName
+    || req?.user?.name
+    || req?.user?.ownerName
+    || ''
+  ).trim();
+  if (requestName) return requestName;
+
+  const requestEmail = String(
+    req?.user?.email
+    || req?.user?.ownerEmailAddress
+    || req?.user?.businessEmail
+    || ''
+  ).trim().toLowerCase();
+
+  try {
+    const actorId = req?.user?.id || req?.user?._id || null;
+    if (actorId) {
+      const actor = await User.findById(actorId).lean();
+      const actorName = String(actor?.fullName || '').trim();
+      if (actorName) return actorName;
+      const actorEmail = String(actor?.ownerEmailAddress || actor?.businessEmail || '').trim().toLowerCase();
+      if (actorEmail) return actorEmail;
+    }
+  } catch (error) {
+    console.error('Failed to resolve sales actor display name:', error);
+  }
+
+  return requestEmail || 'N/A';
 };
 
 const buildSale = (productsMap, items, payload, userId) => {
@@ -158,6 +302,9 @@ const normalizeSaleForHash = (sale) => {
     customerName: raw?.customerName || '',
     customerPhone: raw?.customerPhone || '',
     customerAddress: raw?.customerAddress || '',
+    returnRequestedBy: raw?.returnRequestedBy || '',
+    returnApprovedBy: raw?.returnApprovedBy || '',
+    returnProcessedBy: raw?.returnProcessedBy || '',
     paymentMethod: raw?.paymentMethod || '',
     status: raw?.status || '',
     returnReason: raw?.returnReason || '',
@@ -613,10 +760,12 @@ const getAllSales = async (req, res, next) => {
       .sort({ createdAt: -1 })
       .lean();
 
+    const enrichedSales = await enrichSalesWithReturnActors(sales, req.user.effectiveUserId);
+
     const responseData = {
       success: true,
-      sales,
-      count: sales.length
+      sales: enrichedSales,
+      count: enrichedSales.length
     };
 
     if (redisClient) {
@@ -829,6 +978,7 @@ const requestSaleReturn = async (req, res, next) => {
     }
 
     const { reason, replacementItems } = req.body || {};
+    const actorDisplayName = await getActorDisplayName(req);
     const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
     if (!sale) {
       return res.status(404).json({ message: 'Sale not found' });
@@ -840,6 +990,7 @@ const requestSaleReturn = async (req, res, next) => {
 
     sale.status = 'Pending';
     sale.returnReason = reason?.trim() || '';
+    sale.returnRequestedBy = actorDisplayName;
     
     // Store the selected replacement items
     if (Array.isArray(replacementItems) && replacementItems.length > 0) {
@@ -909,6 +1060,7 @@ const requestSaleReturn = async (req, res, next) => {
 // Step 2: approve a pending return and add stock back immediately
 const approveSaleReturn = async (req, res, next) => {
   let session;
+  let actorDisplayName = 'N/A';
   const { id } = req.params;
   try {
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -916,6 +1068,7 @@ const approveSaleReturn = async (req, res, next) => {
     }
 
     session = await mongoose.startSession();
+    actorDisplayName = await getActorDisplayName(req);
     let sale;
     await session.withTransaction(async () => {
       sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).session(session);
@@ -936,6 +1089,7 @@ const approveSaleReturn = async (req, res, next) => {
         sale.replacementValueDeducted = true;
       }
       sale.status = 'Approved';
+      sale.returnApprovedBy = actorDisplayName;
       sale.hash = computeSaleHash(sale);
       await sale.save({ session });
     });
@@ -995,6 +1149,7 @@ const approveSaleReturn = async (req, res, next) => {
           sale.replacementValueDeducted = true;
         }
         sale.status = 'Approved';
+        sale.returnApprovedBy = actorDisplayName;
         sale.hash = computeSaleHash(sale);
         await sale.save();
 
@@ -1040,6 +1195,7 @@ const approveSaleReturn = async (req, res, next) => {
 
 const processSaleReturn = async (req, res, next) => {
   let session;
+  let actorDisplayName = 'N/A';
   try {
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -1047,6 +1203,7 @@ const processSaleReturn = async (req, res, next) => {
     }
 
     const { reason, issuedReplacementItems } = req.body || {};
+    actorDisplayName = await getActorDisplayName(req);
 
     session = await mongoose.startSession();
     let sale;
@@ -1094,6 +1251,7 @@ const processSaleReturn = async (req, res, next) => {
       // latest reason provided in this completion call.
       sale.returnReason = (reason?.trim() || sale.returnReason || '');
       sale.returnedAt = sale.returnedAt || new Date();
+      sale.returnProcessedBy = actorDisplayName;
       sale.hash = computeSaleHash(sale);
       await sale.save({ session });
 
@@ -1177,6 +1335,7 @@ const processSaleReturn = async (req, res, next) => {
         sale.status = 'Returned';
         sale.returnReason = (req.body?.reason || sale.returnReason || '').trim();
         sale.returnedAt = sale.returnedAt || new Date();
+        sale.returnProcessedBy = actorDisplayName;
         sale.hash = computeSaleHash(sale);
         await sale.save();
 

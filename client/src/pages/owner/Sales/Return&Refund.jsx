@@ -41,6 +41,21 @@ const formatPeso = (value) => (
   `₱${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 );
 
+const formatReplacementCustomer = (value) => {
+  const customerName = String(value || '').trim();
+  return customerName || 'N/A';
+};
+
+const formatReplacementActor = (sale) => {
+  const actorName = String(
+    sale?.returnRequestedBy
+    || sale?.returnApprovedBy
+    || sale?.returnProcessedBy
+    || ''
+  ).trim();
+  return actorName || 'N/A';
+};
+
 const clampQuantity = (value, max) => Math.max(0, Math.min(value, max));
 const clampIssuedQuantity = (value, max) => Math.max(1, Math.min(value, max));
 
@@ -53,6 +68,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const [showNewReplacementModal, setShowNewReplacementModal] = useState(false);
   const [transactionId, setTransactionId] = useState('');
   const [replacementReason, setReplacementReason] = useState('');
+  const [customReplacementReason, setCustomReplacementReason] = useState('');
   const [additionalNotes, setAdditionalNotes] = useState('');
   const [selectedItems, setSelectedItems] = useState([]);
   const [transactionItems, setTransactionItems] = useState([]);
@@ -65,6 +81,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const [products, setProducts] = useState([]);
   const [issuedReplacementItems, setIssuedReplacementItems] = useState([]);
   const [replacementProductSearch, setReplacementProductSearch] = useState('');
+  const [showReplacementProducts, setShowReplacementProducts] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [showDateDD, setShowDateDD] = useState(false);
   const [showStatusDD, setShowStatusDD] = useState(false);
@@ -75,6 +92,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const statusDropdownRef = useRef(null);
   const reasonDropdownRef = useRef(null);
   const transactionDropdownRef = useRef(null);
+  const replacementProductsRef = useRef(null);
 
   const statusOptions = [
     { value: 'All Status', label: 'All Status' },
@@ -108,6 +126,9 @@ const ItemReplacement = ({ setHeaderActions }) => {
       }
       if (transactionDropdownRef.current && !transactionDropdownRef.current.contains(e.target)) {
         setShowTransactionDD(false);
+      }
+      if (replacementProductsRef.current && !replacementProductsRef.current.contains(e.target)) {
+        setShowReplacementProducts(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -210,8 +231,8 @@ const ItemReplacement = ({ setHeaderActions }) => {
       originalTransaction: originalCode,
       dateObj,
       date: dateObj ? dateObj.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '-',
-      customer: sale.customerName?.trim() || 'Walk-in',
-      processedBy: sale.returnedAt ? (sale.processedBy || 'System') : 'System',
+      customer: formatReplacementCustomer(sale.customerName),
+      processedBy: formatReplacementActor(sale),
       items: itemsToDisplay,
       issuedItems: Array.isArray(sale.issuedReplacementItems) ? sale.issuedReplacementItems : [],
       itemCount: itemsToDisplay.length,
@@ -316,12 +337,14 @@ const ItemReplacement = ({ setHeaderActions }) => {
     setSelectedReplacement(null);
     setIssuedReplacementItems([]);
     setReplacementProductSearch('');
+    setShowReplacementProducts(false);
   };
 
   const openNewReplacementModal = () => {
     setShowNewReplacementModal(true);
     setTransactionId('');
     setReplacementReason('');
+    setCustomReplacementReason('');
     setAdditionalNotes('');
     setTransactionSearch('');
     setShowTransactionDD(false);
@@ -367,7 +390,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
     const rawId = sale._id?.toString?.() || '';
     const shortId = rawId.slice(-4).toUpperCase();
     const txnCode = `TXN-${new Date(sale.createdAt).getFullYear()}-${shortId}`;
-    return `${txnCode} — ${sale.customerName || 'Walk-in'} (₱${Number(sale.total || 0).toLocaleString()})`;
+    return `${txnCode} — ${formatReplacementCustomer(sale.customerName)} (₱${Number(sale.total || 0).toLocaleString()})`;
   };
 
   // When transaction is selected, populate items
@@ -493,6 +516,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
       ];
     });
     setReplacementProductSearch('');
+    setShowReplacementProducts(false);
   };
 
   const updateIssuedReplacementQuantity = (productId, quantity) => {
@@ -524,6 +548,11 @@ const ItemReplacement = ({ setHeaderActions }) => {
       return;
     }
 
+    if (replacementReason === 'other' && !customReplacementReason.trim()) {
+      notify.warning('Please enter the replacement reason.');
+      return;
+    }
+
     if (transactionItems.length > 0 && selectedItems.length === 0) {
       notify.warning('Please select at least one item to replace');
       return;
@@ -541,14 +570,14 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
     const confirmed = await confirmAction(
       'Submit Replacement Request?',
-      `This will create a replacement request for ${sale.customerName || 'Walk-in'} (₱${Number(sale.total || 0).toLocaleString()}). Items: ${itemsSummary}. The replacement will be marked as Pending.`,
+      `This will create a replacement request for ${formatReplacementCustomer(sale.customerName)} (₱${Number(sale.total || 0).toLocaleString()}). Items: ${itemsSummary}. The replacement will be marked as Pending.`,
       'Yes, Submit',
       'warning'
     );
     if (!confirmed) return;
 
     const reasonText = replacementReason === 'other'
-      ? (additionalNotes || 'Other')
+      ? customReplacementReason.trim()
       : `${replacementReason}${additionalNotes ? ` - ${additionalNotes}` : ''}`;
 
     if (reasonText.length > MAX_REPLACEMENT_REASON_CHARS) {
@@ -692,45 +721,15 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
         {/* Tab Content */}
         <div className="tab-content">
-          {/* Search and Actions */}
-          <div className="return-toolbar">
-            <div className="return-toolbar-tabs">
-              <button
-                type="button"
-                className={`toolbar-tab-btn ${activeTab === 'all-replacements' ? 'active' : ''}`}
-                onClick={() => setActiveTab('all-replacements')}
-              >
-                <RotateCcw size={16} />
-                All Replacements
-              </button>
-              <button
-                type="button"
-                className={`toolbar-tab-btn ${activeTab === 'pending' ? 'active' : ''}`}
-                onClick={() => setActiveTab('pending')}
-              >
-                <Clock size={16} />
-                Pending
-              </button>
-              <button
-                type="button"
-                className={`toolbar-tab-btn ${activeTab === 'approved' ? 'active' : ''}`}
-                onClick={() => setActiveTab('approved')}
-              >
-                <CheckCircle size={16} />
-                Approved
-              </button>
-              <button
-                type="button"
-                className={`toolbar-tab-btn ${activeTab === 'completed' ? 'active' : ''}`}
-                onClick={() => setActiveTab('completed')}
-              >
-                <Package size={16} />
-                Completed
-              </button>
+          <div className="return-panel-header">
+            <div className="return-panel-title-wrap">
+              <RotateCcw size={20} />
+              <h2 className="return-panel-title">Item Replacements</h2>
+              <span className="return-panel-count">{filteredReplacements.length}</span>
             </div>
 
             {activeTab === 'all-replacements' && (
-              <>
+              <div className="return-panel-actions">
                 <div className="return-search-box">
                   <Search size={20} className="return-search-icon" />
                   <input
@@ -768,9 +767,46 @@ const ItemReplacement = ({ setHeaderActions }) => {
                     </div>
                   )}
                 </div>
-              </>
+              </div>
             )}
+          </div>
 
+          {/* Search and Actions */}
+          <div className="return-toolbar">
+            <div className="return-toolbar-tabs">
+              <button
+                type="button"
+                className={`toolbar-tab-btn ${activeTab === 'all-replacements' ? 'active' : ''}`}
+                onClick={() => setActiveTab('all-replacements')}
+              >
+                <RotateCcw size={16} />
+                All Replacements
+              </button>
+              <button
+                type="button"
+                className={`toolbar-tab-btn ${activeTab === 'pending' ? 'active' : ''}`}
+                onClick={() => setActiveTab('pending')}
+              >
+                <Clock size={16} />
+                Pending
+              </button>
+              <button
+                type="button"
+                className={`toolbar-tab-btn ${activeTab === 'approved' ? 'active' : ''}`}
+                onClick={() => setActiveTab('approved')}
+              >
+                <CheckCircle size={16} />
+                Approved
+              </button>
+              <button
+                type="button"
+                className={`toolbar-tab-btn ${activeTab === 'completed' ? 'active' : ''}`}
+                onClick={() => setActiveTab('completed')}
+              >
+                <Package size={16} />
+                Completed
+              </button>
+            </div>
           </div>
 
           {/* Returns Table */}
@@ -967,19 +1003,24 @@ const ItemReplacement = ({ setHeaderActions }) => {
                     Products to Give Customer
                     <span className="rd-items-badge">{issuedReplacementItems.length}</span>
                   </h3>
-                  <div style={{ display: 'grid', gap: '10px' }}>
+                  <div style={{ display: 'grid', gap: '10px' }} ref={replacementProductsRef}>
                     {isApprovedReplacement && (
                       <input
                         type="text"
                         className="po-product-search"
                         placeholder="Search replacement product by name, SKU, or category..."
                         value={replacementProductSearch}
-                        onChange={(e) => setReplacementProductSearch(sanitizeSearchInput(e.target.value))}
+                        onFocus={() => setShowReplacementProducts(true)}
+                        onClick={() => setShowReplacementProducts(true)}
+                        onChange={(e) => {
+                          setReplacementProductSearch(sanitizeSearchInput(e.target.value));
+                          setShowReplacementProducts(true);
+                        }}
                         maxLength={SEARCH_MAX_LENGTH}
                         style={{ width: '100%' }}
                       />
                     )}
-                    {isApprovedReplacement && replacementProductSearch && (
+                    {isApprovedReplacement && showReplacementProducts && (
                       <div style={{
                         border: '1px solid #e5e7eb',
                         borderRadius: '8px',
@@ -1056,27 +1097,27 @@ const ItemReplacement = ({ setHeaderActions }) => {
                               </span>
                             </div>
                             {isApprovedReplacement ? (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                               <button
                                 type="button"
                                 onClick={() => updateIssuedReplacementQuantity(item.productId, item.quantity - 1)}
                                 disabled={item.quantity <= 1}
                                 aria-label="Decrease replacement quantity"
                                 style={{
-                                  width: '32px',
-                                  height: '32px',
+                                  width: '24px',
+                                  height: '24px',
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   border: '1px solid #d1d5db',
-                                  borderRadius: '6px',
+                                  borderRadius: '5px',
                                   backgroundColor: item.quantity <= 1 ? '#f3f4f6' : '#ffffff',
                                   color: item.quantity <= 1 ? '#9ca3af' : '#111827',
                                   cursor: item.quantity <= 1 ? 'not-allowed' : 'pointer',
                                   padding: 0
                                 }}
                               >
-                                <Minus size={14} />
+                                <Minus size={12} />
                               </button>
                               <input
                                 type="number"
@@ -1085,14 +1126,19 @@ const ItemReplacement = ({ setHeaderActions }) => {
                                 value={item.quantity}
                                 onChange={(e) => updateIssuedReplacementQuantity(item.productId, parseInt(e.target.value, 10) || 1)}
                                 style={{
-                                  width: '58px',
-                                  height: '32px',
-                                  padding: '6px 8px',
+                                  width: '42px',
+                                  height: '24px',
+                                  padding: '2px 4px',
                                   border: '1px solid #d1d5db',
-                                  borderRadius: '6px',
+                                  borderRadius: '5px',
                                   textAlign: 'center',
-                                  fontSize: '14px',
-                                  fontWeight: 500
+                                  fontSize: '12px',
+                                  fontWeight: 400,
+                                  lineHeight: 1,
+                                  outline: 'none',
+                                  boxShadow: 'none',
+                                  backgroundColor: '#ffffff',
+                                  color: '#111827'
                                 }}
                               />
                               <button
@@ -1101,40 +1147,40 @@ const ItemReplacement = ({ setHeaderActions }) => {
                                 disabled={item.quantity >= item.stock}
                                 aria-label="Increase replacement quantity"
                                 style={{
-                                  width: '32px',
-                                  height: '32px',
+                                  width: '24px',
+                                  height: '24px',
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   border: '1px solid #d1d5db',
-                                  borderRadius: '6px',
+                                  borderRadius: '5px',
                                   backgroundColor: item.quantity >= item.stock ? '#f3f4f6' : '#ffffff',
                                   color: item.quantity >= item.stock ? '#9ca3af' : '#111827',
                                   cursor: item.quantity >= item.stock ? 'not-allowed' : 'pointer',
                                   padding: 0
                                 }}
                               >
-                                <Plus size={14} />
+                                <Plus size={12} />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => removeIssuedReplacementProduct(item.productId)}
                                 aria-label="Remove replacement product"
                                 style={{
-                                  width: '28px',
-                                  height: '28px',
+                                  width: '24px',
+                                  height: '24px',
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   border: '1px solid #fecaca',
-                                  borderRadius: '4px',
+                                  borderRadius: '5px',
                                   backgroundColor: '#fff1f2',
                                   color: '#b91c1c',
                                   cursor: 'pointer',
                                   padding: 0
                                 }}
                               >
-                                <X size={14} />
+                                <X size={12} />
                               </button>
                               </div>
                             ) : (
@@ -1351,7 +1397,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
                                   <span style={{ fontWeight: 600 }}>{txnCode}</span>
                                   <span style={{ fontSize: '12px', opacity: 0.7 }}>
-                                    {sale.customerName || 'Walk-in'} — ₱{Number(sale.total || 0).toLocaleString()}
+                                    {formatReplacementCustomer(sale.customerName)} — ₱{Number(sale.total || 0).toLocaleString()}
                                   </span>
                                 </div>
                               </button>
@@ -1432,50 +1478,60 @@ const ItemReplacement = ({ setHeaderActions }) => {
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                           <label style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>Qty:</label>
-                          <div style={{ display: 'flex', alignItems: 'stretch' }}>
+                          <div style={{ display: 'flex', alignItems: 'center' }}>
                             <input
-                              type="number"
-                              min="0"
-                              max={getQuantityValue(item.quantity)}
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
                               value={itemQuantities[idx] === '' ? '' : getQuantityValue(itemQuantities[idx], getQuantityValue(item.quantity))}
-                              onChange={(e) => handleQuantityChange(idx, e.target.value)}
+                              onChange={(e) => {
+                                const rawValue = e.target.value.replace(/[^\d]/g, '');
+                                handleQuantityChange(idx, rawValue);
+                              }}
                               onBlur={() => handleQuantityBlur(idx)}
                               disabled={!selectedItems.includes(idx)}
                               style={{
-                                width: '52px',
-                                padding: '6px',
-                                border: '1px solid #111827',
+                                width: '36px',
+                                height: '24px',
+                                padding: '0 2px',
+                                border: '1px solid #cbd5e1',
                                 borderRight: 'none',
-                                borderRadius: '4px 0 0 4px',
-                                fontSize: '14px',
+                                borderRadius: '6px 0 0 6px',
+                                fontSize: '13px',
+                                fontWeight: 400,
                                 textAlign: 'center',
+                                lineHeight: '24px',
                                 cursor: selectedItems.includes(idx) ? 'text' : 'not-allowed',
                                 opacity: selectedItems.includes(idx) ? 1 : 0.6,
-                                backgroundColor: selectedItems.includes(idx) ? '#ffffff' : '#f3f4f6'
+                                backgroundColor: selectedItems.includes(idx) ? '#ffffff' : '#f3f4f6',
+                                color: '#111827',
+                                outline: 'none',
+                                boxShadow: 'none',
+                                boxSizing: 'border-box'
                               }}
                             />
-                            <div style={{ display: 'flex', flexDirection: 'column', width: '24px' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', width: '22px', height: '24px' }}>
                               <button
                                 type="button"
                                 onClick={() => adjustQuantity(idx, 1)}
                                 disabled={!selectedItems.includes(idx)}
                                 aria-label="Increase quantity"
                                 style={{
-                                  height: '16px',
+                                  height: '12px',
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  border: '1px solid #111827',
+                                  border: '1px solid #cbd5e1',
                                   borderBottom: 'none',
-                                  borderRadius: '0 4px 0 0',
+                                  borderRadius: '0 6px 0 0',
                                   backgroundColor: selectedItems.includes(idx) ? '#f9fafb' : '#f3f4f6',
-                                  color: '#111827',
+                                  color: '#64748b',
                                   cursor: selectedItems.includes(idx) ? 'pointer' : 'not-allowed',
                                   opacity: selectedItems.includes(idx) ? 1 : 0.6,
                                   padding: 0
                                 }}
                               >
-                                <ChevronUp size={13} />
+                                <ChevronUp size={11} />
                               </button>
                               <button
                                 type="button"
@@ -1483,24 +1539,26 @@ const ItemReplacement = ({ setHeaderActions }) => {
                                 disabled={!selectedItems.includes(idx)}
                                 aria-label="Decrease quantity"
                                 style={{
-                                  height: '16px',
+                                  height: '12px',
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  border: '1px solid #111827',
-                                  borderRadius: '0 0 4px 0',
+                                  border: '1px solid #cbd5e1',
+                                  borderRadius: '0 0 6px 0',
                                   backgroundColor: selectedItems.includes(idx) ? '#f9fafb' : '#f3f4f6',
-                                  color: '#111827',
+                                  color: '#64748b',
                                   cursor: selectedItems.includes(idx) ? 'pointer' : 'not-allowed',
                                   opacity: selectedItems.includes(idx) ? 1 : 0.6,
                                   padding: 0
                                 }}
                               >
-                                <ChevronDown size={13} />
+                                <ChevronDown size={11} />
                               </button>
                             </div>
                           </div>
-                          <span style={{ fontSize: '11px', color: '#9ca3af', whiteSpace: 'nowrap' }}>/ {getQuantityValue(item.quantity)}</span>
+                          <span style={{ fontSize: '12px', color: '#94a3b8', whiteSpace: 'nowrap', minWidth: '22px' }}>
+                            / {getQuantityValue(item.quantity)}
+                          </span>
                         </div>
                       </div>
                     ))}
@@ -1545,6 +1603,23 @@ const ItemReplacement = ({ setHeaderActions }) => {
                   )}
                 </div>
               </div>
+
+              {replacementReason === 'other' && (
+                <div className="um-form-group">
+                  <label className="um-form-label">Enter Replacement Reason <span className="um-required">*</span></label>
+                  <textarea
+                    className="um-form-textarea"
+                    rows="3"
+                    placeholder="Describe the replacement reason..."
+                    value={customReplacementReason}
+                    maxLength={MAX_REPLACEMENT_REASON_CHARS}
+                    onChange={(e) => setCustomReplacementReason(e.target.value.slice(0, MAX_REPLACEMENT_REASON_CHARS))}
+                  />
+                  <div style={{ marginTop: '6px', fontSize: '12px', color: '#6b7280', textAlign: 'right' }}>
+                    {customReplacementReason.length}/{MAX_REPLACEMENT_REASON_CHARS}
+                  </div>
+                </div>
+              )}
 
               {/* Additional Notes */}
               <div className="um-form-group">

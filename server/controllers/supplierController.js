@@ -59,6 +59,7 @@ const findDuplicateSupplier = async ({ userId, email, phone, excludeId }) => {
 
   const filter = {
     userId,
+    archived: { $ne: true },
     $or: orConditions
   };
 
@@ -73,7 +74,7 @@ const findDuplicateSupplier = async ({ userId, email, phone, excludeId }) => {
 const getAllSuppliers = async (req, res, next) => {
   try {
     const { status, search } = req.query;
-    const filter = { userId: req.user.effectiveUserId };
+    const filter = { userId: req.user.effectiveUserId, archived: { $ne: true } };
 
     if (status && status !== 'all') {
       filter.status = status;
@@ -101,6 +102,26 @@ const getAllSuppliers = async (req, res, next) => {
   }
 };
 
+// Get archived suppliers
+const getArchivedSuppliers = async (req, res, next) => {
+  try {
+    const suppliers = await Supplier.find({
+      userId: req.user.effectiveUserId,
+      archived: true
+    })
+      .sort({ archivedAt: -1, updatedAt: -1 })
+      .lean();
+
+    res.json({
+      success: true,
+      suppliers,
+      count: suppliers.length
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Get single supplier
 const getSupplier = async (req, res, next) => {
   try {
@@ -112,7 +133,8 @@ const getSupplier = async (req, res, next) => {
 
     const supplier = await Supplier.findOne({
       _id: id,
-      userId: req.user.effectiveUserId
+      userId: req.user.effectiveUserId,
+      archived: { $ne: true }
     });
 
     if (!supplier) {
@@ -240,7 +262,8 @@ const updateSupplier = async (req, res, next) => {
 
     const supplier = await Supplier.findOne({
       _id: id,
-      userId: req.user.effectiveUserId
+      userId: req.user.effectiveUserId,
+      archived: { $ne: true }
     });
 
     if (!supplier) {
@@ -373,7 +396,8 @@ const updateSupplierStatus = async (req, res, next) => {
 
     const supplier = await Supplier.findOne({
       _id: id,
-      userId: req.user.effectiveUserId
+      userId: req.user.effectiveUserId,
+      archived: { $ne: true }
     });
 
     if (!supplier) {
@@ -403,6 +427,102 @@ const updateSupplierStatus = async (req, res, next) => {
       success: true,
       message: 'Supplier status updated successfully',
       supplier: updatedSupplier
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Archive supplier
+const archiveSupplier = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid supplier ID' });
+    }
+
+    const supplier = await Supplier.findOneAndUpdate(
+      {
+        _id: id,
+        userId: req.user.effectiveUserId,
+        archived: { $ne: true }
+      },
+      {
+        archived: true,
+        archivedAt: new Date(),
+        archivedBy: req.user?.fullName || req.user?.email || req.user?.id || 'Unknown user'
+      },
+      { new: true }
+    );
+
+    if (!supplier) {
+      return res.status(404).json({ message: 'Supplier not found' });
+    }
+
+    await safeAuditLog({
+      req,
+      entity: 'Supplier',
+      action: 'Archive',
+      details: { supplier }
+    });
+    logSuspicious(req, 'sensitive_action', 'supplier_archive', {
+      entityId: supplier._id?.toString?.() || null,
+      company: supplier.company
+    });
+
+    res.json({
+      success: true,
+      message: 'Supplier archived successfully',
+      supplier
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Restore archived supplier
+const restoreSupplier = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid supplier ID' });
+    }
+
+    const supplier = await Supplier.findOneAndUpdate(
+      {
+        _id: id,
+        userId: req.user.effectiveUserId,
+        archived: true
+      },
+      {
+        archived: false,
+        archivedAt: null,
+        archivedBy: ''
+      },
+      { new: true }
+    );
+
+    if (!supplier) {
+      return res.status(404).json({ message: 'Archived supplier not found' });
+    }
+
+    await safeAuditLog({
+      req,
+      entity: 'Supplier',
+      action: 'Restore',
+      details: { supplier }
+    });
+    logSuspicious(req, 'sensitive_action', 'supplier_restore', {
+      entityId: supplier._id?.toString?.() || null,
+      company: supplier.company
+    });
+
+    res.json({
+      success: true,
+      message: 'Supplier restored successfully',
+      supplier
     });
   } catch (error) {
     next(error);
@@ -449,9 +569,12 @@ const deleteSupplier = async (req, res, next) => {
 
 module.exports = {
   getAllSuppliers,
+  getArchivedSuppliers,
   getSupplier,
   createSupplier,
   updateSupplier,
   updateSupplierStatus,
+  archiveSupplier,
+  restoreSupplier,
   deleteSupplier
 };

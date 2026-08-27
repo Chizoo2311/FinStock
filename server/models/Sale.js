@@ -117,6 +117,18 @@ const saleSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  returnRequestedBy: {
+    type: String,
+    default: ''
+  },
+  returnApprovedBy: {
+    type: String,
+    default: ''
+  },
+  returnProcessedBy: {
+    type: String,
+    default: ''
+  },
   returnStockAppliedAt: {
     type: Date,
     default: null

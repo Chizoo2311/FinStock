@@ -1739,11 +1739,64 @@
   overflow: visible;
 }
 
+.return-refund-container .return-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #dbe4ef;
+  background: #ffffff;
+  border-radius: 20px 20px 0 0;
+}
+
+.return-refund-container .return-panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #334155;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.return-refund-container .return-panel-title {
+  margin: 0;
+  color: #071a38;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.return-refund-container .return-panel-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #1e3a8a;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.return-refund-container .return-panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
 .return-refund-container .return-toolbar {
   margin: 0;
   padding: 18px 24px;
   border-bottom: 1px solid #dbe4ef;
-  border-radius: 20px 20px 0 0;
+  border-radius: 0;
 }
 
 .return-refund-container .return-search-input {
@@ -1776,4 +1829,82 @@
   font-weight: 600 !important;
   line-height: 1 !important;
   letter-spacing: 0 !important;
+}
+
+/* Product Catalog-sized search field */
+.return-refund-container .return-search-box {
+  flex: 0 1 240px !important;
+  min-width: 220px !important;
+  max-width: 260px !important;
+}
+
+@media (max-width: 1100px) {
+  .return-refund-container .return-panel-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .return-refund-container .return-panel-actions {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .return-refund-container .return-panel-actions .return-search-box {
+    max-width: none !important;
+  }
+}
+
+/* Final consistent segmented tabs */
+.return-refund-container .return-toolbar-tabs,
+.return-refund-container .report-tabs {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  padding: 4px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #eef3f8 !important;
+  box-shadow: inset 0 0 0 1px rgba(219, 228, 239, 0.8) !important;
+  overflow-x: auto !important;
+  white-space: nowrap !important;
+}
+
+.return-refund-container :is(.toolbar-tab-btn, .tab-btn),
+.return-refund-container :is(.toolbar-tab-btn, .tab-btn):is(:hover, :focus, :focus-visible, :active) {
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 18px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #53657d !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  transform: none !important;
+}
+
+.return-refund-container :is(.toolbar-tab-btn, .tab-btn).active,
+.return-refund-container :is(.toolbar-tab-btn, .tab-btn).active:is(:hover, :focus, :focus-visible, :active) {
+  background: #ffffff !important;
+  color: #071b39 !important;
+  box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
+}
+
+/* Item Replacements header actions should be oblong like other modules */
+.main-content:has(.return-refund-container) :is(.sales-header-action, .sales-header-filter),
+.main-content:has(.return-refund-container) :is(.sales-header-action, .sales-header-filter):is(:hover, :focus, :focus-visible, :active) {
+  min-height: 44px !important;
+  padding: 0 20px !important;
+  border-radius: 999px !important;
+  box-sizing: border-box !important;
+}
+
+.main-content:has(.return-refund-container) .sales-header-filter {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
 }

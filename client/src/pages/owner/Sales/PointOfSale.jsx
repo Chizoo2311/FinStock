@@ -584,6 +584,15 @@ const PointOfSale = () => {
           <h2>Current Order</h2>
           <div className="cart-header-actions">
             <span className="cart-badge">{cart.length} items</span>
+            {cart.length > 0 && (
+              <button
+                type="button"
+                className="clear-selected-btn"
+                onClick={clearCart}
+              >
+                Clear Selected
+              </button>
+            )}
             <button
               type="button"
               className="full-view-btn"
@@ -745,7 +754,7 @@ const PointOfSale = () => {
                 onClick={submitCompletedSale}
                 disabled={isProcessingSale}
               >
-                {isProcessingSale ? 'Processing...' : 'Complete Sale'}
+                {isProcessingSale ? 'Processing...' : 'Complete Payment'}
               </button>
             </div>
           </div>
@@ -799,9 +808,11 @@ const PointOfSale = () => {
               </div>
 
               <div className="pos-payment-section pos-customer-section">
-                <div className="pos-section-heading">Customer Details</div>
+                <div className="pos-section-heading">
+                  Customer Details <span className="pos-section-note">(Optional)</span>
+                </div>
 
-                <label className="pos-label">Customer Name (Optional)</label>
+                <label className="pos-label">Customer Name</label>
                 <div className="pos-input-with-icon pos-customer-input">
                   <input
                     type="text"
@@ -814,7 +825,7 @@ const PointOfSale = () => {
                   <User size={16} />
                 </div>
 
-                <label className="pos-label">Contact Number (Optional)</label>
+                <label className="pos-label">Contact Number</label>
                 <div className="pos-input-with-icon pos-customer-input">
                   <input
                     type="tel"
@@ -829,7 +840,7 @@ const PointOfSale = () => {
                   <Phone size={16} />
                 </div>
 
-                <label className="pos-label">Delivery Address (Optional)</label>
+                <label className="pos-label">Delivery Address</label>
                 <div className="pos-input-with-icon pos-customer-input">
                   <input
                     type="text"
@@ -842,7 +853,7 @@ const PointOfSale = () => {
                   <MapPin size={16} />
                 </div>
 
-                <label className="pos-label">Customer Email (Optional)</label>
+                <label className="pos-label">Customer Email</label>
                 <div className="pos-input-with-icon pos-customer-input">
                   <input
                     type="email"
@@ -972,7 +983,7 @@ const PointOfSale = () => {
                 <div className="receipt-inline-divider" />
                 <div className="receipt-row">
                   <span>Customer Name</span>
-                  <span>{completedSale.customerName || 'Walk-in Customer'}</span>
+                  <span>{completedSale.customerName || ''}</span>
                 </div>
                 {(completedSale.customerPhone || receiptMeta.customerPhone) && (
                   <div className="receipt-row">

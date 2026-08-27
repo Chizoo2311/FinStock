@@ -42,6 +42,9 @@ const supplierUpdateSchema = z.object({
 // GET all suppliers
 router.get('/', validateQuery(listQuerySchema), supplierController.getAllSuppliers);
 
+// GET archived suppliers
+router.get('/archived', supplierController.getArchivedSuppliers);
+
 // GET single supplier
 router.get('/:id', validateParams(objectIdParam), supplierController.getSupplier);
 
@@ -53,6 +56,12 @@ router.put('/:id', validateParams(objectIdParam), validateBody(supplierUpdateSch
 
 // UPDATE supplier status
 router.patch('/:id/status', validateParams(objectIdParam), validateBody(supplierUpdateSchema), supplierController.updateSupplierStatus);
+
+// ARCHIVE supplier
+router.patch('/:id/archive', validateParams(objectIdParam), supplierController.archiveSupplier);
+
+// RESTORE supplier
+router.patch('/:id/restore', validateParams(objectIdParam), supplierController.restoreSupplier);
 
 // DELETE supplier
 router.delete('/:id', validateParams(objectIdParam), supplierController.deleteSupplier);

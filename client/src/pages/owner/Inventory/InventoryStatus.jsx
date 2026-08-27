@@ -68,22 +68,44 @@ const InventoryStatus = ({ setHeaderActions }) => {
       }));
 
       setProducts(mapped);
+      const productLookup = new Map();
+      mapped.forEach((product) => {
+        [
+          product.sku,
+          product.productId,
+          product.productName,
+          product._id
+        ].forEach((key) => {
+          const normalizedKey = String(key || '').trim().toLowerCase();
+          if (normalizedKey) productLookup.set(normalizedKey, product);
+        });
+      });
+
       // Build replacement history from sales
       const replacements = (salesData || []).flatMap((sale) => {
         const replacedItems = sale.replacementItems || [];
-        return replacedItems.map((item) => ({
-          id: `${sale._id}-${item.sku}`,
-          saleId: sale._id,
-          date: sale.createdAt || sale.date || new Date(),
-          originalProductId: item.sku || '',
-          originalProductName: item.name || '',
-          replacementQuantity: item.quantity || 0,
-          replacementValue: item.total || 0,
-          replacementStatus: sale.issuedReplacementItems?.some(ir => ir.sku === item.sku) ? 'Issued' : 'Pending',
-          customerName: sale.customerName || 'Unknown',
-          category: 'Other',
-          returnReason: sale.returnReason || '-',
-        }));
+        return replacedItems.map((item) => {
+          const matchedProduct = [
+            item.sku,
+            item.productId,
+            item._id,
+            item.name
+          ].map((key) => productLookup.get(String(key || '').trim().toLowerCase())).find(Boolean);
+
+          return {
+            id: `${sale._id}-${item.sku || item.productId || item.name}`,
+            saleId: sale._id,
+            date: sale.createdAt || sale.date || new Date(),
+            originalProductId: item.sku || matchedProduct?.productId || '',
+            originalProductName: item.name || matchedProduct?.productName || '',
+            replacementQuantity: item.quantity || 0,
+            replacementValue: item.total || 0,
+            replacementStatus: sale.issuedReplacementItems?.some(ir => ir.sku === item.sku) ? 'Issued' : 'Pending',
+            customerName: sale.customerName || 'Unknown',
+            category: item.category || matchedProduct?.category || 'Other',
+            returnReason: sale.returnReason || '-',
+          };
+        });
       });
       setReplacementHistory(replacements);
     } catch (error) {
@@ -114,7 +136,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const getStockStatus = (quantity, reorderPoint = 26, maxLevel = 1000) => {
     if (quantity === 0) return 'Out of Stock';
     if (quantity <= reorderPoint) return 'Low Stock';
-    if (quantity > maxLevel) return 'Overstocked';
     return 'In Stock';
   };
 
@@ -273,8 +294,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
         return 'status-low-stock';
       case 'Out of Stock':
         return 'status-out-of-stock';
-      case 'Overstocked':
-        return 'status-overstocked';
       default:
         return 'status-in-stock';
     }
@@ -317,7 +336,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
       switch (s) {
         case 'Low Stock': return { bg: '#fef3c7', text: '#92400e', bar: 'linear-gradient(90deg, #f59e0b, #fbbf24)' };
         case 'Out of Stock': return { bg: '#fee2e2', text: '#991b1b', bar: 'linear-gradient(90deg, #ef4444, #f87171)' };
-        case 'Overstocked': return { bg: '#dbeafe', text: '#1e40af', bar: 'linear-gradient(90deg, #3b82f6, #60a5fa)' };
         default: return { bg: '#dcfce7', text: '#166534', bar: 'linear-gradient(90deg, #10b981, #34d399)' };
       }
     };
@@ -354,7 +372,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
               <span className="is-vd-badge" style={{ background: statusColor.bg, color: statusColor.text }}>
                 {status === 'Low Stock' && <AlertTriangle size={14} />}
                 {status === 'Out of Stock' && <PackageX size={14} />}
-                {status === 'Overstocked' && <TrendingUp size={14} />}
                 {status === 'In Stock' && <Check size={14} />}
                 {status}
               </span>
@@ -568,43 +585,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
             <h2 className="inventory-table-title">Inventory Status</h2>
             <span className="section-count-badge">{activeRecords.length}</span>
           </div>
-        </div>
 
-        {/* TABS INSIDE TABLE */}
-        <div className="inventory-controls-bar">
-          {/* Left: Tabs */}
-          <div className="inventory-tabs">
-            <button
-              className={`inventory-tab ${activeTab === 'All Stock' ? 'active' : ''}`}
-              onClick={() => setActiveTab('All Stock')}
-            >
-              <Package size={16} />
-              All Stock
-            </button>
-            <button
-              className={`inventory-tab ${activeTab === 'Low Stock' ? 'active' : ''}`}
-              onClick={() => setActiveTab('Low Stock')}
-            >
-              <AlertTriangle size={16} />
-              Low Stock
-            </button>
-            <button
-              className={`inventory-tab ${activeTab === 'Out of Stock' ? 'active' : ''}`}
-              onClick={() => setActiveTab('Out of Stock')}
-            >
-              <PackageX size={16} />
-              Out of Stock
-            </button>
-            <button
-              className={`inventory-tab ${activeTab === 'Item Replacement History' ? 'active' : ''}`}
-              onClick={() => setActiveTab('Item Replacement History')}
-            >
-              <Repeat size={16} />
-              Item Replacement History
-            </button>
-          </div>
-
-          {/* Right: Search and Filters */}
           <div className="search-filter-section">
             <div className="search-box1">
               <Search className="search-icon" size={18} />
@@ -655,8 +636,41 @@ const InventoryStatus = ({ setHeaderActions }) => {
                 )}
               </div>
             </div>
+          </div>
+        </div>
 
-            
+        {/* TABS INSIDE TABLE */}
+        <div className="inventory-controls-bar">
+          {/* Left: Tabs */}
+          <div className="inventory-tabs">
+            <button
+              className={`inventory-tab ${activeTab === 'All Stock' ? 'active' : ''}`}
+              onClick={() => setActiveTab('All Stock')}
+            >
+              <Package size={16} />
+              All Stock
+            </button>
+            <button
+              className={`inventory-tab ${activeTab === 'Low Stock' ? 'active' : ''}`}
+              onClick={() => setActiveTab('Low Stock')}
+            >
+              <AlertTriangle size={16} />
+              Low Stock
+            </button>
+            <button
+              className={`inventory-tab ${activeTab === 'Out of Stock' ? 'active' : ''}`}
+              onClick={() => setActiveTab('Out of Stock')}
+            >
+              <PackageX size={16} />
+              Out of Stock
+            </button>
+            <button
+              className={`inventory-tab ${activeTab === 'Item Replacement History' ? 'active' : ''}`}
+              onClick={() => setActiveTab('Item Replacement History')}
+            >
+              <Repeat size={16} />
+              Item Replacement History
+            </button>
           </div>
         </div>
 
@@ -671,7 +685,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
               {isReplacementTab ? (
                 <tr>
                   <th>Date</th>
-                  <th>Original SKU</th>
                   <th>Original Product</th>
                   <th>Category</th>
                   <th>Replacement Qty</th>
@@ -694,8 +707,12 @@ const InventoryStatus = ({ setHeaderActions }) => {
                 filteredReplacementEntries.map((entry) => (
                   <tr key={entry.id}>
                     <td className="replacement-date-cell">{formatHistoryDate(entry.date)}</td>
-                    <td className="replacement-sku-cell"><span className="sku-text">{entry.originalProductId}</span></td>
-                    <td className="replacement-product-cell"><span className="product-name">{entry.originalProductName}</span></td>
+                    <td className="replacement-product-cell">
+                      <div className="is-product-cell">
+                        <span className="product-name">{entry.originalProductName}</span>
+                        <span className="product-sku-pill">{entry.originalProductId || 'N/A'}</span>
+                      </div>
+                    </td>
                     <td className="replacement-category-cell"><span className="category-text">{entry.category || 'N/A'}</span></td>
                     <td className="replacement-qty-cell"><span className="quantity-text">{entry.replacementQuantity}</span></td>
                     <td className="replacement-value-cell">
@@ -845,12 +862,14 @@ const InventoryStatus = ({ setHeaderActions }) => {
             filteredReplacementEntries.map((entry) => (
               <div key={entry.id} className="mobile-inventory-card mobile-replacement-card">
                 <div className="mobile-card-header">
-                  <span className="mobile-card-sku">{entry.originalProductId}</span>
                   <span className={`replacement-status-badge status-${entry.replacementStatus.toLowerCase()}`}>
                     {entry.replacementStatus}
                   </span>
                 </div>
-                <h3 className="mobile-product-name">{entry.originalProductName}</h3>
+                <div className="is-product-cell">
+                  <h3 className="mobile-product-name">{entry.originalProductName}</h3>
+                  <span className="product-sku-pill">{entry.originalProductId || 'N/A'}</span>
+                </div>
                 <p className="mobile-product-category">{entry.category || 'N/A'}</p>
                 <div className="mobile-inventory-details">
                   <div className="mobile-detail-row">

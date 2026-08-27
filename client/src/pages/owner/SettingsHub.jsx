@@ -26,7 +26,7 @@ import {
   UserRound,
   X
 } from 'lucide-react';
-import { auditLogAPI, authAPI, productAPI, userAPI } from '../../services/api';
+import { auditLogAPI, authAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
 import { confirmAction, notify } from '../../services/notify';
 
 const SETTINGS_TABS = [
@@ -224,6 +224,7 @@ const SettingsHub = ({
   const canViewArchive = hasSettingsPermission('settingsArchive');
   const canRestoreProducts = isOwner || Boolean(userPermissions.productCatalog);
   const canRestoreUsers = isOwner || Boolean(userPermissions.userManagement);
+  const canRestoreSuppliers = isOwner || Boolean(userPermissions.supplyProcurement);
 
   useEffect(() => {
     let mounted = true;
@@ -310,14 +311,16 @@ const SettingsHub = ({
       try {
         setArchiveLoading(true);
         setArchiveError('');
-        const [products, users] = await Promise.all([
+        const [products, users, suppliers] = await Promise.all([
           canRestoreProducts ? productAPI.getArchived() : Promise.resolve([]),
-          canRestoreUsers ? userAPI.getArchived() : Promise.resolve([])
+          canRestoreUsers ? userAPI.getArchived() : Promise.resolve([]),
+          canRestoreSuppliers ? supplierAPI.getArchived() : Promise.resolve([])
         ]);
         if (mounted) {
           setArchiveItems([
             ...(products || []).map((item) => ({ ...item, archiveType: 'product' })),
-            ...(users || []).map((item) => ({ ...item, archiveType: 'user' }))
+            ...(users || []).map((item) => ({ ...item, archiveType: 'user' })),
+            ...(suppliers || []).map((item) => ({ ...item, archiveType: 'supplier' }))
           ]);
         }
       } catch (error) {
@@ -329,7 +332,7 @@ const SettingsHub = ({
     };
     loadArchive();
     return () => { mounted = false; };
-  }, [activeTab, canRestoreProducts, canRestoreUsers, canViewArchive]);
+  }, [activeTab, canRestoreProducts, canRestoreSuppliers, canRestoreUsers, canViewArchive]);
 
   useEffect(() => {
     if (!accessibleSettingsTabs.length) return;
@@ -339,7 +342,10 @@ const SettingsHub = ({
   }, [accessibleSettingsTabs, activeTab]);
 
   const archiveCategories = useMemo(() => (
-    Array.from(new Set(archiveItems.filter((item) => item.archiveType === 'product').map((item) => item.category).filter(Boolean))).sort()
+    Array.from(new Set([
+      ...archiveItems.filter((item) => item.archiveType === 'product').map((item) => item.category).filter(Boolean),
+      ...archiveItems.filter((item) => item.archiveType === 'supplier').flatMap((item) => Array.isArray(item.categories) ? item.categories : []).filter(Boolean)
+    ])).sort()
   ), [archiveItems]);
 
   const filteredArchiveItems = useMemo(() => {
@@ -347,10 +353,14 @@ const SettingsHub = ({
     return archiveItems.filter((item) => {
       const searchable = item.archiveType === 'user'
         ? `${item.fullName || item.name} ${item.email || item.ownerEmailAddress} ${item.role} ${item.archivedBy}`
-        : `${item.name} ${item.sku} ${item.category} ${item.archivedBy}`;
+        : item.archiveType === 'supplier'
+          ? `${item.company} ${item.contactPerson} ${item.email} ${item.phone} ${(item.categories || []).join(' ')} ${item.archivedBy}`
+          : `${item.name} ${item.sku} ${item.category} ${item.archivedBy}`;
       const matchesQuery = !query || searchable.toLowerCase().includes(query);
       const matchesType = archiveType === 'all' || item.archiveType === archiveType;
-      const matchesCategory = archiveCategory === 'all' || (item.archiveType === 'product' && item.category === archiveCategory);
+      const matchesCategory = archiveCategory === 'all'
+        || (item.archiveType === 'product' && item.category === archiveCategory)
+        || (item.archiveType === 'supplier' && Array.isArray(item.categories) && item.categories.includes(archiveCategory));
       return matchesQuery && matchesType && matchesCategory;
     });
   }, [archiveCategory, archiveItems, archiveSearch, archiveType]);
@@ -443,8 +453,27 @@ const SettingsHub = ({
     }
   };
 
+  const restoreSupplier = async (item) => {
+    const name = item.company || 'This supplier';
+    const confirmed = await confirmAction({
+      title: 'Restore this supplier?',
+      text: `${name} will return to Supply & Procurement.`,
+      confirmText: 'Restore Supplier',
+      cancelText: 'Cancel'
+    });
+    if (!confirmed) return;
+    try {
+      await supplierAPI.restore(item._id);
+      setArchiveItems((items) => items.filter((current) => current._id !== item._id));
+      notify.success('Supplier restored to Supply & Procurement.');
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Failed to restore supplier.');
+    }
+  };
+
   const restoreArchivedItem = (item) => {
     if (item.archiveType === 'user') return restoreUser(item);
+    if (item.archiveType === 'supplier') return restoreSupplier(item);
     return restoreProduct(item);
   };
 
@@ -701,7 +730,8 @@ const SettingsHub = ({
               options={[
                 { value: 'all', label: 'All Types' },
                 { value: 'product', label: 'Products' },
-                { value: 'user', label: 'Users' }
+                { value: 'user', label: 'Users' },
+                { value: 'supplier', label: 'Suppliers' }
               ]}
               open={openArchiveFilter === 'type'}
               onToggle={() => setOpenArchiveFilter((current) => (current === 'type' ? '' : 'type'))}
@@ -737,15 +767,28 @@ const SettingsHub = ({
                   <tbody>
                     {filteredArchiveItems.map((item) => {
                       const isUserRecord = item.archiveType === 'user';
+                      const isSupplierRecord = item.archiveType === 'supplier';
                       const recordId = item.id || item._id;
-                      const name = isUserRecord ? (item.fullName || item.name || 'Unnamed user') : item.name;
-                      const subtext = isUserRecord ? (item.email || item.ownerEmailAddress || 'No email') : item.sku;
-                      const details = isUserRecord ? startCase(item.role || 'staff') : (item.category || 'Uncategorized');
+                      const name = isUserRecord
+                        ? (item.fullName || item.name || 'Unnamed user')
+                        : isSupplierRecord
+                          ? (item.company || 'Unnamed supplier')
+                          : item.name;
+                      const subtext = isUserRecord
+                        ? (item.email || item.ownerEmailAddress || 'No email')
+                        : isSupplierRecord
+                          ? (item.email || item.phone || 'No contact details')
+                          : item.sku;
+                      const details = isUserRecord
+                        ? startCase(item.role || 'staff')
+                        : isSupplierRecord
+                          ? ((Array.isArray(item.categories) && item.categories.length) ? item.categories.join(', ') : 'No categories')
+                          : (item.category || 'Uncategorized');
 
                       return (
                         <tr key={`${item.archiveType}-${recordId}`}>
                           <td><strong>{name}</strong><small>{subtext}</small></td>
-                          <td>{isUserRecord ? 'User' : 'Product'}</td>
+                          <td>{isUserRecord ? 'User' : isSupplierRecord ? 'Supplier' : 'Product'}</td>
                           <td>{details}</td>
                           <td>{item.archivedBy || 'Unknown user'}</td>
                           <td>{formatDateTime(item.archivedAt || item.updatedAt)}</td>

@@ -5,7 +5,7 @@ import {
   MoreHorizontal,
   Eye,
   Edit,
-  Trash2,
+  Archive,
   Package,
   Upload,
   X,
@@ -349,7 +349,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
     if (stock <= 0) return 'Out of Stock';
     if (stock <= reorderLevel) return 'Low Stock';
-    if (status === 'Overstocked') return 'Overstocked';
     return 'In Stock';
   };
 
@@ -478,8 +477,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
         return 'low-stock';
       case 'Out of Stock':
         return 'out-of-stock';
-      case 'Overstocked':
-        return 'overstocked';
       default:
         return '';
     }
@@ -591,7 +588,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   // (Manage variants UI removed)
 
   // Archive Handler
-  const handleDeleteProduct = async (product) => {
+  const handleArchiveProduct = async (product) => {
     setOpenMenu(null);
     const confirmed = await confirmAction({
       title: 'Archive product?',
@@ -1886,7 +1883,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Initial Stock Quantity</label>
+            <label className="form-label">Initial Stock Quantity <span className="required-indicator">*</span></label>
             <div className="unit-input-row">
               <input
                 type="number"
@@ -1902,7 +1899,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Reorder Level</label>
+            <label className="form-label">Reorder Level <span className="required-indicator">*</span></label>
             <div className="unit-input-row">
               <input
                 type="number"
@@ -1918,7 +1915,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Reorder Quantity</label>
+            <label className="form-label">Reorder Quantity <span className="required-indicator">*</span></label>
             <div className="unit-input-row">
               <input
                 type="number"
@@ -2216,11 +2213,11 @@ const ProductCatalog = ({ setHeaderActions }) => {
                 </span>
               </button>
               <div className="pc-action-menu-divider" />
-              <button type="button" className="pc-action-menu-item danger" onClick={() => handleDeleteProduct(product)}>
-                <span className="pc-action-menu-icon danger"><Trash2 size={16} /></span>
+              <button type="button" className="pc-action-menu-item danger" onClick={() => handleArchiveProduct(product)}>
+                <span className="pc-action-menu-icon danger"><Archive size={16} /></span>
                 <span className="pc-action-menu-text">
-                  <strong>Delete Product</strong>
-                  <small>Permanently remove this item</small>
+                  <strong>Archive Product</strong>
+                  <small>Move this item to archive</small>
                 </span>
               </button>
             </div>
@@ -2531,11 +2528,11 @@ return (
                               </span>
                             </button>
                             <div className="pc-action-menu-divider" />
-                            <button type="button" className="pc-action-menu-item danger" onClick={() => handleDeleteProduct(product)}>
-                              <span className="pc-action-menu-icon danger"><Trash2 size={16} /></span>
+                            <button type="button" className="pc-action-menu-item danger" onClick={() => handleArchiveProduct(product)}>
+                              <span className="pc-action-menu-icon danger"><Archive size={16} /></span>
                               <span className="pc-action-menu-text">
-                                <strong>Delete Product</strong>
-                                <small>Permanently remove this item</small>
+                                <strong>Archive Product</strong>
+                                <small>Move this item to archive</small>
                               </span>
                             </button>
                           </div>

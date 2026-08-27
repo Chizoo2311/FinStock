@@ -8,7 +8,7 @@ const serializeDoc = (doc) => {
 
 const getActorLabel = (req) => {
   if (!req || !req.user) return 'unknown';
-  return req.user.email || req.user.ownerEmailAddress || req.user.businessEmail || req.user.fullName || req.user.id || 'unknown';
+  return req.user.fullName || req.user.email || req.user.ownerEmailAddress || req.user.businessEmail || req.user.id || 'unknown';
 };
 
 const normalizeDetails = (details) => {

@@ -1660,3 +1660,11 @@
   line-height: 1 !important;
   letter-spacing: 0 !important;
 }
+
+/* Product Catalog-sized search field */
+.transactions-container .return-search-box,
+.transactions-container .search-bar-transactions {
+  flex: 0 1 240px !important;
+  min-width: 220px !important;
+  max-width: 260px !important;
+}

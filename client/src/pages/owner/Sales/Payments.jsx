@@ -341,8 +341,10 @@ const Payments = ({ setHeaderActions }) => {
             <div className="custom-card-desc">All payment transactions recorded</div>
           </div>
           <div className="custom-card">
-            <Info size={28} />
-            <span className="custom-card-title">Last Cash Adjustment</span>
+            <div className="custom-card-header">
+              <Info size={28} />
+              <span className="custom-card-title">Last Cash Adjustment</span>
+            </div>
             <div className="custom-card-value">
               {isLoading ? 'Loading...' : formatAdjustmentDate(latestCashAdjustment?.createdAt)}
             </div>

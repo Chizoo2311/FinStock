@@ -1706,7 +1706,11 @@
 
 .dashboard-content .stat-icon-wrapper.blue { background: #2f80c9; }
 .dashboard-content .stat-icon-wrapper.success { background: #17a668; }
-.dashboard-content .stat-icon-wrapper.warning { background: #f2a20b; color: #172033; }
+.dashboard-content .stat-icon-wrapper.warning { background: #f2a20b; color: #ffffff; }
+.dashboard-content .stat-icon-wrapper.warning svg {
+  color: #ffffff;
+  stroke: currentColor;
+}
 
 .dashboard-section {
   margin-top: 34px;

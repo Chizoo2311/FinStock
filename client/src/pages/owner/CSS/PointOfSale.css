@@ -302,6 +302,31 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.clear-selected-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 6px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  background: #fff1f2;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.clear-selected-btn:hover {
+  border-color: #fca5a5;
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 .full-view-btn {
@@ -734,6 +759,14 @@
   line-height: 1.2;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+.pos-section-note {
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .pos-modal-body::-webkit-scrollbar {
@@ -1852,6 +1885,15 @@
 .remove-btn {
   border-radius: 50%;
   background: #fee2e2;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  padding: 0 !important;
+  aspect-ratio: 1 / 1;
+  line-height: 1;
 }
 
 .cart-totals {

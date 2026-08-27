@@ -30,7 +30,7 @@ import {
   Plus,
   Power,
   Edit,
-  Trash2,
+  Archive,
   Check,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -362,7 +362,6 @@ const UserManagement = () => {
       'Inventory Staff': '#2563eb',
       'Manager': '#7c3aed',
       'Supervisor': '#ea580c',
-      'Custom': '#7c3aed',
       'Employee': '#16a34a'
     };
     return roleColors[roleName] || '#6b7280';
@@ -379,7 +378,7 @@ const UserManagement = () => {
     }
     if (role === 'manager') return 'Manager';
     if (role === 'supervisor') return 'Supervisor';
-    if (role === 'custom') return user?.customRoleName || 'Custom';
+    if (role === 'custom') return user?.customRoleName || 'Employee';
     const permissions = user?.permissions || {};
     const hasSalesAccess = Boolean(
       permissions.pointOfSale || permissions.transactions || permissions.paymentsCash || permissions.salesReports
@@ -397,8 +396,8 @@ const UserManagement = () => {
     if (hasSalesAccess && hasInventoryAccess) return 'Supervisor';
     if (hasSalesAccess && !hasInventoryAccess) return 'Cashier';
     if (hasInventoryAccess && !hasSalesAccess) return 'Inventory Staff';
-    if (hasSalesAccess || hasInventoryAccess) return 'Custom';
-    return 'Custom';
+    if (hasSalesAccess || hasInventoryAccess) return 'Employee';
+    return 'Employee';
   }, [settingsPermissionKeys]);
   const getRoleValue = (label) => {
     const normalized = String(label || '').toLowerCase();
@@ -468,16 +467,6 @@ const UserManagement = () => {
       return;
     }
 
-    const trimmedCustomRoleName = (newUser.customRoleName || '').trim();
-    if (newUser.role === 'Custom' && !trimmedCustomRoleName) {
-      notify.warning('Please enter a custom role name');
-      return;
-    }
-    if (newUser.role === 'Custom' && (!NAME_REGEX.test(trimmedCustomRoleName) || trimmedCustomRoleName.length > NAME_MAX_LENGTH)) {
-      notify.warning('Custom role name must contain letters and spaces only and be 64 characters or less');
-      return;
-    }
-
     const hasSelectedPermission = permissionModules.some((module) => Boolean(newUser.permissions[module.key]));
     if (!hasSelectedPermission) {
       notify.warning('Please select at least one permission module');
@@ -527,7 +516,7 @@ const UserManagement = () => {
       email: trimmedEmail,
       phone: newUser.phone,
       role: getRoleValue(newUser.role),
-      customRoleName: newUser.role === 'Custom' ? trimmedCustomRoleName : '',
+      customRoleName: '',
       password: newUser.password,
       permissions: newUser.permissions
     };
@@ -536,7 +525,7 @@ const UserManagement = () => {
       const created = await userAPI.create(payload);
       const mapped = mapApiUser({
         ...created,
-        customRoleName: created?.customRoleName || (newUser.role === 'Custom' ? trimmedCustomRoleName : '')
+        customRoleName: created?.customRoleName || ''
       });
       // If API didn't return phone, use the form value as fallback
       if ((!mapped.phone || mapped.phone === '') && newUser.phone) mapped.phone = newUser.phone;
@@ -574,8 +563,8 @@ const UserManagement = () => {
         lastName: lastName,
         email: user.email,
         phone: user.phone || user.ownerContactNumber || '',
-        role: roleMatch ? user.role : 'Custom',
-        customRoleName: roleMatch ? '' : (user.customRoleName || user.role || ''),
+        role: roleMatch ? user.role : 'Cashier',
+        customRoleName: '',
         status: user.status,
         permissions: user.permissions || buildPermissionsFromList(roleMatch?.permissions)
       });
@@ -618,16 +607,6 @@ const UserManagement = () => {
       return;
     }
 
-    const trimmedEditCustomRoleName = (editUser.customRoleName || '').trim();
-    if (editUser.role === 'Custom' && !trimmedEditCustomRoleName) {
-      notify.warning('Please enter a custom role name');
-      return;
-    }
-    if (editUser.role === 'Custom' && (!NAME_REGEX.test(trimmedEditCustomRoleName) || trimmedEditCustomRoleName.length > NAME_MAX_LENGTH)) {
-      notify.warning('Custom role name must contain letters and spaces only and be 64 characters or less');
-      return;
-    }
-
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(trimmedEmail)) {
@@ -661,7 +640,7 @@ const UserManagement = () => {
       email: trimmedEmail,
       phone: editUser.phone,
       role: getRoleValue(editUser.role),
-      customRoleName: editUser.role === 'Custom' ? trimmedEditCustomRoleName : '',
+      customRoleName: '',
       permissions: editUser.permissions,
       isActive: editUser.status === 'Active'
     };
@@ -670,7 +649,7 @@ const UserManagement = () => {
       const updated = await userAPI.update(editUser.id, payload);
       const mapped = mapApiUser({
         ...updated,
-        customRoleName: updated?.customRoleName || (editUser.role === 'Custom' ? trimmedEditCustomRoleName : '')
+        customRoleName: updated?.customRoleName || ''
       });
       // If API didn't return phone, use the edit form value as fallback
       if ((!mapped.phone || mapped.phone === '') && editUser.phone) mapped.phone = editUser.phone;
@@ -724,18 +703,17 @@ const UserManagement = () => {
     setActiveUserMenu(null);
   };
 
-  // DELETE - Delete user
-  const handleDeleteUser = async (userId) => {
+  const handleArchiveUser = async (userId) => {
     const user = users.find(u => u.id === userId);
     if (!user) return;
-    const confirmDelete = await confirmAction({
+    const confirmArchive = await confirmAction({
       title: 'Archive user?',
       text: `${user.name} (${user.email}) will move to Settings > Archive. You can restore the account later.`,
       confirmText: 'Archive',
       cancelText: 'Cancel'
     });
     
-    if (confirmDelete) {
+    if (confirmArchive) {
       try {
         await userAPI.archive(userId);
         setUsers((prev) => prev.filter((u) => u.id !== userId));
@@ -959,14 +937,6 @@ const UserManagement = () => {
         'settingsSystemActivity',
         'settingsArchive'
       ]
-    },
-    {
-      id: 5,
-      name: 'Custom',
-      description: 'Custom permissions',
-      color: '#7c3aed',
-      icon: ShieldCheck,
-      permissions: []
     }
   ]);
 
@@ -1009,9 +979,7 @@ const UserManagement = () => {
       user.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
       user.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (user.phone || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesRole = roleFilter === 'all'
-      || user.role === roleFilter
-      || (roleFilter === 'Custom' && Boolean(String(user.customRoleName || '').trim()));
+    const matchesRole = roleFilter === 'all' || user.role === roleFilter;
     const matchesStatus = statusFilter === 'all' || user.status === statusFilter;
     return matchesSearch && matchesRole && matchesStatus;
   });
@@ -1447,12 +1415,12 @@ const UserManagement = () => {
                               <div className="um-user-menu-divider"></div>
                               <button 
                                 className="um-user-menu-item danger"
-                                onClick={() => handleDeleteUser(user.id)}
+                                onClick={() => handleArchiveUser(user.id)}
                               >
-                                <span className="um-user-menu-icon danger"><Trash2 size={16} /></span>
+                                <span className="um-user-menu-icon danger"><Archive size={16} /></span>
                                 <span className="um-user-menu-text">
-                                  <strong>Delete User</strong>
-                                  <small>Permanently remove this account</small>
+                                  <strong>Archive User</strong>
+                                  <small>Move this account to archive</small>
                                 </span>
                               </button>
                             </div>
@@ -1633,7 +1601,7 @@ const UserManagement = () => {
                             setNewUser((prev) => ({
                               ...prev,
                               role: role.name,
-                              customRoleName: role.name === 'Custom' ? prev.customRoleName : '',
+                              customRoleName: '',
                               permissions
                             }));
                             setShowAddRoleDD(false);
@@ -1647,23 +1615,6 @@ const UserManagement = () => {
                     )}
                   </div>
                 </div>
-                {newUser.role === 'Custom' && (
-                  <div className="um-form-group">
-                    <label className="um-form-label">
-                      Custom Role Name <span className="um-required">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      name="customRoleName"
-                      className={`um-form-input ${newUser.customRoleName && !NAME_REGEX.test((newUser.customRoleName || '').trim()) ? 'invalid' : ''}`}
-                      placeholder="Enter custom role name"
-                      value={newUser.customRoleName}
-                      onChange={handleInputChange}
-                      maxLength={NAME_MAX_LENGTH}
-                      required
-                    />
-                  </div>
-                )}
               </div>
 
               <div className="um-add-user-section">
@@ -1825,7 +1776,7 @@ const UserManagement = () => {
                             setEditUser((prev) => ({
                               ...prev,
                               role: role.name,
-                              customRoleName: role.name === 'Custom' ? prev.customRoleName : '',
+                              customRoleName: '',
                               permissions
                             }));
                             setShowEditRoleDD(false);
@@ -1839,27 +1790,6 @@ const UserManagement = () => {
                   )}
                 </div>
               </div>
-              {editUser.role === 'Custom' && (
-                <div className="um-form-group">
-                  <label className="um-form-label">
-                    Custom Role Name <span className="um-required">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    name="customRoleName"
-                    className={`um-form-input ${editUser.customRoleName && !NAME_REGEX.test((editUser.customRoleName || '').trim()) ? 'invalid' : ''}`}
-                    placeholder="Enter custom role name"
-                    value={editUser.customRoleName}
-                    onChange={handleEditInputChange}
-                    maxLength={NAME_MAX_LENGTH}
-                    required
-                  />
-                  <div className={`um-form-help ${editUser.customRoleName && !NAME_REGEX.test((editUser.customRoleName || '').trim()) ? 'invalid' : ''}`}>
-                    Letters and spaces only. Maximum 64 characters.
-                  </div>
-                </div>
-              )}
-
               <div className="um-form-group">
                 <label className="um-form-label">
                   Status <span className="um-required">*</span>

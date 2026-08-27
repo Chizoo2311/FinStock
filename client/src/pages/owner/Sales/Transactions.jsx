@@ -346,6 +346,11 @@ const Transactions = ({ setHeaderActions }) => {
     URL.revokeObjectURL(url);
   };
 
+  const formatCustomerDisplay = (customer) => {
+    const name = String(customer || '').trim();
+    return name || 'N/A';
+  };
+
   const currentDateLabel =
     dateFilterOptions.find((option) => option.value === dateFilter)?.label || 'Last 7 Days';
 
@@ -610,7 +615,7 @@ const Transactions = ({ setHeaderActions }) => {
                         <span className="time">{transaction.time}</span>
                       </div>
                     </td>
-                    <td>{transaction.customer || 'Walk-in Customer'}</td>
+                    <td>{formatCustomerDisplay(transaction.customer)}</td>
                     <td>
                       <span className="items-count">{transaction.items} items</span>
                     </td>
@@ -748,7 +753,7 @@ const Transactions = ({ setHeaderActions }) => {
                 <div className="receipt-inline-divider" />
                 <div className="receipt-row">
                   <span>Customer Name</span>
-                  <span>{selectedTransaction.customer || 'Walk-in Customer'}</span>
+                  <span>{formatCustomerDisplay(selectedTransaction.customer)}</span>
                 </div>
                 {selectedTransaction.customerPhone && (
                   <div className="receipt-row">

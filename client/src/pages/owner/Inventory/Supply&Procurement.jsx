@@ -8,6 +8,7 @@ import {
   ChevronDown,
   X,
   Building2,
+  Archive,
   UserCheck,
   UserX,
   MoreHorizontal,
@@ -496,6 +497,29 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const handleOpenModal = () => {
     setHiddenCustomCategories([]);
     setShowAddUserModal(true);
+  };
+
+  const handleArchiveSupplier = async (supplierId, companyName) => {
+    const confirmed = await confirmAction({
+      title: 'Archive supplier?',
+      text: `${companyName} will move to Settings > Archive. You can restore this supplier later.`,
+      confirmText: 'Archive',
+      cancelText: 'Cancel'
+    });
+
+    if (!confirmed) return;
+
+    try {
+      await supplierAPI.archive(supplierId);
+      setSuppliers((current) => current.filter((supplier) => supplier._id !== supplierId));
+      setSuccessMessage(`${companyName} has been archived successfully`);
+      setTimeout(() => setSuccessMessage(''), 3000);
+    } catch (error) {
+      console.error('Error archiving supplier:', error);
+      notify.error(error.response?.data?.message || 'Failed to archive supplier. Please try again.');
+    } finally {
+      setActiveMenu(null);
+    }
   };
 
   const handleCloseModal = () => {
@@ -1456,6 +1480,13 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                 <span className="um-user-menu-text">
                                   <strong>{supplier.status === 'Active' ? 'Deactivate' : 'Activate'}</strong>
                                   <small>{supplier.status === 'Active' ? 'Disable this supplier' : 'Enable this supplier'}</small>
+                                </span>
+                              </button>
+                              <button className="um-user-menu-item danger" onClick={() => handleArchiveSupplier(supplier._id, supplier.company)}>
+                                <span className="um-user-menu-icon danger"><Archive size={14} /></span>
+                                <span className="um-user-menu-text">
+                                  <strong>Archive Supplier</strong>
+                                  <small>Move this supplier to archive</small>
                                 </span>
                               </button>
                             </div>

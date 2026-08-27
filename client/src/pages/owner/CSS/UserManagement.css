@@ -1855,3 +1855,13 @@
   line-height: 1 !important;
   letter-spacing: 0 !important;
 }
+
+/* Product Catalog-sized search field */
+.dashboard-container .um-staff-controls .um-search-box,
+.dashboard-container .um-staff-controls .search-wrapper,
+.um-staff-controls .um-search-box,
+.um-search-box {
+  flex: 0 1 240px !important;
+  min-width: 220px !important;
+  max-width: 260px !important;
+}

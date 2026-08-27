@@ -328,6 +328,10 @@ export const supplierAPI = {
     const response = await api.get('/suppliers', { params });
     return response.data.suppliers || [];
   },
+  getArchived: async () => {
+    const response = await api.get('/suppliers/archived');
+    return response.data.suppliers || [];
+  },
   getById: async (id) => {
     const response = await api.get(`/suppliers/${id}`);
     return response.data.supplier;
@@ -342,6 +346,14 @@ export const supplierAPI = {
   },
   updateStatus: async (id, status) => {
     const response = await api.patch(`/suppliers/${id}/status`, { status });
+    return response.data.supplier || response.data;
+  },
+  archive: async (id) => {
+    const response = await api.patch(`/suppliers/${id}/archive`);
+    return response.data.supplier || response.data;
+  },
+  restore: async (id) => {
+    const response = await api.patch(`/suppliers/${id}/restore`);
     return response.data.supplier || response.data;
   },
   delete: async (id) => {

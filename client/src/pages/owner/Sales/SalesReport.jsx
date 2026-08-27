@@ -35,9 +35,31 @@ import '../CSS/SalesReport.css';
 import { productAPI, salesAPI, insightsAPI } from '../../../services/api';
 import DailySalesDashboard from './DailySalesDashboard';
 
+const toDateInputValue = (date) => date.toISOString().slice(0, 10);
+
 const SalesReport = ({ setHeaderActions }) => {
   const [activeTab, setActiveTab] = useState('daily-sales');
   const [dateFilter, setDateFilter] = useState('Last 7 Day Horizon');
+  const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
+  const [customDateRange, setCustomDateRange] = useState(() => {
+    const end = new Date();
+    const start = new Date(end);
+    start.setDate(end.getDate() - 6);
+    return {
+      start: toDateInputValue(start),
+      end: toDateInputValue(end)
+    };
+  });
+  const [customDateDraft, setCustomDateDraft] = useState(() => {
+    const end = new Date();
+    const start = new Date(end);
+    start.setDate(end.getDate() - 6);
+    return {
+      start: toDateInputValue(start),
+      end: toDateInputValue(end)
+    };
+  });
+  const [isCustomRangeModalOpen, setIsCustomRangeModalOpen] = useState(false);
   const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -90,6 +112,21 @@ const SalesReport = ({ setHeaderActions }) => {
     const start = new Date(end);
     const cleanStart = () => start.setHours(0, 0, 0, 0);
 
+    if (filter === 'Custom Range') {
+      const customStart = customDateRange.start ? new Date(`${customDateRange.start}T00:00:00`) : null;
+      const customEnd = customDateRange.end ? new Date(`${customDateRange.end}T23:59:59.999`) : null;
+      const hasValidCustomRange =
+        customStart
+        && customEnd
+        && !Number.isNaN(customStart.getTime())
+        && !Number.isNaN(customEnd.getTime())
+        && customStart <= customEnd;
+
+      if (hasValidCustomRange) {
+        return { start: customStart, end: customEnd };
+      }
+    }
+
     switch (filter) {
       case 'Last 7 Day Horizon':
         start.setDate(end.getDate() - 6);
@@ -125,9 +162,36 @@ const SalesReport = ({ setHeaderActions }) => {
     { value: '14', label: '14 Day Horizon' },
     { value: '30', label: '30 Day Horizon' }
   ];
+  const dateFilterOptions = [
+    'Last 7 Day Horizon',
+    'Last 30 Day Horizon',
+    'Last 3 Months',
+    'Last 6 Months',
+    'Last Year',
+    'Custom Range'
+  ];
   const selectedForecastLabel =
     forecastOptions.find((option) => option.value === forecastHorizon)?.label || '7 Day Horizon';
   const hasSelectedForecast = Boolean(forecastHorizon);
+  const todayInputValue = toDateInputValue(new Date());
+  const customRangeLabel = customDateRange.start && customDateRange.end
+    ? `${customDateRange.start} to ${customDateRange.end}`
+    : 'Set date range';
+
+  const openCustomRangeModal = () => {
+    setCustomDateDraft(customDateRange);
+    setIsCustomRangeModalOpen(true);
+  };
+
+  const applyCustomRange = () => {
+    if (!customDateDraft.start || !customDateDraft.end) return;
+    const start = new Date(`${customDateDraft.start}T00:00:00`);
+    const end = new Date(`${customDateDraft.end}T23:59:59.999`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return;
+    setCustomDateRange(customDateDraft);
+    setDateFilter('Custom Range');
+    setIsCustomRangeModalOpen(false);
+  };
 
   const isCompletedSale = (sale) => {
     const status = String(sale?.status || '').trim().toLowerCase();
@@ -588,27 +652,45 @@ const SalesReport = ({ setHeaderActions }) => {
       returnsByReason: returnsList,
       returnsMetrics
     };
-  }, [dateFilter, products, sales]);
+  }, [customDateRange.end, customDateRange.start, dateFilter, products, sales]);
 
   useEffect(() => {
     if (!setHeaderActions) return undefined;
 
     setHeaderActions(
       <div className="sales-header-actions">
-        <div className="date-filter-dropdown sales-report-header-filter">
-          <Calendar size={18} />
-          <select
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            className="date-select"
+        <div className="filter-dropdown-container sales-report-header-dropdown">
+          <button
+            type="button"
+            className={`filter-dropdown-btn sales-report-header-filter ${dateFilter !== 'Last 7 Day Horizon' || isDateMenuOpen ? 'active' : ''}`}
+            onClick={() => setIsDateMenuOpen((open) => !open)}
           >
-            <option>Last 7 Day Horizon</option>
-            <option>Last 30 Day Horizon</option>
-            <option>Last 3 Months</option>
-            <option>Last 6 Months</option>
-            <option>Last Year</option>
-            <option>Custom Range</option>
-          </select>
+            <Calendar size={16} />
+            <span>{dateFilter}</span>
+            <ChevronDown size={16} className="chevron-icon" />
+          </button>
+          {isDateMenuOpen && (
+            <div className="filter-dropdown-menu">
+              {dateFilterOptions.map((option) => (
+                <button
+                  type="button"
+                  key={option}
+                  className={`filter-dropdown-item ${dateFilter === option ? 'active' : ''}`}
+                  onClick={() => {
+                    setIsDateMenuOpen(false);
+                    if (option === 'Custom Range') {
+                      openCustomRangeModal();
+                      return;
+                    }
+                    setDateFilter(option);
+                  }}
+                >
+                  <span>{option}</span>
+                  {dateFilter === option && <span className="checkmark">✓</span>}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <button className="export-report-btn sales-header-action" type="button" onClick={downloadForecastReport}>
           <Upload size={18} />
@@ -619,7 +701,17 @@ const SalesReport = ({ setHeaderActions }) => {
 
     return () => setHeaderActions(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setHeaderActions, dateFilter, forecastData, forecastHorizon]);
+  }, [
+    setHeaderActions,
+    dateFilter,
+    isDateMenuOpen,
+    customDateRange.start,
+    customDateRange.end,
+    customDateDraft,
+    isCustomRangeModalOpen,
+    forecastData,
+    forecastHorizon
+  ]);
 
   const toNiceMax = (value) => {
     if (!Number.isFinite(value) || value <= 0) return 1;
@@ -1170,6 +1262,68 @@ const SalesReport = ({ setHeaderActions }) => {
         )}
 
       </div>
+
+      {isCustomRangeModalOpen && (
+        <div className="sales-date-modal-overlay" onClick={() => setIsCustomRangeModalOpen(false)}>
+          <div className="sales-date-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="sales-date-modal-header">
+              <div className="sales-date-modal-icon">
+                <Calendar size={20} />
+              </div>
+              <div>
+                <h3>Custom Range</h3>
+                <p>{customRangeLabel}</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn5 sales-date-modal-close"
+                onClick={() => setIsCustomRangeModalOpen(false)}
+                title="Close"
+                aria-label="Close custom range"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="sales-date-modal-body">
+              <label className="sales-date-modal-field">
+                <span>Start date</span>
+                <input
+                  type="date"
+                  value={customDateDraft.start}
+                  max={customDateDraft.end || todayInputValue}
+                  onChange={(event) => setCustomDateDraft((range) => ({
+                    ...range,
+                    start: event.target.value
+                  }))}
+                />
+              </label>
+              <label className="sales-date-modal-field">
+                <span>End date</span>
+                <input
+                  type="date"
+                  value={customDateDraft.end}
+                  min={customDateDraft.start}
+                  max={todayInputValue}
+                  onChange={(event) => setCustomDateDraft((range) => ({
+                    ...range,
+                    end: event.target.value
+                  }))}
+                />
+              </label>
+            </div>
+
+            <div className="sales-date-modal-actions">
+              <button type="button" className="sales-date-action-btn secondary" onClick={() => setIsCustomRangeModalOpen(false)}>
+                Cancel
+              </button>
+              <button type="button" className="sales-date-action-btn primary" onClick={applyCustomRange}>
+                Apply Date Range
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {selectedInsight && (
         (() => {

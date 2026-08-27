@@ -53,6 +53,18 @@ const supplierSchema = new mongoose.Schema({
     enum: ['Active', 'Inactive'],
     default: 'Active'
   },
+  archived: {
+    type: Boolean,
+    default: false
+  },
+  archivedAt: {
+    type: Date,
+    default: null
+  },
+  archivedBy: {
+    type: String,
+    default: ''
+  },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -78,6 +90,7 @@ supplierSchema.pre('save', function(next) {
 });
 
 supplierSchema.index({ userId: 1, status: 1 });
+supplierSchema.index({ userId: 1, archived: 1 });
 supplierSchema.index({ userId: 1, company: 1 });
 supplierSchema.index({ userId: 1, email: 1 });
 

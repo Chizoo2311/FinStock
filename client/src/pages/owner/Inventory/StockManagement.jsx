@@ -37,6 +37,27 @@ import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '..
 const STOCK_OUT_REASON_OPTIONS = ['Sale', 'Return', 'Damage', 'Transfer', 'Expired', 'Other'];
 const STOCK_OUT_OTHER_REASON_MAX_LENGTH = 120;
 
+const formatPerformerName = (movement) => {
+  const value = movement?.performedByName
+    || movement?.performedByFullName
+    || movement?.userName
+    || movement?.actorName
+    || movement?.createdByName
+    || movement?.performedBy;
+
+  if (!value) return '';
+  if (typeof value === 'object') {
+    return value.fullName || value.name || value.username || value.email || '';
+  }
+
+  const text = String(value).trim();
+  if (!text.includes('@')) return text;
+  return text
+    .split('@')[0]
+    .replace(/[._-]+/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
 const StockManagement = ({ setHeaderActions }) => {
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -178,6 +199,7 @@ const StockManagement = ({ setHeaderActions }) => {
           quantity: m.quantity,
           reason: m.reason || '-',
           performedBy: m.performedBy || '',
+          performerName: formatPerformerName(m),
           date: new Date(m.date).toLocaleString(),
           rawDate: m.date,
           icon: m.type === 'Stock In' ? TrendingUp : m.type === 'Stock Out' ? TrendingDown : RefreshCw,
@@ -207,7 +229,8 @@ const StockManagement = ({ setHeaderActions }) => {
     const matchesSearch =
       movement.product.toLowerCase().includes(searchQuery.toLowerCase()) ||
       movement.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      movement.performedBy.toLowerCase().includes(searchQuery.toLowerCase());
+      movement.performedBy.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (movement.performerName || '').toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesTab =
       activeTab === 'all' ||
@@ -340,6 +363,7 @@ const StockManagement = ({ setHeaderActions }) => {
         quantity: created.quantity,
         reason: created.reason || '-',
         performedBy: created.performedBy || '',
+        performerName: formatPerformerName(created),
         date: new Date(created.date).toLocaleString(),
         rawDate: created.date,
         icon: RefreshCw,
@@ -408,6 +432,7 @@ const StockManagement = ({ setHeaderActions }) => {
         quantity: created.quantity,
         reason: '-',
         performedBy: created.performedBy || '',
+        performerName: formatPerformerName(created),
         date: new Date(created.date).toLocaleString(),
         rawDate: created.date,
         icon: TrendingUp,
@@ -494,6 +519,7 @@ const StockManagement = ({ setHeaderActions }) => {
         quantity: created.quantity,
         reason: created.reason || stockOutReason || '-',
         performedBy: created.performedBy || '',
+        performerName: formatPerformerName(created),
         date: new Date(created.date).toLocaleString(),
         rawDate: created.date,
         icon: TrendingDown,
@@ -725,7 +751,7 @@ const StockManagement = ({ setHeaderActions }) => {
                 <div className="vd-card-rows">
                   <div className="vd-card-row">
                     <span className="vd-row-label"><User size={13} /> Performed By</span>
-                    <span className="vd-row-value">{selectedMovement.performedBy || '—'}</span>
+                    <span className="vd-row-value">{selectedMovement.performerName || selectedMovement.performedBy || '—'}</span>
                   </div>
                   <div className="vd-card-row">
                     <span className="vd-row-label"><Calendar size={13} /> Date & Time</span>
@@ -751,9 +777,9 @@ const StockManagement = ({ setHeaderActions }) => {
                     <span className="vd-row-label">Supplier</span>
                     <span className="vd-row-value">{selectedMovement.supplier || 'N/A'}</span>
                   </div>
-                  <div className="sm-detail-notes-row">
-                    <span className="sm-detail-notes-label"><FileText size={13} /> Notes</span>
-                    <div className={`sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
+                  <div className="vd-card-row vd-card-row-full sm-detail-notes-row">
+                    <span className="vd-row-label"><FileText size={13} /> Notes</span>
+                    <div className={`vd-row-value vd-notes-text sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
                       {movementNotes || 'No notes recorded'}
                     </div>
                   </div>
@@ -774,9 +800,9 @@ const StockManagement = ({ setHeaderActions }) => {
                       <span className="vd-row-value vd-mono">{movementReference}</span>
                     </div>
                   )}
-                  <div className="sm-detail-notes-row">
-                    <span className="sm-detail-notes-label"><FileText size={13} /> Notes</span>
-                    <div className={`sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
+                  <div className="vd-card-row vd-card-row-full sm-detail-notes-row">
+                    <span className="vd-row-label"><FileText size={13} /> Notes</span>
+                    <div className={`vd-row-value vd-notes-text sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
                       {movementNotes || 'No notes recorded'}
                     </div>
                   </div>
@@ -791,11 +817,11 @@ const StockManagement = ({ setHeaderActions }) => {
                   <span>Adjustment Details</span>
                 </div>
                 <div className="vd-card-rows">
-                  <div className="vd-card-row vd-card-row-full">
-                    <span className="vd-row-label">Reason for Adjustment</span>
-                    <span className="vd-row-value vd-notes-text">
-                      {selectedMovement.notes || selectedMovement.reason || 'No reason provided'}
-                    </span>
+                  <div className="vd-card-row vd-card-row-full sm-detail-notes-row">
+                    <span className="vd-row-label"><FileText size={13} /> Notes</span>
+                    <div className={`vd-row-value vd-notes-text sm-detail-notes-value ${movementNotes || selectedMovement.reason ? '' : 'is-empty'}`}>
+                      {movementNotes || selectedMovement.reason || 'No notes recorded'}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -899,19 +925,19 @@ const StockManagement = ({ setHeaderActions }) => {
               className={`stock-tab ${activeTab === 'all' ? 'active' : ''}`}
               onClick={() => setActiveTab('all')}
             >
-              All Movements
+              All movements
             </button>
             <button
               className={`stock-tab ${activeTab === 'stock-in' ? 'active' : ''}`}
               onClick={() => setActiveTab('stock-in')}
             >
-              Stock In
+              Stock in
             </button>
             <button
               className={`stock-tab ${activeTab === 'stock-out' ? 'active' : ''}`}
               onClick={() => setActiveTab('stock-out')}
             >
-              Stock Out
+              Stock out
             </button>
             <button
               className={`stock-tab ${
@@ -1079,7 +1105,7 @@ const StockManagement = ({ setHeaderActions }) => {
                       </td>
                       <td>
                         <span className="performer-text">
-                          {movement.performedBy}
+                          {movement.performerName || movement.performedBy}
                         </span>
                       </td>
                       <td>
@@ -1149,10 +1175,10 @@ const StockManagement = ({ setHeaderActions }) => {
                         <span className="stock-mobile-value">{movement.reason}</span>
                       </div>
                     )}
-                    {movement.performedBy && (
+                    {(movement.performerName || movement.performedBy) && (
                       <div className="stock-mobile-row">
                         <span className="stock-mobile-label">Performed By</span>
-                        <span className="stock-mobile-value">{movement.performedBy}</span>
+                        <span className="stock-mobile-value">{movement.performerName || movement.performedBy}</span>
                       </div>
                     )}
                   </div>
@@ -1267,7 +1293,7 @@ const StockManagement = ({ setHeaderActions }) => {
                 </div>
                 <div className="sa-form-group">
                   <label className="sa-form-label">Reason <span className="sa-required">*</span></label>
-                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Explain the reason for this adjustment..." value={adjustmentForm.reason} onChange={e => handleInputChange('reason', e.target.value, adjustmentForm, setAdjustmentForm)} required rows="4"></textarea>
+                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Briefly describe the adjustment reason" value={adjustmentForm.reason} onChange={e => handleInputChange('reason', e.target.value, adjustmentForm, setAdjustmentForm)} required rows="4"></textarea>
                 </div>
               </div>
               <div className="sa-modal-footer">
@@ -1359,7 +1385,7 @@ const StockManagement = ({ setHeaderActions }) => {
                 </div>
                 <div className="sa-form-group">
                   <label className="sa-form-label">Notes</label>
-                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add any notes about this stock receipt..." value={stockInForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockInForm, setStockInForm)} rows="3"></textarea>
+                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add supplier, receipt, or delivery notes" value={stockInForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockInForm, setStockInForm)} rows="3"></textarea>
                 </div>
               </div>
               <div className="sa-modal-footer">
@@ -1481,7 +1507,7 @@ const StockManagement = ({ setHeaderActions }) => {
                 )}
                 <div className="sa-form-group">
                   <label className="sa-form-label">Notes</label>
-                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add any notes about this stock release..." value={stockOutForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockOutForm, setStockOutForm)} rows="3"></textarea>
+                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add release notes or reference details" value={stockOutForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockOutForm, setStockOutForm)} rows="3"></textarea>
                 </div>
               </div>
               <div className="sa-modal-footer">
