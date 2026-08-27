@@ -1,8 +1,59 @@
 const mongoose = require('mongoose');
 const StockMovement = require('../models/StockMovement');
 const Product = require('../models/Product');
+const User = require('../models/User');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
+
+const getActorDisplayName = async (req) => {
+  const tokenName = String(req?.user?.fullName || '').trim();
+  if (tokenName) return tokenName;
+
+  const actorId = req?.user?.id || req?.user?._id;
+  if (actorId) {
+    const actor = await User.findById(actorId).select('fullName ownerEmailAddress businessEmail').lean();
+    const actorName = String(actor?.fullName || '').trim();
+    if (actorName) return actorName;
+  }
+
+  return '';
+};
+
+const enrichPerformerNames = async (movements) => {
+  const movementList = Array.isArray(movements) ? movements : [];
+  const performerEmails = Array.from(new Set(
+    movementList
+      .filter((movement) => !String(movement?.performedByName || '').trim())
+      .map((movement) => String(movement?.performedBy || '').trim().toLowerCase())
+      .filter((value) => value.includes('@'))
+  ));
+
+  if (!performerEmails.length) return movementList;
+
+  const users = await User.find({
+    $or: [
+      { ownerEmailAddress: { $in: performerEmails } },
+      { businessEmail: { $in: performerEmails } }
+    ]
+  }).select('fullName ownerEmailAddress businessEmail').lean();
+
+  const nameByEmail = new Map();
+  users.forEach((user) => {
+    const fullName = String(user?.fullName || '').trim();
+    if (!fullName) return;
+
+    const ownerEmail = String(user?.ownerEmailAddress || '').trim().toLowerCase();
+    const businessEmail = String(user?.businessEmail || '').trim().toLowerCase();
+    if (ownerEmail) nameByEmail.set(ownerEmail, fullName);
+    if (businessEmail) nameByEmail.set(businessEmail, fullName);
+  });
+
+  return movementList.map((movement) => {
+    const performerEmail = String(movement?.performedBy || '').trim().toLowerCase();
+    const performedByName = String(movement?.performedByName || nameByEmail.get(performerEmail) || '').trim();
+    return performedByName ? { ...movement, performedByName } : movement;
+  });
+};
 
 // ===== CREATE STOCK MOVEMENT =====
 const createMovement = async (req, res, next) => {
@@ -38,6 +89,8 @@ const createMovement = async (req, res, next) => {
       return res.status(404).json({ message: 'Product not found' });
     }
 
+    const actorDisplayName = await getActorDisplayName(req);
+
     // Create movement
     const movement = new StockMovement({
       product,
@@ -49,6 +102,7 @@ const createMovement = async (req, res, next) => {
       reference: reference || '',
       notes: notes || '',
       performedBy: req.user.email || 'User',
+      performedByName: actorDisplayName,
       date: new Date(),
       currentStock: parseInt(currentStock) || 0,
       userId: req.user.effectiveUserId
@@ -111,11 +165,12 @@ const getAllMovements = async (req, res, next) => {
       .populate('product', 'name sku category')
       .sort({ date: -1 })
       .lean();
+    const enrichedMovements = await enrichPerformerNames(movements);
 
     res.json({
       success: true,
-      movements,
-      count: movements.length
+      movements: enrichedMovements,
+      count: enrichedMovements.length
     });
   } catch (error) {
     next(error);

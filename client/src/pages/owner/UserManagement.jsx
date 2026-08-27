@@ -445,6 +445,7 @@ const UserManagement = () => {
     const trimmedFirstName = (newUser.firstName || '').trim();
     const trimmedLastName = (newUser.lastName || '').trim();
     const trimmedEmail = (newUser.email || '').trim();
+    const trimmedCustomRoleName = (newUser.customRoleName || '').trim();
 
     if (!trimmedFirstName) {
       notify.warning('First name is required');
@@ -464,6 +465,14 @@ const UserManagement = () => {
     }
     if (trimmedEmail.length > EMAIL_MAX_LENGTH) {
       notify.warning('Email must be 64 characters or less');
+      return;
+    }
+    if (newUser.role === 'Other' && !trimmedCustomRoleName) {
+      notify.warning('Role name is required when Other is selected');
+      return;
+    }
+    if (newUser.role === 'Other' && !/^[A-Za-z\s]+$/.test(trimmedCustomRoleName)) {
+      notify.warning('Role name must contain letters only');
       return;
     }
 
@@ -516,7 +525,7 @@ const UserManagement = () => {
       email: trimmedEmail,
       phone: newUser.phone,
       role: getRoleValue(newUser.role),
-      customRoleName: '',
+      customRoleName: newUser.role === 'Other' ? trimmedCustomRoleName : '',
       password: newUser.password,
       permissions: newUser.permissions
     };
@@ -525,7 +534,7 @@ const UserManagement = () => {
       const created = await userAPI.create(payload);
       const mapped = mapApiUser({
         ...created,
-        customRoleName: created?.customRoleName || ''
+        customRoleName: created?.customRoleName || payload.customRoleName
       });
       // If API didn't return phone, use the form value as fallback
       if ((!mapped.phone || mapped.phone === '') && newUser.phone) mapped.phone = newUser.phone;
@@ -943,7 +952,8 @@ const UserManagement = () => {
   const activeUsers = users.filter(u => u.status === 'Active').length;
   const totalRoles = roles.length;
   const permissionGroups = permissionGroupsConfig.length;
-  const roleFilterOptions = ['All Roles', ...roles.map((r) => r.name)];
+  const predefinedRoleNames = roles.map((r) => r.name);
+  const roleFilterOptions = ['All Roles', ...predefinedRoleNames, 'Other'];
 
   // Auto-refresh relative times every 60 seconds
   const [, setTimeTick] = useState(0);
@@ -979,7 +989,13 @@ const UserManagement = () => {
       user.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
       user.role.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (user.phone || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesRole = roleFilter === 'all' || user.role === roleFilter;
+    const matchesRole = roleFilter === 'all'
+      || user.role === roleFilter
+      || (
+        roleFilter === 'Other'
+        && !predefinedRoleNames.includes(user.role)
+        && String(user.role || '').toLowerCase() !== 'admin'
+      );
     const matchesStatus = statusFilter === 'all' || user.status === statusFilter;
     return matchesSearch && matchesRole && matchesStatus;
   });
@@ -1474,7 +1490,7 @@ const UserManagement = () => {
       {/* Add User Modal */}
       {showAddUserModal && (
         <div className="user-mgmt-modal-overlay">
-          <div className="user-mgmt-modal user-mgmt-modal-wide" onClick={(e) => e.stopPropagation()}>
+          <div className="user-mgmt-modal user-mgmt-modal-wide add-user-modal" onClick={(e) => e.stopPropagation()}>
             <div className="um-add-user-header">
               <div className="um-add-user-header-left">
                 <div className="um-add-user-icon">
@@ -1588,7 +1604,7 @@ const UserManagement = () => {
                     </button>
                     {showAddRoleDD && (
                       <div className="filter-dropdown-menu">
-                        {roles.map(role => (
+                        {[...roles, { id: 'other', name: 'Other', permissions: [] }].map(role => (
                           <button
                             type="button"
                             key={role.id}
@@ -1597,11 +1613,11 @@ const UserManagement = () => {
                             const roleMatch = roles.find((r) => r.name === role.name);
                             const permissions = roleMatch
                               ? buildPermissionsFromList(roleMatch.permissions)
-                              : buildDefaultPermissions();
+                              : newUser.permissions;
                             setNewUser((prev) => ({
                               ...prev,
                               role: role.name,
-                              customRoleName: '',
+                              customRoleName: role.name === 'Other' ? prev.customRoleName : '',
                               permissions
                             }));
                             setShowAddRoleDD(false);
@@ -1615,6 +1631,23 @@ const UserManagement = () => {
                     )}
                   </div>
                 </div>
+                {newUser.role === 'Other' && (
+                  <div className="um-form-group">
+                    <label className="um-form-label">
+                      Role Name <span className="um-required">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="customRoleName"
+                      className="um-form-input"
+                      placeholder="Enter role name"
+                      value={newUser.customRoleName}
+                      onChange={handleInputChange}
+                      maxLength={NAME_MAX_LENGTH}
+                      required
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="um-add-user-section">

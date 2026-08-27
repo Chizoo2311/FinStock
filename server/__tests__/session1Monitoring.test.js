@@ -65,33 +65,6 @@ describe('Session 1 Activity — Prototype Monitoring (4 test cases)', () => {
   });
 
   // ══════════════════════════════════════════════════════
-  // TEST CASE 3 — Contract Function Gas
-  // ══════════════════════════════════════════════════════
-  it('Test Case 3 — contract gas tracking (4 operations)', () => {
-    const estimateGas = (operation) => {
-      const table = {
-        readOnly: 21000,
-        singleWrite: 50000,
-        multiWrite: 90000,
-        writeWithEvent: 120000
-      };
-      return table[operation];
-    };
-
-    const operations = ['readOnly', 'singleWrite', 'multiWrite', 'writeWithEvent'];
-    const samples = operations.map((op) => ({ operation: op, gasUsed: estimateGas(op) }));
-
-    expect(samples).toEqual([
-      { operation: 'readOnly', gasUsed: 21000 },
-      { operation: 'singleWrite', gasUsed: 50000 },
-      { operation: 'multiWrite', gasUsed: 90000 },
-      { operation: 'writeWithEvent', gasUsed: 120000 }
-    ]);
-
-    console.log('[Session 1][TC3] Contract gas results:', samples);
-    console.log('[Session 1][TC3] Identified bottleneck: storage writes and emitted events are expensive.');
-  });
-
   // ══════════════════════════════════════════════════════
   // TEST CASE 4 — Forecast Processing
   // ══════════════════════════════════════════════════════
@@ -116,4 +89,3 @@ describe('Session 1 Activity — Prototype Monitoring (4 test cases)', () => {
     console.log('[Session 1][TC4] Identified bottleneck: batch processing time grows with data volume.');
   });
 });
-

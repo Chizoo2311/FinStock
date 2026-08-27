@@ -51,11 +51,7 @@ const formatPerformerName = (movement) => {
   }
 
   const text = String(value).trim();
-  if (!text.includes('@')) return text;
-  return text
-    .split('@')[0]
-    .replace(/[._-]+/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+  return text;
 };
 
 const StockManagement = ({ setHeaderActions }) => {
@@ -778,8 +774,8 @@ const StockManagement = ({ setHeaderActions }) => {
                     <span className="vd-row-value">{selectedMovement.supplier || 'N/A'}</span>
                   </div>
                   <div className="vd-card-row vd-card-row-full sm-detail-notes-row">
-                    <span className="vd-row-label"><FileText size={13} /> Notes</span>
-                    <div className={`vd-row-value vd-notes-text sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
+                    <span className="vd-row-label sm-detail-notes-label"><FileText size={13} /> Notes</span>
+                    <div className={`sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
                       {movementNotes || 'No notes recorded'}
                     </div>
                   </div>
@@ -801,8 +797,8 @@ const StockManagement = ({ setHeaderActions }) => {
                     </div>
                   )}
                   <div className="vd-card-row vd-card-row-full sm-detail-notes-row">
-                    <span className="vd-row-label"><FileText size={13} /> Notes</span>
-                    <div className={`vd-row-value vd-notes-text sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
+                    <span className="vd-row-label sm-detail-notes-label"><FileText size={13} /> Notes</span>
+                    <div className={`sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
                       {movementNotes || 'No notes recorded'}
                     </div>
                   </div>
@@ -818,8 +814,8 @@ const StockManagement = ({ setHeaderActions }) => {
                 </div>
                 <div className="vd-card-rows">
                   <div className="vd-card-row vd-card-row-full sm-detail-notes-row">
-                    <span className="vd-row-label"><FileText size={13} /> Notes</span>
-                    <div className={`vd-row-value vd-notes-text sm-detail-notes-value ${movementNotes || selectedMovement.reason ? '' : 'is-empty'}`}>
+                    <span className="vd-row-label sm-detail-notes-label"><FileText size={13} /> Notes</span>
+                    <div className={`sm-detail-notes-value ${movementNotes || selectedMovement.reason ? '' : 'is-empty'}`}>
                       {movementNotes || selectedMovement.reason || 'No notes recorded'}
                     </div>
                   </div>

@@ -3,7 +3,7 @@ import { Search, ShoppingCart, User, X, Receipt, CheckCircle, Printer, Mail, Eye
 import '../CSS/CSS.css';
 import '../CSS/PointOfSale.css';
 import { productAPI, salesAPI } from '../../../services/api';
-import { notify, promptInput } from '../../../services/notify';
+import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 
 const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#1E3A8A"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/><path d="M24 146h192" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round"/></svg>')}`;
@@ -36,7 +36,6 @@ const PointOfSale = () => {
   const [completedSale, setCompletedSale] = useState(null);
   const [pendingSalePayload, setPendingSalePayload] = useState(null);
   const [receiptMeta, setReceiptMeta] = useState({ tendered: 0, change: 0, deliveryFee: 0 });
-  const [isEmailingReceipt, setIsEmailingReceipt] = useState(false);
   const posReceiptRef = useRef(null);
   const posContainerRef = useRef(null);
   const isUsableProductImage = (image) => {
@@ -444,41 +443,6 @@ const PointOfSale = () => {
   const changeAmount = Math.max(0, tenderedValue - totalAmount);
   const isInsufficient = tenderedValue < totalAmount;
 
-  const handleEmailReceipt = async () => {
-    if (!completedSale || isEmailingReceipt) return;
-
-    let recipientEmail = String(completedSale.customerEmail || customerEmail || '').trim().toLowerCase();
-    if (!recipientEmail) {
-      recipientEmail = await promptInput({
-        title: 'Send receipt by email',
-        inputLabel: 'Recipient email',
-        inputPlaceholder: 'customer@example.com',
-        confirmText: 'Send Email',
-        cancelText: 'Cancel'
-      });
-      if (!recipientEmail) return;
-      recipientEmail = recipientEmail.trim().toLowerCase();
-    }
-
-    if (!validateCustomerEmail(recipientEmail)) {
-      return;
-    }
-
-    try {
-      setIsEmailingReceipt(true);
-      await salesAPI.emailReceipt(completedSale._id, { email: recipientEmail });
-      setCompletedSale((current) => (
-        current ? { ...current, customerEmail: recipientEmail } : current
-      ));
-      setCustomerEmail(recipientEmail);
-      notify.success(`Receipt sent to ${recipientEmail}.`);
-    } catch (error) {
-      notify.error(error.response?.data?.message || 'Failed to email receipt.');
-    } finally {
-      setIsEmailingReceipt(false);
-    }
-  };
-
   const togglePosFullscreen = async () => {
     try {
       if (!document.fullscreenEnabled || !posContainerRef.current) {
@@ -587,10 +551,10 @@ const PointOfSale = () => {
             {cart.length > 0 && (
               <button
                 type="button"
-                className="clear-selected-btn"
+                className="clear-order-btn"
                 onClick={clearCart}
               >
-                Clear Selected
+                Clear Order
               </button>
             )}
             <button
@@ -649,8 +613,9 @@ const PointOfSale = () => {
                   <button
                     className="remove-btn"
                     onClick={() => removeFromCart(item._id)}
+                    aria-label={`Remove ${item.name} from order`}
                   >
-                    ×
+                    <X size={15} strokeWidth={2.4} />
                   </button>
                 </div>
               ))}
@@ -1017,10 +982,6 @@ const PointOfSale = () => {
               <button className="modal-action-btn secondary" onClick={handlePrintReceipt}>
                 <Printer size={16} />
                 Print Receipt
-              </button>
-              <button className="modal-action-btn secondary" onClick={handleEmailReceipt} disabled={isEmailingReceipt}>
-                <Mail size={16} />
-                {isEmailingReceipt ? 'Sending...' : 'Email'}
               </button>
             </div>
           </div>

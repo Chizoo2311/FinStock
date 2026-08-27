@@ -1428,12 +1428,26 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         </td>
                         <td>
                           <div className="st-categories">
-                            {supplier.categories.slice(0, 2).map((cat, index) => (
-                              <span key={index} className="st-category-tag">{cat}</span>
-                            ))}
-                            {supplier.categories.length > 2 && (
-                              <span className="st-category-more">+{supplier.categories.length - 2}</span>
-                            )}
+                            {(() => {
+                              const supplierCategories = Array.isArray(supplier.categories)
+                                ? supplier.categories.map((cat) => String(cat || '').trim()).filter(Boolean)
+                                : [];
+
+                              if (supplierCategories.length === 0) {
+                                return <span className="st-category-empty">N/A</span>;
+                              }
+
+                              return (
+                                <>
+                                  {supplierCategories.slice(0, 2).map((cat, index) => (
+                                    <span key={index} className="st-category-tag">{cat}</span>
+                                  ))}
+                                  {supplierCategories.length > 2 && (
+                                    <span className="st-category-more">+{supplierCategories.length - 2}</span>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
                         </td>
                         <td>

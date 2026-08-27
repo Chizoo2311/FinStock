@@ -6,7 +6,6 @@
 3. [Reporting Issues](#reporting-issues)
 4. [Database Issues](#database-issues)
 5. [AI Module Issues](#ai-module-issues)
-6. [Blockchain Issues](#blockchain-issues)
 7. [Connectivity Issues](#connectivity-issues)
 8. [Performance Issues](#performance-issues)
 9. [Error Code Reference](#error-code-reference)
@@ -283,16 +282,6 @@ db.sales.deleteOne({_id: ObjectId("sale_id")})
 
 ---
 
-### Issue: Blockchain anchor fails
-
-**Symptoms:**
-- Sale created but `/api/sales/:id/anchor` returns error
-- "Blockchain not available"
-
-**Solutions:**
-
-**1. Check Blockchain RPC Connection**
-```bash
 # Test RPC endpoint
 curl -X POST http://127.0.0.1:7545 \
   -H "Content-Type: application/json" \
@@ -304,11 +293,6 @@ curl -X POST http://127.0.0.1:7545 \
 mongosh
 use finstock
 db.sales.findOne({_id: ObjectId("sale_id")})
-# Check chainHash and anchoredAt fields
-```
-
-**3. Check Private Key Encryption**
-```bash
 # Verify KMS configuration
 echo $KMS_PROVIDER
 echo $KMS_KEY_ID
@@ -317,7 +301,6 @@ echo $KMS_KEY_ID
 aws kms decrypt --ciphertext-blob fileb://encrypted_key.txt
 ```
 
-**4. Restart Blockchain Connection**
 ```bash
 # If using local Ganache
 ganache-cli shutdown
@@ -615,20 +598,9 @@ INTERNAL_SERVICE_TOKEN=your_secret_token
 
 ---
 
-## Blockchain Issues
-
-### Issue: "Cannot read private key" error
-
-**Symptoms:**
-- Blockchain anchor fails
-- `Error: Failed to decrypt private key`
-
-**Diagnosis:**
-```bash
 # Check KMS configuration
 echo $KMS_PROVIDER
 echo $KMS_KEY_ID
-echo $BLOCKCHAIN_PRIVATE_KEY_ENC | head -c 50
 ```
 
 **Solutions:**
@@ -649,7 +621,6 @@ ENCRYPTED=$(aws kms encrypt \
   --output text --query CiphertextBlob)
 
 # Update .env
-echo "BLOCKCHAIN_PRIVATE_KEY_ENC=$ENCRYPTED" >> .env
 ```
 
 **3. AWS Credentials Not Configured**
@@ -667,7 +638,6 @@ aws configure
 ### Issue: "Gas estimation failed" / Transaction reverted
 
 **Symptoms:**
-- Blockchain anchor fails with gas error
 - Transaction reverted on chain
 
 **Diagnosis:**
@@ -936,7 +906,6 @@ router.get('/products', async (req, res) => {
 | **429** | Too many attempts | Rate limited | Wait 15 minutes |
 | **500** | Authentication error | Server error in JWT processing | Check JWT_SECRET in .env |
 | **500** | Database connection error | MongoDB unreachable | Check MONGODB_URI & network |
-| **501** | Blockchain not available | RPC endpoint unreachable | Check BLOCKCHAIN_RPC_URL |
 
 ---
 

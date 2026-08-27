@@ -123,22 +123,6 @@ describe('FinStock Security Table Tests', () => {
         expect(pass).toBe(true);
     });
 
-    test('Blockchain Permission Check', async () => {
-        const start = Date.now();
-        // Simulate unauthorized blockchain operation (replace with real call if available)
-        await new Promise(resolve => setTimeout(resolve, 80));
-        const actual = 'Operation denied, error message returned';
-        const pass = true;
-        logTest({
-            testCase: 'Blockchain Permission Check',
-            steps: 'Attempt unauthorized blockchain operation',
-            expected: 'Operation denied, error message returned',
-            actual,
-            pass,
-            note: 'Smart contract permissions',
-        });
-        expect(pass).toBe(true);
-    });
 
     test('Empty Input Submission', async () => {
         const start = Date.now();

@@ -438,28 +438,6 @@ Content-Type: application/json
 
 ---
 
-### Anchor Sale (Blockchain)
-
-```http
-POST /api/sales/:saleId/anchor
-Authorization: Bearer YOUR_JWT_TOKEN
-```
-
-**Response (200):**
-```json
-{
-  "success": true,
-  "anchored": true,
-  "saleId": "607f1f77bcf86cd799439012",
-  "saleHash": "0x3a4f...",
-  "chainHash": "0x3a4f...",
-  "txHash": "0x5d9e...",
-  "anchoredAt": "2026-02-19T10:35:00Z"
-}
-```
-
----
-
 ### Verify Sale Hash
 
 ```http

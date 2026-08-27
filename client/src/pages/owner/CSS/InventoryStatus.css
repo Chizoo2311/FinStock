@@ -2748,7 +2748,7 @@
 }
 
 .inventory-status-container .inventory-table-wrapper {
-  overflow: hidden;
+  overflow: visible;
   background: #ffffff;
   border: 2px solid #e2e8f0;
   border-radius: 14px;
@@ -3257,6 +3257,10 @@
   gap: 18px !important;
   padding: 18px 24px !important;
   border-bottom: 1px solid #dbe3ef !important;
+  border-radius: 12px 12px 0 0 !important;
+  overflow: visible !important;
+  position: relative !important;
+  z-index: 20 !important;
 }
 
 .inventory-status-container .inventory-table-title-wrap {
@@ -3283,10 +3287,95 @@
 .inventory-status-container .inventory-table-header .filter-dropdowns,
 .inventory-status-container .inventory-table-header .filter-dropdown-container {
   flex: 0 0 auto !important;
+  position: relative !important;
+  z-index: 30 !important;
 }
 
 .inventory-status-container .inventory-table-header .filter-dropdown-btn {
-  min-width: 180px !important;
+  min-width: 160px !important;
+  min-height: 44px !important;
+  padding: 10px 14px !important;
+  border: 2px solid #e2e8f0 !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  color: #10213d !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+.inventory-status-container .inventory-table-header .filter-dropdown-btn:hover {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #10213d !important;
+}
+
+.inventory-status-container .inventory-table-header .filter-dropdown-btn.active,
+.inventory-status-container .inventory-table-header .filter-dropdown-btn[aria-expanded="true"] {
+  border-color: var(--secondary-yellow) !important;
+  border-radius: 999px !important;
+  background: #fffbeb !important;
+  color: var(--secondary-yellow-dark) !important;
+}
+
+.inventory-status-container .inventory-table-header .filter-dropdown-menu {
+  left: 0 !important;
+  right: 0 !important;
+  width: auto !important;
+  min-width: 200px !important;
+  max-width: none !important;
+  padding: 6px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04) !important;
+  z-index: 1000 !important;
+}
+
+.inventory-status-container .inventory-table-header .filter-dropdown-item {
+  min-height: 0 !important;
+  padding: 10px 12px !important;
+  border-radius: 6px !important;
+  color: #475569 !important;
+  font-weight: 400 !important;
+}
+
+.inventory-status-container .inventory-table-header .filter-dropdown-item:hover {
+  background: #f8fafc !important;
+}
+
+.inventory-status-container .inventory-table-header .filter-dropdown-item.active {
+  background: #fffbeb !important;
+  color: var(--secondary-yellow-dark) !important;
+  font-weight: 500 !important;
+}
+
+.inventory-status-container .inventory-table-header .filter-dropdown-item .checkmark {
+  color: var(--secondary-yellow) !important;
+}
+
+.inventory-status-container .inventory-stock-table .action-cell {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.inventory-status-container .inventory-stock-table .action-cell .stock-action-icon {
+  color: black;
+  background: white;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 8px;
+  border: none;
+  margin: 0 auto;
+}
+
+.inventory-status-container .inventory-stock-table .action-cell .stock-action-icon:hover {
+  background-color: #f8fafc;
+  color: var(--primary-blue);
 }
 
 .inventory-status-container .inventory-controls-bar {

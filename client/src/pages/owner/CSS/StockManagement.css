@@ -2515,7 +2515,7 @@ input[type='number'] {
   max-width: min(760px, calc(100vw - 32px));
   min-width: 0;
   min-height: 0;
-  height: auto;
+  height: min(820px, calc(100vh - 32px));
   max-height: calc(100vh - 32px);
   border-radius: 18px;
   overflow: hidden;
@@ -2530,7 +2530,7 @@ input[type='number'] {
   box-sizing: border-box;
   overflow-y: auto !important;
   overflow-x: hidden !important;
-  padding-bottom: 14px;
+  padding-bottom: 28px;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
@@ -2585,12 +2585,6 @@ input[type='number'] {
 
 .sm-view-body .sm-detail-notes-row {
   padding: 8px 14px;
-}
-
-.sm-view-body .sm-detail-notes-value {
-  min-height: 42px;
-  padding: 10px 12px;
-  overflow: visible;
 }
 
 .sm-view-icon.stock-in {
@@ -2969,8 +2963,15 @@ input[type='number'] {
 
 .stock-management-container .sm-action-modal .sa-form-textarea {
   min-height: 74px;
+  box-sizing: border-box;
+  padding: 14px 18px 18px !important;
   border-radius: 18px;
+  line-height: 1.45;
   resize: vertical;
+}
+
+.stock-management-container .sm-action-modal .stock-form-textarea {
+  margin-bottom: 8px;
 }
 
 .stock-management-container .sm-action-modal .stock-qty-hint,
@@ -3097,7 +3098,31 @@ input[type='number'] {
   margin-top: 0 !important;
 }
 
+.stock-management-container .sm-view-modal {
+  height: min(820px, calc(100vh - 32px)) !important;
+  max-height: calc(100vh - 32px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.stock-management-container .sm-view-modal .sm-view-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding-bottom: 32px !important;
+}
+
+.stock-management-container .sm-view-modal .sa-modal-footer {
+  flex: 0 0 auto !important;
+}
+
 .stock-management-container .sm-view-body .sm-detail-notes-row {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
   gap: 8px !important;
   padding: 8px 14px 10px !important;
 }
@@ -3112,8 +3137,12 @@ input[type='number'] {
 }
 
 .stock-management-container .sm-view-body .sm-detail-notes-value {
-  min-height: 88px !important;
-  padding: 12px 16px !important;
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+  min-height: 74px !important;
+  padding: 14px 18px 18px !important;
   border: 1px solid #dbe3ef !important;
   border-radius: 16px !important;
   background: #f8fbff !important;
@@ -3121,6 +3150,10 @@ input[type='number'] {
   font-size: 14px !important;
   font-weight: 400 !important;
   line-height: 1.45 !important;
+  text-align: left !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
 }
 
 .stock-management-container .sm-view-body .sm-detail-notes-value.is-empty {

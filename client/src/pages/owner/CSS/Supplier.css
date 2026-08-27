@@ -4365,6 +4365,12 @@
   border-radius: 999px;
 }
 
+.st-category-empty {
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 500;
+}
+
 /* --- Status Pill --- */
 .st-status-pill {
   display: inline-flex;
@@ -4710,7 +4716,7 @@
 .supplier-management-page .supplier-table-wrapper {
   overflow: visible !important;
   background: #ffffff !important;
-  border: 2px solid #e2e8f0 !important;
+  border: 2px solid #dbe3ef !important;
   border-radius: 14px !important;
   box-shadow: none !important;
 }
@@ -4841,6 +4847,7 @@
   padding: 24px;
   background: #ffffff !important;
   border-bottom: 2px solid #e2e8f0;
+  border-radius: 12px 12px 0 0;
   gap: 16px;
 }
 
@@ -5043,9 +5050,9 @@
 .supplier-management-page .receiving-table-controls .search-box1,
 .supplier-management-page .receiving-table-controls .search-wrapper,
 .supplier-management-page .receiving-table-controls .po-search-wrap {
-  flex: 0 1 240px !important;
-  min-width: 220px !important;
-  max-width: 260px !important;
+  flex: 0 1 300px !important;
+  min-width: 260px !important;
+  max-width: 340px !important;
 }
 
 .supplier-management-page :is(.po-table-controls, .table-controls-right) .search-input {

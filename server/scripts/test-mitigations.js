@@ -77,25 +77,6 @@ const checks = [
       "status >= 500 ? 'Server error' : 'Request failed'",
       'logger.error'
     ])
-  },
-  {
-    id: '7',
-    title: 'Blockchain Private Key Exposure',
-    run: () => {
-      const keyHandling = fileContainsAll('blockchain/blockchainKeys.js', [
-        'KMS_PROVIDER',
-        'BLOCKCHAIN_PRIVATE_KEY_ENC',
-        'KMS_KEY_ID',
-        "return process.env.BLOCKCHAIN_PRIVATE_KEY || ''"
-      ]);
-      if (!keyHandling.ok) return keyHandling;
-
-      return fileContainsAll('blockchain/blockchain.js', [
-        'BLOCKCHAIN_ALLOWED_WRITER_ADDRESSES',
-        'BLOCKCHAIN_ALLOWED_CHAIN_IDS',
-        'enforceSignerRestrictions'
-      ]);
-    }
   }
 ];
 

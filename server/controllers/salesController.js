@@ -1,5 +1,4 @@
 const mongoose = require('mongoose');
-const crypto = require('crypto');
 const Sale = require('../models/Sale');
 const Product = require('../models/Product');
 const StockMovement = require('../models/StockMovement');
@@ -8,14 +7,6 @@ const AuditLog = require('../models/AuditLog');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { sendEmail, isValidEmail } = require('../utils/mailer');
-const {
-  BlockchainConfigError,
-  anchorSaleHash,
-  getAnchoredSale,
-  isConfigured,
-  isZeroHash,
-  normalizeHash
-} = require('../blockchain/blockchain');
 
 // ===== CONSTANTS =====
 const FORECAST_LOOKBACK_DAYS = 120;
@@ -267,68 +258,6 @@ const buildSale = (productsMap, items, payload, userId) => {
   });
 };
 
-const normalizeSaleForHash = (sale) => {
-  const raw = sale?.toObject
-    ? sale.toObject({ depopulate: true, versionKey: false })
-    : { ...sale };
-
-  return {
-    id: raw?._id?.toString?.() || String(raw?._id || ''),
-    userId: raw?.userId?.toString?.() || String(raw?.userId || ''),
-    items: (raw?.items || []).map((item) => ({
-      product: item?.product?.toString?.() || String(item?.product || ''),
-      name: item?.name || '',
-      sku: item?.sku || '',
-      price: Number(item?.price || 0),
-      quantity: Number(item?.quantity || 0),
-      total: Number(item?.total || 0)
-    })),
-    replacementItems: (raw?.replacementItems || []).map((item) => ({
-      product: item?.product?.toString?.() || String(item?.product || ''),
-      name: item?.name || '',
-      sku: item?.sku || '',
-      price: Number(item?.price || 0),
-      quantity: Number(item?.quantity || 0),
-      total: Number(item?.total || 0)
-    })),
-    issuedReplacementItems: (raw?.issuedReplacementItems || []).map((item) => ({
-      product: item?.product?.toString?.() || String(item?.product || ''),
-      name: item?.name || '',
-      sku: item?.sku || '',
-      price: Number(item?.price || 0),
-      quantity: Number(item?.quantity || 0),
-      total: Number(item?.total || 0)
-    })),
-    customerName: raw?.customerName || '',
-    customerPhone: raw?.customerPhone || '',
-    customerAddress: raw?.customerAddress || '',
-    returnRequestedBy: raw?.returnRequestedBy || '',
-    returnApprovedBy: raw?.returnApprovedBy || '',
-    returnProcessedBy: raw?.returnProcessedBy || '',
-    paymentMethod: raw?.paymentMethod || '',
-    status: raw?.status || '',
-    returnReason: raw?.returnReason || '',
-    returnedAt: raw?.returnedAt ? new Date(raw.returnedAt).toISOString() : '',
-    returnStockAppliedAt: raw?.returnStockAppliedAt ? new Date(raw.returnStockAppliedAt).toISOString() : '',
-    originalSubtotal: Number(raw?.originalSubtotal || 0),
-    originalTotal: Number(raw?.originalTotal || 0),
-    replacementValueDeducted: Boolean(raw?.replacementValueDeducted),
-    replacementValueAdded: Boolean(raw?.replacementValueAdded),
-    subtotal: Number(raw?.subtotal || 0),
-    discountType: raw?.discountType || '',
-    discountValue: Number(raw?.discountValue || 0),
-    discountAmount: Number(raw?.discountAmount || 0),
-    taxRate: Number(raw?.taxRate || 0),
-    taxAmount: Number(raw?.taxAmount || 0),
-    deliveryFee: Number(raw?.deliveryFee || 0),
-    amountTendered: Number(raw?.amountTendered || 0),
-    changeAmount: Number(raw?.changeAmount || 0),
-    total: Number(raw?.total || 0),
-    notes: raw?.notes || '',
-    createdAt: raw?.createdAt ? new Date(raw.createdAt).toISOString() : ''
-  };
-};
-
 const applyReturnStock = async ({ sale, userId, actorEmail, session }) => {
   if (sale.returnStockAppliedAt) {
     return;
@@ -485,12 +414,6 @@ const applyIssuedReplacementStock = async ({ sale, issuedItems, userId, actorEma
   }
 
   sale.issuedReplacementItems = issuedSaleItems;
-};
-
-const computeSaleHash = (sale) => {
-  const payload = normalizeSaleForHash(sale);
-  const json = JSON.stringify(payload);
-  return crypto.createHash('sha256').update(json).digest('hex');
 };
 
 const buildReceiptEmailHtml = (sale) => {
@@ -677,13 +600,6 @@ const processSale = async (req, session) => {
     await sale.save();
   }
 
-  sale.hash = computeSaleHash(sale);
-  if (session) {
-    await sale.save({ session });
-  } else {
-    await sale.save();
-  }
-
   const movements = items.map((item) => {
     const updated = updatedProducts.find((p) => p._id.toString() === item.productId.toString());
     return {
@@ -798,125 +714,6 @@ const getSale = async (req, res, next) => {
   }
 };
 
-const anchorSale = async (req, res, next) => {
-  try {
-    if (!isConfigured({ requireSigner: true })) {
-      return res.status(501).json({ message: 'Blockchain is not configured' });
-    }
-    const { id } = req.params;
-    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
-    if (!sale) {
-      return res.status(404).json({ message: 'Sale not found' });
-    }
-    if (sale.status !== 'Completed') {
-      return res.status(400).json({ message: 'Only completed sales can be anchored' });
-    }
-
-    const computedHash = computeSaleHash(sale);
-    if (sale.hash !== computedHash) {
-      sale.hash = computedHash;
-      await sale.save();
-    }
-    const normalizedSaleHash = normalizeHash(computedHash);
-
-    const existing = await getAnchoredSale(sale._id.toString());
-    if (!isZeroHash(existing.chainHash)) {
-      sale.hash = normalizedSaleHash;
-      sale.blockchainHash = existing.chainHash;
-      sale.blockchainAnchoredAt = existing.anchoredAt ? new Date(existing.anchoredAt) : sale.blockchainAnchoredAt;
-      sale.isAnchored = true;
-      await sale.save();
-
-      return res.json({
-        success: true,
-        anchored: true,
-        alreadyAnchored: true,
-        saleId: sale._id.toString(),
-        saleHash: normalizedSaleHash,
-        chainHash: existing.chainHash,
-        anchoredAt: existing.anchoredAt
-      });
-    }
-
-    const anchored = await anchorSaleHash({
-      saleId: sale._id.toString(),
-      saleHash: normalizedSaleHash
-    });
-
-    sale.hash = normalizedSaleHash;
-    sale.blockchainHash = normalizedSaleHash;
-    sale.blockchainTxHash = anchored.txHash || '';
-    sale.blockchainAnchoredAt = anchored.anchoredAt ? new Date(anchored.anchoredAt) : null;
-    sale.isAnchored = true;
-    await sale.save();
-
-    return res.json({
-      success: true,
-      anchored: true,
-      alreadyAnchored: false,
-      saleId: sale._id.toString(),
-      saleHash: normalizedSaleHash,
-      chainHash: normalizedSaleHash,
-      anchoredAt: anchored.anchoredAt,
-      txHash: anchored.txHash
-    });
-  } catch (error) {
-    if (error instanceof BlockchainConfigError) {
-      return res.status(501).json({ message: error.message });
-    }
-    next(error);
-  }
-};
-
-const verifySale = async (req, res, next) => {
-  try {
-    if (!isConfigured({ requireSigner: false })) {
-      return res.status(501).json({ message: 'Blockchain is not configured' });
-    }
-    const { id } = req.params;
-    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).lean();
-    if (!sale) {
-      return res.status(404).json({ message: 'Sale not found' });
-    }
-
-    const saleHash = computeSaleHash(sale);
-    const normalizedSaleHash = normalizeHash(saleHash);
-    const anchored = await getAnchoredSale(sale._id.toString());
-    const isAnchored = !isZeroHash(anchored.chainHash);
-    const match = isAnchored && anchored.chainHash === normalizedSaleHash;
-
-    await Sale.updateOne(
-      { _id: sale._id },
-      {
-        $set: {
-          hash: normalizedSaleHash,
-          blockchainHash: isAnchored ? anchored.chainHash : '',
-          blockchainAnchoredAt: anchored.anchoredAt ? new Date(anchored.anchoredAt) : null,
-          blockchainVerifiedAt: new Date(),
-          isAnchored
-        }
-      }
-    );
-
-    return res.json({
-      success: true,
-      verification: {
-        saleId: sale._id.toString(),
-        saleHash: normalizedSaleHash,
-        chainHash: isAnchored ? anchored.chainHash : null,
-        anchoredAt: anchored.anchoredAt,
-        anchored: isAnchored,
-        match
-      }
-    });
-  } catch (error) {
-    if (error instanceof BlockchainConfigError) {
-      return res.status(501).json({ message: error.message });
-    }
-    next(error);
-  }
-};
-
 const emailSaleReceipt = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -1021,7 +818,6 @@ const requestSaleReturn = async (req, res, next) => {
     
     // Use returnedAt as the timestamp for the return lifecycle
     sale.returnedAt = new Date();
-    sale.hash = computeSaleHash(sale);
     await sale.save();
 
     await safeAuditLog({
@@ -1090,7 +886,6 @@ const approveSaleReturn = async (req, res, next) => {
       }
       sale.status = 'Approved';
       sale.returnApprovedBy = actorDisplayName;
-      sale.hash = computeSaleHash(sale);
       await sale.save({ session });
     });
 
@@ -1150,7 +945,6 @@ const approveSaleReturn = async (req, res, next) => {
         }
         sale.status = 'Approved';
         sale.returnApprovedBy = actorDisplayName;
-        sale.hash = computeSaleHash(sale);
         await sale.save();
 
         await safeAuditLog({
@@ -1252,7 +1046,6 @@ const processSaleReturn = async (req, res, next) => {
       sale.returnReason = (reason?.trim() || sale.returnReason || '');
       sale.returnedAt = sale.returnedAt || new Date();
       sale.returnProcessedBy = actorDisplayName;
-      sale.hash = computeSaleHash(sale);
       await sale.save({ session });
 
     });
@@ -1336,7 +1129,6 @@ const processSaleReturn = async (req, res, next) => {
         sale.returnReason = (req.body?.reason || sale.returnReason || '').trim();
         sale.returnedAt = sale.returnedAt || new Date();
         sale.returnProcessedBy = actorDisplayName;
-        sale.hash = computeSaleHash(sale);
         await sale.save();
 
         await safeAuditLog({
@@ -1454,8 +1246,6 @@ const completeSale = async (req, res, next) => {
 module.exports = {
   getAllSales,
   getSale,
-  anchorSale,
-  verifySale,
   emailSaleReceipt,
   requestSaleReturn,
   approveSaleReturn,

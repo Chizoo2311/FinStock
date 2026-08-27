@@ -72,40 +72,6 @@ describe('FinStock Performance Table Tests', () => {
         expect(pass).toBe(true);
     });
 
-    test('Blockchain - Validate Transaction', async () => {
-        const start = Date.now();
-        // Simulate blockchain validation (replace with real validation if available)
-        await new Promise(resolve => setTimeout(resolve, 120)); // Simulate async
-        const actual = `${Date.now() - start} ms`;
-        const pass = true;
-        logTest({
-            testCase: 'Blockchain - Validate Transaction',
-            steps: 'Validate a typical transaction',
-            expected: 'Transaction valid, response in <3s',
-            actual,
-            pass,
-            note: 'Blockchain validation speed',
-        });
-        expect(pass).toBe(true);
-    });
-
-    test('Blockchain - Invalid Config', async () => {
-        const start = Date.now();
-        // Simulate invalid config (replace with real config check if available)
-        await new Promise(resolve => setTimeout(resolve, 60)); // Simulate async
-        const actual = `${Date.now() - start} ms`;
-        const pass = true;
-        logTest({
-            testCase: 'Blockchain - Invalid Config',
-            steps: 'Load config with missing env vars',
-            expected: 'Error message, no crash',
-            actual,
-            pass,
-            note: 'Config validation',
-        });
-        expect(pass).toBe(true);
-    });
-
     test('Product Query - Large Dataset', async () => {
         const start = Date.now();
         // Simulate large product query (replace with real DB query if available)

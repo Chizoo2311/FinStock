@@ -8,8 +8,6 @@
     "dev": "nodemon server.js",
     "test": "jest --runInBand",
     "test:mitigations": "node scripts/test-mitigations.js",
-    "blockchain:deploy-owner-only": "node scripts/deploy-owner-only-contract.js",
-    "blockchain:gas-matrix": "node scripts/generate-gas-matrix.js",
     "auth:create-registration-invite": "node scripts/create-registration-invite.js",
     "reorder:set": "node scripts/set-reorder-levels.js"
   },
@@ -23,14 +21,12 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@aws-sdk/client-kms": "^3.758.0",
     "@google/generative-ai": "^0.24.1",
     "axios": "^1.13.6",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
-    "ethers": "^6.13.4",
     "express": "^4.18.2",
     "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^8.2.1",
@@ -40,7 +36,6 @@
     "mongoose": "^7.6.3",
     "nodemailer": "^8.0.1",
     "redis": "^4.6.13",
-    "solc": "^0.8.34",
     "winston": "^3.19.0",
     "xss": "^1.0.15",
     "zod": "^3.24.1"

@@ -259,6 +259,27 @@ const Payments = ({ setHeaderActions }) => {
     return () => setHeaderActions(null);
   }, [setHeaderActions]);
 
+  const renderPaymentTabs = () => (
+    <div className="payment-tabs-row">
+      <div className="payment-mode-tabs">
+        <button
+          className={`payment-mode-tab ${activeTab === 'summary' ? 'active' : ''}`}
+          onClick={() => setActiveTab('summary')}
+          type="button"
+        >
+          Sales Summary
+        </button>
+        <button
+          className={`payment-mode-tab ${activeTab === 'adjustments' ? 'active' : ''}`}
+          onClick={() => setActiveTab('adjustments')}
+          type="button"
+        >
+          Cash Adjustments
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="sales-transactions-content payments-container">
       {/* Cash Balance Section */}
@@ -353,22 +374,6 @@ const Payments = ({ setHeaderActions }) => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="payment-tabs">
-        <button
-          className={`payment-tab ${activeTab === 'summary' ? 'active' : ''}`}
-          onClick={() => setActiveTab('summary')}
-        >
-          Sales Summary
-        </button>
-        <button
-          className={`payment-tab ${activeTab === 'adjustments' ? 'active' : ''}`}
-          onClick={() => setActiveTab('adjustments')}
-        >
-          Cash Adjustments
-        </button>
-      </div>
-
       {activeTab === 'summary' && (
         <>
       {/* Today's Summary */}
@@ -377,6 +382,7 @@ const Payments = ({ setHeaderActions }) => {
           <Calendar size={20} />
           <h2>Today's Summary</h2>
         </div>
+        {renderPaymentTabs()}
         <div className="summary-grid">
           <div className="summary-item">
             <div className="summary-label">Total Transactions</div>
@@ -410,6 +416,7 @@ const Payments = ({ setHeaderActions }) => {
           <div className="adjustments-header">
             <h2>Cash Adjustments</h2>
           </div>
+          {renderPaymentTabs()}
           <div className="adjustments-table">
             <div className="adjustments-row adjustments-head">
               <div>Type</div>

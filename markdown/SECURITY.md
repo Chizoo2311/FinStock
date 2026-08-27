@@ -4,7 +4,6 @@
 1. [Authentication & Access Control](#authentication--access-control)
 2. [Data Encryption](#data-encryption)
 3. [Backup Procedures](#backup-procedures)
-4. [Blockchain Integration](#blockchain-integration)
 5. [AI Data Handling](#ai-data-handling)
 6. [Trust Boundaries & Security Model](#trust-boundaries--security-model)
 
@@ -129,7 +128,6 @@ mongodb+srv://user:pass@cluster.mongodb.net/db?tls=true
 - No plaintext passwords in database
 
 **Sensitive Fields:**
-- Blockchain private keys: Encrypted via AWS KMS
 - API tokens: Hashed before storage
 - User tokens: Never stored (only blacklist metadata)
 
@@ -170,52 +168,6 @@ mongorestore --uri="mongodb+srv://user:pass@cluster.mongodb.net/finstock" \
 - All backups encrypted with database master key
 - Store backup archives on secure S3 bucket with KMS encryption
 - Enable S3 bucket versioning for recovery
-
----
-
-## Blockchain Integration
-
-### Tamper-Proof Transaction Logging
-
-**Purpose:** Anchor sales transactions onto Ethereum blockchain (immutable ledger)
-
-**Flow:**
-1. **Sale Recorded:** Transaction saved to MongoDB
-2. **Hash Generated:** SHA-256 hash of normalized sale data
-3. **Blockchain Anchored:** Hash stored on smart contract (SalesAnchor.sol)
-4. **Verification:** Query blockchain to verify integrity
-
-### Smart Contract (SalesAnchor.sol)
-
-**Key Functions:**
-```solidity
-function anchorSale(string saleId, bytes32 saleHash) → Stores sale hash
-function getSaleHash(string saleId) → Retrieves anchored hash
-event SaleAnchored → Emitted on successful anchor
-```
-
-**Configuration (.env):**
-```env
-BLOCKCHAIN_RPC_URL=http://127.0.0.1:7545
-BLOCKCHAIN_CONTRACT_ADDRESS=0xb5136Eacd75aB6158485dc0255C809A03442b64A
-BLOCKCHAIN_PRIVATE_KEY_ENC=[Encrypted via AWS KMS]
-```
-
-### Verification Process
-
-1. Retrieve sale from MongoDB
-2. Recompute SHA-256 hash
-3. Query blockchain for stored hash
-4. Compare hashes:
-   - ✅ Match: Sale integrity verified
-   - ❌ Mismatch: Alert tampering detected
-
-### Private Key Management
-
-- Encrypted with AWS KMS
-- Never stored in plaintext
-- Only decrypted at runtime for signing
-- Rotated quarterly
 
 ---
 
@@ -289,7 +241,6 @@ FORECAST_MAX_ITEM_QTY=1000 # Max items per request
         ┌────────┴────────┐
         ▼                 ▼
    ┌─────────┐      ┌──────────────┐
-   │ Blockchain   │ AI Forecasting │
    │ (Immutable)  │ (Sandboxed)    │
    └─────────┘      └──────────────┘
 ```
@@ -304,7 +255,6 @@ FORECAST_MAX_ITEM_QTY=1000 # Max items per request
 | **XSS Attacks** | HTML sanitization, Content-Type headers |
 | **NoSQL Injection** | Input sanitization, express-mongo-sanitize |
 | **CSRF** | HMAC-based CSRF tokens, SameSite cookies |
-| **Data Tampering** | Blockchain anchor, Audit logs, Hash verification |
 | **Unauthorized Access** | RBAC, Permission checks, Admin audit |
 | **Database Breach** | Encryption at rest, Access controls, Backups |
 
@@ -315,7 +265,6 @@ FORECAST_MAX_ITEM_QTY=1000 # Max items per request
 - Local network access only
 - Password-protected connections
 
-**Blockchain (Ethereum):**
 - Public network interaction
 - Cryptographic signing for trust
 - Read-only queries verified locally
@@ -362,7 +311,6 @@ router.delete('/api/users/:id', authenticateToken, requireAdmin, handler);
 **FinStock Mitigations:**
 - **Transit:** HTTPS/TLS enforced (`ENFORCE_HTTPS=true`, `ENABLE_HSTS=true`)
 - **At Rest:** bcryptjs (10 rounds) for passwords, MongoDB encryption support
-- **Keys:** AWS KMS encryption for blockchain private keys
 - **Secrets:** .env file isolation, never committed to git
 - **Token Storage:** JWT tokens never persisted; only blacklist TTL stored in Redis
 
@@ -370,7 +318,6 @@ router.delete('/api/users/:id', authenticateToken, requireAdmin, handler);
 ```env
 ENFORCE_HTTPS=true
 ENABLE_HSTS=true
-BLOCKCHAIN_PRIVATE_KEY_ENC=kms://aws-arn
 ```
 
 **HSTS Header:**
@@ -380,7 +327,6 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 
 **References:**
 - [Data Encryption](SECURITY.md#L104-L130) - Detailed encryption strategy
-- [Blockchain Private Key Management](SECURITY.md#L248-L255)
 
 ---
 
@@ -441,7 +387,6 @@ const result = querySchema.safeParse(req.query);
 | Session Hijacking | High | JWT validation + HTTPS | ✅ |
 | XSS Injection | Medium | HTML sanitization | ✅ |
 | CSRF | Medium | HMAC tokens + SameSite | ✅ |
-| Data Tampering | High | Blockchain anchor + audit logs | ✅ |
 
 **References:**
 - [Threat Model](SECURITY.md#L265-L306) - Complete threat analysis
@@ -625,8 +570,6 @@ npm ci  # Use package-lock.json
 - **No Direct URLs to Internals:**
   - Redis only accessible internally (no exposed URLs)
   - MongoDB connection string never exposed
-  - Blockchain RPC URL validated
-- **Blockchain Request Validation:**
   - Contract address whitelisted
   - RPC URL validated before use
   - Response validation before processing
@@ -639,17 +582,13 @@ npm ci  # Use package-lock.json
   - IP whitelist
   - Timeout limits
 
-**Example:** Blockchain RPC validation
 ```javascript
-const rpcUrl = process.env.BLOCKCHAIN_RPC_URL;
 if (!rpcUrl.startsWith('http://localhost') && !rpcUrl.startsWith('https://')) {
-  throw new BlockchainConfigError('Invalid RPC URL');
 }
 // Safe to use after validation
 ```
 
 **References:**
-- [Blockchain Integration](SECURITY.md#L209-L255) - RPC URL validation
 - [External Service Boundaries](SECURITY.md#L350-L365) - External API security
 
 ---
@@ -664,5 +603,4 @@ if (!rpcUrl.startsWith('http://localhost') && !rpcUrl.startsWith('https://')) {
 - [ ] Audit logs reviewed weekly
 - [ ] Dependencies updated monthly
 - [ ] Penetration testing quarterly
-- [ ] Blockchain private key in AWS KMS
 - [ ] Sensitive .env values never committed to git

@@ -9,7 +9,6 @@
 6. [Frontend Deployment](#frontend-deployment)
 7. [Backend Deployment](#backend-deployment)
 8. [AI Module Setup](#ai-module-setup)
-9. [Blockchain Integration](#blockchain-integration)
 10. [Post-Deployment Verification](#post-deployment-verification)
 
 ---
@@ -214,7 +213,6 @@ npm test
 │  - Managed cloud database           │
 │  - Daily automated backups          │
 │                                     │
-│  Blockchain (Ethereum Mainnet)      │
 │  - Public network interaction       │
 │                                     │
 │  Redis (ElastiCache/Upstash)        │
@@ -272,13 +270,6 @@ SMTP_PASS=your_app_password
 
 # Redis (if using)
 REDIS_URL=redis://username:password@host:6379
-
-# Blockchain
-BLOCKCHAIN_RPC_URL=https://mainnet.infura.io/v3/YOUR_INFURA_KEY
-BLOCKCHAIN_CONTRACT_ADDRESS=0x...
-BLOCKCHAIN_PRIVATE_KEY_ENC=<encrypted-via-kms>
-KMS_PROVIDER=aws
-KMS_KEY_ID=arn:aws:kms:...
 
 # Rate Limiting
 GLOBAL_RATE_LIMIT_MAX=300
@@ -655,38 +646,10 @@ AI_SERVICE_URL=http://localhost:5001  # For standalone service
 
 ---
 
-## Blockchain Integration
-
-### Ethereum Configuration
-
-**For Testnet (Sepolia):**
-```env
-BLOCKCHAIN_RPC_URL=https://sepolia.infura.io/v3/YOUR_INFURA_KEY
-BLOCKCHAIN_CONTRACT_ADDRESS=0xYourTestnetAddress
-BLOCKCHAIN_PRIVATE_KEY_ENC=encrypted_key_via_kms
-```
-
-**For Mainnet:**
-```env
-BLOCKCHAIN_RPC_URL=https://mainnet.infura.io/v3/YOUR_INFURA_KEY
-BLOCKCHAIN_CONTRACT_ADDRESS=0xYourMainnetAddress
-BLOCKCHAIN_PRIVATE_KEY_ENC=encrypted_key_via_kms
-```
-
-### Smart Contract Deployment
-
-```bash
 # Deploy using Hardhat (if available)
-cd blockchain
 npx hardhat run scripts/deploy.js --network mainnet
 
 # Or use existing contract address
-# Ensure contract is verified on Etherscan for transparency
-```
-
-### Private Key Encryption (AWS KMS)
-
-```bash
 # Encrypt private key
 aws kms encrypt \
   --key-id arn:aws:kms:region:account:key/id \
@@ -694,29 +657,12 @@ aws kms encrypt \
   --output text \
   --query CiphertextBlob > encrypted_key.txt
 
-# Store encrypted key in .env as BLOCKCHAIN_PRIVATE_KEY_ENC
-```
-
----
-
-## Post-Deployment Verification
-
-### 1. Health Checks
-
-```bash
 # Backend health
 curl https://api.yourdomain.com/api/health
 
 # Database connectivity
 curl https://api.yourdomain.com/api/health/db
 
-# Blockchain node connectivity
-curl https://api.yourdomain.com/api/health/blockchain
-```
-
-### 2. Test Authentication Flow
-
-```bash
 # Register
 curl -X POST https://api.yourdomain.com/api/auth/register \
   -H "Content-Type: application/json" \
@@ -820,4 +766,3 @@ mongorestore --uri="mongodb+srv://..." ./backup/finstock
 | Renew SSL cert | Quarterly | `certbot renew` |
 | Security audit | Quarterly | npm audit, OWASP scan |
 | Load testing | Quarterly | Apache JMeter, k6 |
-

@@ -39,6 +39,11 @@ const stockMovementSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  performedByName: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   date: {
     type: Date,
     default: Date.now

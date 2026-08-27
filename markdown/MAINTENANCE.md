@@ -1099,7 +1099,6 @@ npm run docs:generate
 ### Added
 - Customer management module
 - Advanced reporting dashboard
-- Blockchain verification
 
 ### Fixed
 - Fixed slowquery on sales report

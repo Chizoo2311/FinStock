@@ -43,44 +43,6 @@ describe('Performance Tests', () => {
         expect(pass).toBe(true);
     });
 
-    test('Blockchain - Validate Transaction', async () => {
-        const steps = 'Call blockchainValidation.validateTransaction()';
-        const expected = 'Transaction valid';
-        const start = Date.now();
-        // ...simulate blockchain validation...
-        const actual = 'Transaction valid';
-        const time = Date.now() - start;
-        const pass = actual === 'Transaction valid';
-        logTest({
-            testCase: 'Blockchain - Validate Transaction',
-            steps,
-            expected,
-            actual: `${actual} (time: ${time}ms)`,
-            pass,
-            note: 'Blockchain validation performance',
-        });
-        expect(pass).toBe(true);
-    });
-
-    test('Blockchain - Load Config', async () => {
-        const steps = 'Call blockchain.js loadConfig()';
-        const expected = 'Config loaded';
-        const start = Date.now();
-        // ...simulate config load...
-        const actual = 'Config loaded';
-        const time = Date.now() - start;
-        const pass = actual === 'Config loaded';
-        logTest({
-            testCase: 'Blockchain - Load Config',
-            steps,
-            expected,
-            actual: `${actual} (time: ${time}ms)`,
-            pass,
-            note: 'Blockchain config load performance',
-        });
-        expect(pass).toBe(true);
-    });
-
     test('ProductController - Get All Products', async () => {
         const steps = 'Call productController.getAllProducts()';
         const expected = 'Products list returned';

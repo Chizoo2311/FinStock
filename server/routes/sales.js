@@ -1,15 +1,13 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
-const { authenticateToken, requireAnyPermission, requireOwnerAccount } = require('../middleware/auth');
+const { authenticateToken, requireAnyPermission } = require('../middleware/auth');
 const { validateBody, validateQuery, validateParams } = require('../middleware/validation');
 const { validateInternalServiceToken } = require('../middleware/internalServiceAuth');
-const { validateBlockchainCall } = require('../blockchain/blockchainValidation');
 const salesController = require('../controllers/salesController');
 const router = express.Router();
 router.use(authenticateToken);
 
-const blockchainContractAddress = process.env.BLOCKCHAIN_CONTRACT_ADDRESS || process.env.CONTRACT_ADDRESS || '';
 
 const objectIdParam = z.object({
   id: z.string().regex(/^[0-9a-fA-F]{24}$/)
@@ -179,19 +177,6 @@ router.post('/complete', requireAnyPermission(['pointOfSale', 'transactions']), 
 // ID-based routes (/:id patterns)
 router.get('/', requireAnyPermission(['salesReports', 'transactions']), validateQuery(salesQuerySchema), salesController.getAllSales);
 router.get('/:id', requireAnyPermission(['salesReports', 'transactions']), validateParams(objectIdParam), salesController.getSale);
-router.post(
-  '/:id/anchor',
-  requireOwnerAccount,
-  requireAnyPermission(['transactions']),
-  validateBlockchainCall(blockchainContractAddress, {
-    functionName: 'anchorSaleByKey',
-    contractName: 'FinStock Sales Anchor'
-  }),
-  transactionWriteLimiter,
-  validateParams(objectIdParam),
-  salesController.anchorSale
-);
-router.get('/:id/verify', requireAnyPermission(['transactions', 'salesReports']), validateParams(objectIdParam), salesController.verifySale);
 router.post('/:id/email-receipt', requireAnyPermission(['transactions', 'pointOfSale']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleEmailReceiptSchema), salesController.emailSaleReceipt);
 // Return workflow: request -> approve -> complete
 router.post('/:id/return-request', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleReturnSchema), salesController.requestSaleReturn);

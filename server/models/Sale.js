@@ -205,30 +205,6 @@ const saleSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
-  hash: {
-    type: String,
-    default: ''
-  },
-  blockchainTxHash: {
-    type: String,
-    default: ''
-  },
-  blockchainHash: {
-    type: String,
-    default: ''
-  },
-  blockchainAnchoredAt: {
-    type: Date,
-    default: null
-  },
-  blockchainVerifiedAt: {
-    type: Date,
-    default: null
-  },
-  isAnchored: {
-    type: Boolean,
-    default: false
-  },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

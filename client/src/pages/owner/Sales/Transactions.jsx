@@ -11,13 +11,11 @@ import {
   DollarSign,
   Activity,
   Printer,
-  Mail,
-  ShieldCheck,
   ChevronDown
 } from 'lucide-react';
 import '../CSS/Transactions.css';
 import { salesAPI } from '../../../services/api';
-import { notify, promptInput } from '../../../services/notify';
+import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 
 const Transactions = ({ setHeaderActions }) => {
@@ -26,7 +24,6 @@ const Transactions = ({ setHeaderActions }) => {
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isEmailingReceipt, setIsEmailingReceipt] = useState(false);
   const [dateFilter, setDateFilter] = useState('last-7');
   const [showStatusDD, setShowStatusDD] = useState(false);
   const [showDateDD, setShowDateDD] = useState(false);
@@ -64,7 +61,6 @@ const Transactions = ({ setHeaderActions }) => {
         .receipt-row.total { font-size: 16px; font-weight: 700; color: #1e293b; padding-top: 6px; border-top: 2px solid #1e293b; }
         .receipt-row.highlight { color: #16a34a; font-weight: 600; }
         .receipt-footer-note { text-align: center; font-size: 12px; color: #94a3b8; margin-top: 12px; }
-        .blockchain-panel { display: none; }
       </style>
       </head><body>${content.innerHTML}</body></html>
     `);
@@ -72,12 +68,6 @@ const Transactions = ({ setHeaderActions }) => {
     printWindow.focus();
     setTimeout(() => { printWindow.print(); printWindow.close(); }, 300);
   };
-
-  const [verificationState, setVerificationState] = useState({
-    status: 'idle',
-    data: null,
-    error: ''
-  });
 
   const statusOptions = [
     { value: 'all', label: 'All Status' },
@@ -111,10 +101,6 @@ const Transactions = ({ setHeaderActions }) => {
     load();
     return () => { mounted = false; };
   }, []);
-
-  useEffect(() => {
-    setVerificationState({ status: 'idle', data: null, error: '' });
-  }, [selectedTransaction?.id]);
 
   const getDateRange = (filter) => {
     const now = new Date();
@@ -157,7 +143,6 @@ const Transactions = ({ setHeaderActions }) => {
     const derivedTendered = rawAmountTendered || rawTotal || 0;
     const rawChangeAmount = Number(t.changeAmount || 0);
     const derivedChange = rawChangeAmount || Math.max(0, derivedTendered - rawTotal);
-    const isAnchored = Boolean(t.isAnchored || t.blockchainHash || t.blockchainAnchoredAt);
     return {
       id: rawId,
       code,
@@ -184,10 +169,7 @@ const Transactions = ({ setHeaderActions }) => {
       statusNormalized: String(t.status || 'Completed').toLowerCase().replace(/\s+/g, '-'),
       itemsList: Array.isArray(t.items) ? t.items : [],
       rawReplacementItems: Array.isArray(t.replacementItems) ? t.replacementItems : [],
-      rawIssuedReplacementItems: Array.isArray(t.issuedReplacementItems) ? t.issuedReplacementItems : [],
-      isAnchored,
-      blockchainHash: t.blockchainHash || '',
-      blockchainAnchoredAt: t.blockchainAnchoredAt || null
+      rawIssuedReplacementItems: Array.isArray(t.issuedReplacementItems) ? t.issuedReplacementItems : []
     };
   });
 
@@ -236,61 +218,6 @@ const Transactions = ({ setHeaderActions }) => {
 
   const closeModal = () => {
     setSelectedTransaction(null);
-  };
-
-  const syncTransactionAnchorState = (saleId, updates) => {
-    setTransactions((current) => current.map((sale) => (
-      String(sale._id) === String(saleId)
-        ? { ...sale, ...updates }
-        : sale
-    )));
-
-    setSelectedTransaction((current) => (
-      current && String(current.id) === String(saleId)
-        ? { ...current, ...updates }
-        : current
-    ));
-  };
-
-  const handleVerify = async () => {
-    if (!selectedTransaction) return;
-    try {
-      setVerificationState({ status: 'loading', data: null, error: '' });
-      const verification = await salesAPI.verifySale(selectedTransaction.id);
-      syncTransactionAnchorState(selectedTransaction.id, {
-        isAnchored: Boolean(verification?.anchored),
-        blockchainAnchoredAt: verification?.anchoredAt || null,
-        blockchainHash: verification?.chainHash || ''
-      });
-      setVerificationState({ status: 'done', data: verification, error: '' });
-    } catch (error) {
-      setVerificationState({
-        status: 'error',
-        data: null,
-        error: error.response?.data?.message || 'Failed to verify sale on-chain.'
-      });
-    }
-  };
-
-  const handleAnchor = async () => {
-    if (!selectedTransaction) return;
-    try {
-      setVerificationState({ status: 'loading', data: null, error: '' });
-      await salesAPI.anchorSale(selectedTransaction.id);
-      const verification = await salesAPI.verifySale(selectedTransaction.id);
-      syncTransactionAnchorState(selectedTransaction.id, {
-        isAnchored: true,
-        blockchainAnchoredAt: verification?.anchoredAt || null,
-        blockchainHash: verification?.chainHash || ''
-      });
-      setVerificationState({ status: 'done', data: verification, error: '' });
-    } catch (error) {
-      setVerificationState({
-        status: 'error',
-        data: null,
-        error: error.response?.data?.message || 'Failed to anchor sale on-chain.'
-      });
-    }
   };
 
   const handleExport = () => {
@@ -354,67 +281,11 @@ const Transactions = ({ setHeaderActions }) => {
   const currentDateLabel =
     dateFilterOptions.find((option) => option.value === dateFilter)?.label || 'Last 7 Days';
 
-  const transactionAnchored = Boolean(
-    selectedTransaction && (
-      verificationState.data?.anchored
-      || selectedTransaction.isAnchored
-      || selectedTransaction.blockchainHash
-      || selectedTransaction.blockchainAnchoredAt
-    )
-  );
-  const canAnchorTransaction = Boolean(
-    selectedTransaction
-    && selectedTransaction.status === 'Completed'
-    && !transactionAnchored
-  );
-
   const getStatusLabel = () => statusOptions.find(o => o.value === statusFilter)?.label || 'All Status';
 
   const closeAllDropdowns = () => {
     setShowStatusDD(false);
     setShowDateDD(false);
-  };
-
-  const handleEmailReceipt = async () => {
-    if (!selectedTransaction || isEmailingReceipt) return;
-
-    const transaction = selectedTransaction;
-    closeModal();
-
-    let recipientEmail = String(transaction.customerEmail || '').trim().toLowerCase();
-
-    if (!recipientEmail) {
-      recipientEmail = await promptInput({
-        title: 'Send receipt by email',
-        inputLabel: 'Recipient email',
-        inputPlaceholder: 'customer@example.com',
-        confirmText: 'Send Email',
-        cancelText: 'Cancel'
-      });
-      if (!recipientEmail) return;
-      recipientEmail = recipientEmail.trim().toLowerCase();
-    }
-
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(recipientEmail)) {
-      notify.error('Enter a valid email address.');
-      return;
-    }
-
-    try {
-      setIsEmailingReceipt(true);
-      await salesAPI.emailReceipt(transaction.id, { email: recipientEmail });
-      setTransactions((current) => current.map((sale) => (
-        String(sale._id || '') === String(transaction.id)
-          ? { ...sale, customerEmail: recipientEmail }
-          : sale
-      )));
-      notify.success(`Receipt sent to ${recipientEmail}.`);
-    } catch (error) {
-      notify.error(error.response?.data?.message || 'Failed to email receipt.');
-    } finally {
-      setIsEmailingReceipt(false);
-    }
   };
 
   useEffect(() => {
@@ -788,95 +659,12 @@ const Transactions = ({ setHeaderActions }) => {
                 <div>This serves as your official receipt.</div>
               </div>
 
-              <div className="blockchain-panel">
-                <div className="blockchain-panel-header">
-                  <div className="blockchain-title">
-                    <ShieldCheck size={18} />
-                    <span>On-chain Verification</span>
-                  </div>
-                  <span className={`blockchain-status ${(() => {
-                    if (verificationState.status === 'loading') return 'status-pending';
-                    if (verificationState.status === 'error') return 'status-error';
-                    if (verificationState.status === 'done') {
-                      if (verificationState.data?.anchored && verificationState.data?.match) return 'status-verified';
-                      if (verificationState.data?.anchored && !verificationState.data?.match) return 'status-mismatch';
-                      return 'status-not-anchored';
-                    }
-                    return 'status-idle';
-                  })()}`}>
-                    {(() => {
-                      if (verificationState.status === 'loading') return 'Checking...';
-                      if (verificationState.status === 'error') return 'Error';
-                      if (verificationState.status === 'done') {
-                        if (verificationState.data?.anchored && verificationState.data?.match) return 'Verified';
-                        if (verificationState.data?.anchored && !verificationState.data?.match) return 'Mismatch';
-                        return 'Not anchored';
-                      }
-                      return 'Not checked';
-                    })()}
-                  </span>
-                </div>
-
-                <div className="blockchain-body">
-                  <div className="blockchain-row">
-                    <span>Sale Hash</span>
-                    <span className="mono">
-                      {verificationState.data?.saleHash || '—'}
-                    </span>
-                  </div>
-                  <div className="blockchain-row">
-                    <span>Chain Hash</span>
-                    <span className="mono">
-                      {verificationState.data?.chainHash || '—'}
-                    </span>
-                  </div>
-                  <div className="blockchain-row">
-                    <span>Anchored At</span>
-                    <span>
-                      {verificationState.data?.anchoredAt
-                        ? new Date(verificationState.data.anchoredAt).toLocaleString()
-                        : '—'}
-                    </span>
-                  </div>
-                </div>
-
-                {verificationState.error && (
-                  <div className="blockchain-error">{verificationState.error}</div>
-                )}
-
-                <div className="blockchain-actions">
-                  {transactionAnchored && (
-                    <button
-                      className="blockchain-btn"
-                      type="button"
-                      onClick={handleVerify}
-                      disabled={verificationState.status === 'loading'}
-                    >
-                      Retrieve from blockchain
-                    </button>
-                  )}
-                  {canAnchorTransaction && (
-                    <button
-                      className="blockchain-btn primary"
-                      type="button"
-                      onClick={handleAnchor}
-                      disabled={verificationState.status === 'loading'}
-                    >
-                      Anchor to blockchain
-                    </button>
-                  )}
-                </div>
-              </div>
             </div>
 
             <div className="modal-footer">
               <button className="modal-action-btn secondary" onClick={handlePrintReceipt}>
                 <Printer size={16} />
                 Print Receipt
-              </button>
-              <button className="modal-action-btn secondary" onClick={handleEmailReceipt} disabled={isEmailingReceipt}>
-                <Mail size={16} />
-                {isEmailingReceipt ? 'Sending...' : 'Email'}
               </button>
             </div>
           </div>

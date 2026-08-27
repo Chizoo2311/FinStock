@@ -222,14 +222,6 @@ export const salesAPI = {
     const response = await api.post('/sales/complete', salePayload);
     return response.data.sale;
   },
-    anchorSale: async (saleId) => {
-      const response = await api.post(`/sales/${saleId}/anchor`);
-      return response.data;
-    },
-    verifySale: async (saleId) => {
-      const response = await api.get(`/sales/${saleId}/verify`);
-      return response.data.verification;
-    },
     emailReceipt: async (saleId, payload = {}) => {
       const response = await api.post(`/sales/${saleId}/email-receipt`, payload);
       return response.data;

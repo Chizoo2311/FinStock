@@ -5,7 +5,6 @@
 [![MongoDB](https://img.shields.io/badge/MongoDB-v7.6+-success)](https://www.mongodb.com/)
 [![Express](https://img.shields.io/badge/Express-v4.18+-blue)](#)
 
-**FinStock** is a comprehensive, secure inventory management and point-of-sale system designed for retail businesses. It combines real-time stock tracking, AI-powered sales forecasting, blockchain-anchored transactions, and multi-level user access control.
 
 ---
 
@@ -32,7 +31,6 @@
 
 ### Advanced Features
 - **AI Sales Forecasting** - Predict future sales using historical data
-- **Blockchain Anchoring** - Tamper-proof transaction logging on Ethereum
 - **Audit Logging** - Complete compliance audit trail for all operations
 - **Role-Based Access Control** - Admin, employee, and staff permissions
 - **Multi-Factor Authentication** - OTP-based email verification
@@ -58,7 +56,6 @@ FinStock implements enterprise-grade security:
 | **Session Security** | JWT blacklist (Redis/in-memory) + secure HTTP-only cookies |
 | **Data Encryption** | TLS in transit, bcrypt hashing at rest |
 | **Audit Logging** | Complete operation logging with actor/timestamp tracking |
-| **Blockchain** | Sales transactions anchored to Ethereum for immutability |
 
 **Security Rating: 71% (30/42 CHECKPOINT 2 items)** - See [SECURITY.md](SECURITY.md) for full checklist.
 
@@ -103,11 +100,6 @@ MFA_ENFORCE_ALL=false
 # Security Headers
 ENFORCE_HTTPS=false
 ENABLE_HSTS=false
-
-# Blockchain (Ethereum)
-BLOCKCHAIN_RPC_URL=http://127.0.0.1:7545
-BLOCKCHAIN_CONTRACT_ADDRESS=0xb5136Eacd75aB6158485dc0255C809A03442b64A
-BLOCKCHAIN_PRIVATE_KEY_ENC=kms://aws-kms-arn
 
 # AI Forecasting
 FORECAST_TIMEOUT_MS=15000
@@ -169,9 +161,7 @@ FinStock/
 │   ├── middleware/            # Authentication & validation middleware
 │   ├── models/                # MongoDB schemas (User, Product, Sale, etc.)
 │   ├── routes/                # API endpoints (sales, products, etc.)
-│   ├── utils/                 # Helpers (audit, forecast, blockchain, etc.)
 │   ├── ai/                    # AI forecasting models (Python)
-│   ├── blockchain/            # Smart contract (Solidity)
 │   ├── server.js              # Main Express app
 │   └── package.json           # Dependencies
 │
@@ -185,8 +175,6 @@ FinStock/
 │   │   └── main.jsx           # Entry point
 │   └── package.json           # Dependencies
 │
-├── blockchain/                # Smart contracts
-│   └── SalesAnchor.sol        # Ethereum contract for transaction anchoring
 │
 ├── SECURITY.md                # Security documentation & threat model
 ├── API.md                     # API endpoint documentation
@@ -364,7 +352,6 @@ This project is licensed under the [ISC License](LICENSE) - see LICENSE file for
 - ✅ Core inventory management
 - ✅ POS system
 - ✅ Sales forecasting with AI
-- ✅ Blockchain transaction anchoring
 - ✅ Role-based access control
 - ✅ Audit logging
 

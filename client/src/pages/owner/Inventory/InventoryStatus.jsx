@@ -402,7 +402,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
               <div className="is-vd-gauge-labels">
                 <span>0</span>
                 <span className="is-vd-gauge-reorder">Reorder: {selectedProduct.reorderPoint}</span>
-                <span>Max: {selectedProduct.maxLevel}</span>
               </div>
             </div>
 
@@ -460,10 +459,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
                   <div className="is-vd-card-row">
                     <span className="is-vd-row-label">Reorder Point</span>
                     <span className="is-vd-row-value">{selectedProduct.reorderPoint} {selectedProduct.unit || 'pcs'}</span>
-                  </div>
-                  <div className="is-vd-card-row">
-                    <span className="is-vd-row-label">Maximum Level</span>
-                    <span className="is-vd-row-value">{selectedProduct.maxLevel} {selectedProduct.unit || 'pcs'}</span>
                   </div>
                   <div className="is-vd-card-row">
                     <span className="is-vd-row-label">Reorder Value</span>
@@ -751,7 +746,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
                           {status}
                         </span>
                       </td>
-                      <td>
+                      <td className="action-cell">
                         <button
                           className="stock-action-icon"
                           onClick={() => handleViewProduct(product)}

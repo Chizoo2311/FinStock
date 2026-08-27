@@ -306,7 +306,7 @@
   justify-content: flex-end;
 }
 
-.clear-selected-btn {
+.clear-order-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -323,7 +323,7 @@
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-.clear-selected-btn:hover {
+.clear-order-btn:hover {
   border-color: #fca5a5;
   background: #fee2e2;
   color: #b91c1c;
@@ -522,16 +522,15 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: #fee2e2;
   color: #ef4444;
   border: none;
-  border-radius: 6px;
-  font-size: 20px;
+  border-radius: 50%;
   line-height: 1;
   cursor: pointer;
   transition: all 0.2s;
@@ -1882,18 +1881,28 @@
   border-radius: 8px;
 }
 
-.remove-btn {
+.pos-container .remove-btn {
+  top: 14px;
+  right: 14px;
   border-radius: 50%;
   background: #fee2e2;
-  width: 34px !important;
-  min-width: 34px !important;
-  max-width: 34px !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  max-height: 34px !important;
+  width: 30px !important;
+  min-width: 30px !important;
+  max-width: 30px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  max-height: 30px !important;
   padding: 0 !important;
   aspect-ratio: 1 / 1;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   line-height: 1;
+}
+
+.pos-container .remove-btn svg {
+  display: block;
+  flex-shrink: 0;
 }
 
 .cart-totals {

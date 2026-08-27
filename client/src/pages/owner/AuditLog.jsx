@@ -304,7 +304,7 @@ const AuditLog = () => {
         <div className="st-table-card">
           <div className="st-table-header">
             <div className="st-table-header-left">
-              <h2 className="st-table-title">All Audit Entries</h2>
+              <h2 className="st-table-title">Audit</h2>
               <span className="st-table-count">{total}</span>
             </div>
             <div className="transactions-table-controls">

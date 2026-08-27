@@ -2705,7 +2705,6 @@ return (
                 <div className="stock-progress-labels">
                   <span>0</span>
                   <span>Reorder {metrics.reorderPoint}</span>
-                  <span>Max {metrics.maximumStock || 'N/A'}</span>
                 </div>
               </section>
 
@@ -2735,7 +2734,6 @@ return (
                 <section className="detail-info-card">
                   <h3>Stock Levels</h3>
                   <div className="detail-info-row"><span>Reorder point</span><strong>{metrics.reorderPoint} {metrics.unit}</strong></div>
-                  <div className="detail-info-row"><span>Maximum level</span><strong>{metrics.maximumStock ? `${metrics.maximumStock} ${metrics.unit}` : 'N/A'}</strong></div>
                   <div className="detail-info-row"><span>Reorder value</span><strong>{formatPeso(metrics.reorderValue)}</strong></div>
                 </section>
               </div>
