@@ -842,12 +842,6 @@ const ItemReplacement = ({ setHeaderActions }) => {
                       </td>
                       <td>
                         <span className={`status-badge-return-v2 ${getStatusClass(replacementItem.status)}`}>
-                          <span className="status-icon">
-                            {replacementItem.status === 'Completed' && '✓'}
-                            {replacementItem.status === 'Pending' && '○'}
-                            {replacementItem.status === 'Approved' && '✓'}
-                            {replacementItem.status === 'Partial Replacement' && '✓'}
-                          </span>
                           {replacementItem.status}
                         </span>
                       </td>
