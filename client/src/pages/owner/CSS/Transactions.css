@@ -617,26 +617,31 @@
 .status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 6px 14px;
-  border-radius: 8px;
+  justify-content: center;
+  min-height: 36px;
+  padding: 8px 18px;
+  border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .status-completed {
-  background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-blue-light) 100%);
-  color: white;
+  background: #dcfce7;
+  color: #166534;
 }
 
-.status-returned {
+.status-partial-return {
   background: #fef3c7;
   color: #92400e;
 }
 
-.status-partial-return {
-  background: #e0e7ff;
-  color: #3730a3;
+.status-returned {
+  background: #ffedd5;
+  color: #c2410c;
 }
+
 
 .status-pending {
   background: #fef3c7;
