@@ -8,8 +8,11 @@ const buildApiUrl = (value) => {
   return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
 };
 
-// ✅ Use Vite env in deployments, same-origin in single-host deployments, localhost only for dev.
+const isViteDev = import.meta.env.DEV;
+
+// ✅ Use Vite env in deployments, local backend during Vite dev, same-origin in single-host deployments.
 const API_URL = buildApiUrl(import.meta.env.VITE_API_URL)
+  || (isViteDev ? 'http://localhost:5000/api' : null)
   || (typeof window !== 'undefined' && window.location?.origin
     ? `${window.location.origin}/api`
     : 'http://localhost:5000/api');

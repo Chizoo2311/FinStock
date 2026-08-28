@@ -74,6 +74,8 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [forecastLoading, setForecastLoading] = useState(false);
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [attentionVisibleCount, setAttentionVisibleCount] = useState(10);
   const [insightChartWidths, setInsightChartWidths] = useState({ demand: 0, sales: 0 });
   const demandChartRef = useRef(null);
   const salesChartRef = useRef(null);
@@ -443,6 +445,70 @@ const InventoryReports = ({ setHeaderActions }) => {
   const selectedForecastLabel =
     forecastOptions.find((option) => option.value === insightHorizon)?.label || '7-day horizon';
   const hasSelectedForecast = Boolean(insightHorizon);
+  const inventoryItems = Array.isArray(reportData?.insightItems) ? reportData.insightItems : [];
+  const totalUnitsInStock = inventoryItems.reduce((sum, item) => (
+    sum + Math.max(0, Number(item.currentQty || item.currentStock || 0))
+  ), 0);
+
+  const getInventoryStatus = (item) => {
+    const currentStock = Math.max(0, Number(item?.currentQty ?? item?.currentStock ?? 0));
+    const minimumLevel = Math.max(0, Number(item?.reorderLevel ?? 0));
+
+    if (currentStock === 0) return { label: 'Out of Stock', tone: 'out' };
+    if (currentStock <= minimumLevel) return { label: 'Low Stock', tone: 'low' };
+    return { label: 'Sufficient', tone: 'good' };
+  };
+
+  const stockStatusCounts = inventoryItems.reduce((counts, item) => {
+    const { tone } = getInventoryStatus(item);
+    return {
+      ...counts,
+      [tone]: counts[tone] + 1
+    };
+  }, { good: 0, low: 0, out: 0 });
+
+  const stockHealthData = [
+    { status: 'Sufficient', count: stockStatusCounts.good, percentage: inventoryItems.length ? Math.round((stockStatusCounts.good / inventoryItems.length) * 100) : 0, color: '#00A859' },
+    { status: 'Low Stock', count: stockStatusCounts.low, percentage: inventoryItems.length ? Math.round((stockStatusCounts.low / inventoryItems.length) * 100) : 0, color: '#E69800' },
+    { status: 'Out of Stock', count: stockStatusCounts.out, percentage: inventoryItems.length ? Math.round((stockStatusCounts.out / inventoryItems.length) * 100) : 0, color: '#E50012' }
+  ].filter((item) => item.count > 0);
+
+  const inventoryByCategoryData = Array.from(
+    inventoryItems.reduce((totals, item) => {
+      const category = item.category || 'Uncategorized';
+      const currentStock = Math.max(0, Number(item.currentQty || item.currentStock || 0));
+      totals.set(category, (totals.get(category) || 0) + currentStock);
+      return totals;
+    }, new Map())
+  )
+    .map(([category, quantity]) => ({ category, quantity }))
+    .sort((a, b) => b.quantity - a.quantity);
+
+  const attentionItems = inventoryItems
+    .map((item) => {
+      const currentStock = Math.max(0, Number(item.currentQty || item.currentStock || 0));
+      const minimumLevel = Math.max(0, Number(item.reorderLevel || 0));
+      const maximumLevel = Math.max(0, Number(item.maxStock || item.reorderQuantity || 0));
+      const unitCost = Number(item.cost || 0);
+      const status = getInventoryStatus(item);
+
+      return {
+        ...item,
+        currentStock,
+        minimumLevel,
+        maximumLevel,
+        unitCost,
+        inventoryValue: currentStock * unitCost,
+        statusLabel: status.label,
+        statusTone: status.tone
+      };
+    })
+    .filter((item) => item.currentStock <= item.minimumLevel)
+    .sort((a, b) => {
+      if (a.statusTone !== b.statusTone) return a.statusTone === 'out' ? -1 : 1;
+      if (a.currentStock !== b.currentStock) return a.currentStock - b.currentStock;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
 
   const handleGenerateForecast = async () => {
     if (!insightHorizon) {
@@ -491,101 +557,184 @@ const InventoryReports = ({ setHeaderActions }) => {
     }
   };
 
-  const renderSummaryTab = () => (
-    <div className="summary-content">
-      <div className="summary-charts">
-        {/* Stock Distribution Donut Chart */}
-        <div className="chart-card">
-          <h3>Stock Distribution</h3>
-          <div className="report-donut-section">
-            <div className="report-donut-container">
-              <ResponsiveContainer width="100%" height={220}>
-                <PieChart>
-                  <Pie
-                    data={reportData.stockDistribution}
-                    dataKey="percentage"
-                    nameKey="status"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={64}
-                    outerRadius={100}
-                    paddingAngle={1}
-                    stroke="none"
-                  >
-                    {(reportData.stockDistribution || []).map((item, index) => (
-                      <Cell key={`${item.status}-${index}`} fill={item.color} />
-                    ))}
-                  </Pie>
-                  <RechartsTooltip
-                    content={<StockDistributionTooltip />}
-                    wrapperStyle={{ outline: 'none' }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
+  const renderSummaryTab = () => {
+    const maxCategoryQuantity = Math.max(1, ...inventoryByCategoryData.map((item) => Number(item.quantity) || 0));
+    const axisSteps = [1, 0.75, 0.5, 0.25, 0];
+    const visibleAttentionItems = attentionItems.slice(0, attentionVisibleCount);
+    const attentionInventoryValue = attentionItems.reduce((sum, item) => sum + Number(item.inventoryValue || 0), 0);
+
+    return (
+      <div className="summary-content inventory-summary-dashboard">
+        <div className="ir-kpi-grid">
+          <div className="ir-kpi-card">
+            <div className="ir-kpi-head">
+              <span>Total Products</span>
+              <div className="ir-kpi-icon"><Package size={20} /></div>
             </div>
-            <div className="report-category-legend">
-              {reportData.stockDistribution.map((item, index) => (
-                <div key={index} className="report-legend-indicator">
-                  <div className="report-legend-dot" style={{ background: item.color }} />
-                  <span className="report-legend-label">{item.status} ({item.percentage}%)</span>
-                </div>
-              ))}
+            <strong>{Number(reportData.summary.totalSkus || inventoryItems.length).toLocaleString()}</strong>
+            <p>Active SKUs</p>
+          </div>
+          <div className="ir-kpi-card">
+            <div className="ir-kpi-head">
+              <span>Units In Stock</span>
+              <div className="ir-kpi-icon"><BarChart3 size={20} /></div>
             </div>
+            <strong>{totalUnitsInStock.toLocaleString()}</strong>
+            <p>All categories</p>
+          </div>
+          <div className="ir-kpi-card ir-kpi-feature">
+            <div className="ir-kpi-head">
+              <span>Total Inventory Value</span>
+              <div className="ir-kpi-icon"><DollarSign size={20} /></div>
+            </div>
+            <strong>{formatCurrency(reportData.summary.totalInventoryValue)}</strong>
+            <p>At cost price</p>
+          </div>
+          <div className="ir-kpi-card">
+            <div className="ir-kpi-head">
+              <span>Low Stock Items</span>
+              <div className="ir-kpi-icon"><AlertCircle size={20} /></div>
+            </div>
+            <strong className="warning">{stockStatusCounts.low.toLocaleString()}</strong>
+            <p>Need attention</p>
+          </div>
+          <div className="ir-kpi-card">
+            <div className="ir-kpi-head">
+              <span>Out Of Stock</span>
+              <div className="ir-kpi-icon"><TrendingDown size={20} /></div>
+            </div>
+            <strong className="danger">{stockStatusCounts.out.toLocaleString()}</strong>
+            <p>Zero on hand</p>
           </div>
         </div>
 
-        {/* Inventory by Category Bar Chart */}
-        <div className="chart-card">
-          <h3>Inventory by Category</h3>
-          {(() => {
-            const maxCategoryValue = Math.max(
-              0,
-              ...reportData.categoryValueData.map((c) => Number(c.value) || 0)
-            );
-            const axisSteps = [1, 0.75, 0.5, 0.25, 0];
-            return (
-              <div className="inv-bar-chart">
-                <div className="chart-y-axis">
-                  {axisSteps.map((ratio, index) => {
-                    const value = maxCategoryValue * ratio;
+        <div className="ir-summary-chart-grid">
+          <section className="ir-summary-panel ir-category-panel">
+            <h3>Inventory by Category</h3>
+            <p>Stock quantity per category — where inventory is concentrated.</p>
+            <div className="ir-category-chart">
+              <div className="ir-chart-y-axis">
+                {axisSteps.map((ratio) => (
+                  <span key={ratio}>{Math.round(maxCategoryQuantity * ratio).toLocaleString()}</span>
+                ))}
+              </div>
+              <div className="ir-category-chart-area">
+                <div className="ir-chart-grid-lines">
+                  {axisSteps.map((ratio) => <span key={ratio} />)}
+                </div>
+                <div className="ir-bars">
+                  {inventoryByCategoryData.map((item) => {
+                    const height = Math.max(14, (Number(item.quantity || 0) / maxCategoryQuantity) * 100);
                     return (
-                      <span key={index}>
-                        {formatCurrency(value)}
-                      </span>
+                      <div key={item.category} className="ir-bar-item">
+                        <div
+                          className="ir-bar"
+                          style={{ height: `${height}%` }}
+                          title={`${item.category}: ${Number(item.quantity || 0).toLocaleString()}`}
+                        />
+                        <span>{item.category}</span>
+                      </div>
                     );
                   })}
                 </div>
-            <div className="inv-bar-chart-area">
-              {reportData.categoryValueData.slice(0, 5).map((cat, idx) => {
-                const maxValue = Math.max(
-                  1,
-                  ...reportData.categoryValueData.map((c) => Number(c.value) || 0)
-                );
-                const safeValue = Number(cat.value) || 0;
-                const heightPercentage = (safeValue / maxValue) * 100;
-                const barHeight = safeValue > 0 ? `max(24px, ${heightPercentage}%)` : '8px';
-                return (
-                  <div key={idx} className="inv-bar-column">
-                    <div className="inv-bar-wrapper">
-                      <div
-                        className={`inv-bar ${safeValue > 0 ? '' : 'is-empty'}`}
-                        style={{ height: barHeight }}
-                      >
-                        <span className="inv-bar-value">{formatCurrency(safeValue / 1000)}K</span>
-                      </div>
-                    </div>
-                    <span className="inv-bar-label">{cat.category}</span>
-                  </div>
-                );
-              })}
-            </div>
               </div>
-            );
-          })()}
+            </div>
+          </section>
+
+          <section className="ir-summary-panel ir-health-panel">
+            <h3>Inventory Health</h3>
+            <p>Products by current stock status.</p>
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie
+                  data={stockHealthData}
+                  dataKey="count"
+                  nameKey="status"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={78}
+                  outerRadius={132}
+                  paddingAngle={2}
+                  stroke="#ffffff"
+                  strokeWidth={5}
+                >
+                  {stockHealthData.map((item) => (
+                    <Cell key={item.status} fill={item.color} />
+                  ))}
+                </Pie>
+                <RechartsTooltip content={<StockDistributionTooltip />} wrapperStyle={{ outline: 'none' }} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="ir-health-legend">
+              {stockHealthData.map((item) => (
+                <span key={item.status}>
+                  <i style={{ background: item.color }} />
+                  {item.status}
+                </span>
+              ))}
+            </div>
+          </section>
         </div>
+
+        <section className="ir-summary-panel ir-attention-panel">
+          <h3>Products Requiring Attention</h3>
+          <p>Out of stock first, then products at or below minimum level.</p>
+          <div className="ir-attention-table-wrap">
+            <table className="reports-table ir-attention-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th className="text-center">Current Stock</th>
+                  <th className="text-center">Minimum Level</th>
+                  <th>Status</th>
+                  <th className="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleAttentionItems.length ? (
+                  visibleAttentionItems.map((item) => (
+                    <tr key={item.productId || item.sku || item.name}>
+                      <td><span className="product-name">{item.name}</span></td>
+                      <td>{item.category || 'Uncategorized'}</td>
+                      <td className="text-center">{item.currentStock.toLocaleString()}</td>
+                      <td className="text-center">{item.minimumLevel.toLocaleString()}</td>
+                      <td><span className={`ir-attention-badge ${item.statusTone}`}>{item.statusLabel}</span></td>
+                      <td className="text-center">
+                        <button
+                          type="button"
+                          className="action-icon-btn view-btn"
+                          onClick={() => setSelectedProduct(item)}
+                          aria-label={`View ${item.name}`}
+                          title={`View ${item.name}`}
+                        >
+                          <Eye size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan="6" className="empty-state">No products require attention.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="ir-attention-footer">
+            <span>
+              Showing {visibleAttentionItems.length} of {attentionItems.length} products · total inventory value {formatCurrency(attentionInventoryValue)}
+            </span>
+            {visibleAttentionItems.length < attentionItems.length && (
+              <button type="button" onClick={() => setAttentionVisibleCount((count) => count + 10)}>
+                Show More
+              </button>
+            )}
+          </div>
+        </section>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderLowStockTab = () => (
     <div className="low-stock-content">
@@ -1265,6 +1414,36 @@ const InventoryReports = ({ setHeaderActions }) => {
         );
       })()}
 
+      {selectedProduct && (
+        <div className="insight-modal-overlay" onClick={() => setSelectedProduct(null)}>
+          <div className="insight-modal ir-product-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="insight-modal-header">
+              <div>
+                <h3>{selectedProduct.name}</h3>
+                <p>{selectedProduct.sku || selectedProduct.catalogProductId || 'No SKU'} · {selectedProduct.category || 'Uncategorized'}</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn5"
+                title="Close"
+                onClick={() => setSelectedProduct(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="ir-product-detail-grid">
+              <div><span>Current stock</span><strong>{selectedProduct.currentStock.toLocaleString()}</strong></div>
+              <div><span>Minimum level</span><strong>{selectedProduct.minimumLevel.toLocaleString()}</strong></div>
+              <div><span>Maximum level</span><strong>{selectedProduct.maximumLevel.toLocaleString()}</strong></div>
+              <div><span>Unit cost</span><strong>{formatCurrency(selectedProduct.unitCost)}</strong></div>
+              <div><span>Inventory value</span><strong>{formatCurrency(selectedProduct.inventoryValue)}</strong></div>
+              <div><span>Supplier</span><strong>{selectedProduct.supplier || 'Unknown'}</strong></div>
+              <div><span>Status</span><strong>{selectedProduct.statusLabel}</strong></div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="report-tabs">
         <button
@@ -1277,35 +1456,35 @@ const InventoryReports = ({ setHeaderActions }) => {
         </button>
         <button
           type="button"
-          className={`tab-btn ${activeTab === 'lowStock' ? 'active' : ''}`}
-          onClick={() => setActiveTab('lowStock')}
+          className={`tab-btn ${activeTab === 'stockStatus' ? 'active' : ''}`}
+          onClick={() => setActiveTab('stockStatus')}
         >
           <TrendingDown size={16} />
-          Low Stock
+          Stock Status
         </button>
         <button
           type="button"
-          className={`tab-btn ${activeTab === 'movements' ? 'active' : ''}`}
-          onClick={() => setActiveTab('movements')}
+          className={`tab-btn ${activeTab === 'stockMovement' ? 'active' : ''}`}
+          onClick={() => setActiveTab('stockMovement')}
         >
           <TrendingUp size={16} />
-          Stock Movements
+          Stock Movement
         </button>
         <button
           type="button"
-          className={`tab-btn ${activeTab === 'category' ? 'active' : ''}`}
-          onClick={() => setActiveTab('category')}
+          className={`tab-btn ${activeTab === 'procurement' ? 'active' : ''}`}
+          onClick={() => setActiveTab('procurement')}
         >
           <BarChart3 size={16} />
-          By Category
+          Procurement
         </button>
         <button
           type="button"
-          className={`tab-btn ${activeTab === 'supplier' ? 'active' : ''}`}
-          onClick={() => setActiveTab('supplier')}
+          className={`tab-btn ${activeTab === 'inventoryValue' ? 'active' : ''}`}
+          onClick={() => setActiveTab('inventoryValue')}
         >
           <FileText size={16} />
-          By Supplier
+          Inventory Value
         </button>
       </div>
 
@@ -1322,10 +1501,10 @@ const InventoryReports = ({ setHeaderActions }) => {
           </div>
         )}
         {activeTab === 'summary' && renderSummaryTab()}
-        {activeTab === 'lowStock' && renderLowStockTab()}
-        {activeTab === 'movements' && renderStockMovementsTab()}
-        {activeTab === 'category' && renderByCategoryTab()}
-        {activeTab === 'supplier' && renderBySupplierTab()}
+        {activeTab === 'stockStatus' && renderLowStockTab()}
+        {activeTab === 'stockMovement' && renderStockMovementsTab()}
+        {activeTab === 'procurement' && renderBySupplierTab()}
+        {activeTab === 'inventoryValue' && renderByCategoryTab()}
       </div>
     </div>
   );

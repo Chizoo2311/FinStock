@@ -48,7 +48,14 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       host: true,        // 👈 allows access from your phone
-      headers: securityHeaders
+      headers: securityHeaders,
+      proxy: {
+        '/api': {
+          target: env.VITE_API_URL || 'http://localhost:5000',
+          changeOrigin: true,
+          secure: false
+        }
+      }
     },
     preview: {
       headers: securityHeaders
