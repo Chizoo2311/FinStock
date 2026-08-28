@@ -2887,6 +2887,278 @@
   overflow-wrap: normal;
 }
 
+/* Summary dashboard refresh */
+.inventory-summary-dashboard {
+  display: grid;
+  gap: 22px;
+}
+
+.summary-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.summary-kpi-card {
+  background: #ffffff;
+  border: 1px solid #d9e2ee;
+  border-radius: 22px;
+  padding: 22px 22px 20px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  min-width: 0;
+}
+
+.summary-kpi-card.feature {
+  background: #121a31;
+  color: #ffffff;
+}
+
+.summary-kpi-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.summary-kpi-label {
+  color: #516782;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.summary-kpi-card.feature .summary-kpi-label,
+.summary-kpi-card.feature .summary-kpi-sub,
+.summary-kpi-card.feature .summary-kpi-value {
+  color: #ffffff;
+}
+
+.summary-kpi-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3f6fb;
+  color: #1d2940;
+  flex-shrink: 0;
+}
+
+.summary-kpi-card.feature .summary-kpi-icon {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.summary-kpi-value {
+  color: #001a45;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-bottom: 8px;
+  word-break: break-word;
+}
+
+.summary-kpi-value.warning {
+  color: #d18b00;
+}
+
+.summary-kpi-value.danger {
+  color: #e10613;
+}
+
+.summary-kpi-sub {
+  color: #60738c;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.summary-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr);
+  gap: 22px;
+  align-items: stretch;
+}
+
+.summary-panel {
+  background: #ffffff;
+  border: 1px solid #d9e2ee;
+  border-radius: 24px;
+  padding: 24px 28px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+.summary-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.summary-panel-header h3 {
+  margin: 0;
+  color: #071a38;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.summary-panel-header p {
+  margin: 6px 0 0;
+  color: #61748d;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.summary-health-section {
+  min-height: 100%;
+  justify-content: center;
+}
+
+.summary-health-legend {
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.attention-table-wrapper {
+  margin-bottom: 0;
+}
+
+.attention-table th:last-child,
+.attention-table td:last-child {
+  width: 92px;
+}
+
+.attention-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.attention-status-badge.out {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.attention-status-badge.low {
+  background: #fef3c7;
+  color: #a16207;
+}
+
+.attention-status-badge.good {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.attention-view-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #d9e2ee;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #355989;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.attention-view-btn:hover {
+  background: #f5f8fc;
+  border-color: #bfd0e4;
+  color: #0f3d74;
+}
+
+.attention-footer {
+  padding-top: 16px;
+  color: #62748c;
+  font-size: 13px;
+}
+
+.product-detail-modal {
+  width: min(640px, 100%);
+}
+
+.product-detail-grid {
+  border: 1px solid #dbe4ef;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.product-detail-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e7edf5;
+}
+
+.product-detail-row:last-child {
+  border-bottom: 0;
+}
+
+.product-detail-row span {
+  color: #667a95;
+  font-size: 14px;
+}
+
+.product-detail-row strong {
+  color: #111827;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: right;
+}
+
+@media (max-width: 1280px) {
+  .summary-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .summary-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .summary-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .summary-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-panel {
+    padding: 20px 18px;
+  }
+
+  .product-detail-row {
+    grid-template-columns: 1fr;
+  }
+
+  .product-detail-row strong {
+    text-align: left;
+  }
+}
+
 /* Stock Movements report uses 6 columns after moving SKU under Product. */
 .inventory-reports-container .stock-movements-report-table th:nth-child(1),
 .inventory-reports-container .stock-movements-report-table td:nth-child(1) {
