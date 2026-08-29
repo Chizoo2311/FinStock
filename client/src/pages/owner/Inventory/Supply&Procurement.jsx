@@ -1908,110 +1908,128 @@ const SupplierManagement = ({ setHeaderActions }) => {
       {showViewModal && selectedSupplier && (
         <div className="um-modal-overlay" onClick={() => setShowViewModal(false)}>
           <div className="sv-detail-modal" onClick={(e) => e.stopPropagation()}>
-            {/* Top banner */}
-            <div className="sv-detail-banner">
-              <div className="sv-detail-banner-bg"></div>
-              <button 
-                className="modal-close-btn5"
-                onClick={() => setShowViewModal(false)}
-                aria-label="Close modal"
-              >
-                <X size={20} />
-              </button>
-              <div className="sv-detail-avatar">
-                <Building2 size={28} />
+            <div className="sa-modal-header sv-detail-header">
+              <div className="sa-modal-header-left sv-detail-header-left">
+                <div className="sv-detail-avatar">
+                  <Building2 size={24} />
+                </div>
+                <div className="sv-detail-header-copy">
+                  <h2 className="sa-modal-title sv-detail-company">{selectedSupplier.company}</h2>
+                  <p className="sa-modal-subtitle sv-detail-subtitle">
+                    {selectedSupplier.contactPerson || 'No contact person'} • {selectedSupplier.email || 'No email provided'}
+                  </p>
+                </div>
               </div>
-              <h2 className="sv-detail-company">{selectedSupplier.company}</h2>
-              <span className={`sv-detail-status-pill ${selectedSupplier.status.toLowerCase()}`}>
-                <span className="sv-detail-status-dot"></span>
-                {selectedSupplier.status}
-              </span>
+              <div className="sv-detail-header-actions">
+                <span className={`sv-detail-status-pill ${selectedSupplier.status.toLowerCase()}`}>
+                  <span className="sv-detail-status-dot"></span>
+                  {selectedSupplier.status}
+                </span>
+                <button 
+                  className="modal-close-btn5"
+                  onClick={() => setShowViewModal(false)}
+                  aria-label="Close modal"
+                >
+                  <X size={20} />
+                </button>
+              </div>
             </div>
 
-            {/* Body */}
             <div className="sv-detail-body">
-              {/* Contact Info Cards */}
-              <div className="sv-detail-section">
-                <h3 className="sv-detail-section-title">
-                  <User size={16} />
-                  Contact Information
-                </h3>
-                <div className="sv-detail-info-grid">
-                  <div className="sv-detail-info-card">
-                    <div className="sv-detail-info-icon contact">
-                      <User size={16} />
-                    </div>
-                    <div className="sv-detail-info-content">
-                      <span className="sv-detail-info-label">Contact Person</span>
-                      <span className="sv-detail-info-value">{selectedSupplier.contactPerson}</span>
-                    </div>
-                  </div>
-                  <div className="sv-detail-info-card">
-                    <div className="sv-detail-info-icon phone">
-                      <Phone size={16} />
-                    </div>
-                    <div className="sv-detail-info-content">
-                      <span className="sv-detail-info-label">Phone</span>
-                      <span className="sv-detail-info-value">{selectedSupplier.phone}</span>
-                    </div>
-                  </div>
-                  <div className="sv-detail-info-card">
-                    <div className="sv-detail-info-icon email">
-                      <Mail size={16} />
-                    </div>
-                    <div className="sv-detail-info-content">
-                      <span className="sv-detail-info-label">Email</span>
-                      <span className="sv-detail-info-value">{selectedSupplier.email}</span>
-                    </div>
-                  </div>
-                  <div className="sv-detail-info-card">
-                    <div className="sv-detail-info-icon address">
-                      <MapPin size={16} />
-                    </div>
-                    <div className="sv-detail-info-content">
-                      <span className="sv-detail-info-label">Address</span>
-                      <span className="sv-detail-info-value">{selectedSupplier.address || 'Not provided'}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Categories */}
-              <div className="sv-detail-section">
-                <h3 className="sv-detail-section-title">
-                  <Tag size={16} />
-                  Supplied Categories
-                </h3>
-                <div className="sv-detail-categories">
-                  {selectedSupplier.categories && selectedSupplier.categories.length > 0 ? (
-                    selectedSupplier.categories.map((cat, index) => (
-                      <span key={index} className="sv-detail-category-chip">
-                        <Package size={12} />
-                        {cat}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="sv-detail-empty">No categories assigned</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Meta info */}
-              {selectedSupplier.createdAt && (
-                <div className="sv-detail-section">
+              <div className="sv-detail-panels">
+                <div className="sv-detail-panel">
                   <h3 className="sv-detail-section-title">
-                    <Clock size={16} />
-                    Record Info
+                    <User size={16} />
+                    Contact Information
                   </h3>
-                  <div className="sv-detail-meta">
-                    <span>Added: {new Date(selectedSupplier.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                  <div className="sv-detail-info-grid">
+                    <div className="sv-detail-info-card">
+                      <div className="sv-detail-info-icon contact">
+                        <User size={16} />
+                      </div>
+                      <div className="sv-detail-info-content">
+                        <span className="sv-detail-info-label">Contact Person</span>
+                        <span className="sv-detail-info-value">{selectedSupplier.contactPerson || 'Not provided'}</span>
+                      </div>
+                    </div>
+                    <div className="sv-detail-info-card">
+                      <div className="sv-detail-info-icon phone">
+                        <Phone size={16} />
+                      </div>
+                      <div className="sv-detail-info-content">
+                        <span className="sv-detail-info-label">Phone</span>
+                        <span className="sv-detail-info-value">{selectedSupplier.phone || 'Not provided'}</span>
+                      </div>
+                    </div>
+                    <div className="sv-detail-info-card">
+                      <div className="sv-detail-info-icon email">
+                        <Mail size={16} />
+                      </div>
+                      <div className="sv-detail-info-content">
+                        <span className="sv-detail-info-label">Email</span>
+                        <span className="sv-detail-info-value">{selectedSupplier.email || 'Not provided'}</span>
+                      </div>
+                    </div>
+                    <div className="sv-detail-info-card">
+                      <div className="sv-detail-info-icon address">
+                        <MapPin size={16} />
+                      </div>
+                      <div className="sv-detail-info-content">
+                        <span className="sv-detail-info-label">Address</span>
+                        <span className="sv-detail-info-value">{selectedSupplier.address || 'Not provided'}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              )}
+
+                <div className="sv-detail-panel">
+                  <h3 className="sv-detail-section-title">
+                    <Tag size={16} />
+                    Supplier Snapshot
+                  </h3>
+                  <div className="sv-detail-record-grid">
+                    <div className="sv-detail-record-row">
+                      <span className="sv-detail-record-label">Status</span>
+                      <strong className="sv-detail-record-value">{selectedSupplier.status}</strong>
+                    </div>
+                    <div className="sv-detail-record-row">
+                      <span className="sv-detail-record-label">Categories</span>
+                      <strong className="sv-detail-record-value">{selectedSupplier.categories?.length || 0}</strong>
+                    </div>
+                    {selectedSupplier.createdAt && (
+                      <div className="sv-detail-record-row">
+                        <span className="sv-detail-record-label">Added</span>
+                        <strong className="sv-detail-record-value">
+                          {new Date(selectedSupplier.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                        </strong>
+                      </div>
+                    )}
+                    {selectedSupplier.updatedAt && (
+                      <div className="sv-detail-record-row">
+                        <span className="sv-detail-record-label">Last Updated</span>
+                        <strong className="sv-detail-record-value">
+                          {new Date(selectedSupplier.updatedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+                  <div className="sv-detail-categories">
+                    {selectedSupplier.categories && selectedSupplier.categories.length > 0 ? (
+                      selectedSupplier.categories.map((cat, index) => (
+                        <span key={index} className="sv-detail-category-chip">
+                          <Package size={12} />
+                          {cat}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="sv-detail-empty">No categories assigned</span>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* Footer */}
-            <div className="sv-detail-footer">
+            <div className="sa-modal-footer sv-detail-footer">
               <button type="button" className="sv-detail-edit-btn" onClick={() => { setShowViewModal(false); handleEditSupplier(selectedSupplier._id); }}>
                 <Edit size={16} />
                 Edit Supplier

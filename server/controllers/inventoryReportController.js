@@ -1,9 +1,37 @@
 const Product = require('../models/Product');
 const StockMovement = require('../models/StockMovement');
 const Supplier = require('../models/Supplier');
+const PurchaseOrder = require('../models/PurchaseOrder');
 
 const LOW_STOCK_THRESHOLD = 26;
 const OVERSTOCK_THRESHOLD = 1000;
+const MOVEMENT_REFERENCE_PREFIX = {
+  'Stock In': 'SI',
+  'Stock Out': 'SO',
+  Adjustment: 'ADJ'
+};
+
+const formatReferenceDate = (value) => {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '00000000';
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}${month}${day}`;
+};
+
+const resolveMovementReference = (movement) => {
+  const existingReference = String(movement?.reference || '').trim();
+  if (existingReference) return existingReference;
+
+  const prefix = MOVEMENT_REFERENCE_PREFIX[movement?.type] || 'MOV';
+  const suffixSource = String(movement?._id || movement?.id || movement?.product?._id || movement?.product || '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase();
+  const suffix = suffixSource ? suffixSource.slice(-6) : '000000';
+  return `${prefix}-${formatReferenceDate(movement?.date)}-${suffix}`;
+};
 
 const normalizeDateFilter = (rawFilter) => {
   if (!rawFilter) return 'Last 30 Days';
@@ -246,11 +274,12 @@ const getReport = async (req, res, next) => {
       id: movement._id,
       date: movement.date,
       product: movement.product?.name || 'Unknown Product',
-      code: movement.product?.sku || movement.reference || 'N/A',
+      code: movement.product?.sku || resolveMovementReference(movement),
       type: movement.type,
       quantity: `${movement.type === 'Stock In' ? '+' : '-'}${Math.abs(movement.quantity)}`,
-      reference: movement.reference || 'N/A',
-      performedBy: movement.performedBy || 'N/A'
+      reference: resolveMovementReference(movement),
+      performedBy: movement.performedByName || movement.performedBy || 'N/A',
+      performedByEmail: movement.performedBy || 'N/A'
     }));
 
     const adjustmentCount = movements.filter((movement) => movement.type === 'Adjustment').length;
@@ -273,7 +302,136 @@ const getReport = async (req, res, next) => {
       avgLeadTime: 'N/A'
     }));
 
+
+    // Stock Status Aggregations
+    const categoryStatsMap = new Map();
+    let itemReplacedCount = 0;
+
+    products.forEach(product => {
+      const category = product.category || 'Uncategorized';
+      if (!categoryStatsMap.has(category)) {
+        categoryStatsMap.set(category, { category, products: 0, sufficient: 0, low: 0, out: 0, replaced: 0 });
+      }
+      const stats = categoryStatsMap.get(category);
+      stats.products += 1;
+
+      const stock = Number(product.stock || 0);
+      const reorderLevel = Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD);
+
+      if (stock === 0) {
+        stats.out += 1;
+      } else if (stock <= reorderLevel) {
+        stats.low += 1;
+      } else {
+        stats.sufficient += 1;
+      }
+
+      if (product.condition === 'Returned') {
+        stats.replaced += 1;
+        itemReplacedCount += 1;
+      }
+    });
+
+    const stockStatusByCategory = Array.from(categoryStatsMap.values()).sort((a, b) => a.category.localeCompare(b.category));
+
+    
+    // Procurement Aggregations
+    const purchaseOrders = await PurchaseOrder.find({
+      userId,
+      createdAt: { $gte: range.start, $lte: range.end }
+    }).lean();
+
+    let procurementSpend = 0;
+    let purchaseOrdersCount = purchaseOrders.length;
+    let delayedOrdersCount = 0;
+    let totalLeadTimeDays = 0;
+    let receivedLeadTimeCount = 0;
+
+    const spendByDate = new Map();
+    const supplierStats = new Map();
+    
+    // Preload all suppliers so they appear in the performance table even if they have 0 orders in the selected period
+    const allSuppliers = await Supplier.find({ userId }).lean();
+    allSuppliers.forEach(s => {
+      if (s.name) {
+        supplierStats.set(s.name, { supplier: s.name, orders: 0, spend: 0, received: 0, delayed: 0, totalLeadTime: 0, leadTimeCount: 0 });
+      }
+    });
+
+    const now = new Date();
+
+    purchaseOrders.forEach(po => {
+      // Basic metrics
+      if (po.status !== 'Cancelled') {
+        procurementSpend += po.total || 0;
+      }
+      
+      const isDelayed = (po.status === 'Pending' || po.status === 'Partial') && po.expectedDelivery && new Date(po.expectedDelivery) < now;
+      if (isDelayed) delayedOrdersCount += 1;
+
+      let leadTime = null;
+      if (po.status === 'Received') {
+        leadTime = (new Date(po.updatedAt) - new Date(po.createdAt)) / (1000 * 60 * 60 * 24);
+        totalLeadTimeDays += leadTime;
+        receivedLeadTimeCount += 1;
+      }
+
+      // Spending Over Time
+      if (po.status !== 'Cancelled') {
+        const dateKey = new Date(po.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        spendByDate.set(dateKey, (spendByDate.get(dateKey) || 0) + (po.total || 0));
+      }
+
+      // Supplier Performance
+      const sup = po.supplier || 'Unknown Supplier';
+      if (!supplierStats.has(sup)) {
+        supplierStats.set(sup, { supplier: sup, orders: 0, spend: 0, received: 0, delayed: 0, totalLeadTime: 0, leadTimeCount: 0 });
+      }
+      const sStat = supplierStats.get(sup);
+      sStat.orders += 1;
+      if (po.status !== 'Cancelled') sStat.spend += po.total || 0;
+      if (po.status === 'Received') sStat.received += 1;
+      if (isDelayed) sStat.delayed += 1;
+      if (leadTime !== null) {
+        sStat.totalLeadTime += leadTime;
+        sStat.leadTimeCount += 1;
+      }
+    });
+
+    const avgLeadTime = receivedLeadTimeCount > 0 ? (totalLeadTimeDays / receivedLeadTimeCount).toFixed(1) : 0;
+    const spendingOverTime = Array.from(spendByDate.entries()).map(([date, spend]) => ({ date, spend }));
+    
+    const supplierPerformance = Array.from(supplierStats.values()).map(s => {
+      let performance = 'Insufficient data';
+      if (s.delayed > 0) performance = 'Poor';
+      else if (s.received > 0) performance = 'Good';
+
+      return {
+        supplier: s.supplier,
+        orders: s.orders,
+        spend: s.spend,
+        received: s.received,
+        delayed: s.delayed,
+        avgLeadTime: s.leadTimeCount > 0 ? (s.totalLeadTime / s.leadTimeCount).toFixed(1) : null,
+        performance
+      };
+    }).sort((a, b) => b.spend - a.spend); // Ranked by spend
+
+    const procurementData = {
+      procurementSpend,
+      purchaseOrdersCount,
+      delayedOrdersCount,
+      avgLeadTime,
+      receivedLeadTimeCount,
+      spendingOverTime,
+      supplierPerformance
+    };
+
     const responseData = {
+      procurementData,
+      itemReplacedCount,
+      stockStatusByCategory,
+
       summary: {
         totalInventoryValue,
         totalSkus,

@@ -5,6 +5,41 @@ const User = require('../models/User');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 
+const MOVEMENT_REFERENCE_PREFIX = {
+  'Stock In': 'SI',
+  'Stock Out': 'SO',
+  Adjustment: 'ADJ'
+};
+
+const formatReferenceDate = (value) => {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '00000000';
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}${month}${day}`;
+};
+
+const buildMovementReference = ({ type, date, id, fallbackSeed }) => {
+  const prefix = MOVEMENT_REFERENCE_PREFIX[type] || 'MOV';
+  const normalizedId = String(id || fallbackSeed || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const suffix = normalizedId ? normalizedId.slice(-6) : '000000';
+  return `${prefix}-${formatReferenceDate(date)}-${suffix}`;
+};
+
+const resolveMovementReference = (movement) => {
+  const existingReference = String(movement?.reference || '').trim();
+  if (existingReference) return existingReference;
+
+  return buildMovementReference({
+    type: movement?.type,
+    date: movement?.date,
+    id: movement?._id || movement?.id,
+    fallbackSeed: movement?.product?._id || movement?.product || movement?.performedBy
+  });
+};
+
 const getActorDisplayName = async (req) => {
   const tokenName = String(req?.user?.fullName || '').trim();
   if (tokenName) return tokenName;
@@ -51,7 +86,11 @@ const enrichPerformerNames = async (movements) => {
   return movementList.map((movement) => {
     const performerEmail = String(movement?.performedBy || '').trim().toLowerCase();
     const performedByName = String(movement?.performedByName || nameByEmail.get(performerEmail) || '').trim();
-    return performedByName ? { ...movement, performedByName } : movement;
+    const enrichedMovement = {
+      ...movement,
+      reference: resolveMovementReference(movement)
+    };
+    return performedByName ? { ...enrichedMovement, performedByName } : enrichedMovement;
   });
 };
 
@@ -92,6 +131,7 @@ const createMovement = async (req, res, next) => {
     const actorDisplayName = await getActorDisplayName(req);
 
     // Create movement
+    const movementDate = new Date();
     const movement = new StockMovement({
       product,
       type,
@@ -99,14 +139,22 @@ const createMovement = async (req, res, next) => {
       reason: reason || '',
       batch: batch || '',
       supplier: supplier || '',
-      reference: reference || '',
+      reference: String(reference || '').trim(),
       notes: notes || '',
       performedBy: req.user.email || 'User',
       performedByName: actorDisplayName,
-      date: new Date(),
+      date: movementDate,
       currentStock: parseInt(currentStock) || 0,
       userId: req.user.effectiveUserId
     });
+
+    if (!movement.reference) {
+      movement.reference = buildMovementReference({
+        type,
+        date: movementDate,
+        fallbackSeed: `${product}${req.user.effectiveUserId}${quantity}`
+      });
+    }
 
     const saved = await movement.save();
 
@@ -117,6 +165,7 @@ const createMovement = async (req, res, next) => {
 
     // Populate product details for response
     await saved.populate('product', 'name sku');
+    saved.reference = resolveMovementReference(saved);
 
     await safeAuditLog({
       req,

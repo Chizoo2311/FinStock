@@ -194,6 +194,7 @@ const StockManagement = ({ setHeaderActions }) => {
           sku: m.product?.sku || '',
           quantity: m.quantity,
           reason: m.reason || '-',
+          reference: m.reference || '',
           performedBy: m.performedBy || '',
           performerName: formatPerformerName(m),
           date: new Date(m.date).toLocaleString(),
@@ -770,6 +771,10 @@ const StockManagement = ({ setHeaderActions }) => {
                 </div>
                 <div className="vd-card-rows">
                   <div className="vd-card-row">
+                    <span className="vd-row-label">Reference</span>
+                    <span className="vd-row-value vd-mono">{movementReference || '—'}</span>
+                  </div>
+                  <div className="vd-card-row">
                     <span className="vd-row-label">Supplier</span>
                     <span className="vd-row-value">{selectedMovement.supplier || 'N/A'}</span>
                   </div>
@@ -790,12 +795,10 @@ const StockManagement = ({ setHeaderActions }) => {
                   <span>Outgoing Details</span>
                 </div>
                 <div className="vd-card-rows">
-                  {movementReference && (
-                    <div className="vd-card-row">
-                      <span className="vd-row-label">Reference / Invoice</span>
-                      <span className="vd-row-value vd-mono">{movementReference}</span>
-                    </div>
-                  )}
+                  <div className="vd-card-row">
+                    <span className="vd-row-label">Reference / Invoice</span>
+                    <span className="vd-row-value vd-mono">{movementReference || '—'}</span>
+                  </div>
                   <div className="vd-card-row vd-card-row-full sm-detail-notes-row">
                     <span className="vd-row-label sm-detail-notes-label"><FileText size={13} /> Notes</span>
                     <div className={`sm-detail-notes-value ${movementNotes ? '' : 'is-empty'}`}>
@@ -813,6 +816,10 @@ const StockManagement = ({ setHeaderActions }) => {
                   <span>Adjustment Details</span>
                 </div>
                 <div className="vd-card-rows">
+                  <div className="vd-card-row">
+                    <span className="vd-row-label">Reference</span>
+                    <span className="vd-row-value vd-mono">{movementReference || '—'}</span>
+                  </div>
                   <div className="vd-card-row vd-card-row-full sm-detail-notes-row">
                     <span className="vd-row-label sm-detail-notes-label"><FileText size={13} /> Notes</span>
                     <div className={`sm-detail-notes-value ${movementNotes || selectedMovement.reason ? '' : 'is-empty'}`}>
