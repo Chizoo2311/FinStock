@@ -4295,6 +4295,21 @@
   text-transform: none;
 }
 
+.inventory-reports-container .ir-procurement-supplier-panel .reports-table th:not(:first-child),
+.inventory-reports-container .ir-procurement-supplier-panel .reports-table td:not(:first-child) {
+  text-align: center !important;
+  vertical-align: middle;
+}
+
+.inventory-reports-container .ir-procurement-supplier-panel .reports-table th:last-child,
+.inventory-reports-container .ir-procurement-supplier-panel .reports-table td:last-child {
+  text-align: center !important;
+}
+
+.inventory-reports-container .ir-procurement-supplier-panel .reports-table td:last-child .ir-perf-badge {
+  margin: 0 auto;
+}
+
 /* ============ INVENTORY VALUE TAB ============ */
 .inventory-reports-container .ir-value-kpi-grid {
   display: grid;
