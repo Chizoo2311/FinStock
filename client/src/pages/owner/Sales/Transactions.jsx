@@ -180,8 +180,8 @@ const Transactions = ({ setHeaderActions }) => {
 
   const isRevenueTransaction = (transaction) => {
     const status = String(transaction.status || '').trim().toLowerCase();
-    return status === 'completed'
-      || (isReplacementTransaction(transaction) && ['approved', 'returned', 'partial return', 'partial-return'].includes(status));
+    return ['completed', 'approved', 'returned', 'partial return', 'partial-return', 'pending', 'rejected', 'cancelled'].includes(status)
+      || isReplacementTransaction(transaction);
   };
 
   // Calculate stats

@@ -237,8 +237,20 @@ export const salesAPI = {
     const response = await api.post(`/sales/${saleId}/return-request`, payload);
     return response.data.sale;
   },
-  approveReturn: async (saleId) => {
-    const response = await api.post(`/sales/${saleId}/return-approve`);
+  assessReturn: async (saleId, payload) => {
+    const response = await api.post(`/sales/${saleId}/return-assess`, payload);
+    return response.data.sale;
+  },
+  approveReturn: async (saleId, payload = {}) => {
+    const response = await api.post(`/sales/${saleId}/return-approve`, payload);
+    return response.data.sale;
+  },
+  rejectReturn: async (saleId, payload = {}) => {
+    const response = await api.post(`/sales/${saleId}/return-reject`, payload);
+    return response.data.sale;
+  },
+  cancelReturn: async (saleId, payload = {}) => {
+    const response = await api.post(`/sales/${saleId}/return-cancel`, payload);
     return response.data.sale;
   },
   completeReturn: async (saleId, payload) => {

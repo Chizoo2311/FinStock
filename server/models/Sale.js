@@ -59,6 +59,29 @@ const replacementItemSchema = new mongoose.Schema({
     type: Number,
     required: true,
     min: 0
+  },
+  originalLineIndex: {
+    type: Number,
+    default: null
+  },
+  category: {
+    type: String,
+    default: ''
+  },
+  quantityPurchased: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  quantityPreviouslyReplaced: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  remainingReplaceableQuantity: {
+    type: Number,
+    default: 0,
+    min: 0
   }
 }, { _id: false });
 
@@ -98,7 +121,7 @@ const saleSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['Completed', 'Returned', 'Partial Return', 'Pending', 'Approved'],
+    enum: ['Completed', 'Returned', 'Partial Return', 'Pending', 'Approved', 'Rejected', 'Cancelled'],
     default: 'Completed'
   },
   returnReason: {
@@ -111,6 +134,135 @@ const saleSchema = new mongoose.Schema({
   },
   issuedReplacementItems: {
     type: [replacementItemSchema],
+    default: []
+  },
+  deliveryDate: {
+    type: Date,
+    default: null
+  },
+  proofOfPurchaseVerified: {
+    type: Boolean,
+    default: false
+  },
+  proofOfPurchaseVerificationMethod: {
+    type: String,
+    default: ''
+  },
+  proofOfPurchaseStatus: {
+    type: String,
+    default: ''
+  },
+  proofOfPurchaseVerifiedBy: {
+    type: String,
+    default: ''
+  },
+  proofOfPurchaseVerifiedAt: {
+    type: Date,
+    default: null
+  },
+  replacementCustomerRemarks: {
+    type: String,
+    default: ''
+  },
+  replacementWindowDays: {
+    type: Number,
+    default: 7
+  },
+  replacementStartDate: {
+    type: Date,
+    default: null
+  },
+  replacementDaysElapsed: {
+    type: Number,
+    default: null
+  },
+  withinReplacementPeriod: {
+    type: Boolean,
+    default: null
+  },
+  replacementEligibilityStatus: {
+    type: String,
+    default: ''
+  },
+  replacementRuleApplied: {
+    type: String,
+    default: ''
+  },
+  tileSameDayRuleApplicable: {
+    type: Boolean,
+    default: false
+  },
+  lateTileDamageReport: {
+    type: Boolean,
+    default: false
+  },
+  lateTileReportJustification: {
+    type: String,
+    default: ''
+  },
+  assessmentStatus: {
+    type: String,
+    default: 'Pending'
+  },
+  assessmentCondition: {
+    type: String,
+    default: ''
+  },
+  assessmentFindings: {
+    type: String,
+    default: ''
+  },
+  assessedBy: {
+    type: String,
+    default: ''
+  },
+  assessedAt: {
+    type: Date,
+    default: null
+  },
+  overrideRequired: {
+    type: Boolean,
+    default: false
+  },
+  overrideReason: {
+    type: String,
+    default: ''
+  },
+  overrideBy: {
+    type: String,
+    default: ''
+  },
+  overrideAt: {
+    type: Date,
+    default: null
+  },
+  returnedItemDisposition: {
+    type: String,
+    default: 'For Inspection'
+  },
+  rejectionReason: {
+    type: String,
+    default: ''
+  },
+  rejectedBy: {
+    type: String,
+    default: ''
+  },
+  rejectedAt: {
+    type: Date,
+    default: null
+  },
+  cancellationReason: {
+    type: String,
+    default: ''
+  },
+  replacementAuditTrail: {
+    type: [{
+      action: { type: String, default: '' },
+      actor: { type: String, default: '' },
+      remarks: { type: String, default: '' },
+      createdAt: { type: Date, default: Date.now }
+    }],
     default: []
   },
   returnedAt: {

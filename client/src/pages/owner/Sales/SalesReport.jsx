@@ -199,7 +199,7 @@ const SalesReport = ({ setHeaderActions }) => {
     const hasIssuedReplacementItems = Array.isArray(sale?.issuedReplacementItems) && sale.issuedReplacementItems.length > 0;
     const isReplacementSale = hasReplacementItems || hasIssuedReplacementItems;
     return ['completed', 'complete', 'paid', 'success', 'successful', 'done'].includes(status)
-      || (isReplacementSale && ['approved', 'returned', 'partial return', 'partial-return'].includes(status));
+      || (isReplacementSale && ['approved', 'returned', 'partial return', 'partial-return', 'pending', 'rejected', 'cancelled'].includes(status));
   };
 
   const normalizeForecast = (forecast) => {

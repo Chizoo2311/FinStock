@@ -7,6 +7,14 @@ const AuditLog = require('../models/AuditLog');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { sendEmail, isValidEmail } = require('../utils/mailer');
+const {
+  STANDARD_REPLACEMENT_DAYS,
+  PROOF_OF_PURCHASE_METHODS,
+  normalizeReplacementReason,
+  normalizeVerificationMethod,
+  normalizeItemCondition,
+  buildReplacementPolicySnapshot
+} = require('../utils/replacementPolicy');
 
 // ===== CONSTANTS =====
 const FORECAST_LOOKBACK_DAYS = 120;
@@ -202,6 +210,110 @@ const getActorDisplayName = async (req) => {
   return requestEmail || 'N/A';
 };
 
+const isPrivilegedReplacementActor = (req) => ['admin', 'owner'].includes(String(req?.user?.role || '').toLowerCase());
+
+const appendReplacementAuditEntry = (sale, action, actor, remarks = '') => {
+  sale.replacementAuditTrail = Array.isArray(sale.replacementAuditTrail) ? sale.replacementAuditTrail : [];
+  sale.replacementAuditTrail.push({
+    action,
+    actor,
+    remarks: String(remarks || '').trim(),
+    createdAt: new Date()
+  });
+};
+
+const normalizeReplacementStatusForClient = (status) => {
+  const normalized = String(status || '').trim().toLowerCase();
+  if (normalized === 'returned' || normalized === 'partial return' || normalized === 'partial-return') return 'Completed';
+  return status || 'Completed';
+};
+
+const buildReplacementPresentation = (sale) => ({
+  replacementWindowDays: Number(sale?.replacementWindowDays || STANDARD_REPLACEMENT_DAYS),
+  replacementStartDate: sale?.replacementStartDate || sale?.deliveryDate || sale?.createdAt || null,
+  daysElapsed: sale?.replacementDaysElapsed ?? null,
+  withinReplacementPeriod: sale?.withinReplacementPeriod ?? null,
+  eligibilityStatus: sale?.replacementEligibilityStatus || '',
+  replacementRuleApplied: sale?.replacementRuleApplied || '',
+  tileSameDayRuleApplicable: Boolean(sale?.tileSameDayRuleApplicable),
+  lateTileDamageReport: Boolean(sale?.lateTileDamageReport),
+  proofOfPurchaseVerified: Boolean(sale?.proofOfPurchaseVerified),
+  proofOfPurchaseStatus: sale?.proofOfPurchaseStatus || '',
+  verificationMethod: sale?.proofOfPurchaseVerificationMethod || '',
+  verifiedBy: sale?.proofOfPurchaseVerifiedBy || '',
+  verifiedAt: sale?.proofOfPurchaseVerifiedAt || null,
+  assessmentStatus: sale?.assessmentStatus || 'Pending',
+  assessmentCondition: sale?.assessmentCondition || '',
+  assessmentFindings: sale?.assessmentFindings || '',
+  assessedBy: sale?.assessedBy || '',
+  assessedAt: sale?.assessedAt || null,
+  overrideRequired: Boolean(sale?.overrideRequired),
+  overrideReason: sale?.overrideReason || '',
+  overrideBy: sale?.overrideBy || '',
+  overrideAt: sale?.overrideAt || null,
+  returnedItemDisposition: sale?.returnedItemDisposition || 'For Inspection',
+  customerRemarks: sale?.replacementCustomerRemarks || '',
+  rejectionReason: sale?.rejectionReason || '',
+  currentStatus: normalizeReplacementStatusForClient(sale?.status)
+});
+
+const buildReplacementLineItems = async (sale, rawItems) => {
+  const saleItems = Array.isArray(sale?.items) ? sale.items : [];
+  const requestedItems = Array.isArray(rawItems) && rawItems.length > 0 ? rawItems : saleItems.map((item, index) => ({
+    originalLineIndex: index,
+    productId: item.product,
+    quantity: item.quantity
+  }));
+
+  const products = await Product.find({
+    _id: { $in: saleItems.map((item) => item.product) },
+    userId: sale.userId,
+    archived: false
+  })
+    .select('name sku category')
+    .lean();
+  const productMap = new Map(products.map((product) => [String(product._id), product]));
+
+  return requestedItems.map((item) => {
+    const explicitIndex = Number(item.originalLineIndex);
+    let lineIndex = Number.isInteger(explicitIndex) ? explicitIndex : -1;
+    if (lineIndex < 0) {
+      lineIndex = saleItems.findIndex((saleItem) => (
+        String(saleItem.product || '') === String(item.productId || item.product || item._id || '')
+        && String(saleItem.sku || '') === String(item.sku || saleItem.sku || '')
+      ));
+    }
+    if (lineIndex < 0 || !saleItems[lineIndex]) {
+      throw new SaleError('One or more selected items do not belong to the original transaction', 400);
+    }
+
+    const saleItem = saleItems[lineIndex];
+    const productInfo = productMap.get(String(saleItem.product || '')) || {};
+    const purchasedQuantity = Number(saleItem.quantity || 0);
+    const requestedQuantity = Number(item.quantity || 0);
+    if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0) {
+      throw new SaleError(`Requested quantity is invalid for ${saleItem.name || 'the selected item'}`, 400);
+    }
+    if (requestedQuantity > purchasedQuantity) {
+      throw new SaleError(`${saleItem.name} exceeds the remaining replaceable quantity of ${purchasedQuantity}`, 400);
+    }
+
+    return {
+      product: saleItem.product,
+      name: saleItem.name,
+      sku: saleItem.sku,
+      price: Number(saleItem.price || 0),
+      quantity: requestedQuantity,
+      total: Number(saleItem.price || 0) * requestedQuantity,
+      originalLineIndex: lineIndex,
+      category: productInfo.category || '',
+      quantityPurchased: purchasedQuantity,
+      quantityPreviouslyReplaced: 0,
+      remainingReplaceableQuantity: Math.max(0, purchasedQuantity - requestedQuantity)
+    };
+  });
+};
+
 const buildSale = (productsMap, items, payload, userId) => {
   const saleItems = items.map((item) => {
     const product = productsMap.get(item.productId.toString());
@@ -250,6 +362,7 @@ const buildSale = (productsMap, items, payload, userId) => {
     taxRate,
     taxAmount,
     deliveryFee,
+    deliveryDate: payload.deliveryDate ? new Date(payload.deliveryDate) : null,
     amountTendered,
     changeAmount,
     total,
@@ -267,29 +380,42 @@ const applyReturnStock = async ({ sale, userId, actorEmail, session }) => {
     ? sale.replacementItems
     : sale.items;
   const positiveReturnedItems = returnedItems.filter((item) => Number(item.quantity || 0) > 0);
+  const disposition = String(sale.returnedItemDisposition || 'For Inspection').trim();
+  const shouldReturnToSellableStock = disposition === 'Sellable / Returned to Stock';
+
+  const movements = [];
 
   for (const item of positiveReturnedItems) {
-    await Product.updateOne(
-      { _id: item.product, userId, archived: false },
-      { $inc: { stock: item.quantity }, $set: { condition: 'Returned' } },
-      session ? { session } : undefined
-    );
-  }
+    if (shouldReturnToSellableStock) {
+      await Product.updateOne(
+        { _id: item.product, userId, archived: false },
+        { $inc: { stock: item.quantity }, $set: { condition: 'Returned' } },
+        session ? { session } : undefined
+      );
+    } else {
+      await Product.updateOne(
+        { _id: item.product, userId, archived: false },
+        { $set: { condition: disposition } },
+        session ? { session } : undefined
+      );
+    }
 
-  const movements = positiveReturnedItems.map((item) => ({
-    product: item.product,
-    type: 'Stock In',
-    quantity: item.quantity,
-    reason: 'Return',
-    batch: '',
-    supplier: '',
-    reference: sale._id.toString(),
-    notes: sale.returnReason || '',
-    performedBy: actorEmail || 'User',
-    date: new Date(),
-    currentStock: 0,
-    userId
-  }));
+    movements.push({
+      product: item.product,
+      type: shouldReturnToSellableStock ? 'Stock In' : 'Adjustment',
+      quantity: item.quantity,
+      reason: shouldReturnToSellableStock ? 'Replacement Return' : `Replacement Return - ${disposition}`,
+      batch: '',
+      supplier: '',
+      reference: sale._id.toString(),
+      notes: sale.returnReason || '',
+      performedBy: actorEmail || 'User',
+      performedByName: actorEmail || 'User',
+      date: new Date(),
+      currentStock: 0,
+      userId
+    });
+  }
 
   if (movements.length > 0) {
     if (session) {
@@ -396,12 +522,13 @@ const applyIssuedReplacementStock = async ({ sale, issuedItems, userId, actorEma
     product: item.product,
     type: 'Stock Out',
     quantity: item.quantity,
-    reason: 'Replacement',
+    reason: 'Replacement Out',
     batch: '',
     supplier: '',
     reference: sale._id.toString(),
     notes: sale.returnReason || '',
     performedBy: actorEmail || 'User',
+    performedByName: actorEmail || 'User',
     date: new Date(),
     currentStock: 0,
     userId
@@ -676,7 +803,10 @@ const getAllSales = async (req, res, next) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    const enrichedSales = await enrichSalesWithReturnActors(sales, req.user.effectiveUserId);
+    const enrichedSales = (await enrichSalesWithReturnActors(sales, req.user.effectiveUserId)).map((sale) => ({
+      ...sale,
+      replacementPolicy: buildReplacementPresentation(sale)
+    }));
 
     const responseData = {
       success: true,
@@ -708,7 +838,7 @@ const getSale = async (req, res, next) => {
       return res.status(404).json({ message: 'Sale not found' });
     }
 
-    return res.json({ success: true, sale });
+    return res.json({ success: true, sale: { ...sale, replacementPolicy: buildReplacementPresentation(sale) } });
   } catch (error) {
     next(error);
   }
@@ -774,57 +904,103 @@ const requestSaleReturn = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid sale ID' });
     }
 
-    const { reason, replacementItems } = req.body || {};
+    const {
+      reason,
+      replacementItems,
+      customerRemarks,
+      proofOfPurchaseVerified,
+      verificationMethod
+    } = req.body || {};
     const actorDisplayName = await getActorDisplayName(req);
     const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
     if (!sale) {
       return res.status(404).json({ message: 'Sale not found' });
     }
 
-    if (sale.status !== 'Completed') {
-      return res.status(400).json({ message: 'Only completed sales can be requested for return' });
+    if (sale.status !== 'Completed' && sale.status !== 'Returned' && sale.status !== 'Partial Return') {
+      return res.status(400).json({ message: 'Only completed sales can be requested for replacement' });
+    }
+
+    const normalizedReason = normalizeReplacementReason(reason, customerRemarks);
+    if (!normalizedReason) {
+      return res.status(400).json({ message: 'Replacement reason is required' });
+    }
+    if (normalizedReason === 'Other Authorized Reason' && !String(customerRemarks || '').trim()) {
+      return res.status(400).json({ message: 'Detailed customer remarks are required for Other Authorized Reason' });
+    }
+
+    const normalizedVerificationMethod = normalizeVerificationMethod(verificationMethod);
+    const proofVerified = Boolean(proofOfPurchaseVerified) || normalizedVerificationMethod === PROOF_OF_PURCHASE_METHODS.systemTransaction;
+    if (!normalizedVerificationMethod || !proofVerified) {
+      return res.status(400).json({ message: 'Proof of purchase must be verified through the original receipt or the system transaction record' });
+    }
+
+    const replacementLineItems = await buildReplacementLineItems(sale, replacementItems);
+    const policySnapshot = buildReplacementPolicySnapshot({
+      sale,
+      requestDate: new Date(),
+      reason: normalizedReason,
+      customerRemarks,
+      selectedItems: replacementLineItems
+    });
+    if (policySnapshot.requiresAdditionalTileJustification) {
+      return res.status(400).json({ message: 'Late tile damage reports require additional customer justification remarks' });
     }
 
     sale.status = 'Pending';
-    sale.returnReason = reason?.trim() || '';
+    sale.returnReason = normalizedReason;
+    sale.replacementCustomerRemarks = String(customerRemarks || '').trim();
     sale.returnRequestedBy = actorDisplayName;
-    
-    // Store the selected replacement items
-    if (Array.isArray(replacementItems) && replacementItems.length > 0) {
-      sale.replacementItems = replacementItems.map(item => {
-        const quantity = Number(item.quantity);
-        const safeQuantity = Number.isFinite(quantity) ? quantity : 1;
-        const price = Number(item.price) || 0;
-        return {
-          product: item.productId || item.product || item._id,
-          name: item.productName || item.name || '',
-          sku: item.sku || '',
-          price,
-          quantity: safeQuantity,
-          total: price * safeQuantity
-        };
-      });
-    } else {
-      // If no specific items selected, use all items from the sale
-      sale.replacementItems = sale.items.map(item => ({
-        product: item.product,
-        name: item.name,
-        sku: item.sku,
-        price: item.price,
-        quantity: item.quantity,
-        total: item.total
-      }));
-    }
-    
-    // Use returnedAt as the timestamp for the return lifecycle
+    sale.replacementItems = replacementLineItems;
+    sale.replacementWindowDays = policySnapshot.replacementWindowDays;
+    sale.replacementStartDate = policySnapshot.replacementStartDate;
+    sale.replacementDaysElapsed = policySnapshot.daysElapsed;
+    sale.withinReplacementPeriod = policySnapshot.withinReplacementPeriod;
+    sale.replacementEligibilityStatus = policySnapshot.outsideStandardReplacementPeriod
+      ? 'Outside 7-Day Replacement Period'
+      : policySnapshot.lateTileDamageReport
+        ? 'Late Tile Damage Report'
+        : 'Within 7-Day Replacement Period';
+    sale.replacementRuleApplied = policySnapshot.applicableReplacementRule;
+    sale.tileSameDayRuleApplicable = policySnapshot.tileSameDayRuleApplicable;
+    sale.lateTileDamageReport = policySnapshot.lateTileDamageReport;
+    sale.lateTileReportJustification = policySnapshot.lateTileDamageReport ? String(customerRemarks || '').trim() : '';
+    sale.overrideRequired = policySnapshot.outsideStandardReplacementPeriod || policySnapshot.lateTileDamageReport;
+    sale.proofOfPurchaseVerified = proofVerified;
+    sale.proofOfPurchaseVerificationMethod = normalizedVerificationMethod;
+    sale.proofOfPurchaseStatus = proofVerified ? 'Verified' : 'Proof of Purchase Not Verified';
+    sale.proofOfPurchaseVerifiedBy = actorDisplayName;
+    sale.proofOfPurchaseVerifiedAt = new Date();
+    sale.assessmentStatus = 'Pending';
+    sale.assessmentCondition = '';
+    sale.assessmentFindings = '';
+    sale.assessedBy = '';
+    sale.assessedAt = null;
+    sale.returnedItemDisposition = 'For Inspection';
+    sale.rejectedBy = '';
+    sale.rejectedAt = null;
+    sale.rejectionReason = '';
+    sale.overrideReason = '';
+    sale.overrideBy = '';
+    sale.overrideAt = null;
     sale.returnedAt = new Date();
+    appendReplacementAuditEntry(sale, 'Replacement Request Created', actorDisplayName, sale.returnReason);
+    appendReplacementAuditEntry(sale, 'Proof of Purchase Verified', actorDisplayName, normalizedVerificationMethod);
     await sale.save();
 
     await safeAuditLog({
       req,
       entity: 'Sale',
       action: 'ReturnRequested',
-      details: { saleId: sale._id.toString(), reason: sale.returnReason, itemCount: sale.replacementItems.length }
+      details: {
+        saleId: sale._id.toString(),
+        reason: sale.returnReason,
+        itemCount: sale.replacementItems.length,
+        daysElapsed: sale.replacementDaysElapsed,
+        deliveryDate: sale.deliveryDate,
+        proofMethod: sale.proofOfPurchaseVerificationMethod,
+        eligibilityStatus: sale.replacementEligibilityStatus
+      }
     });
 
     // Invalidate sales cache for this user
@@ -845,7 +1021,7 @@ const requestSaleReturn = async (req, res, next) => {
 
     return res.json({
       success: true,
-      message: 'Return request created and marked as Pending',
+      message: 'Replacement request created and marked as Pending',
       sale
     });
   } catch (error) {
@@ -853,7 +1029,52 @@ const requestSaleReturn = async (req, res, next) => {
   }
 };
 
-// Step 2: approve a pending return and add stock back immediately
+const assessSaleReturn = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid sale ID' });
+    }
+    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
+    if (!sale) {
+      return res.status(404).json({ message: 'Sale not found' });
+    }
+    if (sale.status !== 'Pending') {
+      return res.status(400).json({ message: 'Only pending replacement requests can be assessed' });
+    }
+
+    const actorDisplayName = await getActorDisplayName(req);
+    const assessmentCondition = normalizeItemCondition(req.body?.assessmentCondition);
+    const assessmentFindings = String(req.body?.assessmentFindings || '').trim();
+    if (!assessmentCondition) {
+      return res.status(400).json({ message: 'Item condition is required' });
+    }
+    if (!assessmentFindings) {
+      return res.status(400).json({ message: 'Assessment findings are required' });
+    }
+
+    sale.assessmentStatus = 'Completed';
+    sale.assessmentCondition = assessmentCondition;
+    sale.assessmentFindings = assessmentFindings;
+    sale.assessedBy = actorDisplayName;
+    sale.assessedAt = new Date();
+    appendReplacementAuditEntry(sale, 'Assessment Completed', actorDisplayName, `${assessmentCondition}: ${assessmentFindings}`);
+    await sale.save();
+
+    await safeAuditLog({
+      req,
+      entity: 'Sale',
+      action: 'ReturnAssessed',
+      details: { saleId: sale._id.toString(), assessmentCondition, assessmentFindings }
+    });
+
+    return res.json({ success: true, message: 'Replacement assessment recorded', sale });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// Step 2: approve a pending replacement after validation
 const approveSaleReturn = async (req, res, next) => {
   let session;
   let actorDisplayName = 'N/A';
@@ -871,21 +1092,36 @@ const approveSaleReturn = async (req, res, next) => {
       if (!sale) {
         throw new SaleError('Sale not found', 404);
       }
-
       if (sale.status !== 'Pending') {
-        throw new SaleError('Only pending returns can be approved', 400);
+        throw new SaleError('Only pending replacement requests can be approved', 400);
+      }
+      if (!sale.proofOfPurchaseVerified) {
+        throw new SaleError('Proof of purchase must be verified before approval', 400);
+      }
+      if (sale.assessmentStatus !== 'Completed' || !String(sale.assessmentFindings || '').trim()) {
+        throw new SaleError('Assessment must be completed before approval', 400);
+      }
+      if (sale.withinReplacementPeriod === false) {
+        if (!isPrivilegedReplacementActor(req)) {
+          throw new SaleError('This request is outside the standard 7-day replacement period and requires admin approval', 403);
+        }
+        const overrideReason = String(req.body?.overrideReason || '').trim();
+        if (!overrideReason) {
+          throw new SaleError('Override reason is required for requests outside the 7-day period', 400);
+        }
+        sale.overrideRequired = true;
+        sale.overrideReason = overrideReason;
+        sale.overrideBy = actorDisplayName;
+        sale.overrideAt = new Date();
+        appendReplacementAuditEntry(sale, 'Replacement Window Override', actorDisplayName, overrideReason);
+      }
+      if (sale.lateTileDamageReport && !isPrivilegedReplacementActor(req)) {
+        throw new SaleError('Late tile damage reports require admin or owner approval', 403);
       }
 
-      rememberOriginalSaleValue(sale);
-      if (!sale.replacementValueDeducted) {
-        const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
-          ? sale.replacementItems
-          : sale.items;
-        adjustSaleValue(sale, -getReplacementItemsValue(returnedItems));
-        sale.replacementValueDeducted = true;
-      }
       sale.status = 'Approved';
       sale.returnApprovedBy = actorDisplayName;
+      appendReplacementAuditEntry(sale, 'Replacement Approved', actorDisplayName, sale.returnReason);
       await sale.save({ session });
     });
 
@@ -893,28 +1129,20 @@ const approveSaleReturn = async (req, res, next) => {
       req,
       entity: 'Sale',
       action: 'ReturnApproved',
-      details: { saleId: sale._id.toString(), reason: sale.returnReason }
+      details: {
+        saleId: sale._id.toString(),
+        reason: sale.returnReason,
+        withinReplacementPeriod: sale.withinReplacementPeriod,
+        lateTileDamageReport: sale.lateTileDamageReport,
+        overrideReason: sale.overrideReason
+      }
     });
 
-    // Invalidate sales cache for this user
-    try {
-      const { getRedisClient } = require('../utils/redisClient');
-      const redisClient = getRedisClient();
-      if (redisClient) {
-        const pattern = `salesList:${req.user.effectiveUserId}:*`;
-        const keys = await redisClient.keys(pattern);
-        if (keys.length > 0) {
-          await redisClient.del(...keys);
-        }
-      }
-    } catch (cacheError) {
-      console.error('Cache invalidation error:', cacheError);
-      // Don't fail the request if cache invalidation fails
-    }
+    await invalidateSalesCache(req.user.effectiveUserId);
 
     return res.json({
       success: true,
-      message: 'Return approved successfully',
+      message: 'Replacement approved successfully',
       sale
     });
   } catch (error) {
@@ -928,23 +1156,35 @@ const approveSaleReturn = async (req, res, next) => {
     if (isTxnError) {
       try {
         const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
-        if (!sale) {
-          return res.status(404).json({ message: 'Sale not found' });
-        }
+        if (!sale) return res.status(404).json({ message: 'Sale not found' });
         if (sale.status !== 'Pending') {
-          return res.status(400).json({ message: 'Only pending returns can be approved' });
+          return res.status(400).json({ message: 'Only pending replacement requests can be approved' });
         }
-
-        rememberOriginalSaleValue(sale);
-        if (!sale.replacementValueDeducted) {
-          const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
-            ? sale.replacementItems
-            : sale.items;
-          adjustSaleValue(sale, -getReplacementItemsValue(returnedItems));
-          sale.replacementValueDeducted = true;
+        if (!sale.proofOfPurchaseVerified) {
+          return res.status(400).json({ message: 'Proof of purchase must be verified before approval' });
+        }
+        if (sale.assessmentStatus !== 'Completed' || !String(sale.assessmentFindings || '').trim()) {
+          return res.status(400).json({ message: 'Assessment must be completed before approval' });
+        }
+        if (sale.withinReplacementPeriod === false) {
+          if (!isPrivilegedReplacementActor(req)) {
+            return res.status(403).json({ message: 'This request is outside the standard 7-day replacement period and requires admin approval' });
+          }
+          const overrideReason = String(req.body?.overrideReason || '').trim();
+          if (!overrideReason) {
+            return res.status(400).json({ message: 'Override reason is required for requests outside the 7-day period' });
+          }
+          sale.overrideRequired = true;
+          sale.overrideReason = overrideReason;
+          sale.overrideBy = actorDisplayName;
+          sale.overrideAt = new Date();
+        }
+        if (sale.lateTileDamageReport && !isPrivilegedReplacementActor(req)) {
+          return res.status(403).json({ message: 'Late tile damage reports require admin or owner approval' });
         }
         sale.status = 'Approved';
         sale.returnApprovedBy = actorDisplayName;
+        appendReplacementAuditEntry(sale, 'Replacement Approved', actorDisplayName, sale.returnReason);
         await sale.save();
 
         await safeAuditLog({
@@ -953,28 +1193,9 @@ const approveSaleReturn = async (req, res, next) => {
           action: 'ReturnApproved',
           details: { saleId: sale._id.toString(), reason: sale.returnReason }
         });
+        await invalidateSalesCache(req.user.effectiveUserId);
 
-        // Invalidate sales cache for this user
-        try {
-          const { getRedisClient } = require('../utils/redisClient');
-          const redisClient = getRedisClient();
-          if (redisClient) {
-            const pattern = `salesList:${req.user.effectiveUserId}:*`;
-            const keys = await redisClient.keys(pattern);
-            if (keys.length > 0) {
-              await redisClient.del(...keys);
-            }
-          }
-        } catch (cacheError) {
-          console.error('Cache invalidation error:', cacheError);
-          // Don't fail the request if cache invalidation fails
-        }
-
-        return res.json({
-          success: true,
-          message: 'Return approved successfully',
-          sale
-        });
+        return res.json({ success: true, message: 'Replacement approved successfully', sale });
       } catch (fallbackError) {
         return next(fallbackError);
       }
@@ -984,6 +1205,80 @@ const approveSaleReturn = async (req, res, next) => {
     if (session) {
       session.endSession();
     }
+  }
+};
+
+const rejectSaleReturn = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid sale ID' });
+    }
+    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
+    if (!sale) return res.status(404).json({ message: 'Sale not found' });
+    if (!['Pending', 'Approved'].includes(sale.status)) {
+      return res.status(400).json({ message: 'Only pending or approved replacement requests can be rejected' });
+    }
+
+    const rejectionReason = String(req.body?.rejectionReason || '').trim();
+    if (!rejectionReason) {
+      return res.status(400).json({ message: 'Rejection reason is required' });
+    }
+
+    const actorDisplayName = await getActorDisplayName(req);
+    sale.status = 'Rejected';
+    sale.rejectionReason = rejectionReason;
+    sale.rejectedBy = actorDisplayName;
+    sale.rejectedAt = new Date();
+    appendReplacementAuditEntry(sale, 'Replacement Rejected', actorDisplayName, rejectionReason);
+    await sale.save();
+
+    await safeAuditLog({
+      req,
+      entity: 'Sale',
+      action: 'ReturnRejected',
+      details: { saleId: sale._id.toString(), rejectionReason }
+    });
+    await invalidateSalesCache(req.user.effectiveUserId);
+    return res.json({ success: true, message: 'Replacement request rejected', sale });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const cancelSaleReturn = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid sale ID' });
+    }
+    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
+    if (!sale) return res.status(404).json({ message: 'Sale not found' });
+    if (!['Pending', 'Approved'].includes(sale.status)) {
+      return res.status(400).json({ message: 'Only pending or approved replacement requests can be cancelled' });
+    }
+
+    const cancellationReason = String(req.body?.cancellationReason || '').trim();
+    if (!cancellationReason) {
+      return res.status(400).json({ message: 'Cancellation reason is required' });
+    }
+
+    const actorDisplayName = await getActorDisplayName(req);
+    sale.status = 'Cancelled';
+    sale.cancellationReason = cancellationReason;
+    appendReplacementAuditEntry(sale, 'Replacement Cancelled', actorDisplayName, cancellationReason);
+    await sale.save();
+
+    await safeAuditLog({
+      req,
+      entity: 'Sale',
+      action: 'ReturnCancelled',
+      details: { saleId: sale._id.toString(), cancellationReason }
+    });
+    await invalidateSalesCache(req.user.effectiveUserId);
+    return res.json({ success: true, message: 'Replacement request cancelled', sale });
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -1006,33 +1301,24 @@ const processSaleReturn = async (req, res, next) => {
       if (!sale) {
         throw new SaleError('Sale not found', 404);
       }
-      // Allow both legacy direct returns from Completed and
-      // the new multi-step flow where Approved means ready to complete.
-      if (sale.status !== 'Approved' && sale.status !== 'Completed') {
-        throw new SaleError('Only approved or completed sales can be returned', 400);
+      if (sale.status === 'Completed' || sale.status === 'Returned') {
+        throw new SaleError('This replacement request has already been completed', 400);
+      }
+      if (sale.status === 'Rejected' || sale.status === 'Cancelled') {
+        throw new SaleError(`A ${sale.status.toLowerCase()} replacement request cannot be completed`, 400);
+      }
+      if (sale.status !== 'Approved') {
+        throw new SaleError('Only approved replacement requests can be completed', 400);
       }
 
-      if (sale.status === 'Approved') {
-        rememberOriginalSaleValue(sale);
-        if (!sale.replacementValueDeducted) {
-          const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
-            ? sale.replacementItems
-            : sale.items;
-          adjustSaleValue(sale, -getReplacementItemsValue(returnedItems));
-          sale.replacementValueDeducted = true;
-        }
-        await applyIssuedReplacementStock({
-          sale,
-          issuedItems: issuedReplacementItems,
-          userId: req.user.effectiveUserId,
-          actorEmail: req.user.email,
-          session
-        });
-        if (!sale.replacementValueAdded) {
-          adjustSaleValue(sale, getReplacementItemsValue(sale.issuedReplacementItems));
-          sale.replacementValueAdded = true;
-        }
-      }
+      sale.returnedItemDisposition = String(req.body?.returnedItemDisposition || sale.returnedItemDisposition || 'For Inspection').trim();
+      await applyIssuedReplacementStock({
+        sale,
+        issuedItems: issuedReplacementItems,
+        userId: req.user.effectiveUserId,
+        actorEmail: req.user.email,
+        session
+      });
       await applyReturnStock({
         sale,
         userId: req.user.effectiveUserId,
@@ -1040,12 +1326,13 @@ const processSaleReturn = async (req, res, next) => {
         session
       });
 
-      sale.status = 'Returned';
+      sale.status = 'Completed';
       // Preserve an existing reason from the request/approval flow, or use the
       // latest reason provided in this completion call.
       sale.returnReason = (reason?.trim() || sale.returnReason || '');
       sale.returnedAt = sale.returnedAt || new Date();
       sale.returnProcessedBy = actorDisplayName;
+      appendReplacementAuditEntry(sale, 'Replacement Completed', actorDisplayName, sale.returnedItemDisposition);
       await sale.save({ session });
 
     });
@@ -1079,7 +1366,7 @@ const processSaleReturn = async (req, res, next) => {
 
     return res.json({
       success: true,
-      message: 'Return processed successfully',
+      message: 'Replacement completed successfully',
       sale
     });
   } catch (error) {
@@ -1095,40 +1382,34 @@ const processSaleReturn = async (req, res, next) => {
       try {
         const sale = await Sale.findOne({ _id: req.params.id, userId: req.user.effectiveUserId });
         if (!sale) return res.status(404).json({ message: 'Sale not found' });
-        if (sale.status !== 'Approved' && sale.status !== 'Completed') {
-          return res.status(400).json({ message: 'Only approved or completed sales can be returned' });
+        if (sale.status === 'Completed' || sale.status === 'Returned') {
+          return res.status(400).json({ message: 'This replacement request has already been completed' });
         }
-        if (sale.status === 'Approved') {
-          rememberOriginalSaleValue(sale);
-          if (!sale.replacementValueDeducted) {
-            const returnedItems = Array.isArray(sale.replacementItems) && sale.replacementItems.length > 0
-              ? sale.replacementItems
-              : sale.items;
-            adjustSaleValue(sale, -getReplacementItemsValue(returnedItems));
-            sale.replacementValueDeducted = true;
-          }
-          await applyIssuedReplacementStock({
-            sale,
-            issuedItems: req.body?.issuedReplacementItems,
-            userId: req.user.effectiveUserId,
-            actorEmail: req.user.email,
-            session: null
-          });
-          if (!sale.replacementValueAdded) {
-            adjustSaleValue(sale, getReplacementItemsValue(sale.issuedReplacementItems));
-            sale.replacementValueAdded = true;
-          }
+        if (sale.status === 'Rejected' || sale.status === 'Cancelled') {
+          return res.status(400).json({ message: `A ${sale.status.toLowerCase()} replacement request cannot be completed` });
         }
+        if (sale.status !== 'Approved') {
+          return res.status(400).json({ message: 'Only approved replacement requests can be completed' });
+        }
+        sale.returnedItemDisposition = String(req.body?.returnedItemDisposition || sale.returnedItemDisposition || 'For Inspection').trim();
+        await applyIssuedReplacementStock({
+          sale,
+          issuedItems: req.body?.issuedReplacementItems,
+          userId: req.user.effectiveUserId,
+          actorEmail: req.user.email,
+          session: null
+        });
         await applyReturnStock({
           sale,
           userId: req.user.effectiveUserId,
           actorEmail: req.user.email,
           session: null
         });
-        sale.status = 'Returned';
+        sale.status = 'Completed';
         sale.returnReason = (req.body?.reason || sale.returnReason || '').trim();
         sale.returnedAt = sale.returnedAt || new Date();
         sale.returnProcessedBy = actorDisplayName;
+        appendReplacementAuditEntry(sale, 'Replacement Completed', actorDisplayName, sale.returnedItemDisposition);
         await sale.save();
 
         await safeAuditLog({
@@ -1160,7 +1441,7 @@ const processSaleReturn = async (req, res, next) => {
 
         return res.json({
           success: true,
-          message: 'Return processed successfully',
+          message: 'Replacement completed successfully',
           sale
         });
       } catch (fallbackError) {
@@ -1248,7 +1529,10 @@ module.exports = {
   getSale,
   emailSaleReceipt,
   requestSaleReturn,
+  assessSaleReturn,
   approveSaleReturn,
+  rejectSaleReturn,
+  cancelSaleReturn,
   processSaleReturn,
   completeSale
 };

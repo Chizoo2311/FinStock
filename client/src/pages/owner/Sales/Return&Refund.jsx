@@ -70,6 +70,8 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const [replacementReason, setReplacementReason] = useState('');
   const [customReplacementReason, setCustomReplacementReason] = useState('');
   const [additionalNotes, setAdditionalNotes] = useState('');
+  const [proofMethod, setProofMethod] = useState('System Transaction Record');
+  const [returnedItemDisposition, setReturnedItemDisposition] = useState('For Inspection');
   const [selectedItems, setSelectedItems] = useState([]);
   const [transactionItems, setTransactionItems] = useState([]);
   const [itemQuantities, setItemQuantities] = useState({});
@@ -98,13 +100,17 @@ const ItemReplacement = ({ setHeaderActions }) => {
     { value: 'All Status', label: 'All Status' },
     { value: 'Pending', label: 'Pending' },
     { value: 'Approved', label: 'Approved' },
-    { value: 'Completed', label: 'Completed' }
+    { value: 'Completed', label: 'Completed' },
+    { value: 'Rejected', label: 'Rejected' },
+    { value: 'Cancelled', label: 'Cancelled' }
   ];
 
   const normalizeReplacementStatus = (status) => {
     const normalized = String(status || '').trim().toLowerCase();
     if (normalized === 'pending') return 'Pending';
     if (normalized === 'approved') return 'Approved';
+    if (normalized === 'rejected') return 'Rejected';
+    if (normalized === 'cancelled') return 'Cancelled';
     if (normalized === 'partial return' || normalized === 'partial-return') return 'Partial Replacement';
     if (normalized === 'returned') return 'Completed';
     return status || 'Pending';
@@ -238,7 +244,12 @@ const ItemReplacement = ({ setHeaderActions }) => {
       itemCount: itemsToDisplay.length,
       status: normalizeReplacementStatus(sale.status),
       reason: sale.returnReason || 'Replacement processed',
-      notes: sale.returnReason || ''
+      notes: sale.replacementCustomerRemarks || sale.returnReason || '',
+      policy: sale.replacementPolicy || {},
+      assessmentStatus: sale.assessmentStatus || 'Pending',
+      assessmentCondition: sale.assessmentCondition || '',
+      assessmentFindings: sale.assessmentFindings || '',
+      returnedItemDisposition: sale.returnedItemDisposition || 'For Inspection'
     };
   });
 
@@ -328,6 +339,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
         quantity: getQuantityValue(item.quantity)
       }))
     );
+    setReturnedItemDisposition(replacementItem.returnedItemDisposition || 'For Inspection');
     setReplacementProductSearch('');
     setShowDetailsModal(true);
   };
@@ -338,6 +350,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
     setIssuedReplacementItems([]);
     setReplacementProductSearch('');
     setShowReplacementProducts(false);
+    setReturnedItemDisposition('For Inspection');
   };
 
   const openNewReplacementModal = () => {
@@ -346,6 +359,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
     setReplacementReason('');
     setCustomReplacementReason('');
     setAdditionalNotes('');
+    setProofMethod('System Transaction Record');
     setTransactionSearch('');
     setShowTransactionDD(false);
     setShowReasonDD(false);
@@ -354,13 +368,47 @@ const ItemReplacement = ({ setHeaderActions }) => {
     setItemQuantities({});
   };
 
+  const refreshReplacements = async (updatedId = null) => {
+    const refreshed = await salesAPI.getAll();
+    setReturns(refreshed || []);
+    if (updatedId) {
+      const updated = (refreshed || []).find((sale) => sale._id === updatedId);
+      if (updated) {
+        const dateObj = updated.returnedAt ? new Date(updated.returnedAt) : (updated.createdAt ? new Date(updated.createdAt) : null);
+        setSelectedReplacement({
+          id: updated._id,
+          code: selectedReplacement?.code || `REP-${dateObj ? dateObj.getFullYear() : new Date().getFullYear()}-${String(updated._id || '').slice(-4).toUpperCase() || '0000'}`,
+          originalTransaction: selectedReplacement?.originalTransaction || '',
+          dateObj,
+          date: dateObj ? dateObj.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '-',
+          customer: formatReplacementCustomer(updated.customerName),
+          processedBy: formatReplacementActor(updated),
+          items: Array.isArray(updated.replacementItems) ? updated.replacementItems : [],
+          issuedItems: Array.isArray(updated.issuedReplacementItems) ? updated.issuedReplacementItems : [],
+          itemCount: Array.isArray(updated.replacementItems) ? updated.replacementItems.length : 0,
+          status: normalizeReplacementStatus(updated.status),
+          reason: updated.returnReason || 'Replacement processed',
+          notes: updated.replacementCustomerRemarks || updated.returnReason || '',
+          policy: updated.replacementPolicy || {},
+          assessmentStatus: updated.assessmentStatus || 'Pending',
+          assessmentCondition: updated.assessmentCondition || '',
+          assessmentFindings: updated.assessmentFindings || '',
+          returnedItemDisposition: updated.returnedItemDisposition || 'For Inspection'
+        });
+      }
+    }
+  };
+
   const reasonOptions = [
-    { value: 'defective', label: 'Defective product' },
-    { value: 'damaged', label: 'Damaged during delivery' },
-    { value: 'wrong-item', label: 'Wrong item received' },
-    { value: 'wrong-quantity', label: 'Wrong quantity' },
-    { value: 'changed-mind', label: 'Customer changed mind' },
-    { value: 'other', label: 'Other' }
+    { value: 'Defective Item', label: 'Defective Item' },
+    { value: 'Damaged Item', label: 'Damaged Item' },
+    { value: 'Broken Item', label: 'Broken Item' },
+    { value: 'Incorrect Item Issued', label: 'Incorrect Item Issued' },
+    { value: 'Incorrect Variant / Specification', label: 'Incorrect Variant / Specification' },
+    { value: 'Incorrect Quantity', label: 'Incorrect Quantity' },
+    { value: 'Visible Damage Upon Delivery', label: 'Visible Damage Upon Delivery' },
+    { value: 'Concealed / Later-Discovered Damage', label: 'Concealed / Later-Discovered Damage' },
+    { value: 'Other', label: 'Other Authorized Reason' }
   ];
 
   const getReasonLabel = () => reasonOptions.find(o => o.value === replacementReason)?.label || 'Select reason...';
@@ -543,12 +591,12 @@ const ItemReplacement = ({ setHeaderActions }) => {
   };
 
   const handleSubmitReplacement = async () => {
-    if (!transactionId || !replacementReason) {
+    if (!transactionId || !replacementReason || !proofMethod) {
       notify.warning('Please fill in all required fields');
       return;
     }
 
-    if (replacementReason === 'other' && !customReplacementReason.trim()) {
+    if (replacementReason === 'Other' && !customReplacementReason.trim()) {
       notify.warning('Please enter the replacement reason.');
       return;
     }
@@ -576,9 +624,9 @@ const ItemReplacement = ({ setHeaderActions }) => {
     );
     if (!confirmed) return;
 
-    const reasonText = replacementReason === 'other'
+    const reasonText = replacementReason === 'Other'
       ? customReplacementReason.trim()
-      : `${replacementReason}${additionalNotes ? ` - ${additionalNotes}` : ''}`;
+      : replacementReason;
 
     if (reasonText.length > MAX_REPLACEMENT_REASON_CHARS) {
       notify.warning(`Replacement reason must be ${MAX_REPLACEMENT_REASON_CHARS} characters or less`);
@@ -589,7 +637,8 @@ const ItemReplacement = ({ setHeaderActions }) => {
       // Create a Pending replacement request with selected items and quantities
       const replacementItemsWithQty = selectedItems.length > 0 
         ? selectedItems.map(idx => ({
-            ...transactionItems[idx],
+          ...transactionItems[idx],
+          originalLineIndex: idx,
             quantity: itemQuantities[idx] === ''
               ? 0
               : getQuantityValue(itemQuantities[idx], getQuantityValue(transactionItems[idx].quantity))
@@ -598,11 +647,13 @@ const ItemReplacement = ({ setHeaderActions }) => {
       
       const replacementData = {
         reason: reasonText,
+        customerRemarks: additionalNotes,
+        proofOfPurchaseVerified: true,
+        verificationMethod: proofMethod,
         replacementItems: replacementItemsWithQty
       };
       await salesAPI.requestReturn(sale._id, replacementData);
-      const refreshed = await salesAPI.getAll();
-      setReturns(refreshed || []);
+      await refreshReplacements();
       notify.success('Replacement request submitted and marked as Pending.');
       closeNewReplacementModal();
       setActiveTab('pending');
@@ -930,6 +981,39 @@ const ItemReplacement = ({ setHeaderActions }) => {
                 </div>
               </div>
 
+              <div className="rd-section">
+                <h3 className="rd-section-title">
+                  <Calendar size={16} />
+                  Replacement Eligibility
+                </h3>
+                <div className="rd-items-list">
+                  {[
+                    ['Replacement Window', `${selectedReplacement.policy?.replacementWindowDays || 7} calendar days`],
+                    ['Days Elapsed', selectedReplacement.policy?.daysElapsed ?? 'N/A'],
+                    ['Eligibility', selectedReplacement.policy?.eligibilityStatus || (selectedReplacement.policy?.withinReplacementPeriod ? 'Within 7-Day Replacement Period' : 'Outside 7-Day Replacement Period')],
+                    ['Proof of Purchase', selectedReplacement.policy?.proofOfPurchaseVerified ? 'Verified' : 'Proof of Purchase Not Verified'],
+                    ['Verification Method', selectedReplacement.policy?.verificationMethod || 'N/A'],
+                    ['Assessment', selectedReplacement.assessmentStatus || 'Pending'],
+                    ['Tile Same-Day Rule', selectedReplacement.policy?.tileSameDayRuleApplicable ? 'Applicable' : 'Not Applicable'],
+                    ['Late Tile Damage Report', selectedReplacement.policy?.lateTileDamageReport ? 'Yes - Approval Required' : 'No'],
+                    ['Disposition', selectedReplacement.returnedItemDisposition || 'For Inspection']
+                  ].map(([label, value]) => (
+                    <div key={label} className="rd-item-row">
+                      <div className="rd-item-details">
+                        <span className="rd-item-name">{label}</span>
+                      </div>
+                      <div style={{ textAlign: 'right', fontWeight: 600, color: '#1f2937' }}>{value}</div>
+                    </div>
+                  ))}
+                </div>
+                {selectedReplacement.policy?.replacementRuleApplied && (
+                  <div className="rd-reason-box" style={{ marginTop: '12px' }}>{selectedReplacement.policy.replacementRuleApplied}</div>
+                )}
+                {selectedReplacement.assessmentFindings && (
+                  <div className="rd-reason-box" style={{ marginTop: '12px' }}>{selectedReplacement.assessmentFindings}</div>
+                )}
+              </div>
+
               {/* Replacement Reason */}
               <div className="rd-section">
                 <h3 className="rd-section-title">
@@ -1218,6 +1302,24 @@ const ItemReplacement = ({ setHeaderActions }) => {
                 </div>
               )}
 
+              {isApprovedReplacement && (
+                <div className="um-form-group">
+                  <label className="um-form-label">Returned Item Disposition</label>
+                  <select
+                    className="um-form-input"
+                    value={returnedItemDisposition}
+                    onChange={(e) => setReturnedItemDisposition(e.target.value)}
+                  >
+                    <option value="For Inspection">For Inspection</option>
+                    <option value="Defective">Defective</option>
+                    <option value="Damaged">Damaged</option>
+                    <option value="Non-Sellable">Non-Sellable</option>
+                    <option value="For Supplier Return">For Supplier Return</option>
+                    <option value="Sellable / Returned to Stock">Sellable / Returned to Stock</option>
+                  </select>
+                </div>
+              )}
+
               {/* Notes */}
               {selectedReplacement.notes && (
                 <div className="rd-section">
@@ -1233,44 +1335,73 @@ const ItemReplacement = ({ setHeaderActions }) => {
             <div className="um-modal-footer">
               <button type="button" className="um-btn-secondary" onClick={closeDetailsModal}>Close</button>
               {selectedReplacement.status === 'Pending' && (
-                <button
-                  type="button"
-                  className="um-btn-primary"
-                  onClick={async () => {
-                    const confirmed = await confirmAction(
-                      'Approve this replacement?',
-                      `This will approve the replacement for ${selectedReplacement.customer} (${selectedReplacement.code}). The replacement can then be completed.`,
-                      'Yes, Approve',
-                      'question'
-                    );
-                    if (!confirmed) return;
-                    try {
-                      await salesAPI.approveReturn(selectedReplacement.id);
-                      const refreshed = await salesAPI.getAll();
-                      setReturns(refreshed || []);
-                      const updated = (refreshed || []).find((s) => s._id === selectedReplacement.id);
-                      if (updated) {
-                        const dateObj = updated.returnedAt ? new Date(updated.returnedAt) : (updated.createdAt ? new Date(updated.createdAt) : null);
-                        setSelectedReplacement({
-                          ...selectedReplacement,
-                          status: normalizeReplacementStatus(updated.status),
-                          dateObj,
-                          date: dateObj
-                            ? dateObj.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-                            : selectedReplacement.date
-                        });
+                <>
+                  <button
+                    type="button"
+                    className="um-btn-secondary"
+                    onClick={async () => {
+                      const assessmentCondition = window.prompt('Enter assessment condition (e.g. Defective, Damaged, Broken, Incorrect Item):', selectedReplacement.assessmentCondition || '');
+                      if (!assessmentCondition) return;
+                      const assessmentFindings = window.prompt('Enter assessment findings/remarks:', selectedReplacement.assessmentFindings || '');
+                      if (!assessmentFindings) return;
+                      try {
+                        await salesAPI.assessReturn(selectedReplacement.id, { assessmentCondition, assessmentFindings });
+                        await refreshReplacements(selectedReplacement.id);
+                        notify.success('Assessment recorded successfully.');
+                      } catch (error) {
+                        notify.error(error.response?.data?.message || 'Failed to record assessment.');
                       }
-                      notify.success('Replacement approved successfully!');
-                      closeDetailsModal();
-                    } catch (error) {
-                      console.error('Failed to approve replacement', error);
-                      notify.error(error.response?.data?.message || 'Failed to approve replacement.');
-                    }
-                  }}
-                >
-                  <CheckCircle size={16} />
-                  Approve Replacement
-                </button>
+                    }}
+                  >
+                    Record Assessment
+                  </button>
+                  <button
+                    type="button"
+                    className="um-btn-secondary"
+                    onClick={async () => {
+                      const rejectionReason = window.prompt('Enter rejection reason:');
+                      if (!rejectionReason) return;
+                      try {
+                        await salesAPI.rejectReturn(selectedReplacement.id, { rejectionReason });
+                        await refreshReplacements(selectedReplacement.id);
+                        notify.success('Replacement rejected.');
+                        closeDetailsModal();
+                      } catch (error) {
+                        notify.error(error.response?.data?.message || 'Failed to reject replacement.');
+                      }
+                    }}
+                  >
+                    Reject Replacement
+                  </button>
+                  <button
+                    type="button"
+                    className="um-btn-primary"
+                    onClick={async () => {
+                      const overrideReason = selectedReplacement.policy?.withinReplacementPeriod === false
+                        ? window.prompt('This request is outside the 7-day period. Enter override reason:')
+                        : '';
+                      const confirmed = await confirmAction(
+                        'Approve this replacement?',
+                        `Proof of Purchase: ${selectedReplacement.policy?.proofOfPurchaseVerified ? 'Verified' : 'Not Verified'}\nAssessment: ${selectedReplacement.assessmentStatus}\nReplacement Window: ${selectedReplacement.policy?.eligibilityStatus || 'Pending verification'}`,
+                        'Yes, Approve',
+                        'question'
+                      );
+                      if (!confirmed) return;
+                      try {
+                        await salesAPI.approveReturn(selectedReplacement.id, { overrideReason });
+                        await refreshReplacements(selectedReplacement.id);
+                        notify.success('Replacement approved successfully!');
+                        closeDetailsModal();
+                      } catch (error) {
+                        console.error('Failed to approve replacement', error);
+                        notify.error(error.response?.data?.message || 'Failed to approve replacement.');
+                      }
+                    }}
+                  >
+                    <CheckCircle size={16} />
+                    Approve Replacement
+                  </button>
+                </>
               )}
               {selectedReplacement.status === 'Approved' && (
                 <button
@@ -1295,25 +1426,13 @@ const ItemReplacement = ({ setHeaderActions }) => {
                     try {
                       await salesAPI.completeReturn(selectedReplacement.id, {
                         reason: selectedReplacement.reason,
+                        returnedItemDisposition,
                         issuedReplacementItems: issuedReplacementItems.map((item) => ({
                           productId: item.productId,
                           quantity: item.quantity
                         }))
                       });
-                      const refreshed = await salesAPI.getAll();
-                      setReturns(refreshed || []);
-                      const updated = (refreshed || []).find((s) => s._id === selectedReplacement.id);
-                      if (updated) {
-                        const dateObj = updated.returnedAt ? new Date(updated.returnedAt) : (updated.createdAt ? new Date(updated.createdAt) : null);
-                        setSelectedReplacement({
-                          ...selectedReplacement,
-                          status: normalizeReplacementStatus(updated.status),
-                          dateObj,
-                          date: dateObj
-                            ? dateObj.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-                            : selectedReplacement.date
-                        });
-                      }
+                      await refreshReplacements(selectedReplacement.id);
                       notify.success('Replacement completed! Inventory has been adjusted.');
                       setActiveTab('completed');
                       closeDetailsModal();
@@ -1598,7 +1717,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
                 </div>
               </div>
 
-              {replacementReason === 'other' && (
+              {replacementReason === 'Other' && (
                 <div className="um-form-group">
                   <label className="um-form-label">Enter Replacement Reason <span className="um-required">*</span></label>
                   <textarea
@@ -1617,11 +1736,23 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
               {/* Additional Notes */}
               <div className="um-form-group">
-                <label className="um-form-label">Additional Notes</label>
+                <label className="um-form-label">Proof of Purchase Verification <span className="um-required">*</span></label>
+                <select
+                  className="um-form-input"
+                  value={proofMethod}
+                  onChange={(e) => setProofMethod(e.target.value)}
+                >
+                  <option value="System Transaction Record">Verified Through System Transaction Record</option>
+                  <option value="Original Receipt Presented">Original Receipt Presented</option>
+                </select>
+              </div>
+
+              <div className="um-form-group">
+                <label className="um-form-label">Detailed Customer Complaint / Remarks</label>
                 <textarea
                   className="um-form-textarea"
                   rows="3"
-                  placeholder="Enter any additional details about the replacement..."
+                  placeholder="Enter the customer's complaint, delivery notes, and any tile-damage justification if needed..."
                   value={additionalNotes}
                   maxLength={MAX_REPLACEMENT_REASON_CHARS}
                   onChange={(e) => setAdditionalNotes(e.target.value.slice(0, MAX_REPLACEMENT_REASON_CHARS))}
@@ -1637,7 +1768,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
                 <div className="notice-content">
                   <div className="notice-title">Important Notice</div>
                   <div className="notice-text">
-                    This replacement will deduct the new item from inventory and flag the original item as defective/returned.
+                    Standard replacement period is 7 calendar days from delivery date when available, otherwise from the transaction date. Tile visible-delivery issues reported after the delivery day require extra justification and approval review.
                   </div>
                 </div>
               </div>

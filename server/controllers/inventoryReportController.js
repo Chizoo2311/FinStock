@@ -1,4 +1,5 @@
 const Product = require('../models/Product');
+const Sale = require('../models/Sale');
 const StockMovement = require('../models/StockMovement');
 const Supplier = require('../models/Supplier');
 const PurchaseOrder = require('../models/PurchaseOrder');
@@ -303,9 +304,27 @@ const getReport = async (req, res, next) => {
     }));
 
 
+    const replacementSales = await Sale.find({
+      userId,
+      createdAt: { $gte: range.start, $lte: range.end },
+      status: { $in: ['Pending', 'Approved', 'Completed', 'Returned', 'Partial Return', 'Rejected', 'Cancelled'] },
+      'replacementItems.0': { $exists: true }
+    })
+      .select('status replacementItems returnReason lateTileDamageReport withinReplacementPeriod')
+      .lean();
+
     // Stock Status Aggregations
     const categoryStatsMap = new Map();
-    let itemReplacedCount = 0;
+    let itemReplacedCount = replacementSales.length;
+    const replacementStats = {
+      totalRequests: replacementSales.length,
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      completed: 0,
+      outsidePeriod: 0,
+      lateTileDamageReports: 0
+    };
 
     products.forEach(product => {
       const category = product.category || 'Uncategorized';
@@ -326,10 +345,24 @@ const getReport = async (req, res, next) => {
         stats.sufficient += 1;
       }
 
-      if (product.condition === 'Returned') {
-        stats.replaced += 1;
-        itemReplacedCount += 1;
-      }
+    });
+
+    replacementSales.forEach((sale) => {
+      const normalizedStatus = String(sale.status || '').trim().toLowerCase();
+      if (normalizedStatus === 'pending') replacementStats.pending += 1;
+      else if (normalizedStatus === 'approved') replacementStats.approved += 1;
+      else if (normalizedStatus === 'rejected') replacementStats.rejected += 1;
+      else if (normalizedStatus === 'completed' || normalizedStatus === 'returned' || normalizedStatus === 'partial return') replacementStats.completed += 1;
+      if (sale.withinReplacementPeriod === false) replacementStats.outsidePeriod += 1;
+      if (sale.lateTileDamageReport) replacementStats.lateTileDamageReports += 1;
+
+      (sale.replacementItems || []).forEach((item) => {
+        const category = item.category || 'Uncategorized';
+        if (!categoryStatsMap.has(category)) {
+          categoryStatsMap.set(category, { category, products: 0, sufficient: 0, low: 0, out: 0, replaced: 0 });
+        }
+        categoryStatsMap.get(category).replaced += 1;
+      });
     });
 
     const stockStatusByCategory = Array.from(categoryStatsMap.values()).sort((a, b) => a.category.localeCompare(b.category));
@@ -430,6 +463,7 @@ const getReport = async (req, res, next) => {
     const responseData = {
       procurementData,
       itemReplacedCount,
+      replacementStats,
       stockStatusByCategory,
 
       summary: {
