@@ -3188,11 +3188,8 @@
 .inventory-reports-container .ir-attention-table th,
 .inventory-reports-container .ir-attention-table td {
   padding: 16px 12px;
-}
-
-.inventory-reports-container .ir-attention-table .product-name {
-  color: #000b22;
-  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
 }
 
 .inventory-reports-container .ir-attention-badge {
@@ -3891,7 +3888,6 @@
   background: #f4f7fa;
   text-align: center;
 }
-.inventory-reports-container .ir-status-category-table th:first-child { text-align: left; }
 .inventory-reports-container .ir-status-category-table td {
   padding: 16px;
   color: #071b39;
@@ -3900,7 +3896,6 @@
   border-bottom: 1px solid #e3eaf2;
   text-align: center;
 }
-.inventory-reports-container .ir-status-category-table td:first-child { text-align: left; font-weight: 700; }
 .inventory-reports-container .ir-status-category-table tr:hover { background: #f8fafc; }
 
 .inventory-reports-container .ir-cat-count {
@@ -4067,10 +4062,6 @@
   text-align: center;
 }
 
-.inventory-reports-container .ir-movement-summary-table th:first-child {
-  text-align: left;
-}
-
 .inventory-reports-container .ir-movement-summary-table td {
   padding: 15px 16px;
   color: #071b39;
@@ -4078,10 +4069,6 @@
   font-weight: 400;
   border-bottom: 1px solid #e3eaf2;
   text-align: center;
-}
-
-.inventory-reports-container .ir-movement-summary-table td:first-child {
-  text-align: left;
 }
 
 .inventory-reports-container .ir-movement-summary-table strong,
@@ -4359,20 +4346,10 @@
   flex: 0 0 auto;
 }
 
-.inventory-reports-container .ir-value-summary-table th:first-child,
-.inventory-reports-container .ir-value-summary-table td:first-child {
-  text-align: left;
-}
-
-.inventory-reports-container .ir-value-summary-table th:last-child,
-.inventory-reports-container .ir-value-summary-table td:last-child {
-  text-align: right;
-}
-
 .inventory-reports-container .ir-value-share-cell {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 12px;
   width: 100%;
 }
@@ -4419,6 +4396,118 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) th,
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) td {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .action-icon-btn.view-btn,
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .ir-perf-badge,
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .ir-attention-badge,
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .ir-cat-count,
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .ir-idle-pill {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .product-name,
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .sku-text,
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .product-code,
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) .reference-text {
+  display: inline-block;
+  text-align: center;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) td > * {
+  margin-left: auto;
+  margin-right: auto;
 }
 
 @media (max-width: 1280px) {
