@@ -18,7 +18,7 @@ import {
   CartesianGrid,
   Tooltip as RechartsTooltip
 } from 'recharts';
-import { authAPI, productAPI, salesAPI } from '../../services/api';
+import { authAPI, procurementAPI, productAPI, salesAPI } from '../../services/api';
 import { confirmAction } from '../../services/notify';
 import { useOwnerNotifications } from '../../hooks/useOwnerNotifications';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
@@ -305,26 +305,32 @@ const Dashboard = () => {
   const [dashboardError, setDashboardError] = useState('');
   const [dashboardPayload, setDashboardPayload] = useState({
     products: [],
-    sales: []
+    sales: [],
+    purchaseOrders: [],
+    receivings: []
   });
 
   const loadDashboardData = async ({ silent = false } = {}) => {
     if (!silent) setDashboardLoading(true);
     setDashboardError('');
     try {
-      const [productsRes, salesRes] = await Promise.allSettled([
+      const [productsRes, salesRes, purchaseOrdersRes, receivingsRes] = await Promise.allSettled([
         productAPI.getAll(),
-        salesAPI.getAll()
+        salesAPI.getAll(),
+        procurementAPI.getPurchaseOrders(),
+        procurementAPI.getReceivings()
       ]);
 
       const products = productsRes.status === 'fulfilled' ? (productsRes.value || []) : [];
       const sales = salesRes.status === 'fulfilled' ? (salesRes.value || []) : [];
+      const purchaseOrders = purchaseOrdersRes.status === 'fulfilled' ? (purchaseOrdersRes.value || []) : [];
+      const receivings = receivingsRes.status === 'fulfilled' ? (receivingsRes.value || []) : [];
 
       if (productsRes.status === 'rejected' && salesRes.status === 'rejected') {
         throw new Error('Unable to load dashboard data. Please refresh and try again.');
       }
 
-      setDashboardPayload({ products, sales });
+      setDashboardPayload({ products, sales, purchaseOrders, receivings });
     } catch (error) {
       setDashboardError(error?.message || 'Failed to load dashboard data.');
     } finally {
@@ -346,6 +352,8 @@ const Dashboard = () => {
   const computed = useMemo(() => {
     const products = Array.isArray(dashboardPayload.products) ? dashboardPayload.products : [];
     const allSales = Array.isArray(dashboardPayload.sales) ? dashboardPayload.sales : [];
+    const purchaseOrders = Array.isArray(dashboardPayload.purchaseOrders) ? dashboardPayload.purchaseOrders : [];
+    const receivings = Array.isArray(dashboardPayload.receivings) ? dashboardPayload.receivings : [];
     const isRevenueSale = (sale) => {
       const status = String(sale?.status || '').toLowerCase();
       const hasReplacementItems = Array.isArray(sale?.replacementItems) && sale.replacementItems.length > 0;
@@ -441,6 +449,51 @@ const Dashboard = () => {
         };
       });
 
+    const openPurchaseOrders = purchaseOrders.filter((order) => ['pending', 'partial'].includes(String(order?.status || '').toLowerCase()));
+    const overduePurchaseOrders = openPurchaseOrders.filter((order) => {
+      const expected = order?.expectedDelivery ? new Date(order.expectedDelivery) : null;
+      return expected && !Number.isNaN(expected.getTime()) && expected < today;
+    });
+    const dueSoonLimit = new Date(today);
+    dueSoonLimit.setDate(today.getDate() + 7);
+    const dueSoonPurchaseOrders = openPurchaseOrders.filter((order) => {
+      const expected = order?.expectedDelivery ? new Date(order.expectedDelivery) : null;
+      return expected && !Number.isNaN(expected.getTime()) && expected >= today && expected < dueSoonLimit;
+    });
+    const replacementCases = allSales.filter((sale) => Array.isArray(sale?.replacementItems) && sale.replacementItems.length > 0);
+    const pendingReplacementAssessments = replacementCases.filter((sale) => String(sale?.assessmentStatus || 'Pending').toLowerCase() === 'pending');
+    const approvedReplacementReleases = replacementCases.filter((sale) => {
+      const approved = String(sale?.status || '').toLowerCase() === 'approved';
+      return approved && (!Array.isArray(sale?.issuedReplacementItems) || sale.issuedReplacementItems.length === 0);
+    });
+    const receivedThisMonth = receivings.filter((record) => {
+      const receivedAt = new Date(record?.receivedDate || record?.createdAt || 0);
+      return receivedAt >= monthStart && receivedAt < tomorrow;
+    });
+    const receivedUnitsThisMonth = receivedThisMonth.reduce((sum, record) => (
+      sum + (Array.isArray(record?.receivedItems)
+        ? record.receivedItems.reduce((itemSum, item) => itemSum + Number(item?.receivedQty || 0), 0)
+        : Number(record?.items || 0))
+    ), 0);
+    const procurementStatus = ['Pending', 'Partial', 'Received'].map((status) => ({
+      status,
+      count: purchaseOrders.filter((order) => String(order?.status || '').toLowerCase() === status.toLowerCase()).length
+    }));
+    const recentReceivings = [...receivings]
+      .sort((a, b) => new Date(b?.receivedDate || b?.createdAt || 0) - new Date(a?.receivedDate || a?.createdAt || 0))
+      .slice(0, 4)
+      .map((record) => ({
+        id: record?._id || `${record?.poNumber}-${record?.receivedDate}`,
+        poNumber: record?.poNumber || 'No PO number',
+        receivedBy: record?.receivedBy || 'Not recorded',
+        items: Array.isArray(record?.receivedItems)
+          ? record.receivedItems.reduce((sum, item) => sum + Number(item?.receivedQty || 0), 0)
+          : Number(record?.items || 0),
+        date: record?.receivedDate
+          ? new Date(record.receivedDate).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })
+          : '-'
+      }));
+
     const statCards = [
       {
         key: 'today-sales',
@@ -483,7 +536,16 @@ const Dashboard = () => {
       inventoryValue,
       topProducts,
       topProductMax,
-      recentTransactions
+      recentTransactions,
+      openPurchaseOrders: openPurchaseOrders.length,
+      overduePurchaseOrders: overduePurchaseOrders.length,
+      dueSoonPurchaseOrders: dueSoonPurchaseOrders.length,
+      pendingReplacementAssessments: pendingReplacementAssessments.length,
+      approvedReplacementReleases: approvedReplacementReleases.length,
+      receivedThisMonth: receivedThisMonth.length,
+      receivedUnitsThisMonth,
+      procurementStatus,
+      recentReceivings
     };
   }, [dashboardPayload]);
 
@@ -827,27 +889,70 @@ const Dashboard = () => {
 
           <section className="dashboard-section" aria-labelledby="dashboard-operations-heading">
             <h2 id="dashboard-operations-heading" className="dashboard-section-label">Operations</h2>
-            <div className="dashboard-panel dashboard-transactions-panel">
-              <div className="dashboard-panel-heading">
-                <h3>Recent transactions</h3>
-                <button className="chart-action" onClick={() => navigate('/owner/sales/transactions')}>View all</button>
+            <div className="dashboard-operations-grid">
+              <div className="dashboard-panel dashboard-operations-queue">
+                <div className="dashboard-panel-heading">
+                  <div><h3>Action queue</h3><p>Operational items that need attention</p></div>
+                </div>
+                <button className={`dashboard-operation-row ${computed.overduePurchaseOrders ? 'danger' : 'neutral'}`} onClick={() => navigate('/owner/inventory/supply-procurement')}>
+                  <span className="dashboard-operation-icon"><Truck size={18} /></span>
+                  <span><strong>Overdue deliveries</strong><small>{computed.dueSoonPurchaseOrders} more due within 7 days</small></span>
+                  <b>{computed.overduePurchaseOrders}</b>
+                </button>
+                <button className={`dashboard-operation-row ${computed.pendingReplacementAssessments ? 'warning' : 'neutral'}`} onClick={() => navigate('/owner/sales/returns-refunds')}>
+                  <span className="dashboard-operation-icon"><RotateCcw size={18} /></span>
+                  <span><strong>Replacement assessments</strong><small>Cases awaiting assessment</small></span>
+                  <b>{computed.pendingReplacementAssessments}</b>
+                </button>
+                <button className={`dashboard-operation-row ${computed.lowStockCount ? 'info' : 'neutral'}`} onClick={() => navigate('/owner/inventory/stock-management')}>
+                  <span className="dashboard-operation-icon"><Package size={18} /></span>
+                  <span><strong>Reorder attention</strong><small>Products at or below reorder level</small></span>
+                  <b>{computed.lowStockCount}</b>
+                </button>
               </div>
-              <div className="dashboard-table-wrap">
-                <table className="dashboard-transactions-table">
-                  <thead><tr><th>Transaction</th><th>Time</th><th>Payment</th><th>Amount</th></tr></thead>
-                  <tbody>
-                    {computed.recentTransactions.length ? computed.recentTransactions.map((transaction) => (
-                      <tr key={transaction.id}>
-                        <td>{transaction.code}</td>
-                        <td>{transaction.time}</td>
-                        <td><span className="dashboard-payment-pill"><CreditCard size={14} />{transaction.payment}</span></td>
-                        <td>{formatCurrency(transaction.total)}</td>
-                      </tr>
-                    )) : (
-                      <tr><td colSpan="4" className="dashboard-empty-state">No completed transactions yet.</td></tr>
-                    )}
-                  </tbody>
-                </table>
+
+              <div className="dashboard-panel dashboard-procurement-panel">
+                <div className="dashboard-panel-heading">
+                  <div><h3>Procurement pipeline</h3><p>Purchase order progress</p></div>
+                  <button className="chart-action" onClick={() => navigate('/owner/inventory/supply-procurement')}>Manage</button>
+                </div>
+                <div className="dashboard-pipeline-summary">
+                  {computed.procurementStatus.map((item) => (
+                    <div className={`dashboard-pipeline-stat ${item.status.toLowerCase()}`} key={item.status}>
+                      <span>{item.status}</span><strong>{item.count}</strong>
+                    </div>
+                  ))}
+                </div>
+                <div className="dashboard-procurement-highlight">
+                  <div className="dashboard-procurement-icon"><ClipboardList size={21} /></div>
+                  <div><span>Open purchase orders</span><strong>{computed.openPurchaseOrders}</strong></div>
+                </div>
+                <div className="dashboard-receiving-metric">
+                  <span>Received this month</span>
+                  <strong>{computed.receivedUnitsThisMonth.toLocaleString()} units</strong>
+                  <small>across {computed.receivedThisMonth} receiving {computed.receivedThisMonth === 1 ? 'record' : 'records'}</small>
+                </div>
+              </div>
+
+              <div className="dashboard-panel dashboard-receivings-panel">
+                <div className="dashboard-panel-heading">
+                  <div><h3>Latest receiving</h3><p>Most recent stock arrivals</p></div>
+                  <button className="chart-action" onClick={() => navigate('/owner/inventory/supply-procurement')}>View all</button>
+                </div>
+                <div className="dashboard-receiving-list">
+                  {computed.recentReceivings.length ? computed.recentReceivings.map((record) => (
+                    <div className="dashboard-receiving-row" key={record.id}>
+                      <span className="dashboard-receiving-date">{record.date}</span>
+                      <div><strong>{record.poNumber}</strong><small>Received by {record.receivedBy}</small></div>
+                      <b>{record.items} units</b>
+                    </div>
+                  )) : <div className="dashboard-empty-state">No receiving records yet.</div>}
+                </div>
+                {computed.approvedReplacementReleases > 0 && (
+                  <button className="dashboard-release-notice" onClick={() => navigate('/owner/sales/returns-refunds')}>
+                    <RotateCcw size={16} /><span>{computed.approvedReplacementReleases} approved replacement {computed.approvedReplacementReleases === 1 ? 'case is' : 'cases are'} awaiting release</span>
+                  </button>
+                )}
               </div>
             </div>
           </section>
