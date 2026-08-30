@@ -1521,63 +1521,69 @@ const SalesReport = ({ setHeaderActions }) => {
               <div><span>Processed By</span><strong>{selectedReplacement.processedBy || 'Not recorded'}</strong></div>
             </div>
 
-            <div className="replacement-detail-section">
-              <h4>Requested Replacement Items</h4>
-              <div className="replacement-detail-items">
-                {selectedReplacement.requestedItems.map((item, index) => (
-                  <div key={`requested-${item.sku}-${index}`}>
-                    <div><strong>{item.name}</strong><span>{item.sku || 'No SKU'}</span></div>
-                    <span>{formatCount(item.quantity)} x {formatCurrency(item.price)}</span>
-                    <strong>{formatCurrency(Number(item.total) || (Number(item.quantity) * Number(item.price)))}</strong>
+            <div className="replacement-detail-columns">
+              <div className="replacement-detail-column">
+                <div className="replacement-detail-section">
+                  <h4>Requested Replacement Items</h4>
+                  <div className="replacement-detail-items">
+                    {selectedReplacement.requestedItems.map((item, index) => (
+                      <div key={`requested-${item.sku}-${index}`}>
+                        <div><strong>{item.name}</strong><span>{item.sku || 'No SKU'}</span></div>
+                        <span>{formatCount(item.quantity)} x {formatCurrency(item.price)}</span>
+                        <strong>{formatCurrency(Number(item.total) || (Number(item.quantity) * Number(item.price)))}</strong>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="replacement-detail-section">
-              <h4>Issued Replacement Items</h4>
-              {selectedReplacement.issuedItems.length ? (
-                <div className="replacement-detail-items">
-                  {selectedReplacement.issuedItems.map((item, index) => (
-                    <div key={`issued-${item.sku}-${index}`}>
-                      <div><strong>{item.name}</strong><span>{item.sku || 'No SKU'}</span></div>
-                      <span>{formatCount(item.quantity)} x {formatCurrency(item.price)}</span>
-                      <strong>{formatCurrency(Number(item.total) || (Number(item.quantity) * Number(item.price)))}</strong>
-                    </div>
-                  ))}
                 </div>
-              ) : <p className="replacement-detail-empty">No replacement items have been released yet.</p>}
-            </div>
 
-            <div className="replacement-detail-section">
-              <h4>Assessment &amp; Eligibility</h4>
-              <div className="replacement-detail-grid">
-                <div><span>Assessment</span><strong>{selectedReplacement.assessmentStatus}</strong></div>
-                <div><span>Condition</span><strong>{selectedReplacement.assessmentCondition || 'Not recorded'}</strong></div>
-                <div><span>Disposition</span><strong>{selectedReplacement.disposition}</strong></div>
-                <div><span>Eligibility</span><strong>{selectedReplacement.eligibilityStatus || 'Not recorded'}</strong></div>
-                <div><span>Within Period</span><strong>{selectedReplacement.withinPeriod == null ? 'Not recorded' : selectedReplacement.withinPeriod ? 'Yes' : 'No'}</strong></div>
-                <div><span>Proof Status</span><strong>{selectedReplacement.proofStatus || 'Not recorded'}</strong></div>
-              </div>
-              {selectedReplacement.assessmentFindings && <p className="replacement-detail-note"><strong>Findings:</strong> {selectedReplacement.assessmentFindings}</p>}
-              {selectedReplacement.ruleApplied && <p className="replacement-detail-note"><strong>Rule applied:</strong> {selectedReplacement.ruleApplied}</p>}
-              {selectedReplacement.notes && <p className="replacement-detail-note"><strong>Remarks:</strong> {selectedReplacement.notes}</p>}
-            </div>
-
-            {selectedReplacement.auditTrail.length > 0 && (
-              <div className="replacement-detail-section">
-                <h4>Workflow History</h4>
-                <div className="replacement-audit-list">
-                  {selectedReplacement.auditTrail.map((entry, index) => (
-                    <div key={`${entry.action}-${entry.createdAt}-${index}`}>
-                      <strong>{entry.action || 'Update'}</strong>
-                      <span>{entry.actor || 'System'} · {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : 'Date not recorded'}</span>
-                      {entry.remarks && <p>{entry.remarks}</p>}
+                <div className="replacement-detail-section">
+                  <h4>Issued Replacement Items</h4>
+                  {selectedReplacement.issuedItems.length ? (
+                    <div className="replacement-detail-items">
+                      {selectedReplacement.issuedItems.map((item, index) => (
+                        <div key={`issued-${item.sku}-${index}`}>
+                          <div><strong>{item.name}</strong><span>{item.sku || 'No SKU'}</span></div>
+                          <span>{formatCount(item.quantity)} x {formatCurrency(item.price)}</span>
+                          <strong>{formatCurrency(Number(item.total) || (Number(item.quantity) * Number(item.price)))}</strong>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  ) : <p className="replacement-detail-empty">No replacement items have been released yet.</p>}
                 </div>
               </div>
-            )}
+
+              <div className="replacement-detail-column">
+                <div className="replacement-detail-section">
+                  <h4>Assessment &amp; Eligibility</h4>
+                  <div className="replacement-detail-grid">
+                    <div><span>Assessment</span><strong>{selectedReplacement.assessmentStatus}</strong></div>
+                    <div><span>Condition</span><strong>{selectedReplacement.assessmentCondition || 'Not recorded'}</strong></div>
+                    <div><span>Disposition</span><strong>{selectedReplacement.disposition}</strong></div>
+                    <div><span>Eligibility</span><strong>{selectedReplacement.eligibilityStatus || 'Not recorded'}</strong></div>
+                    <div><span>Within Period</span><strong>{selectedReplacement.withinPeriod == null ? 'Not recorded' : selectedReplacement.withinPeriod ? 'Yes' : 'No'}</strong></div>
+                    <div><span>Proof Status</span><strong>{selectedReplacement.proofStatus || 'Not recorded'}</strong></div>
+                  </div>
+                  {selectedReplacement.assessmentFindings && <p className="replacement-detail-note"><strong>Findings:</strong> {selectedReplacement.assessmentFindings}</p>}
+                  {selectedReplacement.ruleApplied && <p className="replacement-detail-note"><strong>Rule applied:</strong> {selectedReplacement.ruleApplied}</p>}
+                  {selectedReplacement.notes && <p className="replacement-detail-note"><strong>Remarks:</strong> {selectedReplacement.notes}</p>}
+                </div>
+
+                {selectedReplacement.auditTrail.length > 0 && (
+                  <div className="replacement-detail-section">
+                    <h4>Workflow History</h4>
+                    <div className="replacement-audit-list">
+                      {selectedReplacement.auditTrail.map((entry, index) => (
+                        <div key={`${entry.action}-${entry.createdAt}-${index}`}>
+                          <strong>{entry.action || 'Update'}</strong>
+                          <span>{entry.actor || 'System'} · {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : 'Date not recorded'}</span>
+                          {entry.remarks && <p>{entry.remarks}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

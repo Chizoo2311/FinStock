@@ -3838,9 +3838,20 @@
 }
 
 .replacement-detail-modal {
-  width: min(760px, 100%);
-  max-height: min(860px, calc(100vh - 40px));
+  width: min(1040px, calc(100vw - 48px));
+  max-height: min(720px, calc(100vh - 48px));
   overflow-y: auto;
+}
+
+.replacement-detail-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.replacement-detail-column {
+  min-width: 0;
 }
 
 .replacement-detail-summary,
@@ -4397,6 +4408,16 @@
 }
 
 @media (max-width: 767px) {
+  .replacement-detail-modal {
+    width: min(100%, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+  }
+
+  .replacement-detail-columns {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
   .cash-adjustment-detail-summary {
     grid-template-columns: 1fr;
   }
