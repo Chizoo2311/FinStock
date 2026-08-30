@@ -13,8 +13,11 @@ const paginationSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
   entity: z.string().optional(),
   action: z.string().optional(),
+  actor: z.string().optional(),
   q: z.string().optional(),
-  days: z.coerce.number().int().min(1).max(3650).optional()
+  days: z.coerce.number().int().min(1).max(3650).optional(),
+  startDate: z.coerce.date().optional(),
+  endDate: z.coerce.date().optional()
 });
 
 router.get('/', validateQuery(paginationSchema), auditLogController.getAllLogs);

@@ -2403,6 +2403,279 @@ input:checked + .slider:before {
   }
 }
 
+/* System Activity reference table. Keep these final rules scoped above global button/icon styles. */
+.settings-activity-panel .settings-activity-heading h3 {
+  font-size: 18px;
+  font-weight: 700;
+  text-transform: none;
+}
+
+.settings-activity-panel .settings-table-scroll {
+  overflow-x: auto;
+}
+
+.settings-activity-panel .settings-activity-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.settings-activity-table .activity-col-date { width: 14%; }
+.settings-activity-table .activity-col-user { width: 24%; }
+.settings-activity-table .activity-col-action { width: 25%; }
+.settings-activity-table .activity-col-module { width: 14%; }
+.settings-activity-table .activity-col-record { width: 17%; }
+.settings-activity-table .activity-col-details { width: 6%; }
+
+.settings-activity-panel .settings-activity-table th,
+.settings-activity-panel .settings-activity-table td {
+  padding: 14px 16px;
+  vertical-align: middle;
+}
+
+.settings-activity-panel .settings-activity-table th:nth-child(6) { text-align: center; }
+.settings-activity-panel .settings-activity-table td:last-child { text-align: center; }
+.settings-activity-panel .settings-activity-date { width: auto; }
+
+.settings-activity-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.settings-activity-user > span {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #edf2f7;
+  color: #174878;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.settings-activity-user > div {
+  min-width: 0;
+}
+
+.settings-activity-user strong,
+.settings-activity-user small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-activity-pill,
+.settings-module-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-activity-pill.neutral { background: #edf2f6; color: #607187; }
+.settings-activity-pill.success { background: #e6f6ed; color: #07864b; }
+.settings-activity-pill.info { background: #e9f2fb; color: #2872c6; }
+.settings-activity-pill.warning { background: #fff2dc; color: #8a5800; }
+.settings-activity-pill.danger { background: #ffe7e8; color: #d1242f; }
+
+.settings-module-pill { border-color: #cbd7e4; background: #f1f5f8; color: #536783; }
+.settings-module-pill.module-sale { border-color: #a8dfc1; background: #edf9f2; color: #07864b; }
+.settings-module-pill.module-product,
+.settings-module-pill.module-productcategory { border-color: #b5d3f5; background: #eff7ff; color: #2872c6; }
+.settings-module-pill.module-stockmovement { border-color: #f2d191; background: #fff9eb; color: #895a05; }
+.settings-module-pill.module-settings { border-color: #f2b5b5; background: #fff1f1; color: #d1242f; }
+.settings-module-pill.module-user { border-color: #c8b9ef; background: #f4f0ff; color: #6842b8; }
+.settings-module-pill.module-cashbalance,
+.settings-module-pill.module-cashadjustment { border-color: #92d7d2; background: #eaf9f7; color: #087b73; }
+.settings-module-pill.module-auth,
+.settings-module-pill.module-security { border-color: #cbd7e4; background: #f1f5f8; color: #536783; }
+.settings-module-pill.module-supplier,
+.settings-module-pill.module-purchaseorder,
+.settings-module-pill.module-receiving { border-color: #d5b8e8; background: #faf0ff; color: #7a3d9b; }
+
+.settings-activity-record {
+  color: #10213d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-activity-panel .settings-activity-view-btn {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #0a2342;
+  box-shadow: none;
+}
+
+.settings-activity-panel .settings-activity-view-btn svg {
+  display: block !important;
+  width: 18px !important;
+  height: 18px !important;
+  stroke: currentColor !important;
+  stroke-width: 1.6 !important;
+  fill: none !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.settings-activity-panel .settings-activity-view-btn:hover {
+  background: #f3f7fb;
+}
+
+.settings-details-header .settings-details-close {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  border: 1px solid #d6e0eb !important;
+  border-radius: 50% !important;
+  background: #f2f6fa !important;
+  color: #50627a !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.settings-details-header .settings-details-close svg {
+  display: block !important;
+  position: static !important;
+  width: 18px !important;
+  height: 18px !important;
+  stroke: currentColor !important;
+  stroke-width: 1.8 !important;
+  fill: none !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+@media (max-width: 1100px) {
+  .settings-activity-panel .settings-activity-table {
+    min-width: 980px;
+  }
+}
+
+/* Compact System Activity toolbar */
+.settings-container .settings-activity-panel .settings-activity-toolbar {
+  min-height: 68px !important;
+  padding: 15px 20px !important;
+  gap: 14px !important;
+  flex-wrap: nowrap !important;
+}
+
+.settings-container .settings-activity-heading {
+  gap: 10px !important;
+  min-width: max-content;
+}
+
+.settings-container .settings-activity-panel .settings-activity-heading h3 {
+  font-size: 18px !important;
+  line-height: 1.2 !important;
+}
+
+.settings-container .settings-activity-heading span {
+  min-width: 38px !important;
+  height: 26px !important;
+  padding: 0 11px !important;
+  font-size: 13px !important;
+}
+
+.settings-container .settings-activity-filters {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  gap: 10px !important;
+  flex-wrap: nowrap !important;
+}
+
+.settings-container .settings-activity-filters .settings-search-control {
+  flex: 1 1 230px !important;
+  min-width: 180px !important;
+  max-width: 290px !important;
+}
+
+.settings-container .settings-activity-filters .settings-search-control input,
+.settings-container .settings-activity-dropdown-trigger,
+.settings-container .settings-activity-filters .settings-hub-secondary-btn {
+  min-height: 42px !important;
+  height: 42px !important;
+  border-width: 1px !important;
+  border-radius: 9px !important;
+  font-size: 14px !important;
+}
+
+.settings-container .settings-activity-filters .settings-search-control input {
+  padding: 8px 34px 8px 38px !important;
+}
+
+.settings-container .settings-activity-filters .settings-search-control svg {
+  left: 13px !important;
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.settings-container .settings-activity-filters .settings-activity-dropdown {
+  width: auto !important;
+  min-width: 128px !important;
+  flex: 1 1 135px !important;
+}
+
+.settings-container .settings-activity-filters .settings-hub-secondary-btn {
+  padding: 0 13px !important;
+  flex: 0 0 auto !important;
+}
+
+@media (max-width: 1180px) {
+  .settings-container .settings-activity-panel .settings-activity-toolbar,
+  .settings-container .settings-activity-filters {
+    flex-wrap: wrap !important;
+  }
+
+  .settings-container .settings-activity-heading {
+    width: 100%;
+  }
+}
+
+@media (max-width: 680px) {
+  .settings-container .settings-activity-filters > * {
+    width: 100% !important;
+    max-width: none !important;
+    flex-basis: 100% !important;
+  }
+}
+
+@media (max-width: 700px) {
+  .settings-activity-panel .settings-activity-table {
+    min-width: 860px;
+  }
+
+  .settings-activity-panel .settings-activity-table th,
+  .settings-activity-panel .settings-activity-table td {
+    padding: 12px;
+  }
+}
+
 @media (max-width: 760px) {
   .settings-hub-tabs {
     margin-bottom: 24px;

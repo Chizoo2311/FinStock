@@ -106,6 +106,45 @@ const getActivitySummary = (entry) => {
   return `${startCase(entry?.action)} ${startCase(entry?.entity)}`.trim();
 };
 
+const ACTIVITY_MODULE_LABELS = {
+  Auth: 'Account',
+  Security: 'Account',
+  User: 'Users',
+  Sale: 'Sales',
+  Product: 'Products',
+  ProductCategory: 'Products',
+  StockMovement: 'Inventory',
+  CashBalance: 'Cash',
+  CashAdjustment: 'Cash',
+  Settings: 'Company Settings',
+  Supplier: 'Procurement',
+  PurchaseOrder: 'Procurement',
+  Receiving: 'Procurement'
+};
+
+const getActivityModule = (entry) => ACTIVITY_MODULE_LABELS[entry?.entity] || startCase(entry?.entity || 'System');
+const getActivityRecord = (entry) => {
+  const details = parseDetails(entry?.details);
+  if (!details || typeof details !== 'object') return entry?.actor || entry?.actorId || 'System record';
+  const record = details.product || details.user || details.sale || details.category || details.movement || details.adjustment || details.balance || details.supplier || details.purchaseOrder || details.receiving || details.po;
+  const linkedProduct = record?.product && typeof record.product === 'object' ? record.product : null;
+  const label = record?.name || record?.fullName || record?.customerName || record?.sku || record?.poNumber || record?.reference || linkedProduct?.name || linkedProduct?.sku || details.meta?.name || details.meta?.sku || details.meta?.categoryName || details.meta?.poNumber;
+  if (label) return label;
+  if (entry.entity === 'Sale' && record?._id) return `TXN-${String(record._id).slice(-4).toUpperCase()}`;
+  if (entry.entity === 'CashAdjustment' && record?._id) return `ADJ-${String(record._id).slice(-4).toUpperCase()}`;
+  return entry?.actor || entry?.actorId || 'System record';
+};
+const getActivityTone = (entry) => {
+  const details = parseDetails(entry?.details);
+  const key = `${entry?.action || ''} ${details?.detail || ''}`;
+  if (/deactiv|delete|reject|cancel/i.test(key)) return 'danger';
+  if (/archive|remove|settings|return|replace/i.test(key)) return 'warning';
+  if (/create|add|sale|receiv|restore/i.test(key)) return 'success';
+  if (/update|stock|status/i.test(key)) return 'info';
+  return 'neutral';
+};
+const getActivityInitials = (entry) => String(entry?.actor || entry?.actorId || 'U').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+
 const SectionHeading = ({ icon, title, description, action }) => (
   <div className="settings-module-heading">
     <div>
@@ -634,7 +673,7 @@ const SettingsHub = ({
       <section className="settings-table-panel settings-activity-panel">
         <div className="settings-activity-toolbar">
           <div className="settings-activity-heading">
-            <h3>All Audit Entries</h3>
+            <h3>Activity history</h3>
             <span>{activityTotal}</span>
           </div>
           <div className="settings-activity-filters">
@@ -689,7 +728,8 @@ const SettingsHub = ({
         ) : (
           <div className="settings-table-scroll">
             <table className="settings-hub-table settings-activity-table">
-              <thead><tr><th>Date & Time</th><th>Entity</th><th>Action</th><th>Actor</th><th>Actions</th></tr></thead>
+              <colgroup><col className="activity-col-date" /><col className="activity-col-user" /><col className="activity-col-action" /><col className="activity-col-module" /><col className="activity-col-record" /><col className="activity-col-details" /></colgroup>
+              <thead><tr><th>Date &amp; Time</th><th>User</th><th>Activity</th><th>Module</th><th>Affected Record</th><th>Details</th></tr></thead>
               <tbody>
                 {activityEntries.map((entry) => {
                   const timestamp = formatActivityTimestamp(entry.timestamp);
@@ -697,10 +737,11 @@ const SettingsHub = ({
                   return (
                     <tr key={entry.id}>
                       <td className="settings-activity-date"><strong>{timestamp.date}</strong><small>{timestamp.time}</small></td>
-                      <td className="settings-activity-entity">{startCase(entry.entity)}</td>
-                      <td className="settings-activity-action"><strong>{startCase(entry.action)}</strong><small>{getActivitySummary(entry)}</small></td>
-                      <td className="settings-activity-actor"><strong>{entry.actor || entry.actorId || 'Unknown user'}</strong></td>
-                      <td><button type="button" className="settings-icon-action settings-activity-view-btn" onClick={() => setSelectedActivity(entry)} title="View activity details"><Eye size={22} strokeWidth={2.4} /></button></td>
+                      <td><div className="settings-activity-user"><span>{getActivityInitials(entry)}</span><div><strong>{entry.actor || entry.actorId || 'Unknown user'}</strong>{entry.actorId && entry.actorId !== entry.actor && <small>{entry.actorId}</small>}</div></div></td>
+                      <td><span className={`settings-activity-pill ${getActivityTone(entry)}`}>{getActivitySummary(entry)}</span></td>
+                      <td><span className={`settings-module-pill module-${String(entry.entity || '').toLowerCase()}`}>{getActivityModule(entry)}</span></td>
+                      <td className="settings-activity-record">{getActivityRecord(entry)}</td>
+                      <td><button type="button" className="settings-icon-action settings-activity-view-btn" onClick={() => setSelectedActivity(entry)} title="View activity details" aria-label="View activity details"><Eye size={18} strokeWidth={1.6} /></button></td>
                     </tr>
                   );
                 })}
@@ -840,7 +881,7 @@ const SettingsHub = ({
           <div className="settings-details-modal" role="dialog" aria-modal="true" aria-labelledby="activity-details-title" onClick={(event) => event.stopPropagation()}>
             <div className="settings-details-header">
               <div><h3 id="activity-details-title">Activity Details</h3><p>A complete accountability record for this action.</p></div>
-              <button type="button" onClick={() => setSelectedActivity(null)} title="Close"><X size={18} /></button>
+              <button type="button" className="settings-details-close" onClick={() => setSelectedActivity(null)} title="Close" aria-label="Close activity details"><X size={18} strokeWidth={1.8} /></button>
             </div>
             <dl>
               <div><dt>Date & Time</dt><dd>{formatDateTime(selectedActivity.timestamp)}</dd></div>
