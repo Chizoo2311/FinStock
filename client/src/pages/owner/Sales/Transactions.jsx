@@ -71,10 +71,14 @@ const Transactions = ({ setHeaderActions }) => {
 
   const statusOptions = [
     { value: 'all', label: 'All Status' },
-    { value: 'completed', label: 'Completed' },
-    { value: 'returned', label: 'Returned' },
-    { value: 'partial-return', label: 'Partial Return' }
+    { value: 'completed', label: 'Completed' }
   ];
+
+  const getTransactionDisplayStatus = (status) => {
+    const normalized = String(status || '').trim().toLowerCase();
+    if (['returned', 'partial return', 'partial-return'].includes(normalized)) return 'Completed';
+    return status || 'Completed';
+  };
 
   const dateFilterOptions = [
     { value: 'last-7', label: 'Last 7 Days' },
@@ -143,6 +147,7 @@ const Transactions = ({ setHeaderActions }) => {
     const derivedTendered = rawAmountTendered || rawTotal || 0;
     const rawChangeAmount = Number(t.changeAmount || 0);
     const derivedChange = rawChangeAmount || Math.max(0, derivedTendered - rawTotal);
+    const displayStatus = getTransactionDisplayStatus(t.status);
     return {
       id: rawId,
       code,
@@ -165,8 +170,8 @@ const Transactions = ({ setHeaderActions }) => {
       discountAmount: Number(t.discountAmount || 0),
       amountTendered: derivedTendered,
       changeAmount: derivedChange,
-      status: t.status || 'Completed',
-      statusNormalized: String(t.status || 'Completed').toLowerCase().replace(/\s+/g, '-'),
+      status: displayStatus,
+      statusNormalized: String(displayStatus).toLowerCase().replace(/\s+/g, '-'),
       itemsList: Array.isArray(t.items) ? t.items : [],
       rawReplacementItems: Array.isArray(t.replacementItems) ? t.replacementItems : [],
       rawIssuedReplacementItems: Array.isArray(t.issuedReplacementItems) ? t.issuedReplacementItems : []

@@ -15,11 +15,6 @@ import '../CSS/Payment.css';
 import { cashAPI, salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 
-const isCompletedReturnStatus = (status) => {
-  const normalized = String(status || '').trim().toLowerCase();
-  return normalized === 'returned' || normalized === 'partial return' || normalized === 'partial-return';
-};
-
 const isReplacementSale = (sale) => (
   (Array.isArray(sale?.replacementItems) && sale.replacementItems.length > 0)
   || (Array.isArray(sale?.issuedReplacementItems) && sale.issuedReplacementItems.length > 0)
@@ -36,7 +31,7 @@ const hasSaleCashImpact = (sale) => {
   return normalized === 'completed'
     || normalized === 'pending'
     || normalized === 'approved'
-    || isCompletedReturnStatus(normalized);
+    || ['returned', 'partial return', 'partial-return'].includes(normalized);
 };
 
 const Payments = ({ setHeaderActions }) => {
@@ -123,14 +118,11 @@ const Payments = ({ setHeaderActions }) => {
     });
 
     const completed = todaysSales.filter((s) => isRevenueSale(s));
-    const refunded = todaysSales.filter((s) => isCompletedReturnStatus(s.status) && !isReplacementSale(s));
-
     const totalTransactions = todaysSales.length;
     const totalSales = completed.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
-    const totalRefunds = refunded.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
-    const netSales = totalSales - totalRefunds;
+    const netSales = totalSales;
 
-    return { totalTransactions, totalSales, totalRefunds, netSales };
+    return { totalTransactions, totalSales, netSales };
   }, [sales]);
 
   const totalTransactionsCount = useMemo(() => sales.length, [sales]);
@@ -151,13 +143,10 @@ const Payments = ({ setHeaderActions }) => {
       return adj.type === 'remove' ? sum - amount : sum + amount;
     }, 0);
     const cashSales = sales.filter((s) => hasSaleCashImpact(s));
-    const refundedCash = sales.filter((s) => isCompletedReturnStatus(s.status) && !isReplacementSale(s));
-
     const salesAdded = cashSales.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
-    const refunds = refundedCash.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
-    const currentBalance = openingBalance + salesAdded - refunds + adjustments;
+    const currentBalance = openingBalance + salesAdded + adjustments;
 
-    return { currentBalance, openingBalance, salesAdded, refunds, adjustments };
+    return { currentBalance, openingBalance, salesAdded, adjustments };
   }, [sales, cashAdjustments, openingBalance]);
 
   const openCashAdjustment = (type) => {
@@ -333,10 +322,6 @@ const Payments = ({ setHeaderActions }) => {
               <div className="breakdown-label">+ Sales Added</div>
               <div className="breakdown-amount">+₱{cashData.salesAdded.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
             </div>
-            <div className="cash-breakdown-item negative">
-              <div className="breakdown-label">- Refunds</div>
-              <div className="breakdown-amount">-₱{cashData.refunds.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-            </div>
             <div className="cash-breakdown-item adjustment">
               <div className="breakdown-label">Adjustments</div>
               <div className="breakdown-amount">₱{cashData.adjustments.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
@@ -392,12 +377,6 @@ const Payments = ({ setHeaderActions }) => {
             <div className="summary-label">Total Sales</div>
             <div className="summary-value positive">
               {'\u20b1'}{todaySummary.totalSales.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-          <div className="summary-item">
-            <div className="summary-label">Total Refunds</div>
-            <div className="summary-value negative">
-              {'\u20b1'}{todaySummary.totalRefunds.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
           <div className="summary-item">
