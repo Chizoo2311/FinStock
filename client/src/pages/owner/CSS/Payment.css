@@ -1393,7 +1393,7 @@
 }
 
 .summary-grid {
-  gap: 0;
+  gap: 12px;
   padding: 20px 24px;
 }
 
