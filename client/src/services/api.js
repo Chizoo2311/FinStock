@@ -393,7 +393,7 @@ export const procurementAPI = {
   },
   createReceiving: async (payload) => {
     const response = await api.post('/procurement/receivings', payload);
-    return response.data.receiving;
+    return response.data;
   }
 };
 

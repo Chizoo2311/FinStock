@@ -3602,6 +3602,161 @@
   color: #c4c9d4;
 }
 
+/* Receiving Report: a compact internal document aligned with Supply & Procurement. */
+.supplier-management-page .receiving-report-modal {
+  width: min(720px, calc(100vw - 32px)) !important;
+  background: #ffffff !important;
+}
+
+.supplier-management-page .receiving-report-header {
+  background: linear-gradient(135deg, #f8fbff 0%, #eef5ff 100%) !important;
+  border-bottom-color: #dbe7f4 !important;
+}
+
+.supplier-management-page .receiving-report-body {
+  padding: 22px 24px !important;
+  gap: 20px !important;
+}
+
+.supplier-management-page .receiving-report-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-color: #dbe7f4;
+  background: #fbfdff;
+}
+
+.supplier-management-page .receiving-report-summary .sv-detail-record-row {
+  min-height: 48px;
+}
+
+.supplier-management-page .receiving-report-section {
+  gap: 10px;
+}
+
+.supplier-management-page .receiving-report-section .sv-detail-section-title {
+  color: #405372;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.supplier-management-page .receiving-report-items {
+  gap: 10px;
+}
+
+.supplier-management-page .receiving-report-item {
+  padding: 14px 16px;
+  border-color: #dbe7f4;
+  border-radius: 12px;
+  background: #fbfdff;
+}
+
+.supplier-management-page .receiving-report-item:hover {
+  background: #f5f9ff;
+}
+
+.supplier-management-page .receiving-report-item .po-detail-item-name {
+  color: #10213d;
+}
+
+.supplier-management-page .receiving-report-item .po-detail-item-sku,
+.supplier-management-page .receiving-report-item .po-detail-item-cost {
+  color: #66758c;
+}
+
+.supplier-management-page .receiving-report-item .po-detail-item-qty > span:first-child {
+  color: #166534;
+}
+
+.supplier-management-page .receiving-report-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid #dbe7f4;
+  border-radius: 12px;
+  background: #fbfdff;
+  color: #405372;
+}
+
+.supplier-management-page .receiving-report-notes strong {
+  color: #10213d;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.supplier-management-page .receiving-notes-field {
+  border-radius: 22px !important;
+  min-height: 104px;
+  padding: 14px 18px;
+  border: 1px solid #d7e3f2;
+  background: #f8fbff;
+  color: #405372;
+  line-height: 1.5;
+}
+
+.supplier-management-page .receiving-notes-field:focus {
+  border-color: #9db8d8;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.supplier-management-page .receive-items-checklist {
+  border: 1px solid #dbe7f4;
+  border-radius: 14px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.supplier-management-page .receive-items-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid #e7eef6;
+  background: #f8fbff;
+}
+
+.supplier-management-page .receive-item-row {
+  padding: 14px 16px;
+  border-bottom: 1px solid #edf2f7;
+  background: #ffffff;
+}
+
+.supplier-management-page .receive-item-row:last-child { border-bottom: 0; }
+.supplier-management-page .receive-item-row.checked { background: #f5f9ff; }
+.supplier-management-page .receive-item-ordered { color: #66758c; font-size: 12px; }
+.supplier-management-page :is(.receive-check-all, .receive-item-check) input[type="checkbox"] {
+  accent-color: #2563eb;
+}
+
+.supplier-management-page .receive-item-qty-input {
+  gap: 5px;
+}
+
+.supplier-management-page .receive-item-qty-input input {
+  width: 54px;
+  height: 34px;
+  padding: 3px 6px;
+  border: 1px solid #cfdceb;
+  border-radius: 12px !important;
+  background: #ffffff;
+  font-size: 13px;
+}
+
+.supplier-management-page .receive-item-qty-input input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+}
+
+@media (max-width: 640px) {
+  .supplier-management-page .receiving-report-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .supplier-management-page .receiving-report-body {
+    padding: 16px !important;
+  }
+}
+
 /* Categories picker */
 .sa-categories-wrap {
   background: #f8fafc;

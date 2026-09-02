@@ -55,6 +55,7 @@ const receivingSchema = z.object({
     orderedQty: z.number().int().nonnegative().optional(),
     receivedQty: z.number().int().positive()
   })).optional(),
+  supplierDocumentReference: z.string().max(100).optional(),
   notes: z.string().max(200).optional()
 });
 

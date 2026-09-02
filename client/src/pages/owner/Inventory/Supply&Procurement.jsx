@@ -24,7 +24,7 @@ import {
   User,
   AlertCircle,
   Calendar,
-  DollarSign,
+  PhilippinePeso,
   ShoppingCart,
   Ban,
   CircleCheck,
@@ -32,6 +32,7 @@ import {
   Truck,
   Hash,
   Upload,
+  Printer,
 } from 'lucide-react';
 import '../CSS/Supplier.css';
 import '../CSS/UserManagement.css';
@@ -71,6 +72,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [receivingHistory, setReceivingHistory] = useState([]);
   const [showCreatePOModal, setShowCreatePOModal] = useState(false);
   const [showReceiveModal, setShowReceiveModal] = useState(false);
+  const [selectedReceivingReport, setSelectedReceivingReport] = useState(null);
   const [poActionMenu, setPoActionMenu] = useState(null);
   const poMenuRef = useRef(null);
   const [products, setProducts] = useState([]);
@@ -135,6 +137,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     poNumber: '',
     receivedDate: '',
     receivedBy: '',
+    supplierDocumentReference: '',
     items: '',
     notes: '',
     receiveStatus: 'Received'
@@ -588,7 +591,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const resetReceiveForm = () => {
     const currentTime = getCurrentReceiveTimeParts();
-    setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', items: '', notes: '', receiveStatus: 'Received' });
+    setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', supplierDocumentReference: '', items: '', notes: '', receiveStatus: 'Received' });
     setReceiveHour(currentTime.hour);
     setReceiveMinute(currentTime.minute);
     setReceivePeriod(currentTime.period);
@@ -1133,7 +1136,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         total: totalAmount,
         itemDetails,
         expectedDelivery: poForm.expectedDelivery || undefined,
-        status: poForm.status || 'Pending'
+        status: 'Pending'
       });
       setPurchaseOrders((prev) => [created, ...prev]);
       setShowCreatePOModal(false);
@@ -1216,20 +1219,19 @@ const SupplierManagement = ({ setHeaderActions }) => {
     if (!confirmed) return;
 
     try {
-      const created = await procurementAPI.createReceiving({
+      const receivingResult = await procurementAPI.createReceiving({
         poNumber: receiveForm.poNumber,
         receivedDate: receivedDateTime,
         receivedBy: trimmedReceivedBy,
         items: totalReceivedItems,
         receivedItems,
+        supplierDocumentReference: receiveForm.supplierDocumentReference.trim(),
         notes: receiveForm.notes.trim()
       });
+      const created = receivingResult.receiving;
       setReceivingHistory((prev) => [created, ...prev]);
-
-      const newStatus = receiveForm.receiveStatus;
-      const updatedPurchaseOrder = await procurementAPI.updatePurchaseOrder(receiveForm.poId, { status: newStatus });
       setPurchaseOrders((prev) => prev.map((p) => (
-        p._id === receiveForm.poId ? { ...p, ...updatedPurchaseOrder } : p
+        p._id === receiveForm.poId ? { ...p, ...receivingResult.purchaseOrder } : p
       )));
 
       // Refresh products to reflect updated stock
@@ -1241,7 +1243,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       }
 
       setShowReceiveModal(false);
-      setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', items: '', notes: '', receiveStatus: 'Received' });
+      setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', supplierDocumentReference: '', items: '', notes: '', receiveStatus: 'Received' });
       setReceiveHour('');
       setReceiveMinute('');
       setReceivePeriod('AM');
@@ -1250,8 +1252,30 @@ const SupplierManagement = ({ setHeaderActions }) => {
       notify.success(`${receivedItems.length} product(s) received and stock updated for ${created.poNumber || receiveForm.poNumber}!`);
     } catch (error) {
       console.error('Error receiving items:', error);
-      notify.error('Failed to receive items.');
+      notify.error(error.response?.data?.message || 'Failed to receive items.');
     }
+  };
+
+  const openReceivingForPO = (po) => {
+    const previouslyReceived = {};
+    receivingHistory
+      .filter((receipt) => receipt.poNumber === po.poNumber)
+      .forEach((receipt) => receipt.receivedItems?.forEach((item) => {
+        previouslyReceived[item.productId] = (previouslyReceived[item.productId] || 0) + Number(item.receivedQty || 0);
+      }));
+
+    const checked = {};
+    const quantities = {};
+    (po.itemDetails || []).forEach((item) => {
+      const remaining = Math.max(0, Number(item.quantity) - (previouslyReceived[item.productId] || 0));
+      checked[item.productId] = remaining > 0;
+      quantities[item.productId] = remaining;
+    });
+    setReceiveForm((prev) => ({ ...prev, poId: po._id, poNumber: po.poNumber }));
+    setReceiveChecked(checked);
+    setReceiveQuantities(quantities);
+    setActiveTab('receiving');
+    setShowReceiveModal(true);
   };
 
   const handleEditSubmit = (e) => {
@@ -1747,27 +1771,15 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                 {po.status !== 'Received' && po.status !== 'Cancelled' && (
                                   <button
                                     className="um-user-menu-item"
-                                    onClick={async () => {
-                                      const confirmed = await confirmAction({
-                                        title: 'Mark as Received?',
-                                        text: `Mark ${po.poNumber} as fully received?`,
-                                        confirmText: 'Mark Received',
-                                        cancelText: 'Cancel'
-                                      });
-                                      if (confirmed) {
-                                        try {
-                                          const updatedPurchaseOrder = await procurementAPI.updatePurchaseOrder(po._id, { status: 'Received' });
-                                          setPurchaseOrders((prev) => prev.map((p) => p._id === po._id ? { ...p, ...updatedPurchaseOrder } : p));
-                                          notify.success(`${po.poNumber} marked as received.`);
-                                        } catch (err) { console.error(err); notify.error('Failed to update status.'); }
-                                      }
+                                    onClick={() => {
+                                      openReceivingForPO(po);
                                       setPoActionMenu(null);
                                     }}
                                   >
                                     <span className="um-user-menu-icon success"><CircleCheck size={14} /></span>
                                     <span className="um-user-menu-text">
-                                      <strong>Mark Received</strong>
-                                      <small>Complete this purchase order</small>
+                                      <strong>Receive Remaining Items</strong>
+                                      <small>Record the delivered quantities</small>
                                     </span>
                                   </button>
                                 )}
@@ -1805,11 +1817,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                     // SweetAlert confirmation
                                     const swal = await import('sweetalert2');
                                     const result = await swal.default.fire({
-                                      title: 'Delete purchase order?',
-                                      text: `Permanently delete ${po.poNumber}? This cannot be undone.`,
+                                      title: 'Archive purchase order?',
+                                      text: `Archive ${po.poNumber}? It will be removed from the active list without changing inventory.`,
                                       icon: 'warning',
                                       showCancelButton: true,
-                                      confirmButtonText: 'Delete',
+                                      confirmButtonText: 'Archive',
                                       cancelButtonText: 'Cancel',
                                       confirmButtonColor: '#d33',
                                       cancelButtonColor: '#3085d6',
@@ -1818,10 +1830,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                       try {
                                         await procurementAPI.deletePurchaseOrder(po._id);
                                         setPurchaseOrders((prev) => prev.filter((p) => p._id !== po._id));
-                                        swal.default.fire('Deleted!', 'Purchase order has been deleted.', 'success');
+                                        swal.default.fire('Archived!', 'Purchase order has been archived.', 'success');
                                       } catch (err) {
                                         console.error(err);
-                                        swal.default.fire('Failed', 'Failed to delete PO.', 'error');
+                                        swal.default.fire('Failed', 'Failed to archive PO.', 'error');
                                       }
                                     }
                                     setPoActionMenu(null);
@@ -1829,8 +1841,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                 >
                                   <span className="um-user-menu-icon danger"><Trash2 size={14} /></span>
                                   <span className="um-user-menu-text">
-                                    <strong>Delete PO</strong>
-                                    <small>Permanently remove this order</small>
+                                    <strong>Archive PO</strong>
+                                    <small>Remove this order from the active list</small>
                                   </span>
                                 </button>
                               </div>
@@ -1885,6 +1897,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     <th>Received By</th>
                     <th>Items Received</th>
                     <th>Notes</th>
+                    <th className="st-th-actions">Report</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1897,7 +1910,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         {row.receivedItems && row.receivedItems.length > 0 ? (
                           <div className="receive-history-items">
                             {row.receivedItems.map((item, idx) => (
-                              <span key={idx} className="receive-history-tag">{item.productName} ×{item.quantity}</span>
+                              <span key={idx} className="receive-history-tag">{item.productName} ×{item.receivedQty}</span>
                             ))}
                           </div>
                         ) : (
@@ -1905,6 +1918,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         )}
                       </td>
                       <td>{row.notes || '—'}</td>
+                      <td>
+                        <button type="button" className="um-more-btn" onClick={() => setSelectedReceivingReport(row)} aria-label="View receiving report">
+                          <Eye size={18} />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1913,6 +1931,52 @@ const SupplierManagement = ({ setHeaderActions }) => {
           </div>
         </>
       )}
+
+      {selectedReceivingReport && (() => {
+        const reportPO = purchaseOrders.find((po) => po._id === selectedReceivingReport.purchaseOrderId || po.poNumber === selectedReceivingReport.poNumber);
+        const currentStatus = reportPO?.status === 'Received' ? 'Fully Received' : 'Partially Received';
+        return (
+          <div className="um-modal-overlay" onClick={() => setSelectedReceivingReport(null)}>
+            <div className="sv-detail-modal receiving-report-modal" onClick={(event) => event.stopPropagation()}>
+              <div className="sa-modal-header sv-detail-header receiving-report-header">
+                <div className="sa-modal-header-left sv-detail-header-left">
+                  <div className="sv-detail-avatar"><ClipboardList size={24} /></div>
+                  <div className="sv-detail-header-copy">
+                    <h2 className="sa-modal-title sv-detail-company">Receiving Report</h2>
+                    <p className="sa-modal-subtitle sv-detail-subtitle">{selectedReceivingReport._id || selectedReceivingReport.id}</p>
+                  </div>
+                </div>
+                <div className="sv-detail-header-actions">
+                  <span className={`st-status-pill po-status-${reportPO?.status?.toLowerCase() || 'partial'}`}>{currentStatus}</span>
+                  <button type="button" className="modal-close-btn5" onClick={() => setSelectedReceivingReport(null)} aria-label="Close receiving report"><X size={20} /></button>
+                </div>
+              </div>
+              <div className="sv-detail-body receiving-report-body">
+                <div className="sv-detail-record-grid receiving-report-summary">
+                  <div className="sv-detail-record-row"><span className="sv-detail-record-label">PO Number</span><strong className="sv-detail-record-value">{selectedReceivingReport.poNumber}</strong></div>
+                  <div className="sv-detail-record-row"><span className="sv-detail-record-label">Supplier</span><strong className="sv-detail-record-value">{selectedReceivingReport.supplier || reportPO?.supplier || 'Not recorded'}</strong></div>
+                  <div className="sv-detail-record-row"><span className="sv-detail-record-label">Received</span><strong className="sv-detail-record-value">{formatReceivingDateTime(selectedReceivingReport.receivedDate)}</strong></div>
+                  <div className="sv-detail-record-row"><span className="sv-detail-record-label">Received By</span><strong className="sv-detail-record-value">{selectedReceivingReport.receivedBy}</strong></div>
+                  {selectedReceivingReport.supplierDocumentReference && <div className="sv-detail-record-row"><span className="sv-detail-record-label">Supplier DR / Invoice</span><strong className="sv-detail-record-value">{selectedReceivingReport.supplierDocumentReference}</strong></div>}
+                </div>
+                <div className="sv-detail-section receiving-report-section">
+                  <h3 className="sv-detail-section-title"><Package size={16} />Items Received</h3>
+                  <div className="po-detail-items-list receiving-report-items">
+                    {selectedReceivingReport.receivedItems?.map((item) => (
+                      <div key={item.productId} className="po-detail-item-row receiving-report-item">
+                        <div className="po-detail-item-info"><span className="po-detail-item-name">{item.productName}</span><span className="po-detail-item-sku">{item.sku ? `SKU: ${item.sku}` : 'No SKU'} · Ordered {item.orderedQty} · Previous {item.previousReceivedQty}</span></div>
+                        <div className="po-detail-item-qty"><span>+{item.receivedQty} received</span><span className="po-detail-item-cost">Total {Number(item.previousReceivedQty || 0) + Number(item.receivedQty || 0)} · Remaining {item.remainingQty}</span></div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                {selectedReceivingReport.notes && <div className="sv-detail-meta receiving-report-notes"><strong>Notes</strong>{selectedReceivingReport.notes}</div>}
+              </div>
+              <div className="sv-detail-footer"><button type="button" className="sv-detail-edit-btn" onClick={() => window.print()}><Printer size={16} />Print Report</button></div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* View Details Modal */}
       {showViewModal && selectedSupplier && (
@@ -2649,7 +2713,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <div className="sv-detail-info-grid">
                   <div className="sv-detail-info-card">
                     <div className="sv-detail-info-icon phone">
-                      <DollarSign size={16} />
+                      <PhilippinePeso size={16} />
                     </div>
                     <div className="sv-detail-info-content">
                       <span className="sv-detail-info-label">Total Amount</span>
@@ -2729,25 +2793,13 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <button 
                   type="button" 
                   className="sv-detail-edit-btn" 
-                  onClick={async () => {
+                  onClick={() => {
                     setShowViewPOModal(false);
-                    const confirmed = await confirmAction({
-                      title: 'Mark as Received?',
-                      text: `Mark ${selectedPO.poNumber} as fully received?`,
-                      confirmText: 'Mark Received',
-                      cancelText: 'Cancel'
-                    });
-                    if (confirmed) {
-                      try {
-                        const updatedPurchaseOrder = await procurementAPI.updatePurchaseOrder(selectedPO._id, { status: 'Received' });
-                        setPurchaseOrders((prev) => prev.map((p) => p._id === selectedPO._id ? { ...p, ...updatedPurchaseOrder } : p));
-                        notify.success(`${selectedPO.poNumber} marked as received.`);
-                      } catch { notify.error('Failed to update status.'); }
-                    }
+                    openReceivingForPO(selectedPO);
                   }}
                 >
                   <CircleCheck size={16} />
-                  Mark Received
+                  Receive Remaining Items
                 </button>
               </div>
             )}
@@ -2962,14 +3014,14 @@ const SupplierManagement = ({ setHeaderActions }) => {
               {/* Order Details Section */}
               <div className="sa-section">
                 <div className="sa-section-label">
-                  <DollarSign size={14} />
+                  <PhilippinePeso size={14} />
                   <span>Order Details</span>
                 </div>
                 <div className="sa-form-row">
                   <div className="sa-form-group">
                     <label className="sa-form-label">Total (₱) <span className="sa-required">*</span></label>
                     <div className="sa-input-wrap">
-                      <DollarSign size={16} className="sa-input-icon" />
+                      <PhilippinePeso size={16} className="sa-input-icon" />
                       <input
                         type="number"
                         className="sa-form-input has-icon"
@@ -2995,36 +3047,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         required
                       />
                     </div>
-                  </div>
-                </div>
-                <div className="sa-form-group">
-                  <label className="sa-form-label">Status</label>
-                  <div className="filter-dropdown-container po-filter-picker po-modal-status-picker" ref={poStatusDropdownRef}>
-                    <button
-                      type="button"
-                      className={`filter-dropdown-btn ${showPoStatusDropdown ? 'active' : ''}`}
-                      onClick={() => setShowPoStatusDropdown(!showPoStatusDropdown)}
-                    >
-                      <span>{poForm.status || 'Pending'}</span>
-                      <ChevronDown size={16} className="chevron-icon" />
-                    </button>
-                    {showPoStatusDropdown && (
-                      <div className="filter-dropdown-menu po-filter-dropdown">
-                        <div className="po-product-list">
-                          {['Pending', 'Partial', 'Received'].map((status) => (
-                            <button
-                              type="button"
-                              key={status}
-                              className={`filter-dropdown-item ${poForm.status === status ? 'active' : ''}`}
-                              onClick={() => { setPoForm((prev) => ({ ...prev, status })); setShowPoStatusDropdown(false); }}
-                            >
-                              {poForm.status === status && <span className="checkmark">✓</span>}
-                              <span>{status}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
@@ -3107,12 +3129,19 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                   setReceiveForm((prev) => ({ ...prev, poId: po._id, poNumber: po.poNumber || '' }));
                                   setShowReceiveModalPODropdown(false);
                                   setReceiveModalPOSearch('');
-                                  // Auto-populate received items checklist
+                                  // Default to the remaining quantities while preserving prior receipts.
                                   const checked = {};
                                   const qtys = {};
+                                  const previouslyReceived = {};
+                                  receivingHistory
+                                    .filter((receipt) => receipt.poNumber === po.poNumber)
+                                    .forEach((receipt) => receipt.receivedItems?.forEach((item) => {
+                                      previouslyReceived[item.productId] = (previouslyReceived[item.productId] || 0) + Number(item.receivedQty || 0);
+                                    }));
                                   (po.itemDetails || []).forEach((item) => {
-                                    checked[item.productId] = true;
-                                    if (!qtys[item.productId]) qtys[item.productId] = item.quantity;
+                                    const remaining = Math.max(0, Number(item.quantity) - (previouslyReceived[item.productId] || 0));
+                                    checked[item.productId] = remaining > 0;
+                                    qtys[item.productId] = remaining;
                                   });
                                   setReceiveChecked(checked);
                                   setReceiveQuantities(qtys);
@@ -3263,42 +3292,16 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         required
                       />
                     </div>
-                    <div className="sa-time-status-field receive-time-picker" ref={receiveStatusDropdownRef}>
-                      <label className="sa-time-label">Order Status</label>
-                      <button
-                        type="button"
-                        className={`filter-dropdown-btn ${receiveForm.receiveStatus || showReceiveStatusDropdown ? 'active' : ''}`}
-                        onClick={() => {
-                          setShowReceiveStatusDropdown((prev) => !prev);
-                          setShowReceiveHourDropdown(false);
-                          setShowReceiveMinuteDropdown(false);
-                          setShowReceivePeriodDropdown(false);
-                        }}
-                      >
-                        <span>{receiveForm.receiveStatus === 'Partial' ? 'Partially' : 'Complete Order'}</span>
-                        <ChevronDown size={16} className="chevron-icon" />
-                      </button>
-                      {showReceiveStatusDropdown && (
-                        <div className="filter-dropdown-menu receive-time-dropdown receive-status-dropdown">
-                          {[
-                            { value: 'Received', label: 'Complete Order' },
-                            { value: 'Partial', label: 'Partially' }
-                          ].map((option) => (
-                            <button
-                              type="button"
-                              key={option.value}
-                              className={`filter-dropdown-item ${receiveForm.receiveStatus === option.value ? 'active' : ''}`}
-                              onClick={() => {
-                                setReceiveForm((prev) => ({ ...prev, receiveStatus: option.value }));
-                                setShowReceiveStatusDropdown(false);
-                              }}
-                            >
-                              {receiveForm.receiveStatus === option.value ? <span className="checkmark">✓</span> : null}
-                              <span>{option.label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                    <div className="sa-form-group sa-received-by-group">
+                      <label className="sa-form-label">Supplier DR / Invoice No. <span className="sa-optional">(optional)</span></label>
+                      <input
+                        type="text"
+                        className="sa-form-input"
+                        placeholder="Supplier delivery reference"
+                        value={receiveForm.supplierDocumentReference}
+                        onChange={(e) => setReceiveForm((prev) => ({ ...prev, supplierDocumentReference: e.target.value.slice(0, 100) }))}
+                        maxLength={100}
+                      />
                     </div>
                   </div>
                 </div>
@@ -3307,8 +3310,15 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 (() => {
                   const po = filteredReceiveModalPOs.find((p) => p._id === receiveForm.poId);
                   const poItems = po?.itemDetails || [];
-                  // Filter out already received items
-                  const receivableItems = poItems.filter(item => !item.received || item.received === false);
+                  const previouslyReceived = {};
+                  receivingHistory
+                    .filter((receipt) => receipt.poNumber === po?.poNumber)
+                    .forEach((receipt) => receipt.receivedItems?.forEach((item) => {
+                      previouslyReceived[item.productId] = (previouslyReceived[item.productId] || 0) + Number(item.receivedQty || 0);
+                    }));
+                  const receivableItems = poItems
+                    .map((item) => ({ ...item, previousReceivedQty: previouslyReceived[item.productId] || 0, remainingQty: Math.max(0, Number(item.quantity) - (previouslyReceived[item.productId] || 0)) }))
+                    .filter((item) => item.remainingQty > 0);
                   return (
                     <div className="sa-section">
                       <div className="sa-section-label">
@@ -3362,15 +3372,17 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                 {item.sku && <span className="receive-item-sku">SKU: {item.sku}</span>}
                               </div>
                               <div className="receive-item-qty-group">
-                                <span className="receive-item-ordered">Ordered: {item.quantity}</span>
+                                  <span className="receive-item-ordered">Ordered: {item.quantity}</span>
+                                  <span className="receive-item-ordered">Previous: {item.previousReceivedQty}</span>
+                                  <span className="receive-item-ordered">Remaining: {item.remainingQty}</span>
                                 <div className="receive-item-qty-input">
                                   <label>Recv:</label>
                                   <input
                                     type="number"
                                     min="1"
-                                    max={item.quantity}
+                                    max={item.remainingQty}
                                     value={receiveQuantities[item.productId] || ''}
-                                    onChange={(e) => { const v = e.target.value === '' ? '' : Math.min(Math.max(parseInt(e.target.value) || 1, 1), item.quantity); setReceiveQuantities((prev) => ({ ...prev, [item.productId]: v })); }}
+                                    onChange={(e) => { const v = e.target.value === '' ? '' : Math.min(Math.max(parseInt(e.target.value) || 1, 1), item.remainingQty); setReceiveQuantities((prev) => ({ ...prev, [item.productId]: v })); }}
                                     disabled={!receiveChecked[item.productId]}
                                     placeholder="0"
                                   />
@@ -3391,7 +3403,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 </div>
                 <div className="sa-form-group">
                   <textarea
-                    className="sa-form-textarea"
+                    className="sa-form-textarea receiving-notes-field"
                     rows="3"
                     placeholder="Additional notes about this receiving..."
                     value={receiveForm.notes}

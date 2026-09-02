@@ -38,6 +38,9 @@ const purchaseOrderSchema = new mongoose.Schema(
     actualReceivedDate: {
       type: Date
     },
+    archived: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: String, default: '' },
     status: {
       type: String,
       enum: ['Pending', 'Partial', 'Received', 'Cancelled'],

@@ -11,6 +11,21 @@ const receivingSchema = new mongoose.Schema(
       type: String,
       required: true
     },
+    purchaseOrderId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'PurchaseOrder',
+      required: true,
+      index: true
+    },
+    supplier: {
+      type: String,
+      default: ''
+    },
+    supplierDocumentReference: {
+      type: String,
+      default: '',
+      maxlength: 100
+    },
     receivedDate: {
       type: Date,
       required: true
@@ -31,7 +46,9 @@ const receivingSchema = new mongoose.Schema(
       productName: { type: String, required: true },
       sku: { type: String, default: '' },
       orderedQty: { type: Number, default: 0 },
-      receivedQty: { type: Number, required: true, min: 1 }
+      previousReceivedQty: { type: Number, default: 0 },
+      receivedQty: { type: Number, required: true, min: 1 },
+      remainingQty: { type: Number, default: 0 }
     }],
     notes: {
       type: String,
@@ -43,5 +60,6 @@ const receivingSchema = new mongoose.Schema(
 );
 
 receivingSchema.index({ userId: 1, receivedDate: -1 });
+receivingSchema.index({ userId: 1, purchaseOrderId: 1, receivedDate: -1 });
 
 module.exports = mongoose.model('Receiving', receivingSchema);

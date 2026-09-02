@@ -1,6 +1,8 @@
-const PurchaseOrder = require('../models/PurchaseOrder');
+const mongoose = require('mongoose');
 const Receiving = require('../models/Receiving');
 const Product = require('../models/Product');
+const PurchaseOrder = require('../models/PurchaseOrder');
+const StockMovement = require('../models/StockMovement');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 
@@ -27,7 +29,7 @@ const getAllPurchaseOrders = async (req, res, next) => {
     if (!userId) {
       return res.status(401).json({ message: 'Invalid user token' });
     }
-    const purchaseOrders = await PurchaseOrder.find({ userId }).sort({ createdAt: -1 }).lean();
+    const purchaseOrders = await PurchaseOrder.find({ userId, archived: { $ne: true } }).sort({ createdAt: -1 }).lean();
     res.json({ purchaseOrders });
   } catch (error) {
     next(error);
@@ -41,7 +43,7 @@ const createPurchaseOrder = async (req, res, next) => {
     if (!userId) {
       return res.status(401).json({ message: 'Invalid user token' });
     }
-    const { supplier, items, total, itemDetails, expectedDelivery, status } = req.body;
+    const { supplier, items, total, itemDetails, expectedDelivery } = req.body;
     if (!supplier || !items || !total) {
       return res.status(400).json({ message: 'Missing required fields' });
     }
@@ -67,8 +69,8 @@ const createPurchaseOrder = async (req, res, next) => {
       itemDetails: itemDetails || [],
       total,
       expectedDelivery: expectedDelivery ? new Date(expectedDelivery) : undefined,
-      actualReceivedDate: status === 'Received' ? new Date() : undefined,
-      status: status || 'Pending'
+      actualReceivedDate: null,
+      status: 'Pending'
     });
     await purchaseOrder.save();
     await safeAuditLog({
@@ -105,16 +107,8 @@ const updatePurchaseOrder = async (req, res, next) => {
         return res.status(400).json({ message: 'Expected delivery date cannot be earlier than today' });
       }
     }
-    if (updates.status === 'Received') {
-      const existingPurchaseOrder = await PurchaseOrder.findOne({ _id: req.params.id, userId })
-        .select('actualReceivedDate')
-        .lean();
-      if (!existingPurchaseOrder) {
-        return res.status(404).json({ message: 'Purchase order not found' });
-      }
-      if (!existingPurchaseOrder.actualReceivedDate) {
-        updates.actualReceivedDate = new Date();
-      }
+    if (updates.status && updates.status !== 'Cancelled') {
+      return res.status(400).json({ message: 'Purchase order fulfillment status is calculated from receiving records' });
     }
     const purchaseOrder = await PurchaseOrder.findOneAndUpdate(
       { _id: req.params.id, userId },
@@ -161,8 +155,8 @@ const createReceiving = async (req, res, next) => {
     if (!userId) {
       return res.status(401).json({ message: 'Invalid user token' });
     }
-    const { poNumber, receivedDate, receivedBy, items, receivedItems, notes } = req.body;
-    if (!poNumber || !receivedDate || !receivedBy || !items) {
+    const { poNumber, receivedDate, receivedBy, receivedItems, supplierDocumentReference, notes } = req.body;
+    if (!poNumber || !receivedDate || !Array.isArray(receivedItems)) {
       return res.status(400).json({ message: 'Missing required fields' });
     }
     const parsedReceivedDate = new Date(receivedDate);
@@ -174,7 +168,7 @@ const createReceiving = async (req, res, next) => {
     if (receivedDateOnly < getStartOfToday()) {
       return res.status(400).json({ message: 'Received date cannot be earlier than today' });
     }
-    const trimmedReceivedBy = receivedBy.trim();
+    const trimmedReceivedBy = String(receivedBy || req.user?.fullName || req.user?.name || 'Authenticated User').trim();
     if (trimmedReceivedBy.length > 64) {
       return res.status(400).json({ message: 'Received by must be 64 characters or less' });
     }
@@ -184,29 +178,55 @@ const createReceiving = async (req, res, next) => {
     if ((notes || '').trim().length > 200) {
       return res.status(400).json({ message: 'Notes must be 200 characters or less' });
     }
-    const receiving = new Receiving({
-      userId,
-      poNumber,
-      receivedDate: parsedReceivedDate,
-      receivedBy: trimmedReceivedBy,
-      items,
-      receivedItems: receivedItems || [],
-      notes: (notes || '').trim()
-    });
-    await receiving.save();
+    let receiving;
+    let purchaseOrder;
+        purchaseOrder = await PurchaseOrder.findOne({ poNumber, userId });
+        if (!purchaseOrder) throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
+        if (purchaseOrder.status === 'Cancelled') throw Object.assign(new Error('Cancelled purchase orders cannot receive items'), { statusCode: 400 });
+        if (purchaseOrder.status === 'Received') throw Object.assign(new Error('This purchase order is already fully received'), { statusCode: 400 });
 
-    // Increment product stock for each received item
-    if (receivedItems && receivedItems.length > 0) {
-      for (const item of receivedItems) {
-        if (item.productId && item.receivedQty > 0) {
-          const product = await Product.findById(item.productId);
-          if (product && product.userId.toString() === userId) {
-            product.stock = (product.stock || 0) + item.receivedQty;
-            await product.save(); // triggers pre-save hook to update status
+        const orderedByProduct = new Map(purchaseOrder.itemDetails.map((item) => [String(item.productId), item]));
+        const priorReceipts = await Receiving.aggregate([
+          { $match: { userId: new mongoose.Types.ObjectId(userId), $or: [{ purchaseOrderId: purchaseOrder._id }, { poNumber: purchaseOrder.poNumber }] } },
+          { $unwind: '$receivedItems' },
+          { $group: { _id: '$receivedItems.productId', quantity: { $sum: '$receivedItems.receivedQty' } } }
+        ]);
+        const previouslyReceived = new Map(priorReceipts.map((item) => [String(item._id), item.quantity]));
+        const submittedProductIds = new Set();
+        const normalizedItems = receivedItems.map((item) => {
+          const productId = String(item.productId || '');
+          const orderedItem = orderedByProduct.get(productId);
+          const quantity = Number(item.receivedQty);
+          if (!orderedItem || !Number.isInteger(quantity) || quantity <= 0 || submittedProductIds.has(productId)) {
+            throw Object.assign(new Error('Receipt items must be unique purchase order products with valid quantities'), { statusCode: 400 });
           }
+          submittedProductIds.add(productId);
+          const previousQty = previouslyReceived.get(productId) || 0;
+          const remainingQty = Number(orderedItem.quantity) - previousQty;
+          if (quantity > remainingQty) throw Object.assign(new Error(`${orderedItem.productName} exceeds the remaining quantity`), { statusCode: 400 });
+          return { productId, productName: orderedItem.productName, sku: orderedItem.sku || '', orderedQty: orderedItem.quantity, previousReceivedQty: previousQty, receivedQty: quantity, remainingQty: remainingQty - quantity };
+        });
+        if (!normalizedItems.length) throw Object.assign(new Error('Receive at least one item'), { statusCode: 400 });
+
+        const actorName = req.user?.fullName || req.user?.name || trimmedReceivedBy;
+        const movements = [];
+        for (const item of normalizedItems) {
+          const product = await Product.findOne({ _id: item.productId, userId, archived: { $ne: true } });
+          if (!product) throw Object.assign(new Error(`${item.productName} is no longer available`), { statusCode: 400 });
+          product.stock += item.receivedQty;
+          await product.save();
+          movements.push({ product: product._id, type: 'Stock In', quantity: item.receivedQty, reason: 'Purchase Order Receiving', supplier: purchaseOrder.supplier, reference: purchaseOrder.poNumber, notes: `Receiving for ${purchaseOrder.poNumber}`, performedBy: req.user?.email || '', performedByName: actorName, date: parsedReceivedDate, currentStock: product.stock, userId });
         }
-      }
-    }
+
+        const cumulativeReceived = new Map(previouslyReceived);
+        normalizedItems.forEach((item) => cumulativeReceived.set(item.productId, (cumulativeReceived.get(item.productId) || 0) + item.receivedQty));
+        const isComplete = purchaseOrder.itemDetails.every((item) => (cumulativeReceived.get(String(item.productId)) || 0) >= item.quantity);
+        purchaseOrder.status = isComplete ? 'Received' : 'Partial';
+        purchaseOrder.actualReceivedDate = isComplete ? parsedReceivedDate : null;
+        await purchaseOrder.save();
+
+        receiving = await Receiving.create({ userId, poNumber: purchaseOrder.poNumber, purchaseOrderId: purchaseOrder._id, supplier: purchaseOrder.supplier, receivedDate: parsedReceivedDate, receivedBy: actorName, items: normalizedItems.reduce((sum, item) => sum + item.receivedQty, 0), receivedItems: normalizedItems, supplierDocumentReference: String(supplierDocumentReference || '').trim(), notes: (notes || '').trim() });
+        await StockMovement.insertMany(movements);
     await safeAuditLog({
       req,
       entity: 'Receiving',
@@ -217,8 +237,9 @@ const createReceiving = async (req, res, next) => {
       entityId: receiving._id?.toString?.() || null,
       poNumber: receiving.poNumber
     });
-    res.status(201).json({ receiving });
+    res.status(201).json({ receiving, purchaseOrder });
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
     next(error);
   }
 };
@@ -228,19 +249,23 @@ const deletePurchaseOrder = async (req, res, next) => {
   try {
     const userId = req.user?.effectiveUserId;
     if (!userId) return res.status(401).json({ message: 'Invalid user token' });
-    const po = await PurchaseOrder.findOneAndDelete({ _id: req.params.id, userId });
+    const po = await PurchaseOrder.findOneAndUpdate(
+      { _id: req.params.id, userId, archived: { $ne: true } },
+      { $set: { archived: true, archivedAt: new Date(), archivedBy: req.user?.fullName || req.user?.email || 'Unknown user' } },
+      { new: true }
+    );
     if (!po) return res.status(404).json({ message: 'Purchase order not found' });
     await safeAuditLog({
       req,
       entity: 'PurchaseOrder',
-      action: 'Delete',
+      action: 'Archive',
       details: { po }
     });
     logSuspicious(req, 'sensitive_action', 'purchase_order_delete', {
       entityId: po._id?.toString?.() || null,
       poNumber: po.poNumber
     });
-    res.json({ success: true });
+    res.json({ success: true, purchaseOrder: po });
   } catch (error) {
     next(error);
   }
