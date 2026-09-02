@@ -39,8 +39,10 @@ import '../CSS/StockManagement.css';
 import { supplierAPI, procurementAPI, productAPI } from '../../../services/api';
 import { notify, confirmAction } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
+import { useLocation } from 'react-router-dom';
 
 const SupplierManagement = ({ setHeaderActions }) => {
+  const location = useLocation();
   const getCurrentReceiveTimeParts = () => {
     const now = new Date();
     const hour24 = now.getHours();
@@ -80,6 +82,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [showSupplierDropdown, setShowSupplierDropdown] = useState(false);
   const [supplierSearchQuery, setSupplierSearchQuery] = useState('');
   const supplierDropdownRef = useRef(null);
+  const handledCreatePORequestRef = useRef('');
 
   // PO tab filter dropdowns
   const [poStatusFilter, setPoStatusFilter] = useState('All');
@@ -375,6 +378,20 @@ const SupplierManagement = ({ setHeaderActions }) => {
     };
     fetchProducts();
   }, []);
+
+  useEffect(() => {
+    const request = location.state?.createPurchaseOrder;
+    if (!request || !products.length || handledCreatePORequestRef.current === request.requestKey) return;
+
+    const product = products.find((item) => item._id === request.productId);
+    if (!product) return;
+
+    setActiveTab('purchase');
+    setSelectedProducts([product]);
+    setProductQuantities({ [product._id]: Math.max(1, Number(request.quantity) || 1) });
+    setShowCreatePOModal(true);
+    handledCreatePORequestRef.current = request.requestKey;
+  }, [location.state, products]);
 
   // Close all custom dropdowns on outside click
   useEffect(() => {
@@ -1210,9 +1227,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
       setReceivingHistory((prev) => [created, ...prev]);
 
       const newStatus = receiveForm.receiveStatus;
-      await procurementAPI.updatePurchaseOrder(receiveForm.poId, { status: newStatus });
+      const updatedPurchaseOrder = await procurementAPI.updatePurchaseOrder(receiveForm.poId, { status: newStatus });
       setPurchaseOrders((prev) => prev.map((p) => (
-        p._id === receiveForm.poId ? { ...p, status: newStatus } : p
+        p._id === receiveForm.poId ? { ...p, ...updatedPurchaseOrder } : p
       )));
 
       // Refresh products to reflect updated stock
@@ -1606,7 +1623,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                             onClick={() => { setPoStatusFilter(status); setShowPoStatusFilter(false); }}
                           >
                             {poStatusFilter === status && <span className="checkmark">✓</span>}
-                            <span>{poStatusFilter === 'All' ? 'All Statuses' : status}</span>
+                            <span>{status === 'All' ? 'All Statuses' : status}</span>
                           </button>
                         ))}
                       </div>
@@ -1661,7 +1678,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       <th>Supplier</th>
                       <th>Items</th>
                       <th>Total</th>
-                      <th>Expected Delivery</th>
                       <th>Status</th>
                       <th className="st-th-actions">Actions</th>
                     </tr>
@@ -1698,12 +1714,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         </td>
                         <td>
                           <span className="po-total-cell">₱{po.total?.toLocaleString()}</span>
-                        </td>
-                        <td>
-                          <div className="st-cell-with-icon">
-                            <Calendar size={14} className="st-cell-icon" />
-                            <span>{po.expectedDelivery ? new Date(po.expectedDelivery).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</span>
-                          </div>
                         </td>
                         <td>
                           <span className={`st-status-pill po-status-${po.status?.toLowerCase()}`}>
@@ -1746,8 +1756,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                       });
                                       if (confirmed) {
                                         try {
-                                          await procurementAPI.updatePurchaseOrder(po._id, { status: 'Received' });
-                                          setPurchaseOrders((prev) => prev.map((p) => p._id === po._id ? { ...p, status: 'Received' } : p));
+                                          const updatedPurchaseOrder = await procurementAPI.updatePurchaseOrder(po._id, { status: 'Received' });
+                                          setPurchaseOrders((prev) => prev.map((p) => p._id === po._id ? { ...p, ...updatedPurchaseOrder } : p));
                                           notify.success(`${po.poNumber} marked as received.`);
                                         } catch (err) { console.error(err); notify.error('Failed to update status.'); }
                                       }
@@ -2582,25 +2592,31 @@ const SupplierManagement = ({ setHeaderActions }) => {
       {/* View PO Details Modal */}
       {showViewPOModal && selectedPO && (
         <div className="um-modal-overlay" onClick={() => setShowViewPOModal(false)}>
-          <div className="sv-detail-modal" onClick={(e) => e.stopPropagation()}>
-            {/* Top banner */}
-            <div className="sv-detail-banner po-detail-banner">
-              <div className="sv-detail-banner-bg"></div>
-              <button 
-                className="modal-close-btn5"
-                onClick={() => setShowViewPOModal(false)}
-                aria-label="Close modal"
-              >
-                <X size={20} />
-              </button>
-              <div className="sv-detail-avatar">
-                <ClipboardList size={28} />
+          <div className="sv-detail-modal po-detail-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="sa-modal-header sv-detail-header po-detail-header">
+              <div className="sa-modal-header-left sv-detail-header-left">
+                <div className="sv-detail-avatar">
+                  <ClipboardList size={24} />
+                </div>
+                <div className="sv-detail-header-copy">
+                  <h2 className="sa-modal-title sv-detail-company">{selectedPO.poNumber}</h2>
+                  <p className="sa-modal-subtitle sv-detail-subtitle">Purchase order details</p>
+                </div>
               </div>
-              <h2 className="sv-detail-company">{selectedPO.poNumber}</h2>
-              <span className={`st-status-pill po-status-${selectedPO.status?.toLowerCase()}`}>
-                <span className="st-status-dot"></span>
-                {selectedPO.status}
-              </span>
+              <div className="sv-detail-header-actions">
+                <span className={`st-status-pill po-status-${selectedPO.status?.toLowerCase()}`}>
+                  <span className="st-status-dot"></span>
+                  {selectedPO.status}
+                </span>
+                <button
+                  type="button"
+                  className="modal-close-btn5"
+                  onClick={() => setShowViewPOModal(false)}
+                  aria-label="Close purchase order details"
+                >
+                  <X size={20} />
+                </button>
+              </div>
             </div>
 
             {/* Body */}
@@ -2647,6 +2663,15 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     <div className="sv-detail-info-content">
                       <span className="sv-detail-info-label">Expected Delivery</span>
                       <span className="sv-detail-info-value">{selectedPO.expectedDelivery ? new Date(selectedPO.expectedDelivery).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Not set'}</span>
+                    </div>
+                  </div>
+                  <div className="sv-detail-info-card">
+                    <div className="sv-detail-info-icon contact">
+                      <CircleCheck size={16} />
+                    </div>
+                    <div className="sv-detail-info-content">
+                      <span className="sv-detail-info-label">Actual Received Date</span>
+                      <span className="sv-detail-info-value">{selectedPO.actualReceivedDate ? new Date(selectedPO.actualReceivedDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Not received yet'}</span>
                     </div>
                   </div>
                   <div className="sv-detail-info-card">
@@ -2699,9 +2724,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
               )}
             </div>
 
-            {/* Footer */}
-            <div className="sv-detail-footer">
-              {selectedPO.status !== 'Received' && selectedPO.status !== 'Cancelled' && (
+            {selectedPO.status !== 'Received' && selectedPO.status !== 'Cancelled' && (
+              <div className="sv-detail-footer">
                 <button 
                   type="button" 
                   className="sv-detail-edit-btn" 
@@ -2715,8 +2739,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     });
                     if (confirmed) {
                       try {
-                        await procurementAPI.updatePurchaseOrder(selectedPO._id, { status: 'Received' });
-                        setPurchaseOrders((prev) => prev.map((p) => p._id === selectedPO._id ? { ...p, status: 'Received' } : p));
+                        const updatedPurchaseOrder = await procurementAPI.updatePurchaseOrder(selectedPO._id, { status: 'Received' });
+                        setPurchaseOrders((prev) => prev.map((p) => p._id === selectedPO._id ? { ...p, ...updatedPurchaseOrder } : p));
                         notify.success(`${selectedPO.poNumber} marked as received.`);
                       } catch { notify.error('Failed to update status.'); }
                     }
@@ -2725,11 +2749,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   <CircleCheck size={16} />
                   Mark Received
                 </button>
-              )}
-              <button type="button" className="sv-detail-close-btn" onClick={() => setShowViewPOModal(false)}>
-                Close
-              </button>
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2978,7 +2999,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 </div>
                 <div className="sa-form-group">
                   <label className="sa-form-label">Status</label>
-                  <div className="filter-dropdown-container po-filter-picker" ref={poStatusDropdownRef}>
+                  <div className="filter-dropdown-container po-filter-picker po-modal-status-picker" ref={poStatusDropdownRef}>
                     <button
                       type="button"
                       className={`filter-dropdown-btn ${showPoStatusDropdown ? 'active' : ''}`}

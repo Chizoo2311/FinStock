@@ -2831,3 +2831,511 @@
   .dashboard-pipeline-summary { grid-template-columns: 1fr; }
   .dashboard-pipeline-stat { grid-template-columns: 1fr auto; align-items: center; }
 }
+
+/* Shared owner controls */
+.dashboard-container {
+  --owner-control-radius: 999px;
+  --owner-control-radius-textarea: 24px;
+  --owner-control-height: 46px;
+  --owner-control-padding-x: 18px;
+  --owner-control-border: #d6e1ee;
+  --owner-control-border-strong: #bccddd;
+  --owner-control-bg: #ffffff;
+  --owner-control-bg-soft: #f7fafd;
+  --owner-control-text: #16324f;
+  --owner-control-text-muted: #5f738c;
+  --owner-control-focus: rgba(41, 97, 154, 0.14);
+  --owner-primary-bg: #244f80;
+  --owner-primary-bg-hover: #1f466f;
+  --owner-primary-border: #244f80;
+  --owner-primary-text: #ffffff;
+  --owner-primary-shadow: 0 12px 24px -18px rgba(36, 79, 128, 0.65);
+  --owner-secondary-bg: #ffffff;
+  --owner-secondary-bg-hover: #f7fafd;
+  --owner-secondary-border: #d6e1ee;
+  --owner-secondary-text: #16324f;
+  --owner-danger-bg: #fff6f5;
+  --owner-danger-bg-hover: #ffeaea;
+  --owner-danger-border: #f3c3bf;
+  --owner-danger-text: #b42318;
+}
+
+.dashboard-container :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea,
+  .search-input,
+  .search-input1,
+  .search-wrapper input,
+  .filter-dropdown-btn,
+  .entries-btn,
+  .entries-dropdown-btn,
+  .reports-filter-btn,
+  .date-select,
+  .insights-dropdown-trigger,
+  .sales-header-filter,
+  .sales-report-header-filter,
+  .settings-activity-dropdown-trigger,
+  .settings-search-control input,
+  .responsive-form-input,
+  .responsive-form-select,
+  .responsive-form-textarea,
+  .pos-search-input,
+  .return-search-input,
+  .search-input-transactions,
+  .opening-balance-input,
+  .cash-input,
+  .cash-adjustment-field,
+  .notes-textarea,
+  .pos-select,
+  .pos-input,
+  .transactions-container .filter-dropdown,
+  .transactions-container .date-range-btn,
+  .payment-adjustment-dropdown .filter-dropdown-btn,
+  .pos-modal .filter-dropdown-btn
+) {
+  min-height: var(--owner-control-height);
+  border-radius: var(--owner-control-radius) !important;
+}
+
+.dashboard-container textarea,
+.dashboard-container .notes-textarea {
+  border-radius: var(--owner-control-radius-textarea) !important;
+}
+
+.dashboard-container :is(
+  .primary-btn,
+  .action-btn.primary,
+  .inventory-action-btn,
+  .stock-action-btn,
+  .catalog-action-btn,
+  .sales-header-action,
+  .export-report-btn,
+  .um-add-btn,
+  .um-add-role-btn,
+  .add-staff-btn,
+  .new-return-btn,
+  .adjust-cash-btn,
+  .stock-in-btn,
+  .stock-out-btn,
+  .adjustment-btn,
+  .settings-hub-primary-btn,
+  .settings-restore-btn,
+  .opening-balance-save,
+  .complete-sale-btn,
+  .pos-btn.primary,
+  .modal-action-btn.primary,
+  .payment-btn.active,
+  .category-btn.active
+) {
+  min-height: var(--owner-control-height);
+  padding-left: var(--owner-control-padding-x) !important;
+  padding-right: var(--owner-control-padding-x) !important;
+  border: 1px solid var(--owner-primary-border) !important;
+  border-radius: var(--owner-control-radius) !important;
+  background: linear-gradient(180deg, #2b5b90 0%, var(--owner-primary-bg) 100%) !important;
+  color: var(--owner-primary-text) !important;
+  box-shadow: var(--owner-primary-shadow) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
+}
+
+.dashboard-container :is(
+  .primary-btn,
+  .action-btn.primary,
+  .inventory-action-btn,
+  .stock-action-btn,
+  .catalog-action-btn,
+  .sales-header-action,
+  .export-report-btn,
+  .um-add-btn,
+  .um-add-role-btn,
+  .add-staff-btn,
+  .new-return-btn,
+  .adjust-cash-btn,
+  .stock-in-btn,
+  .stock-out-btn,
+  .adjustment-btn,
+  .settings-hub-primary-btn,
+  .settings-restore-btn,
+  .opening-balance-save,
+  .complete-sale-btn,
+  .pos-btn.primary,
+  .modal-action-btn.primary,
+  .payment-btn.active,
+  .category-btn.active
+):hover {
+  background: linear-gradient(180deg, #315f92 0%, var(--owner-primary-bg-hover) 100%) !important;
+  border-color: var(--owner-primary-bg-hover) !important;
+  color: var(--owner-primary-text) !important;
+  box-shadow: 0 16px 28px -20px rgba(31, 70, 111, 0.62) !important;
+  transform: translateY(-1px);
+}
+
+.dashboard-container :is(
+  .secondary-btn,
+  .action-btn.secondary,
+  .settings-hub-secondary-btn,
+  .filter-clear-btn,
+  .view-all-notifications,
+  .pos-btn.secondary,
+  .modal-action-btn.secondary,
+  .full-view-btn,
+  .payment-btn,
+  .category-btn,
+  .page-btn,
+  .adjustment-type-btn,
+  .transactions-container .filter-dropdown,
+  .transactions-container .date-range-btn,
+  .payment-adjustment-dropdown .filter-dropdown-btn,
+  .pos-modal .filter-dropdown-btn
+) {
+  min-height: var(--owner-control-height);
+  padding-left: var(--owner-control-padding-x) !important;
+  padding-right: var(--owner-control-padding-x) !important;
+  border: 1px solid var(--owner-secondary-border) !important;
+  border-radius: var(--owner-control-radius) !important;
+  background: var(--owner-secondary-bg) !important;
+  color: var(--owner-secondary-text) !important;
+  box-shadow: none !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
+}
+
+.dashboard-container :is(
+  .secondary-btn,
+  .action-btn.secondary,
+  .settings-hub-secondary-btn,
+  .filter-clear-btn,
+  .view-all-notifications,
+  .pos-btn.secondary,
+  .modal-action-btn.secondary,
+  .full-view-btn,
+  .payment-btn,
+  .category-btn,
+  .page-btn,
+  .adjustment-type-btn,
+  .transactions-container .filter-dropdown,
+  .transactions-container .date-range-btn,
+  .payment-adjustment-dropdown .filter-dropdown-btn,
+  .pos-modal .filter-dropdown-btn
+):hover {
+  background: var(--owner-secondary-bg-hover) !important;
+  border-color: var(--owner-control-border-strong) !important;
+  color: #0f2740 !important;
+  transform: translateY(-1px);
+}
+
+.dashboard-container :is(
+  .settings-hub-danger-btn,
+  .modal-action-btn.danger,
+  .clear-order-btn
+) {
+  min-height: var(--owner-control-height);
+  padding-left: var(--owner-control-padding-x) !important;
+  padding-right: var(--owner-control-padding-x) !important;
+  border: 1px solid var(--owner-danger-border) !important;
+  border-radius: var(--owner-control-radius) !important;
+  background: var(--owner-danger-bg) !important;
+  color: var(--owner-danger-text) !important;
+  box-shadow: none !important;
+}
+
+.dashboard-container :is(
+  .settings-hub-danger-btn,
+  .modal-action-btn.danger,
+  .clear-order-btn
+):hover {
+  background: var(--owner-danger-bg-hover) !important;
+  border-color: #e79a95 !important;
+  color: #8f1d14 !important;
+}
+
+.dashboard-container :is(
+  .primary-btn,
+  .action-btn.primary,
+  .inventory-action-btn,
+  .stock-action-btn,
+  .catalog-action-btn,
+  .sales-header-action,
+  .export-report-btn,
+  .um-add-btn,
+  .um-add-role-btn,
+  .add-staff-btn,
+  .new-return-btn,
+  .adjust-cash-btn,
+  .stock-in-btn,
+  .stock-out-btn,
+  .adjustment-btn,
+  .settings-hub-primary-btn,
+  .settings-restore-btn,
+  .opening-balance-save,
+  .complete-sale-btn,
+  .pos-btn,
+  .modal-action-btn,
+  .full-view-btn,
+  .payment-btn,
+  .category-btn,
+  .page-btn,
+  .settings-hub-danger-btn,
+  .clear-order-btn
+):focus,
+.dashboard-container :is(
+  .primary-btn,
+  .action-btn.primary,
+  .inventory-action-btn,
+  .stock-action-btn,
+  .catalog-action-btn,
+  .sales-header-action,
+  .export-report-btn,
+  .um-add-btn,
+  .um-add-role-btn,
+  .add-staff-btn,
+  .new-return-btn,
+  .adjust-cash-btn,
+  .stock-in-btn,
+  .stock-out-btn,
+  .adjustment-btn,
+  .settings-hub-primary-btn,
+  .settings-restore-btn,
+  .opening-balance-save,
+  .complete-sale-btn,
+  .pos-btn,
+  .modal-action-btn,
+  .full-view-btn,
+  .payment-btn,
+  .category-btn,
+  .page-btn,
+  .settings-hub-danger-btn,
+  .clear-order-btn
+):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px var(--owner-control-focus) !important;
+}
+
+.dashboard-container .view-all-notifications {
+  color: var(--owner-secondary-text) !important;
+}
+
+.dashboard-container .export-btn,
+.dashboard-container .export-report-btn {
+  min-height: var(--owner-control-height);
+  padding-left: var(--owner-control-padding-x) !important;
+  padding-right: var(--owner-control-padding-x) !important;
+  border: 1px solid #d6e1ee !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f7fafd 100%) !important;
+  color: #16324f !important;
+  box-shadow: 0 8px 18px -18px rgba(16, 33, 61, 0.32) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
+}
+
+.dashboard-container .export-btn:hover,
+.dashboard-container .export-report-btn:hover {
+  border-color: #c4d3e2 !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f2f7fb 100%) !important;
+  color: #10213d !important;
+  box-shadow: 0 12px 22px -18px rgba(16, 33, 61, 0.38) !important;
+  transform: translateY(-1px);
+}
+
+.dashboard-container .export-btn:focus,
+.dashboard-container .export-btn:focus-visible,
+.dashboard-container .export-report-btn:focus,
+.dashboard-container .export-report-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px var(--owner-control-focus) !important;
+}
+
+/* Shared segmented tabs across owner modules */
+.dashboard-container :is(
+  .tabs,
+  .stock-tabs,
+  .inventory-tabs,
+  .sp-tabs,
+  .report-tabs,
+  .return-toolbar-tabs,
+  .payment-mode-tabs,
+  .settings-hub-tabs,
+  .category-filters
+) {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  padding: 4px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #eef3f8 !important;
+  box-shadow: inset 0 0 0 1px rgba(219, 228, 239, 0.8) !important;
+  overflow-x: auto !important;
+  white-space: nowrap !important;
+}
+
+.dashboard-container :is(
+  .tabs,
+  .stock-tabs,
+  .inventory-tabs,
+  .sp-tabs,
+  .report-tabs,
+  .return-toolbar-tabs,
+  .payment-mode-tabs,
+  .settings-hub-tabs,
+  .category-filters
+)::-webkit-scrollbar {
+  height: 6px;
+}
+
+.dashboard-container :is(
+  .tabs,
+  .stock-tabs,
+  .inventory-tabs,
+  .sp-tabs,
+  .report-tabs,
+  .return-toolbar-tabs,
+  .payment-mode-tabs,
+  .settings-hub-tabs,
+  .category-filters
+)::-webkit-scrollbar-thumb {
+  background: #c4d2e2;
+  border-radius: 999px;
+}
+
+.dashboard-container :is(
+  .tabs,
+  .stock-tabs,
+  .inventory-tabs,
+  .sp-tabs,
+  .report-tabs,
+  .return-toolbar-tabs,
+  .payment-mode-tabs,
+  .settings-hub-tabs,
+  .category-filters
+) :is(
+  button,
+  .tab,
+  .tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .toolbar-tab-btn,
+  .payment-mode-tab,
+  .category-btn
+) {
+  flex: 0 0 auto !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 18px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: #526783 !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+  transform: none !important;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.dashboard-container :is(
+  .tabs,
+  .stock-tabs,
+  .inventory-tabs,
+  .sp-tabs,
+  .report-tabs,
+  .return-toolbar-tabs,
+  .payment-mode-tabs,
+  .settings-hub-tabs,
+  .category-filters
+) :is(
+  button,
+  .tab,
+  .tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .toolbar-tab-btn,
+  .payment-mode-tab,
+  .category-btn
+):hover {
+  border: 0 !important;
+  background: transparent !important;
+  color: #53657d !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.dashboard-container :is(
+  .tabs,
+  .stock-tabs,
+  .inventory-tabs,
+  .sp-tabs,
+  .report-tabs,
+  .return-toolbar-tabs,
+  .payment-mode-tabs,
+  .settings-hub-tabs,
+  .category-filters
+) :is(
+  button.active,
+  .tab.active,
+  .tab-btn.active,
+  .stock-tab.active,
+  .inventory-tab.active,
+  .sp-tab.active,
+  .toolbar-tab-btn.active,
+  .payment-mode-tab.active,
+  .category-btn.active,
+  button[aria-selected="true"]
+) {
+  border: 0 !important;
+  background: #ffffff !important;
+  color: #071b39 !important;
+  box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
+}
+
+.dashboard-container :is(
+  .tabs,
+  .stock-tabs,
+  .inventory-tabs,
+  .sp-tabs,
+  .report-tabs,
+  .return-toolbar-tabs,
+  .payment-mode-tabs,
+  .settings-hub-tabs,
+  .category-filters
+) :is(
+  button,
+  .tab,
+  .tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .toolbar-tab-btn,
+  .payment-mode-tab,
+  .category-btn
+):focus,
+.dashboard-container :is(
+  .tabs,
+  .stock-tabs,
+  .inventory-tabs,
+  .sp-tabs,
+  .report-tabs,
+  .return-toolbar-tabs,
+  .payment-mode-tabs,
+  .settings-hub-tabs,
+  .category-filters
+) :is(
+  button,
+  .tab,
+  .tab-btn,
+  .stock-tab,
+  .inventory-tab,
+  .sp-tab,
+  .toolbar-tab-btn,
+  .payment-mode-tab,
+  .category-btn
+):focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 4px rgba(41, 97, 154, 0.12) !important;
+}

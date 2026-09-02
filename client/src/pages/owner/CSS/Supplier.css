@@ -616,6 +616,50 @@
   background: linear-gradient(135deg, #3b82f6, #6366f1);
 }
 
+/* Purchase order details use the same structured header as the module's other dialogs. */
+.supplier-management-page .po-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.supplier-management-page .po-detail-header .sv-detail-header-left {
+  display: flex;
+  gap: 12px;
+}
+
+.supplier-management-page .po-detail-header .sv-detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.supplier-management-page .po-detail-header .modal-close-btn5 {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  border: 1px solid #d7e3f2;
+  border-radius: 10px !important;
+  background: #ffffff;
+  color: #64748b;
+}
+
+.supplier-management-page .po-detail-header .modal-close-btn5:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #10213d;
+}
+
+.supplier-management-page .po-detail-header .st-status-pill {
+  margin: 0;
+}
+
+.supplier-management-page .po-detail-modal .sv-detail-footer {
+  justify-content: flex-end;
+}
+
 /* ===================================
    RESPONSIVE
    ===================================*/
@@ -1602,6 +1646,13 @@
   display: flex;
   flex-direction: column;
   min-width: 180px;
+}
+
+/* The Create PO status field sits above the form footer, so its menu opens upward. */
+.po-modal-status-picker .filter-dropdown-menu.po-filter-dropdown {
+  top: auto;
+  bottom: calc(100% + 4px);
+  z-index: 1100;
 }
 
 .po-filter-picker .filter-dropdown-item {

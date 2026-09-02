@@ -35,6 +35,9 @@ const purchaseOrderSchema = new mongoose.Schema(
     expectedDelivery: {
       type: Date
     },
+    actualReceivedDate: {
+      type: Date
+    },
     status: {
       type: String,
       enum: ['Pending', 'Partial', 'Received', 'Cancelled'],

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { auditLogAPI } from '../services/api';
+import { auditLogAPI, productAPI } from '../services/api';
+import { notify } from '../services/notify';
 
 const STORAGE_KEY = 'owner.shared.readNotifications';
+const INVENTORY_ALERT_STORAGE_KEY = 'owner.shared.inventoryAlertState';
 
 const getRelativeTime = (dateValue) => {
   const date = new Date(dateValue);
@@ -125,8 +127,8 @@ const formatActivityTitle = (entry) => {
     sale: {
       create: 'Sale recorded',
       update: 'Sale updated',
-      return: 'Sale returned',
-      approve: 'Return approved'
+      return: 'Replacement processed',
+      approve: 'Replacement approved'
     },
     product: {
       create: 'Product added',
@@ -219,9 +221,65 @@ const getRouteFromEntry = (entry) => {
   return '/owner/sales/audit-log';
 };
 
+const getProductThreshold = (product) => Math.max(Number(product?.reorderLevel ?? product?.reorderPoint ?? 26), 26);
+
+const normalizeInventoryAlerts = (products = []) => {
+  const sorted = [...products]
+    .map((product) => {
+      const stock = Number(product?.stock ?? product?.quantity ?? 0);
+      const reorderLevel = getProductThreshold(product);
+      const name = String(product?.name || product?.productName || 'Unnamed product').trim();
+      const sku = String(product?.sku || product?.productId || product?._id || '').trim();
+      const severity = stock <= 0 ? 'critical' : (stock <= reorderLevel ? 'warning' : null);
+
+      return {
+        id: `inventory-${product?._id || sku || name}`,
+        productId: String(product?._id || '').trim(),
+        productName: name,
+        sku,
+        stock,
+        reorderLevel,
+        severity,
+        category: String(product?.category || 'Other').trim() || 'Other',
+        updatedAt: product?.updatedAt || product?.createdAt || new Date().toISOString()
+      };
+    })
+    .filter((item) => item.severity)
+    .sort((a, b) => {
+      if (a.severity !== b.severity) return a.severity === 'critical' ? -1 : 1;
+      return a.stock - b.stock;
+    });
+
+  return sorted;
+};
+
+const buildInventoryNotification = (alertItem) => {
+  const isOutOfStock = alertItem.severity === 'critical';
+  const route = `/owner/inventory/inventory-status?tab=${isOutOfStock ? 'Out%20of%20Stock' : 'Low%20Stock'}&sku=${encodeURIComponent(alertItem.sku || alertItem.productId)}&highlight=${encodeURIComponent(alertItem.productId || alertItem.sku || alertItem.productName)}`;
+
+  return {
+    id: alertItem.id,
+    type: isOutOfStock ? 'danger' : 'warning',
+    title: isOutOfStock ? 'Out of stock alert' : 'Low stock alert',
+    description: `${alertItem.productName} has ${alertItem.stock} ${alertItem.stock === 1 ? 'unit' : 'units'} left${isOutOfStock ? '' : ` (reorder at ${alertItem.reorderLevel})`}.`,
+    time: getRelativeTime(alertItem.updatedAt),
+    route,
+    unread: true,
+    meta: {
+      alertType: isOutOfStock ? 'out_of_stock' : 'low_stock',
+      productId: alertItem.productId,
+      sku: alertItem.sku,
+      stock: alertItem.stock,
+      reorderLevel: alertItem.reorderLevel,
+      category: alertItem.category
+    }
+  };
+};
+
 export const useOwnerNotifications = () => {
   const navigate = useNavigate();
   const [auditEntries, setAuditEntries] = useState([]);
+  const [inventoryAlerts, setInventoryAlerts] = useState([]);
   const [readIds, setReadIds] = useState(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -230,18 +288,53 @@ export const useOwnerNotifications = () => {
       return [];
     }
   });
+  const announcedAlertIdsRef = useRef(new Set());
 
   useEffect(() => {
     let active = true;
 
     const loadNotifications = async () => {
       try {
-        const response = await auditLogAPI.getEntries({ page: 1, limit: 10, days: 14 });
+        const [auditResponse, products] = await Promise.all([
+          auditLogAPI.getEntries({ page: 1, limit: 10, days: 14 }),
+          productAPI.getAll()
+        ]);
         if (!active) return;
-        setAuditEntries(response?.entries || []);
+        setAuditEntries(auditResponse?.entries || []);
+
+        const nextAlerts = normalizeInventoryAlerts(products).slice(0, 6);
+        setInventoryAlerts(nextAlerts);
+
+        let previousAlerts = {};
+        try {
+          previousAlerts = JSON.parse(localStorage.getItem(INVENTORY_ALERT_STORAGE_KEY) || '{}');
+        } catch {
+          previousAlerts = {};
+        }
+
+        const nextSnapshot = {};
+        nextAlerts.forEach((alert) => {
+          nextSnapshot[alert.id] = {
+            stock: alert.stock,
+            severity: alert.severity
+          };
+          const previous = previousAlerts[alert.id];
+          const becameAlert = !previous;
+          const gotWorse = previous && (previous.severity !== alert.severity || previous.stock !== alert.stock) && alert.stock <= previous.stock;
+          if ((becameAlert || gotWorse) && !announcedAlertIdsRef.current.has(alert.id)) {
+            notify.warning(
+              `${alert.productName} is ${alert.severity === 'critical' ? 'out of stock' : `running low at ${alert.stock} left`}.`,
+              { autoClose: 3600 }
+            );
+            announcedAlertIdsRef.current.add(alert.id);
+          }
+        });
+
+        localStorage.setItem(INVENTORY_ALERT_STORAGE_KEY, JSON.stringify(nextSnapshot));
       } catch {
         if (!active) return;
         setAuditEntries([]);
+        setInventoryAlerts([]);
       }
     };
 
@@ -262,8 +355,14 @@ export const useOwnerNotifications = () => {
       (entry) => String(entry?.entity || '').toLowerCase() !== 'security'
     );
     const sourceEntries = businessEntries.length ? businessEntries : auditEntries;
-
-    return sourceEntries.slice(0, 6).map((entry, index) => {
+    const inventoryNotificationItems = inventoryAlerts.map((alert) => {
+      const notification = buildInventoryNotification(alert);
+      return {
+        ...notification,
+        unread: !readIds.includes(notification.id)
+      };
+    });
+    const auditNotificationItems = sourceEntries.map((entry, index) => {
       const id = entry.id || `${entry.entity}-${entry.action}-${entry.timestamp || index}`;
       return {
         id,
@@ -275,7 +374,9 @@ export const useOwnerNotifications = () => {
         unread: !readIds.includes(id)
       };
     });
-  }, [auditEntries, readIds]);
+
+    return [...inventoryNotificationItems, ...auditNotificationItems].slice(0, 6);
+  }, [auditEntries, inventoryAlerts, readIds]);
 
   const unreadCount = notifications.filter((item) => item.unread).length;
 
@@ -296,7 +397,7 @@ export const useOwnerNotifications = () => {
   const handleViewAllNotifications = (onAfterNavigate) => {
     markAsRead(notifications.map((item) => item.id));
     if (typeof onAfterNavigate === 'function') onAfterNavigate();
-    navigate('/owner/sales/audit-log');
+    navigate('/owner/settings?tab=activity');
   };
 
   return {

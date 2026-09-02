@@ -1134,7 +1134,7 @@ const InventoryReports = ({ setHeaderActions }) => {
               <div className="ir-status-kpi-icon"><RefreshCw size={24} /></div>
             </div>
             <strong>{itemReplacedCount.toLocaleString()}</strong>
-            <p>Returned / Replaced items</p>
+            <p>Replaced items</p>
           </div>
         </div>
 

@@ -67,6 +67,7 @@ const createPurchaseOrder = async (req, res, next) => {
       itemDetails: itemDetails || [],
       total,
       expectedDelivery: expectedDelivery ? new Date(expectedDelivery) : undefined,
+      actualReceivedDate: status === 'Received' ? new Date() : undefined,
       status: status || 'Pending'
     });
     await purchaseOrder.save();
@@ -93,7 +94,7 @@ const updatePurchaseOrder = async (req, res, next) => {
     if (!userId) {
       return res.status(401).json({ message: 'Invalid user token' });
     }
-    const updates = req.body || {};
+    const updates = { ...(req.body || {}) };
     if (updates.expectedDelivery !== undefined) {
       const parsedExpectedDelivery = new Date(updates.expectedDelivery);
       if (Number.isNaN(parsedExpectedDelivery.getTime())) {
@@ -102,6 +103,17 @@ const updatePurchaseOrder = async (req, res, next) => {
       parsedExpectedDelivery.setHours(0, 0, 0, 0);
       if (parsedExpectedDelivery < getStartOfToday()) {
         return res.status(400).json({ message: 'Expected delivery date cannot be earlier than today' });
+      }
+    }
+    if (updates.status === 'Received') {
+      const existingPurchaseOrder = await PurchaseOrder.findOne({ _id: req.params.id, userId })
+        .select('actualReceivedDate')
+        .lean();
+      if (!existingPurchaseOrder) {
+        return res.status(404).json({ message: 'Purchase order not found' });
+      }
+      if (!existingPurchaseOrder.actualReceivedDate) {
+        updates.actualReceivedDate = new Date();
       }
     }
     const purchaseOrder = await PurchaseOrder.findOneAndUpdate(

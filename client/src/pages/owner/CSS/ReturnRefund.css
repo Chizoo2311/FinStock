@@ -1890,6 +1890,12 @@
   box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
 }
 
+.return-refund-container :is(.toolbar-tab-btn, .tab-btn):focus,
+.return-refund-container :is(.toolbar-tab-btn, .tab-btn):focus-visible,
+.return-refund-container :is(.toolbar-tab-btn, .tab-btn):active {
+  outline: none !important;
+}
+
 /* Item Replacements header actions should be oblong like other modules */
 .main-content:has(.return-refund-container) :is(.sales-header-action, .sales-header-filter),
 .main-content:has(.return-refund-container) :is(.sales-header-action, .sales-header-filter):is(:hover, :focus, :focus-visible, :active) {

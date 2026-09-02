@@ -860,7 +860,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
             </div>
           </div>
 
-          {/* Returns Table */}
+          {/* Replacement table */}
           <div className="returns-table-v2-wrapper-v2">
             <table className="returns-table-v2">
               <thead>
@@ -1304,7 +1304,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
               {isApprovedReplacement && (
                 <div className="um-form-group">
-                  <label className="um-form-label">Returned Item Disposition</label>
+                  <label className="um-form-label">Item Disposition</label>
                   <select
                     className="um-form-input"
                     value={returnedItemDisposition}
@@ -1314,8 +1314,8 @@ const ItemReplacement = ({ setHeaderActions }) => {
                     <option value="Defective">Defective</option>
                     <option value="Damaged">Damaged</option>
                     <option value="Non-Sellable">Non-Sellable</option>
-                    <option value="For Supplier Return">For Supplier Return</option>
-                    <option value="Sellable / Returned to Stock">Sellable / Returned to Stock</option>
+                    <option value="For Supplier Return">For Supplier Review</option>
+                    <option value="Sellable / Returned to Stock">Sellable / Restock</option>
                   </select>
                 </div>
               )}

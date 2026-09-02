@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
   Search, 
   ChevronDown,
@@ -22,14 +22,20 @@ import {
   Info,
   Upload,
   Repeat,
+  Siren,
+  ExternalLink,
+  ShoppingCart,
 } from 'lucide-react';
 import '../CSS/InventoryStatus.css';
 import { productAPI, salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 
 const InventoryStatus = ({ setHeaderActions }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [replacementHistory, setReplacementHistory] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -37,6 +43,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [highlightKey, setHighlightKey] = useState('');
 
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -121,6 +128,23 @@ const InventoryStatus = ({ setHeaderActions }) => {
     fetchInventoryStatus();
   }, [fetchInventoryStatus]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const requestedTab = params.get('tab');
+    const requestedSku = params.get('sku');
+    const requestedHighlight = params.get('highlight');
+
+    if (requestedTab) {
+      setActiveTab(requestedTab);
+    }
+    if (requestedSku) {
+      setSearchQuery(requestedSku);
+    }
+    if (requestedHighlight) {
+      setHighlightKey(requestedHighlight);
+    }
+  }, [location.search]);
+
   const formatHistoryDate = (value) => {
     const parsed = value ? new Date(value) : null;
     if (!parsed || Number.isNaN(parsed.getTime())) return 'N/A';
@@ -133,16 +157,16 @@ const InventoryStatus = ({ setHeaderActions }) => {
     });
   };
 
-  const getStockStatus = (quantity, reorderPoint = 26, maxLevel = 1000) => {
+  const getStockStatus = (quantity, reorderPoint = 26) => {
     if (quantity === 0) return 'Out of Stock';
     if (quantity <= reorderPoint) return 'Low Stock';
     return 'In Stock';
   };
 
   const getCondition = (product) => {
-    if (product.condition) return product.condition;
+    if (product.condition) return product.condition === 'Returned' ? 'Replaced' : product.condition;
     if (product.status === 'damaged') return 'Damaged';
-    if (product.status === 'returned') return 'Returned';
+    if (product.status === 'returned') return 'Replaced';
     return 'New';
   };
 
@@ -157,6 +181,17 @@ const InventoryStatus = ({ setHeaderActions }) => {
     outOfStock: products.filter((p) => getStockStatus(p.quantity, p.reorderPoint) === 'Out of Stock').length,
     itemReplacements: replacementHistory.length,
   };
+
+  const criticalAlerts = useMemo(() => (
+    products
+      .map((product) => ({
+        ...product,
+        derivedStatus: getStockStatus(product.quantity, product.reorderPoint)
+      }))
+      .filter((product) => product.derivedStatus !== 'In Stock')
+      .sort((a, b) => a.quantity - b.quantity)
+  ), [products]);
+  const spotlightAlerts = criticalAlerts.slice(0, 3);
 
   const getFilteredProducts = () => {
     let filtered = products;
@@ -222,7 +257,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
         entry.returnReason || ''
       ]);
       csvContent = [
-        ['Date', 'Original SKU', 'Original Product', 'Category', 'Replacement Qty', 'Replacement Value', 'Status', 'Customer', 'Return Reason'],
+        ['Date', 'Original SKU', 'Original Product', 'Category', 'Replacement Qty', 'Replacement Value', 'Status', 'Customer', 'Replacement Reason'],
         ...rows
       ]
         .map((row) => row.map(escapeCsvValue).join(','))
@@ -303,11 +338,30 @@ const InventoryStatus = ({ setHeaderActions }) => {
     switch (condition) {
       case 'Damaged':
         return 'condition-damaged';
-      case 'Returned':
-        return 'condition-returned';
+      case 'Replaced':
+        return 'condition-replaced';
       default:
         return 'condition-new';
     }
+  };
+
+  const buildAlertLink = (product, tab) => `/owner/inventory/inventory-status?tab=${encodeURIComponent(tab)}&sku=${encodeURIComponent(product.productId || product._id || '')}&highlight=${encodeURIComponent(product._id || product.productId || product.productName || '')}`;
+
+  const handleAlertNavigate = (product) => {
+    const nextTab = getStockStatus(product.quantity, product.reorderPoint) === 'Out of Stock' ? 'Out of Stock' : 'Low Stock';
+    navigate(buildAlertLink(product, nextTab));
+  };
+
+  const handleCreatePurchaseOrder = (product, quantity) => {
+    navigate('/owner/inventory/supply-procurement', {
+      state: {
+        createPurchaseOrder: {
+          requestKey: `${product._id || product.productId}-${Date.now()}`,
+          productId: product._id,
+          quantity
+        }
+      }
+    });
   };
 
   // View Product Handler
@@ -497,6 +551,66 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
   return (
     <div className="inventory-status-container">
+      {!isReplacementTab && criticalAlerts.length > 0 && (
+        <section className="inventory-alert-spotlight" aria-labelledby="inventory-alert-spotlight-title">
+          <div className="inventory-alert-spotlight-header">
+            <div>
+              <span className="inventory-alert-kicker">Live inventory watch</span>
+              <h2 id="inventory-alert-spotlight-title">Products needing attention right now</h2>
+              <p>Showing the three most urgent items. Need to recover is the shortfall to the reorder level.</p>
+            </div>
+            <div className="inventory-alert-pulse">
+              <Siren size={18} />
+              <span>{criticalAlerts.length} active</span>
+            </div>
+          </div>
+
+          <div className="inventory-alert-grid">
+            {spotlightAlerts.map((product) => {
+              const status = getStockStatus(product.quantity, product.reorderPoint);
+              const isOut = status === 'Out of Stock';
+              const variance = Math.max(0, Number(product.reorderPoint || 0) - Number(product.quantity || 0));
+              const isHighlighted = highlightKey && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey));
+
+              return (
+                <article
+                  key={product._id || product.productId}
+                  className={`inventory-alert-card ${isOut ? 'danger' : 'warning'} ${isHighlighted ? 'highlighted' : ''}`}
+                >
+                  <div className="inventory-alert-card-top">
+                    <span className={`status-badge ${getStatusBadgeClass(status)}`}>{status}</span>
+                  </div>
+                  <strong>{product.productName}</strong>
+                  <span className="inventory-alert-sku">{product.productId || 'N/A'}</span>
+                  <div className="inventory-alert-metrics">
+                    <div>
+                      <small>On hand</small>
+                      <b>{product.quantity} {product.unit || 'pcs'}</b>
+                    </div>
+                    <div>
+                      <small>Reorder level</small>
+                      <b>{product.reorderPoint} {product.unit || 'pcs'}</b>
+                    </div>
+                    <div>
+                      <small>Need to recover</small>
+                      <b>{variance} {product.unit || 'pcs'}</b>
+                    </div>
+                  </div>
+                  <div className="inventory-alert-actions">
+                    <button type="button" className="inventory-alert-action secondary" onClick={() => handleAlertNavigate(product)}>
+                      Open alert <ExternalLink size={14} />
+                    </button>
+                    <button type="button" className="inventory-alert-action primary" onClick={() => handleCreatePurchaseOrder(product, variance)}>
+                      <ShoppingCart size={14} /> Create PO
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Success Message */}
       {successMessage && (
         <div className="success-message-banner">
@@ -723,9 +837,10 @@ const InventoryStatus = ({ setHeaderActions }) => {
               ) : (
                 filteredProducts.map((product, index) => {
                   const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
+                  const rowHighlighted = highlightKey && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey));
 
                   return (
-                    <tr key={product._id || index}>
+                    <tr key={product._id || index} className={rowHighlighted ? 'inventory-alert-row-highlight' : ''}>
                       <td className="is-product-col">
                         <div className="is-product-cell">
                           <span className="product-name">{product.productName}</span>
@@ -889,8 +1004,9 @@ const InventoryStatus = ({ setHeaderActions }) => {
           ) : (
             filteredProducts.map((product, index) => {
               const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
+              const cardHighlighted = highlightKey && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey));
               return (
-                <div key={product._id || index} className="mobile-inventory-card">
+                <div key={product._id || index} className={`mobile-inventory-card ${cardHighlighted ? 'inventory-alert-row-highlight' : ''}`}>
                   <div className="mobile-card-header">
                     <span className="mobile-card-sku">{product.productId}</span>
                     <span className={`status-badge ${getStatusBadgeClass(status)}`}>{status}</span>

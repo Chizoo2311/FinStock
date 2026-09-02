@@ -2973,36 +2973,41 @@ input:checked + .slider:before {
 }
 
 .settings-container .settings-hub-tabs {
-  align-items: flex-end !important;
-  width: 100% !important;
-  margin: 0 0 28px !important;
-  padding: 12px 36px 0 !important;
-  gap: 34px !important;
-  border-bottom: 1px solid #d3dce8 !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  margin: 0 32px 28px !important;
+  padding: 4px !important;
+  gap: 3px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #eef3f8 !important;
+  box-shadow: inset 0 0 0 1px rgba(219, 228, 239, 0.8) !important;
   overflow-x: auto !important;
+  white-space: nowrap !important;
 }
 
 .settings-container .settings-hub-tabs button {
   position: relative !important;
-  min-height: 44px !important;
-  padding: 0 2px 16px !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 18px !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 9px !important;
   border: 0 !important;
-  border-bottom: 2px solid transparent !important;
-  border-radius: 0 !important;
+  border-radius: 999px !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: #6a788b !important;
-  font-size: 15px !important;
-  font-weight: 600 !important;
-  line-height: 1.2 !important;
+  color: #53657d !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
   letter-spacing: 0 !important;
   white-space: nowrap !important;
+  transform: none !important;
 }
 
 .settings-container .settings-hub-tabs button::before,
@@ -3013,38 +3018,39 @@ input:checked + .slider:before {
 
 .settings-container .settings-hub-tabs button:hover {
   background: transparent !important;
-  border-radius: 0 !important;
-  color: #0a2342 !important;
+  border-radius: 999px !important;
+  color: #53657d !important;
   box-shadow: none !important;
   transform: none !important;
 }
 
-.settings-container .settings-hub-tabs button.active {
-  border-bottom-color: #f5bd16 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  color: #0a2342 !important;
-  box-shadow: none !important;
+.settings-container .settings-hub-tabs button.active,
+.settings-container .settings-hub-tabs button.active:is(:hover, :focus, :focus-visible, :active) {
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  color: #071b39 !important;
+  box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
 }
 
 .settings-container .settings-hub-tabs button:focus,
 .settings-container .settings-hub-tabs button:focus-visible,
 .settings-container .settings-hub-tabs button:active {
-  border-radius: 0 !important;
+  border-radius: 999px !important;
   background: transparent !important;
   box-shadow: none !important;
   outline: none !important;
 }
 
 .settings-container .settings-hub-tabs button svg {
-  width: 17px !important;
-  height: 17px !important;
-  color: #9aa7b7 !important;
+  width: 16px !important;
+  height: 16px !important;
+  color: #53657d !important;
   stroke-width: 2 !important;
 }
 
 .settings-container .settings-hub-tabs button.active svg {
-  color: #f5bd16 !important;
+  color: #071b39 !important;
 }
 
 /* Product Catalog-sized Settings search fields */
@@ -3077,11 +3083,307 @@ input:checked + .slider:before {
 
 @media (max-width: 760px) {
   .settings-container .settings-hub-tabs {
-    padding: 10px 20px 0 !important;
-    gap: 22px !important;
+    padding: 4px !important;
+    gap: 3px !important;
   }
 
   .settings-container .settings-hub-tabs button {
     font-size: 14px !important;
+  }
+}
+
+/* Final System Activity differentiation */
+.settings-container .settings-activity-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.settings-container .settings-activity-main small {
+  display: block;
+  max-width: 100%;
+  color: #6f7f94;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-container .settings-activity-pill,
+.settings-container .settings-module-pill {
+  gap: 7px;
+}
+
+.settings-container .settings-module-pill.module-system {
+  border-color: #cbd7e4;
+  background: #f1f5f8;
+  color: #536783;
+}
+
+.settings-container .settings-activity-panel .settings-hub-table tbody tr:hover {
+  background: #f9fbfd;
+}
+
+/* Final System Activity polish */
+.settings-container .settings-hub-tabs {
+  width: fit-content !important;
+  margin: 0 32px 28px !important;
+  padding: 4px !important;
+  gap: 3px !important;
+}
+
+.settings-container .settings-hub-tabs button {
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 18px !important;
+}
+
+.settings-container .settings-hub {
+  --activity-radius: 18px;
+}
+
+.settings-container .settings-hub-body {
+  padding: 0 32px;
+}
+
+.settings-container .settings-hub-panel,
+.settings-container .settings-filter-panel,
+.settings-container .settings-table-panel,
+.settings-container .settings-restricted-state {
+  border-radius: var(--activity-radius) !important;
+  box-shadow: 0 8px 24px rgba(20, 44, 76, 0.06) !important;
+}
+
+.settings-container .settings-activity-panel {
+  overflow: hidden !important;
+  border-radius: var(--activity-radius) !important;
+  background: #ffffff !important;
+}
+
+.settings-container .settings-activity-toolbar {
+  padding: 16px 22px !important;
+  border-bottom: 1px solid #dfe7ef !important;
+  background: #ffffff !important;
+}
+
+.settings-container .settings-activity-heading h3 {
+  font-size: 17px !important;
+}
+
+.settings-container .settings-activity-heading span {
+  min-width: 40px !important;
+  height: 28px !important;
+  padding: 0 12px !important;
+}
+
+.settings-container .settings-activity-filters {
+  gap: 10px !important;
+}
+
+.settings-container .settings-activity-filters .settings-search-control {
+  flex: 1 1 260px !important;
+  min-width: 220px !important;
+  max-width: 300px !important;
+}
+
+.settings-container .settings-activity-filters .settings-activity-dropdown {
+  width: 170px !important;
+  min-width: 170px !important;
+  flex: 0 0 170px !important;
+}
+
+.settings-container .settings-activity-dropdown-trigger,
+.settings-container .settings-activity-filters .settings-hub-secondary-btn,
+.settings-container .settings-search-control input {
+  height: 44px !important;
+  min-height: 44px !important;
+  border-radius: 999px !important;
+}
+
+.settings-container .settings-hub-field input,
+.settings-container .settings-filter-panel input,
+.settings-container .settings-filter-panel select,
+.settings-container .settings-activity-filters input,
+.settings-container .settings-search-control input,
+.settings-container .settings-activity-dropdown-trigger,
+.settings-container .settings-hub-primary-btn,
+.settings-container .settings-hub-secondary-btn,
+.settings-container .settings-hub-danger-btn,
+.settings-container .settings-restore-btn,
+.settings-container .settings-password-toggle,
+.settings-container .settings-status-pill {
+  border-radius: 999px !important;
+}
+
+.settings-container .settings-table-scroll {
+  border-radius: 0 0 var(--activity-radius) var(--activity-radius);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.settings-container .settings-hub-table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: collapse;
+}
+
+.settings-container .settings-hub-table thead th {
+  background: #f3f7fb;
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+
+.settings-container .settings-hub-table th,
+.settings-container .settings-hub-table td {
+  padding: 14px 18px !important;
+  vertical-align: middle !important;
+}
+
+.settings-container .settings-hub-table th {
+  text-align: center !important;
+  justify-content: center;
+}
+
+.settings-container .settings-hub-table td:last-child,
+.settings-container .settings-hub-table th:last-child {
+  text-align: center !important;
+}
+
+.settings-container .settings-activity-date {
+  width: auto;
+}
+
+.settings-container .settings-activity-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-container .settings-activity-record {
+  color: #10213d;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settings-container .settings-activity-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.settings-container .settings-activity-user > div {
+  min-width: 0;
+}
+
+.settings-container .settings-activity-user strong,
+.settings-container .settings-activity-user small,
+.settings-container .settings-activity-main small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-container .settings-hub-table td {
+  text-align: left;
+}
+
+.settings-container .settings-module-pill {
+  border-width: 1px !important;
+  font-weight: 600 !important;
+}
+
+.settings-container .settings-module-pill.module-auth,
+.settings-container .settings-module-pill.module-security {
+  border-color: #b9c9dc;
+  background: #eef3f8;
+  color: #48617c;
+}
+
+.settings-container .settings-module-pill.module-user {
+  border-color: #cbbcf0;
+  background: #f4efff;
+  color: #7047b7;
+}
+
+.settings-container .settings-module-pill.module-product,
+.settings-container .settings-module-pill.module-productcategory {
+  border-color: #b8d6f3;
+  background: #edf6ff;
+  color: #246fb8;
+}
+
+.settings-container .settings-module-pill.module-stockmovement {
+  border-color: #f0d397;
+  background: #fff7e6;
+  color: #9b6508;
+}
+
+.settings-container .settings-module-pill.module-sale {
+  border-color: #a9dec0;
+  background: #ecf9f1;
+  color: #0b8a4f;
+}
+
+.settings-container .settings-module-pill.module-cashbalance,
+.settings-container .settings-module-pill.module-cashadjustment {
+  border-color: #9fd8d1;
+  background: #eaf9f6;
+  color: #0a7c74;
+}
+
+.settings-container .settings-module-pill.module-settings {
+  border-color: #f1bcc4;
+  background: #fff0f3;
+  color: #c53d55;
+}
+
+.settings-container .settings-module-pill.module-supplier,
+.settings-container .settings-module-pill.module-purchaseorder,
+.settings-container .settings-module-pill.module-receiving {
+  border-color: #d9c1eb;
+  background: #f8f0ff;
+  color: #7a429f;
+}
+
+.settings-container .settings-activity-pill.neutral {
+  background: #edf2f6;
+  color: #5f7289;
+}
+
+.settings-container .settings-activity-pill.info {
+  background: #eaf3ff;
+  color: #2b70b7;
+}
+
+.settings-container .settings-activity-pill.success {
+  background: #eaf8ef;
+  color: #0c874d;
+}
+
+.settings-container .settings-activity-pill.warning {
+  background: #fff4df;
+  color: #986107;
+}
+
+.settings-container .settings-activity-pill.danger {
+  background: #ffecee;
+  color: #cc4054;
+}
+
+@media (max-width: 760px) {
+  .settings-container .settings-hub-tabs {
+    width: fit-content !important;
+    max-width: calc(100% - 32px) !important;
+    margin: 0 16px 22px !important;
+    gap: 3px !important;
+  }
+
+  .settings-container .settings-hub-body {
+    padding: 0 16px;
   }
 }

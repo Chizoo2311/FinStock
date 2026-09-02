@@ -43,6 +43,11 @@ button {
   cursor: pointer;
   transition: border-color 0.25s;
 }
+
+/* Keep category selection cards independent from the shared action-button shape. */
+button:not(.category-card) {
+  border-radius: 999px !important;
+}
 button:hover {
   border-color: #1e3a5f;
 }

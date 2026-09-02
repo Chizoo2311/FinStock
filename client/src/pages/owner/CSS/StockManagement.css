@@ -2935,7 +2935,7 @@ input[type='number'] {
   min-height: 40px;
   padding: 8px 14px;
   border: 1px solid #dbe3ef;
-  border-radius: 22px;
+  border-radius: 22px !important;
   background: #f8fbff;
   color: #17233a;
   font-size: 14px;
@@ -2965,13 +2965,51 @@ input[type='number'] {
   min-height: 74px;
   box-sizing: border-box;
   padding: 14px 18px 18px !important;
-  border-radius: 18px;
+  border-radius: 22px !important;
   line-height: 1.45;
   resize: vertical;
 }
 
+.stock-management-container .sm-action-modal .stock-product-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+}
+
+.stock-management-container .sm-action-modal .stock-product-search input {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 18px;
+  background: #f8fbff;
+  color: #17233a;
+  font: inherit;
+}
+
+.stock-management-container .sm-action-modal .stock-product-search input:focus {
+  outline: none;
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+}
+
+.stock-management-container .sm-action-modal .stock-product-empty {
+  margin: 0;
+  padding: 14px;
+  color: #74839a;
+  font-size: 13px;
+  text-align: center;
+}
+
 .stock-management-container .sm-action-modal .stock-form-textarea {
-  margin-bottom: 8px;
+  margin-bottom: 18px;
 }
 
 .stock-management-container .sm-action-modal .stock-qty-hint,
@@ -3099,7 +3137,7 @@ input[type='number'] {
 }
 
 .stock-management-container .sm-view-modal {
-  height: min(820px, calc(100vh - 32px)) !important;
+  height: auto !important;
   max-height: calc(100vh - 32px) !important;
   display: flex !important;
   flex-direction: column !important;
@@ -3107,12 +3145,12 @@ input[type='number'] {
 }
 
 .stock-management-container .sm-view-modal .sm-view-body {
-  flex: 1 1 auto !important;
+  flex: 0 1 auto !important;
   min-height: 0 !important;
   max-height: none !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
-  padding-bottom: 32px !important;
+  padding-bottom: 24px !important;
 }
 
 .stock-management-container .sm-view-modal .sa-modal-footer {
@@ -3221,7 +3259,7 @@ input[type='number'] {
 .stock-management-container .stock-tabs {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 6px !important;
+  gap: 3px !important;
   flex: 0 0 auto !important;
   width: fit-content !important;
   min-width: 0 !important;
@@ -3229,8 +3267,8 @@ input[type='number'] {
   padding: 4px !important;
   border: 0 !important;
   border-radius: 999px !important;
-  background: #f3f6fa !important;
-  box-shadow: none !important;
+  background: #eef3f8 !important;
+  box-shadow: inset 0 0 0 1px rgba(219, 228, 239, 0.8) !important;
   overflow-x: auto !important;
   white-space: nowrap !important;
 }
@@ -3260,8 +3298,8 @@ input[type='number'] {
 }
 
 .stock-management-container .stock-tab:hover {
-  background: rgba(255, 255, 255, 0.58) !important;
-  color: #10213d !important;
+  background: transparent !important;
+  color: #53657d !important;
 }
 
 .stock-management-container .stock-tab.active,
@@ -3269,6 +3307,12 @@ input[type='number'] {
   background: #ffffff !important;
   color: #071b39 !important;
   box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
+}
+
+.stock-management-container .stock-tab:focus,
+.stock-management-container .stock-tab:focus-visible,
+.stock-management-container .stock-tab:active {
+  outline: none !important;
 }
 
 /* Final shape override: keep Stock Movement actions oblong like the other modules */
@@ -3435,6 +3479,11 @@ input[type='number'] {
   font-size: 13px;
   font-weight: 400;
   letter-spacing: 0;
+}
+
+/* Override the shared owner pill style so modal notes match the form fields. */
+#root .stock-management-container .sm-action-modal textarea.sa-form-textarea {
+  border-radius: 22px !important;
 }
 
 .stock-management-container :is(.product-name, .stock-table td strong, .vd-title, .modal-title) {

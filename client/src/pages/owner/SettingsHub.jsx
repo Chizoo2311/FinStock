@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Archive,
+  ArrowRightLeft,
   Building2,
   CalendarDays,
+  CircleDollarSign,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -12,8 +14,10 @@ import {
   Image as ImageIcon,
   Info,
   KeyRound,
+  LogIn,
   Lock,
   Mail,
+  Package,
   Pencil,
   Phone,
   RotateCcw,
@@ -22,12 +26,15 @@ import {
   ShieldCheck,
   Store,
   Trash2,
+  Truck,
   Upload,
   UserRound,
+  UserPlus,
   X
 } from 'lucide-react';
 import { auditLogAPI, authAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
 import { confirmAction, notify } from '../../services/notify';
+import { useLocation } from 'react-router-dom';
 
 const SETTINGS_TABS = [
   { id: 'company', label: 'Company Information', hint: 'Business details', icon: Building2, permission: 'settingsCompanyInformation' },
@@ -99,11 +106,12 @@ const getActivitySummary = (entry) => {
   if (details && typeof details === 'object') {
     const record = details.product || details.user || details.sale || details.category;
     const name = record?.name || record?.fullName || record?.sku;
-    if (name) return `${startCase(entry.action)} ${name}`;
-    if (details.detail) return startCase(details.detail);
+    const normalizedAction = String(entry?.action || '').toLowerCase() === 'return' ? 'replacement' : String(entry?.action || '');
+    if (name) return `${startCase(normalizedAction)} ${name}`;
+    if (details.detail) return startCase(String(details.detail).replace(/return/gi, 'replacement'));
   }
-  if (typeof details === 'string' && details.trim()) return details;
-  return `${startCase(entry?.action)} ${startCase(entry?.entity)}`.trim();
+  if (typeof details === 'string' && details.trim()) return details.replace(/return/gi, 'replacement');
+  return `${startCase(String(entry?.action || '').replace(/return/gi, 'replacement'))} ${startCase(entry?.entity)}`.trim();
 };
 
 const ACTIVITY_MODULE_LABELS = {
@@ -144,6 +152,34 @@ const getActivityTone = (entry) => {
   return 'neutral';
 };
 const getActivityInitials = (entry) => String(entry?.actor || entry?.actorId || 'U').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+const getActivityDetailKey = (entry) => String(parseDetails(entry?.details)?.detail || '').toLowerCase();
+const getActivityLabel = (entry) => {
+  const detailKey = getActivityDetailKey(entry);
+  if (detailKey) return startCase(detailKey.replace(/return/gi, 'replacement'));
+  return startCase(String(entry?.action || 'activity').replace(/return/gi, 'replacement'));
+};
+const getActivityIcon = (entry) => {
+  const key = `${String(entry?.entity || '').toLowerCase()} ${String(entry?.action || '').toLowerCase()} ${getActivityDetailKey(entry)}`;
+  if (/login|logout|auth|otp|password/.test(key)) return LogIn;
+  if (/sale|cash|payment/.test(key)) return CircleDollarSign;
+  if (/stock|inventory|product/.test(key)) return Package;
+  if (/supplier|purchase_order|receiving|procurement/.test(key)) return Truck;
+  if (/return|replacement/.test(key)) return ArrowRightLeft;
+  if (/user|register|invite/.test(key)) return UserPlus;
+  if (/settings|branding|company/.test(key)) return Store;
+  return Activity;
+};
+const getModuleIcon = (entry) => {
+  const key = String(entry?.entity || '').toLowerCase();
+  if (key === 'auth' || key === 'security') return ShieldCheck;
+  if (key === 'sale' || key === 'cashbalance' || key === 'cashadjustment') return CircleDollarSign;
+  if (key === 'product' || key === 'productcategory' || key === 'stockmovement') return Package;
+  if (key === 'supplier' || key === 'purchaseorder' || key === 'receiving') return Truck;
+  if (key === 'user') return UserRound;
+  if (key === 'settings') return Building2;
+  return Activity;
+};
+const getModuleSlug = (entry) => String(entry?.entity || '').toLowerCase() || 'system';
 
 const SectionHeading = ({ icon, title, description, action }) => (
   <div className="settings-module-heading">
@@ -227,6 +263,7 @@ const SettingsHub = ({
   onSaveCompany,
   onSaveBranding
 }) => {
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState('company');
   const [profile, setProfile] = useState(storedUser || {});
   const [profileName, setProfileName] = useState(storedUser?.fullName || storedUser?.name || '');
@@ -264,6 +301,14 @@ const SettingsHub = ({
   const canRestoreProducts = isOwner || Boolean(userPermissions.productCatalog);
   const canRestoreUsers = isOwner || Boolean(userPermissions.userManagement);
   const canRestoreSuppliers = isOwner || Boolean(userPermissions.supplyProcurement);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const requestedTab = params.get('tab');
+    if (requestedTab && accessibleSettingsTabs.some((tab) => tab.id === requestedTab)) {
+      setActiveTab(requestedTab);
+    }
+  }, [location.search, accessibleSettingsTabs]);
 
   useEffect(() => {
     let mounted = true;
@@ -733,13 +778,22 @@ const SettingsHub = ({
               <tbody>
                 {activityEntries.map((entry) => {
                   const timestamp = formatActivityTimestamp(entry.timestamp);
+                  const ActivityChipIcon = getActivityIcon(entry);
+                  const ModuleIcon = getModuleIcon(entry);
+                  const activityLabel = getActivityLabel(entry);
+                  const moduleLabel = getActivityModule(entry);
 
                   return (
                     <tr key={entry.id}>
                       <td className="settings-activity-date"><strong>{timestamp.date}</strong><small>{timestamp.time}</small></td>
                       <td><div className="settings-activity-user"><span>{getActivityInitials(entry)}</span><div><strong>{entry.actor || entry.actorId || 'Unknown user'}</strong>{entry.actorId && entry.actorId !== entry.actor && <small>{entry.actorId}</small>}</div></div></td>
-                      <td><span className={`settings-activity-pill ${getActivityTone(entry)}`}>{getActivitySummary(entry)}</span></td>
-                      <td><span className={`settings-module-pill module-${String(entry.entity || '').toLowerCase()}`}>{getActivityModule(entry)}</span></td>
+                      <td>
+                        <div className="settings-activity-main">
+                          <span className={`settings-activity-pill ${getActivityTone(entry)}`}><ActivityChipIcon size={13} />{activityLabel}</span>
+                          <small>{getActivitySummary(entry)}</small>
+                        </div>
+                      </td>
+                      <td><span className={`settings-module-pill module-${getModuleSlug(entry)}`}><ModuleIcon size={13} />{moduleLabel}</span></td>
                       <td className="settings-activity-record">{getActivityRecord(entry)}</td>
                       <td><button type="button" className="settings-icon-action settings-activity-view-btn" onClick={() => setSelectedActivity(entry)} title="View activity details" aria-label="View activity details"><Eye size={18} strokeWidth={1.6} /></button></td>
                     </tr>

@@ -12,7 +12,6 @@ import {
   X,
   ChevronDown,
   Calendar,
-  Copy,
   Eye,
   AlertCircle,
   Check,
@@ -34,8 +33,9 @@ import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '..
 // Make sure to import your CSS file with the correct path
 // import '../CSS/StockManagement.css';
 
-const STOCK_OUT_REASON_OPTIONS = ['Sale', 'Return', 'Damage', 'Transfer', 'Expired', 'Other'];
+const STOCK_OUT_REASON_OPTIONS = ['Sale', 'Damage', 'Transfer', 'Expired', 'Other'];
 const STOCK_OUT_OTHER_REASON_MAX_LENGTH = 120;
+const STOCK_HISTORY_PAGE_SIZE = 10;
 
 const formatPerformerName = (movement) => {
   const value = movement?.performedByName
@@ -71,13 +71,16 @@ const StockManagement = ({ setHeaderActions }) => {
   const [showSISupplierDD, setShowSISupplierDD] = useState(false);
   const [showSOProductDD, setShowSOProductDD] = useState(false);
   const [showSOReasonDD, setShowSOReasonDD] = useState(false);
+  const [adjustmentProductQuery, setAdjustmentProductQuery] = useState('');
+  const [stockInProductQuery, setStockInProductQuery] = useState('');
+  const [stockOutProductQuery, setStockOutProductQuery] = useState('');
   const dropdownRef = useRef(null);
-  const [copySuccess, setCopySuccess] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [filterDateRange, setFilterDateRange] = useState('all');
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
+  const [visibleMovementCount, setVisibleMovementCount] = useState(STOCK_HISTORY_PAGE_SIZE);
 
   // Form states
   const [adjustmentForm, setAdjustmentForm] = useState({
@@ -271,6 +274,12 @@ const StockManagement = ({ setHeaderActions }) => {
     return matchesSearch && matchesTab && matchesFilterType && matchesDate;
   });
 
+  const visibleMovements = filteredMovements.slice(0, visibleMovementCount);
+
+  useEffect(() => {
+    setVisibleMovementCount(STOCK_HISTORY_PAGE_SIZE);
+  }, [activeTab, searchQuery, filterType, filterDateRange]);
+
   useEffect(() => {
     let mounted = true;
     const loadSuppliers = async () => {
@@ -293,14 +302,6 @@ const StockManagement = ({ setHeaderActions }) => {
   }, []);
 
   const stockInSupplierOptions = supplierOptions;
-
-  // Handle copy to clipboard
-  const handleCopyDetails = (movement) => {
-    const text = `${movement.type} | ${movement.product} | Qty: ${movement.quantity} | ${movement.date}`;
-    navigator.clipboard.writeText(text);
-    setCopySuccess(movement.id);
-    setTimeout(() => setCopySuccess(null), 2000);
-  };
 
   // Handle view movement
   const handleViewMovement = (movement) => {
@@ -477,9 +478,7 @@ const StockManagement = ({ setHeaderActions }) => {
     const newStock = Math.max(0, (prod.stock || 0) - qty);
     const nextCondition = stockOutForm.reason === 'Damage'
       ? 'Damaged'
-      : stockOutForm.reason === 'Return'
-        ? 'Returned'
-        : (prod.condition || 'New');
+      : (prod.condition || 'New');
 
     setShowStockOutModal(false);
     const confirmed = await confirmAction({
@@ -564,6 +563,9 @@ const StockManagement = ({ setHeaderActions }) => {
     setShowSISupplierDD(false);
     setShowSOProductDD(false);
     setShowSOReasonDD(false);
+    setAdjustmentProductQuery('');
+    setStockInProductQuery('');
+    setStockOutProductQuery('');
   };
 
   const handleCloseAdjustmentModal = () => {
@@ -596,6 +598,14 @@ const StockManagement = ({ setHeaderActions }) => {
   const getProductName = (id) => {
     const p = productsList.find((prod) => prod._id === id);
     return p ? p.name : '';
+  };
+
+  const getMatchingProducts = (query) => {
+    const normalizedQuery = query.trim().toLowerCase();
+    if (!normalizedQuery) return productsList;
+
+    return productsList.filter((product) => [product.name, product.sku, product.productCode]
+      .some((value) => String(value || '').toLowerCase().includes(normalizedQuery)));
   };
 
   // Export stock movements to CSV
@@ -831,23 +841,6 @@ const StockManagement = ({ setHeaderActions }) => {
             )}
           </div>
 
-          <div className="sa-modal-footer">
-            <button
-              type="button"
-              className="sa-btn-cancel"
-              onClick={() => setShowViewModal(false)}
-            >
-              Close
-            </button>
-            <button
-              type="button"
-              className={`sa-btn-submit sm-copy-btn ${copySuccess === selectedMovement.id ? 'is-copied' : ''}`}
-              onClick={() => handleCopyDetails(selectedMovement)}
-            >
-              {copySuccess === selectedMovement.id ? <Check size={16} /> : <Copy size={16} />}
-              {copySuccess === selectedMovement.id ? 'Copied!' : 'Copy Details'}
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -1076,7 +1069,7 @@ const StockManagement = ({ setHeaderActions }) => {
             </thead>
             <tbody>
               {filteredMovements.length > 0 ? (
-                filteredMovements.map((movement) => {
+                visibleMovements.map((movement) => {
                   const Icon = movement.icon;
                   return (
                     <tr key={movement.id}>
@@ -1141,7 +1134,7 @@ const StockManagement = ({ setHeaderActions }) => {
         {/* Mobile Cards */}
         {filteredMovements.length > 0 ? (
           <div className="stock-mobile-list mobile-view">
-            {filteredMovements.map((movement) => {
+            {visibleMovements.map((movement) => {
               const Icon = movement.icon;
               return (
                 <div key={movement.id} className="stock-mobile-card">
@@ -1206,6 +1199,25 @@ const StockManagement = ({ setHeaderActions }) => {
           </div>
         )}
 
+        {filteredMovements.length > 0 && (
+          <div className="st-pagination" aria-live="polite">
+            <span className="st-pagination-info">
+              Showing <strong>{visibleMovements.length}</strong> of <strong>{filteredMovements.length}</strong> movements
+            </span>
+            {visibleMovements.length < filteredMovements.length && (
+              <div className="st-pagination-controls">
+                <button
+                  type="button"
+                  className="st-page-btn"
+                  onClick={() => setVisibleMovementCount((count) => count + STOCK_HISTORY_PAGE_SIZE)}
+                >
+                  See more
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
       </div>
 
       {/* View Movement Modal */}
@@ -1238,18 +1250,29 @@ const StockManagement = ({ setHeaderActions }) => {
                 <div className="sa-form-group">
                   <label className="sa-form-label">Product <span className="sa-required">*</span></label>
                   <div className="filter-dropdown-container" ref={dropdownRef}>
-                    <button type="button" className={`filter-dropdown-btn ${(adjustmentForm.product || showAdjProductDD) ? 'active' : ''}`} onClick={() => { setShowAdjProductDD(!showAdjProductDD); setShowAdjTypeDD(false); }}>
+                    <button type="button" className={`filter-dropdown-btn ${(adjustmentForm.product || showAdjProductDD) ? 'active' : ''}`} onClick={() => { setShowAdjProductDD(!showAdjProductDD); setAdjustmentProductQuery(''); setShowAdjTypeDD(false); }}>
                       <span>{adjustmentForm.product ? getProductName(adjustmentForm.product) : 'Select a product'}</span>
                       <ChevronDown size={16} className="chevron-icon" />
                     </button>
                     {showAdjProductDD && (
                       <div className="filter-dropdown-menu">
-                        {productsList.map(product => (
-                          <button key={product._id} type="button" className={`filter-dropdown-item ${adjustmentForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, adjustmentForm, setAdjustmentForm); setShowAdjProductDD(false); }}>
+                        <div className="stock-product-search">
+                          <Search size={16} aria-hidden="true" />
+                          <input
+                            type="search"
+                            value={adjustmentProductQuery}
+                            onChange={(e) => setAdjustmentProductQuery(e.target.value)}
+                            placeholder="Search products or SKU"
+                            aria-label="Search products"
+                            autoFocus
+                          />
+                        </div>
+                        {getMatchingProducts(adjustmentProductQuery).length ? getMatchingProducts(adjustmentProductQuery).map(product => (
+                          <button key={product._id} type="button" className={`filter-dropdown-item ${adjustmentForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, adjustmentForm, setAdjustmentForm); setShowAdjProductDD(false); setAdjustmentProductQuery(''); }}>
                             {adjustmentForm.product === product._id && <span className="checkmark">✓</span>}
                             <span>{product.name}</span>
                           </button>
-                        ))}
+                        )) : <p className="stock-product-empty">No products found</p>}
                       </div>
                     )}
                   </div>
@@ -1340,18 +1363,29 @@ const StockManagement = ({ setHeaderActions }) => {
                 <div className="sa-form-group">
                   <label className="sa-form-label">Product <span className="sa-required">*</span></label>
                   <div className="filter-dropdown-container">
-                    <button type="button" className={`filter-dropdown-btn ${(stockInForm.product || showSIProductDD) ? 'active' : ''}`} onClick={() => { setShowSIProductDD(!showSIProductDD); setShowSISupplierDD(false); }}>
+                    <button type="button" className={`filter-dropdown-btn ${(stockInForm.product || showSIProductDD) ? 'active' : ''}`} onClick={() => { setShowSIProductDD(!showSIProductDD); setStockInProductQuery(''); setShowSISupplierDD(false); }}>
                       <span>{stockInForm.product ? getProductName(stockInForm.product) : 'Select a product'}</span>
                       <ChevronDown size={16} className="chevron-icon" />
                     </button>
                     {showSIProductDD && (
                       <div className="filter-dropdown-menu">
-                        {productsList.map(product => (
-                          <button key={product._id} type="button" className={`filter-dropdown-item ${stockInForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, stockInForm, setStockInForm); setShowSIProductDD(false); }}>
+                        <div className="stock-product-search">
+                          <Search size={16} aria-hidden="true" />
+                          <input
+                            type="search"
+                            value={stockInProductQuery}
+                            onChange={(e) => setStockInProductQuery(e.target.value)}
+                            placeholder="Search products or SKU"
+                            aria-label="Search products"
+                            autoFocus
+                          />
+                        </div>
+                        {getMatchingProducts(stockInProductQuery).length ? getMatchingProducts(stockInProductQuery).map(product => (
+                          <button key={product._id} type="button" className={`filter-dropdown-item ${stockInForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, stockInForm, setStockInForm); setShowSIProductDD(false); setStockInProductQuery(''); }}>
                             {stockInForm.product === product._id && <span className="checkmark">✓</span>}
                             <span>{product.name}</span>
                           </button>
-                        ))}
+                        )) : <p className="stock-product-empty">No products found</p>}
                       </div>
                     )}
                   </div>
@@ -1432,18 +1466,29 @@ const StockManagement = ({ setHeaderActions }) => {
                 <div className="sa-form-group">
                   <label className="sa-form-label">Product <span className="sa-required">*</span></label>
                   <div className="filter-dropdown-container">
-                    <button type="button" className={`filter-dropdown-btn ${(stockOutForm.product || showSOProductDD) ? 'active' : ''}`} onClick={() => { setShowSOProductDD(!showSOProductDD); setShowSOReasonDD(false); }}>
+                    <button type="button" className={`filter-dropdown-btn ${(stockOutForm.product || showSOProductDD) ? 'active' : ''}`} onClick={() => { setShowSOProductDD(!showSOProductDD); setStockOutProductQuery(''); setShowSOReasonDD(false); }}>
                       <span>{stockOutForm.product ? getProductName(stockOutForm.product) : 'Select a product'}</span>
                       <ChevronDown size={16} className="chevron-icon" />
                     </button>
                     {showSOProductDD && (
                       <div className="filter-dropdown-menu">
-                        {productsList.map(product => (
-                          <button key={product._id} type="button" className={`filter-dropdown-item ${stockOutForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, stockOutForm, setStockOutForm); setShowSOProductDD(false); }}>
+                        <div className="stock-product-search">
+                          <Search size={16} aria-hidden="true" />
+                          <input
+                            type="search"
+                            value={stockOutProductQuery}
+                            onChange={(e) => setStockOutProductQuery(e.target.value)}
+                            placeholder="Search products or SKU"
+                            aria-label="Search products"
+                            autoFocus
+                          />
+                        </div>
+                        {getMatchingProducts(stockOutProductQuery).length ? getMatchingProducts(stockOutProductQuery).map(product => (
+                          <button key={product._id} type="button" className={`filter-dropdown-item ${stockOutForm.product === product._id ? 'active' : ''}`} onClick={() => { handleInputChange('product', product._id, stockOutForm, setStockOutForm); setShowSOProductDD(false); setStockOutProductQuery(''); }}>
                             {stockOutForm.product === product._id && <span className="checkmark">✓</span>}
                             <span>{product.name}</span>
                           </button>
-                        ))}
+                        )) : <p className="stock-product-empty">No products found</p>}
                       </div>
                     )}
                   </div>

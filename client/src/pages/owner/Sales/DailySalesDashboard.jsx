@@ -15,7 +15,7 @@ const TABS = [
   'Monthly Trend',
   'By Category',
   'Top Products',
-  'Returns Summary'
+  'Replacements Summary'
 ];
 
 const mockDailySales = [

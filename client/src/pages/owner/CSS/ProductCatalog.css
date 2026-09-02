@@ -166,8 +166,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 22px;
-  border-radius: 10px;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -1080,7 +1081,7 @@ input[type='number'] {
 .pc-modal,
 .pc-modal-wide {
   background: white;
-  border-radius: 12px;
+  border-radius: 18px;
   width: 100%;
   max-height: 90vh;
   overflow: hidden;
@@ -1094,12 +1095,12 @@ input[type='number'] {
 }
 
 .pc-modal-wide {
-  max-width: 820px;
+  max-width: 840px;
   position: relative;
 }
 
 .pc-modal-wide > .um-modal-header {
-  padding: 1rem 1.35rem;
+  padding: 1.1rem 1.35rem;
   align-items: center;
 }
 
@@ -1114,13 +1115,13 @@ input[type='number'] {
 }
 
 .pc-modal-wide > .um-modal-footer {
-  padding: 1rem 1.35rem;
+  padding: 0.95rem 1.35rem;
 }
 
 .pc-modal-wide > .um-modal-footer .um-btn-secondary,
 .pc-modal-wide > .um-modal-footer .um-btn-primary {
-  min-height: 42px;
-  padding: 0.68rem 1.15rem;
+  min-height: 48px;
+  padding: 0.78rem 1.3rem;
 }
 
 .category-create-overlay {
@@ -1135,7 +1136,7 @@ input[type='number'] {
 }
 
 .category-create-modal {
-  max-width: 520px;
+  max-width: 580px;
   width: 100%;
   animation: none;
   transform: none;
@@ -1155,7 +1156,7 @@ input[type='number'] {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 1.5rem;
+  padding: 1.55rem 1.6rem 1.35rem;
   border-bottom: 1px solid #e5e7eb;
   flex-shrink: 0;
 }
@@ -1197,7 +1198,7 @@ input[type='number'] {
 }
 
 .um-modal-body {
-  padding: 1.5rem;
+  padding: 1.55rem 1.6rem;
   overflow-y: auto;
   overflow-x: hidden;
   flex: 1;
@@ -1215,8 +1216,9 @@ input[type='number'] {
 .um-modal-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 0.75rem;
-  padding: 1.5rem;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1.2rem 1.6rem 1.35rem;
   border-top: 1px solid #e5e7eb;
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -1225,8 +1227,9 @@ input[type='number'] {
 .um-btn-secondary {
   background: white;
   border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 10px 20px;
+  border-radius: 999px;
+  min-height: 48px;
+  padding: 0.78rem 1.35rem;
   font-size: 0.875rem;
   font-weight: 600;
   color: #374151;
@@ -1247,8 +1250,9 @@ input[type='number'] {
 .um-btn-primary {
   background: var(--primary-blue);
   border: none;
-  border-radius: 8px;
-  padding: 10px 20px;
+  border-radius: 999px;
+  min-height: 48px;
+  padding: 0.78rem 1.35rem;
   font-size: 0.875rem;
   font-weight: 600;
   color: white;
@@ -1264,8 +1268,9 @@ input[type='number'] {
 .um-btn-danger {
   background: #dc2626;
   border: none;
-  border-radius: 8px;
-  padding: 10px 20px;
+  border-radius: 999px;
+  min-height: 48px;
+  padding: 0.78rem 1.35rem;
   font-size: 0.875rem;
   font-weight: 600;
   color: white;
@@ -1942,12 +1947,12 @@ select.wizard-input {
 
 .step-label { font-size: 0.875rem; color: #6b7280; font-weight: 500; white-space: nowrap; flex-shrink: 0; }
 
-.product-wizard-content { display: flex; flex-direction: column; gap: 1.5rem; pointer-events: auto; }
+.product-wizard-content { display: flex; flex-direction: column; gap: 1.3rem; pointer-events: auto; }
 .wizard-content-title { font-size: 1.125rem; font-weight: 700; color: #111827; margin: 0 0 0.5rem 0; }
 .wizard-content-subtitle { font-size: 0.875rem; color: #6b7280; margin: -0.25rem 0 0.5rem 0; }
 
 .product-type-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1rem; }
-.category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; }
 
 .product-type-card {
   display: flex;
@@ -1966,7 +1971,7 @@ select.wizard-input {
   color: #374151;
 }
 
-.category-card { text-align: center; }
+.category-card { text-align: center; min-height: 156px; padding: 1rem; gap: 0.6rem; border-radius: 999px; }
 .category-card-image {
   width: 48px;
   height: 48px;
@@ -1995,9 +2000,9 @@ select.wizard-input {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  min-height: 180px;
-  padding: 1rem;
+  gap: 0.7rem;
+  min-height: 220px;
+  padding: 1.4rem;
   color: #475569;
   text-align: center;
 }
@@ -2016,7 +2021,7 @@ select.wizard-input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 1rem 1.25rem;
 }
 .wizard-footer-actions {
   display: flex;
@@ -2068,7 +2073,7 @@ select.wizard-input {
 }
 .add-custom-type-btn:hover { background: #fffbeb; }
 
-.basic-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }
+.basic-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.1rem; }
 .product-wizard-content { max-width: 920px; margin: 0 auto; }
 .product-wizard-content .basic-info-grid .form-group { margin-bottom: 0; }
 .required-indicator { color: #ef4444; }
@@ -2191,8 +2196,8 @@ select.wizard-input {
 .components-list { display: flex; flex-direction: column; gap: 1rem; }
 .component-item { border: 1px solid #e5e7eb; border-radius: 12px; padding: 1rem; background: #ffffff; }
 
-.inventory-pricing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
-.ip-card { border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.5rem; background: #ffffff; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04); display: flex; flex-direction: column; gap: 1rem; }
+.inventory-pricing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.35rem; }
+.ip-card { border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.45rem 1.35rem; background: #ffffff; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.04); display: flex; flex-direction: column; gap: 1rem; }
 .ip-card-header { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #0f172a; }
 .ip-card-header svg { color: var(--secondary-yellow); }
 .form-hint { color: #94a3b8; font-weight: 500; font-size: 0.75rem; }
@@ -2560,12 +2565,12 @@ select.wizard-input {
 
 /* Compact Add Product wizard spacing */
 .catalog-page .pc-modal-wide {
-  max-width: 760px;
+  max-width: 848px;
   max-height: 86vh;
 }
 
 .catalog-page .pc-modal-wide > .um-modal-header {
-  padding: 0.85rem 1.25rem;
+  padding: 1rem 1.35rem 0.95rem;
 }
 
 .catalog-page .pc-modal-wide > .um-modal-header .um-modal-title {
@@ -2578,16 +2583,16 @@ select.wizard-input {
 }
 
 .catalog-page .pc-modal-wide > .um-modal-body {
-  padding: 1.05rem 1.25rem;
+  padding: 1.2rem 1.35rem 1.1rem;
 }
 
 .catalog-page .pc-modal-wide > .um-modal-footer {
-  padding: 0.85rem 1.25rem;
+  padding: 0.95rem 1.35rem 1rem;
 }
 
 .catalog-page .product-wizard-steps {
   margin: 0 -1.25rem 1.1rem;
-  padding: 0 1.25rem 1rem;
+  padding: 0 1.25rem 1.1rem;
   gap: 0.75rem;
   scrollbar-width: none;
 }
@@ -2671,12 +2676,12 @@ select.wizard-input {
 }
 
 .catalog-page .category-grid {
-  gap: 0.75rem;
+  gap: 0.9rem;
 }
 
 .catalog-page .category-card {
-  min-height: 128px;
-  padding: 0.9rem;
+  min-height: 156px;
+  padding: 1rem;
 }
 
 .catalog-page .product-type-grid {
