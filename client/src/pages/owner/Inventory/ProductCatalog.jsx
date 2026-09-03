@@ -87,7 +87,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
   // API states
   const [products, setProducts] = useState([]);
-  const [visibleProductCount, setVisibleProductCount] = useState(10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -470,11 +469,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   };
 
   const filteredList = filteredProducts();
-<<<<<<< Updated upstream
-  const visibleProducts = filteredList.slice(0, visibleProductCount);
-=======
   const visibleProductList = filteredList.slice(0, visibleProductCount);
->>>>>>> Stashed changes
 
   useEffect(() => {
     setVisibleProductCount(10);
@@ -2474,11 +2469,7 @@ return (
                 </tr>
               </thead>
               <tbody>
-<<<<<<< Updated upstream
-                {visibleProducts.map(product => (
-=======
                 {visibleProductList.map(product => (
->>>>>>> Stashed changes
                   <tr key={product._id} className="product-row">
                     <td className="product-col">
                       <div className="product-info">
@@ -2668,11 +2659,7 @@ return (
 
             {/* MOBILE CARDS */}
             <div className="mobile-cards-container">
-<<<<<<< Updated upstream
-              {visibleProducts.map(product => (
-=======
               {visibleProductList.map(product => (
->>>>>>> Stashed changes
                 <ProductCard key={product._id} product={product} />
               ))}
             </div>

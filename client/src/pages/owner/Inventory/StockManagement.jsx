@@ -81,7 +81,6 @@ const StockManagement = ({ setHeaderActions }) => {
   const [visibleMovementCount, setVisibleMovementCount] = useState(10);
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
-  const [visibleMovementCount, setVisibleMovementCount] = useState(STOCK_HISTORY_PAGE_SIZE);
 
   // Form states
   const [adjustmentForm, setAdjustmentForm] = useState({
@@ -279,12 +278,6 @@ const StockManagement = ({ setHeaderActions }) => {
   useEffect(() => {
     setVisibleMovementCount(10);
   }, [activeTab, filterDateRange, filterType, searchQuery]);
-
-  const visibleMovements = filteredMovements.slice(0, visibleMovementCount);
-
-  useEffect(() => {
-    setVisibleMovementCount(STOCK_HISTORY_PAGE_SIZE);
-  }, [activeTab, searchQuery, filterType, filterDateRange]);
 
   useEffect(() => {
     let mounted = true;
@@ -1202,26 +1195,15 @@ const StockManagement = ({ setHeaderActions }) => {
         )}
 
         {filteredMovements.length > 0 && (
-<<<<<<< Updated upstream
-          <div className="st-pagination" aria-live="polite">
+          <div className="st-pagination stock-movement-show-more" aria-live="polite">
             <span className="st-pagination-info">
               Showing <strong>{visibleMovements.length}</strong> of <strong>{filteredMovements.length}</strong> movements
-=======
-          <div className="st-pagination stock-movement-show-more">
-            <span className="st-pagination-info">
-              Showing {visibleMovements.length} of {filteredMovements.length} movements
->>>>>>> Stashed changes
             </span>
             {visibleMovements.length < filteredMovements.length && (
               <div className="st-pagination-controls">
                 <button
                   type="button"
                   className="st-page-btn"
-<<<<<<< Updated upstream
-                  onClick={() => setVisibleMovementCount((count) => count + STOCK_HISTORY_PAGE_SIZE)}
-                >
-                  See more
-=======
                   onClick={() => setVisibleMovementCount((count) => count + 10)}
                 >
                   See More
@@ -1232,7 +1214,6 @@ const StockManagement = ({ setHeaderActions }) => {
                   onClick={() => setVisibleMovementCount(filteredMovements.length)}
                 >
                   Show All
->>>>>>> Stashed changes
                 </button>
               </div>
             )}

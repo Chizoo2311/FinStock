@@ -447,9 +447,6 @@ const SettingsHub = ({
       const matchesModule = archiveType === 'all' || module === archiveType;
       return matchesQuery && matchesModule;
     });
-<<<<<<< Updated upstream
-  }, [archiveItems, archiveSearch, archiveType]);
-=======
   }, [archiveCategory, archiveItems, archiveSearch, archiveType]);
   const visibleActivityEntries = activityEntries.slice(0, visibleActivityCount);
   const visibleArchiveItems = filteredArchiveItems.slice(0, visibleArchiveCount);
@@ -461,7 +458,6 @@ const SettingsHub = ({
   useEffect(() => {
     setVisibleArchiveCount(10);
   }, [archiveSearch, archiveType, archiveCategory]);
->>>>>>> Stashed changes
 
   const saveProfile = async () => {
     const name = profileName.trim();

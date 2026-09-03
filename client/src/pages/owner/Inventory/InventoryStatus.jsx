@@ -43,11 +43,8 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-<<<<<<< Updated upstream
   const [highlightKey, setHighlightKey] = useState('');
-=======
   const [visibleRecordCount, setVisibleRecordCount] = useState(10);
->>>>>>> Stashed changes
 
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
