@@ -24,6 +24,7 @@ import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { authAPI } from '../../../services/api';
 import { confirmAction } from '../../../services/notify';
 import { useOwnerNotifications } from '../../../hooks/useOwnerNotifications';
+import NotificationBell from '../../../components/NotificationBell';
 import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
 import '../CSS/CSS.css';
 
@@ -379,37 +380,7 @@ const OwnerSales = () => {
             {headerActions}
 
             {/* Notification Panel */}
-            <div className="notification-wrapper" ref={notificationRef}>
-              <button className="notification-btn" onClick={toggleNotification}>
-                <Bell size={18} />
-                {unreadCount > 0 && <span className="notification-badge">{unreadCount}</span>}
-              </button>
-
-              {notificationOpen && (
-                <div className="notification-panel">
-                  <div className="notification-panel-header">
-                    <h3>Notifications</h3>
-                  </div>
-                  <div className="notification-list">
-                    {notifications.map((notification) => (
-                      <div
-                        key={notification.id}
-                        className={`notification-item ${notification.unread ? 'unread' : ''}`}
-                        onClick={() => handleNotificationClick(notification, () => setNotificationOpen(false))}
-                      >
-                        {notification.unread && <div className="unread-dot" />}
-                        <div className="notification-content">
-                          <div className="notification-title">{notification.title}</div>
-                          <div className="notification-description">{notification.description}</div>
-                          <div className="notification-time">{notification.time}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <button className="view-all-notifications" onClick={() => handleViewAllNotifications(() => setNotificationOpen(false))}>View All Notifications</button>
-                </div>
-              )}
-            </div>
+            <NotificationBell />
 
             {/* User Dropdown */}
             <div className="user-dropdown" ref={dropdownRef}>

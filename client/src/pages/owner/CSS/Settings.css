@@ -2577,6 +2577,48 @@ input:checked + .slider:before {
   }
 }
 
+/* Archive status and restore controls share one compact action-pill treatment. */
+.settings-container .settings-archive-action-pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 92px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.settings-container .settings-archive-action-pill.archived {
+  border-color: #b8d7f6;
+  background: #edf6ff;
+  color: #246fb8;
+}
+
+.settings-container button.settings-archive-action-pill.restore {
+  cursor: pointer;
+  border-color: #a9dec0;
+  background: #ecf9f1;
+  color: #0b8a4f;
+  box-shadow: none;
+}
+
+.settings-container button.settings-archive-action-pill.restore:hover {
+  background: #dff5e8;
+  border-color: #7dc99d;
+}
+
+.settings-container .settings-archive-action-pill svg {
+  flex: 0 0 auto;
+}
+
 /* Compact System Activity toolbar */
 .settings-container .settings-activity-panel .settings-activity-toolbar {
   min-height: 68px !important;
@@ -3159,6 +3201,38 @@ input:checked + .slider:before {
   overflow: hidden !important;
   border-radius: var(--activity-radius) !important;
   background: #ffffff !important;
+}
+
+/* Keep the Archive table aligned flush with the System Activity table. */
+.settings-container .settings-archive-panel {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.settings-container .settings-archive-panel .settings-table-summary {
+  padding: 18px 22px !important;
+  margin: 0;
+  border-bottom: 1px solid #dfe7ef;
+}
+
+.settings-container .settings-archive-panel .settings-table-scroll {
+  margin: 0;
+}
+
+.settings-container .settings-archive-panel .settings-hub-table {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .settings-container .settings-archive-filters {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  .settings-container .settings-archive-filters .settings-search-control {
+    min-width: 0 !important;
+    max-width: none !important;
+  }
 }
 
 .settings-container .settings-activity-toolbar {

@@ -271,6 +271,13 @@ export const auditLogAPI = {
   }
 };
 
+export const notificationAPI = {
+  list: async (params) => (await api.get('/notifications', { params })).data,
+  markRead: async (ids) => (await api.patch('/notifications/read', { ids })).data,
+  markAllRead: async () => (await api.patch('/notifications/read-all')).data,
+  archive: async (id) => (await api.patch(`/notifications/${id}/archive`)).data
+};
+
 // Cash API
 export const cashAPI = {
   getBalance: async () => {
@@ -374,6 +381,14 @@ export const procurementAPI = {
   getPurchaseOrders: async () => {
     const response = await api.get('/procurement/purchase-orders');
     return response.data.purchaseOrders || [];
+  },
+  getArchivedPurchaseOrders: async () => {
+    const response = await api.get('/procurement/purchase-orders/archived');
+    return response.data.purchaseOrders || [];
+  },
+  restorePurchaseOrder: async (id) => {
+    const response = await api.patch(`/procurement/purchase-orders/${id}/restore`);
+    return response.data.purchaseOrder;
   },
   createPurchaseOrder: async (payload) => {
     const response = await api.post('/procurement/purchase-orders', payload);

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, BarChart3, Box, CheckCircle2, Eye, EyeOff, Mail, Lock, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Mail, Lock, ShieldCheck, X } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
 import './Login.css';
@@ -343,13 +343,13 @@ export default function LoginPage() {
               </div>
               <div>
                 <p className="login-brand-name">David Home Finishing Center</p>
-                <p className="login-brand-system">Inventory &amp; Sales System</p>
+                <p className="login-brand-system">Inventory and Sales Management System</p>
               </div>
             </div>
 
             <div className="login-system-pill">
               <span className="login-pill-dot" />
-              <span>Inventory &amp; Sales System</span>
+              <span>Inventory and Sales Management System</span>
             </div>
 
             <h1 className="login-welcome-title">
@@ -365,19 +365,13 @@ export default function LoginPage() {
               Home Finishing Center running smoothly.
             </p>
 
-            <div className="login-feature-list">
-              <div className="login-feature-item">
-                <span className="login-feature-icon"><Box size={19} /></span>
-                <span>Live inventory tracking</span>
-              </div>
-              <div className="login-feature-item">
-                <span className="login-feature-icon"><BarChart3 size={19} /></span>
-                <span>Real-time sales reports</span>
-              </div>
-              <div className="login-feature-item">
-                <span className="login-feature-icon"><CheckCircle2 size={19} /></span>
-                <span>Admin &amp; employee access</span>
-              </div>
+            <div className="login-brand-graphic" aria-hidden="true">
+              <span className="login-brand-flow" />
+              <span className="login-brand-box login-brand-box-one" />
+              <span className="login-brand-box login-brand-box-two" />
+              <span className="login-brand-box login-brand-box-three" />
+              <span className="login-brand-chart"><i /><i /><i /><b /></span>
+              <span className="login-brand-dial"><i /></span>
             </div>
 
             <p className="login-welcome-copy">© 2026 David Home Finishing Center. All rights reserved.</p>

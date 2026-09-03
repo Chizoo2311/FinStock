@@ -63,9 +63,11 @@ const receivingSchema = z.object({
 
 // Purchase Orders
 router.get('/purchase-orders', procurementController.getAllPurchaseOrders);
+router.get('/purchase-orders/archived', procurementController.getArchivedPurchaseOrders);
 router.post('/purchase-orders', validateBody(poCreateSchema), procurementController.createPurchaseOrder);
 router.patch('/purchase-orders/:id', validateParams(objectIdParam), validateBody(poUpdateSchema), procurementController.updatePurchaseOrder);
 router.delete('/purchase-orders/:id', procurementController.deletePurchaseOrder);
+router.patch('/purchase-orders/:id/restore', validateParams(objectIdParam), procurementController.restorePurchaseOrder);
 
 // Receivings
 router.get('/receivings', procurementController.getAllReceivings);

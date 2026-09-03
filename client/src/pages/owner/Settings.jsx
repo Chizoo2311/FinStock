@@ -27,6 +27,7 @@ import './CSS/Settings.css';
 import { authAPI, settingsAPI } from '../../services/api';
 import { confirmAction, notify, promptInput } from '../../services/notify';
 import { useOwnerNotifications } from '../../hooks/useOwnerNotifications';
+import NotificationBell from '../../components/NotificationBell';
 import { emitCompanyLogoUpdated, useCompanyLogo } from '../../hooks/useCompanyLogo';
 import logoImage from '../../assets/david.svg';
 import SettingsHub from './SettingsHub';
@@ -611,38 +612,7 @@ const Settings = () => {
           </div>
 
           <div className="header-right">
-            {/* Notification Panel */}
-            <div className="notification-wrapper" ref={notificationRef}>
-              <button className="notification-btn" onClick={toggleNotification}>
-                <Bell size={18} />
-                {unreadCount > 0 && <span className="notification-badge">{unreadCount}</span>}
-              </button>
-
-              {notificationOpen && (
-                <div className="notification-panel">
-                  <div className="notification-panel-header">
-                    <h3>Notifications</h3>
-                  </div>
-                  <div className="notification-list">
-                    {notifications.map((notification) => (
-                      <div
-                        key={notification.id}
-                        className={`notification-item ${notification.type} ${notification.unread ? 'unread' : ''}`}
-                        onClick={() => handleNotificationClick(notification, () => setNotificationOpen(false))}
-                      >
-                        <div className="notification-content">
-                          <div className="notification-title">{notification.title}</div>
-                          <div className="notification-description">{notification.description}</div>
-                          <div className="notification-time">{notification.time}</div>
-                        </div>
-                        {notification.unread && <div className="unread-dot"></div>}
-                      </div>
-                    ))}
-                  </div>
-                  <button className="view-all-notifications" onClick={() => handleViewAllNotifications(() => setNotificationOpen(false))}>View All Notifications</button>
-                </div>
-              )}
-            </div>
+            <NotificationBell />
 
             {/* User Dropdown */}
             <div className="user-dropdown" ref={dropdownRef}>

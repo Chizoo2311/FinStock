@@ -486,6 +486,20 @@
 .view-all-notifications:hover {
   background: #fffbeb;
 }
+
+.notification-panel { width: 428px; border-radius: 20px; box-shadow: 0 18px 42px rgba(20, 38, 69, 0.16); }
+.notification-panel-header > button { display: inline-flex; align-items: center; gap: 5px; }
+.notification-panel-tabs { display: flex; align-items: center; gap: 5px; padding: 8px 13px; border-bottom: 1px solid #e3eaf3; color: #73859f; }
+.notification-panel-tabs button { height: 29px; padding: 0 11px; border: 0; border-radius: 999px; background: transparent; color: #5e718d; font: inherit; font-size: 12px; cursor: pointer; }
+.notification-panel-tabs button.active { background: #172b4d; color: #fff; font-weight: 700; }
+.notification-item { min-height: 82px; padding: 14px 16px; gap: 11px; }
+.notification-item.critical { border-left: 3px solid #e1434f; }.notification-item.warning { border-left: 3px solid #df9200; }.notification-item.success { border-left: 3px solid #159864; }
+.notification-item.unread { background: #f8fbff; }.notification-item.unread:hover { background: #f0f6ff; }
+.notification-item-icon { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: 50%; background: #eef3f9; color: #62758f; }.notification-item.critical .notification-item-icon { background: #fff0f1; color: #e1434f; }.notification-item.warning .notification-item-icon { background: #fff4db; color: #d88700; }.notification-item.success .notification-item-icon { background: #e9f9f0; color: #159864; }
+.notification-title { color: #1b2d49; }.notification-description { margin-bottom: 7px; color: #687c97; }.notification-time { margin-top: 1px; color: #6d809b; white-space: nowrap; }
+.notification-quick-action { height: 29px; padding: 0 12px; border: 0; border-radius: 999px; background: #172b4d; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }.notification-quick-action:hover { background: #284d80; }
+.notification-panel-empty { display: grid; min-height: 96px; place-items: center; padding: 16px 20px; color: #6d809b; font-size: 13px; text-align: center; }
+.view-all-notifications { margin: 8px 10px 10px; width: calc(100% - 20px); border-radius: 999px; background: #eef3f8; }
 /* ========== USER DROPDOWN ========== */
 .user-dropdown {
   position: relative;
@@ -1781,12 +1795,22 @@
 }
 
 .dashboard-product-list {
-  min-height: 300px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 22px;
+  justify-content: flex-start;
+  gap: 16px;
+  padding: 24px 0 10px;
 }
+.notification-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.notification-panel-header > div { display: grid; gap: 3px; }
+.notification-panel-header > div > span { color: #6b7e98; font-size: 12px; }
+.notification-panel-header > button { border: 0; background: transparent; color: #285c9e; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 
 .dashboard-product-row {
   display: grid;
@@ -2615,9 +2639,83 @@
   .staff-role-badge,
   .settings-status-pill
 ) {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-height: 30px !important;
+  padding: 0 12px !important;
   border-radius: 999px !important;
   border: 1px solid currentColor !important;
   box-shadow: none !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+/* Compact, consistent table density and hierarchy across owner modules. */
+#root .dashboard-container table th {
+  padding: 10px 12px !important;
+  text-align: left !important;
+  vertical-align: middle;
+}
+
+#root .dashboard-container table td {
+  padding: 11px 12px !important;
+  text-align: left !important;
+  vertical-align: middle;
+}
+
+/* Exports remain available without competing with primary actions. */
+#root .dashboard-container :is(.export-btn, .export-report-btn, .supply-header-export) {
+  min-height: 40px !important;
+  padding: 0 15px !important;
+  border: 1px solid #d8d5ce !important;
+  border-radius: 999px !important;
+  background: #f5f4f0 !important;
+  color: #334155 !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+#root .dashboard-container :is(.export-btn, .export-report-btn, .supply-header-export):hover {
+  border-color: #c7c2b9 !important;
+  background: #eceae5 !important;
+  color: #17233a !important;
+}
+
+.dashboard-container .table-see-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 4px 0;
+  color: #5f738c;
+  font-size: 13px;
+}
+
+.dashboard-container .table-see-more strong {
+  color: #17385f;
+}
+
+.dashboard-container .table-see-more button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #d6e1ee;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #17385f;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dashboard-container .table-see-more button:hover {
+  background: #f4f8fc;
+  border-color: #b8cce0;
 }
 
 .dashboard-container :is(
@@ -2636,6 +2734,24 @@
   .settings-status-pill
 ) {
   border-color: color-mix(in srgb, currentColor 28%, transparent) !important;
+}
+
+/* Status variants without their own indicator use the same compact marker. */
+.dashboard-container :is(
+  .status-badge,
+  .status-badge-return,
+  .status-badge-return-v2,
+  .replacement-status-badge,
+  .condition-badge,
+  .um-status-badge,
+  .settings-status-pill
+)::before {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
 }
 
 /* Dashboard operations command area */
@@ -2835,7 +2951,7 @@
 /* Shared owner controls */
 .dashboard-container {
   --owner-control-radius: 999px;
-  --owner-control-radius-textarea: 24px;
+  --owner-control-radius-textarea: 22px;
   --owner-control-height: 46px;
   --owner-control-padding-x: 18px;
   --owner-control-border: #d6e1ee;
@@ -2901,6 +3017,34 @@
 .dashboard-container textarea,
 .dashboard-container .notes-textarea {
   border-radius: var(--owner-control-radius-textarea) !important;
+}
+
+/* Shared Notes fields use the same soft, rounded treatment across owner modules. */
+.dashboard-container :is(
+  .notes-textarea,
+  .receiving-notes-field,
+  .supplier-notes-field,
+  .stock-notes-field,
+  .um-form-textarea
+) {
+  min-height: 104px !important;
+  padding: 14px 18px !important;
+  border: 1px solid #d7e3f2 !important;
+  border-radius: 22px !important;
+  background: #f8fbff !important;
+  color: #405372 !important;
+  line-height: 1.5 !important;
+}
+
+.dashboard-container :is(
+  .notes-textarea,
+  .receiving-notes-field,
+  .supplier-notes-field,
+  .stock-notes-field,
+  .um-form-textarea
+):focus {
+  border-color: #9db8d8 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
 .dashboard-container :is(

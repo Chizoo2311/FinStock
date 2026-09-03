@@ -5603,6 +5603,29 @@
   letter-spacing: 0 !important;
 }
 
+/* Supplier phone prefix, modal footer alignment, and receiving notes alignment */
+.sa-modal-body > .sa-modal-footer {
+  margin: 0 -24px -24px;
+}
+
+.sa-phone-prefix {
+  position: absolute;
+  z-index: 1;
+  left: 40px;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.sa-phone-input {
+  padding-left: 76px !important;
+}
+
+.supplier-management-page textarea.receiving-notes-field {
+  border-radius: 22px !important;
+}
+
 /* Final Supply & Procurement segmented tabs */
 .supplier-management-page .sp-tabs {
   display: inline-flex !important;

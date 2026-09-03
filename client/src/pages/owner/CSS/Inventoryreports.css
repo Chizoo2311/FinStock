@@ -4543,6 +4543,39 @@
 }
 
 /* Inventory Reports KPI cards aligned with Dashboard cards */
+/* Compact report tables: reduce unused horizontal space and tall rows. */
+.inventory-reports-container :is(.reports-table-wrapper, .ir-attention-table-wrap) {
+  margin-bottom: 0;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) th {
+  padding: 10px 12px !important;
+  font-size: 11px !important;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) td {
+  padding: 11px 12px !important;
+  font-size: 13px !important;
+}
+
+.inventory-reports-container .ir-movement-table-panel .reports-table-wrapper {
+  margin-top: 10px;
+}
+
 .inventory-reports-container :is(.ir-kpi-card, .ir-status-kpi-card, .ir-movement-kpi-card) {
   min-height: 108px;
   padding: 18px 18px 16px;

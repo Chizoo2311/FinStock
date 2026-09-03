@@ -18,8 +18,8 @@ const supplierSchema = new mongoose.Schema({
     type: String,
     required: true,
     trim: true,
-    maxlength: 15,
-    match: [/^\d+$/, 'Phone number must contain digits only']
+    maxlength: 13,
+    match: [/^\+639\d{9}$/, 'Phone number must be a valid Philippine mobile number']
   },
   email: {
     type: String,

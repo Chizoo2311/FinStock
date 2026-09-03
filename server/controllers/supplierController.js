@@ -5,7 +5,7 @@ const { logSuspicious } = require('../utils/suspicious');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTACT_PERSON_REGEX = /^[A-Za-z\s]+$/;
-const PHONE_REGEX = /^\d{1,15}$/;
+const PHONE_REGEX = /^\+639\d{9}$/;
 const MAX_SUPPLIER_CATEGORY_LENGTH = 64;
 const OTHER_SUPPLIER_CATEGORY_OPTION = 'Other';
 
@@ -186,7 +186,7 @@ const createSupplier = async (req, res, next) => {
       return res.status(400).json({ message: 'Contact person must contain letters and spaces only' });
     }
     if (!PHONE_REGEX.test(phone.trim())) {
-      return res.status(400).json({ message: 'Phone number must contain digits only and be 15 characters or less' });
+      return res.status(400).json({ message: 'Phone number must be a valid Philippine mobile number in +639XXXXXXXXX format' });
     }
     if (address?.trim()?.length > 200) {
       return res.status(400).json({ message: 'Address must be 200 characters or less' });
@@ -310,7 +310,7 @@ const updateSupplier = async (req, res, next) => {
         return res.status(400).json({ message: 'Phone is required' });
       }
       if (!PHONE_REGEX.test(trimmedPhone)) {
-        return res.status(400).json({ message: 'Phone number must contain digits only and be 15 characters or less' });
+        return res.status(400).json({ message: 'Phone number must be a valid Philippine mobile number in +639XXXXXXXXX format' });
       }
     }
 

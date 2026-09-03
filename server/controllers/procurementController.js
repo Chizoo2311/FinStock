@@ -5,6 +5,7 @@ const PurchaseOrder = require('../models/PurchaseOrder');
 const StockMovement = require('../models/StockMovement');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
+const { createForAuthorizedUsers, notifyInventoryStateChange } = require('../utils/notifications');
 
 // ===== HELPER FUNCTION =====
 const generatePoNumber = () => {
@@ -82,6 +83,19 @@ const createPurchaseOrder = async (req, res, next) => {
     logSuspicious(req, 'sensitive_action', 'purchase_order_create', {
       entityId: purchaseOrder._id?.toString?.() || null,
       poNumber: purchaseOrder.poNumber
+    });
+    await createForAuthorizedUsers({
+      ownerId: userId,
+      permissionKey: 'supplyProcurement',
+      category: 'inventory',
+      severity: 'info',
+      title: `Purchase order ${purchaseOrder.poNumber} created`,
+      description: `Supplier: ${purchaseOrder.supplier}.`,
+      route: '/owner/inventory/supply-procurement',
+      actionLabel: 'View purchase order',
+      entityType: 'PurchaseOrder',
+      entityId: String(purchaseOrder._id),
+      dedupeKey: `purchase-order-created:${purchaseOrder._id}`
     });
     res.status(201).json({ purchaseOrder });
   } catch (error) {
@@ -213,8 +227,10 @@ const createReceiving = async (req, res, next) => {
         for (const item of normalizedItems) {
           const product = await Product.findOne({ _id: item.productId, userId, archived: { $ne: true } });
           if (!product) throw Object.assign(new Error(`${item.productName} is no longer available`), { statusCode: 400 });
+          const previousStatus = product.status;
           product.stock += item.receivedQty;
           await product.save();
+          await notifyInventoryStateChange({ ownerId: userId, product, previousStatus });
           movements.push({ product: product._id, type: 'Stock In', quantity: item.receivedQty, reason: 'Purchase Order Receiving', supplier: purchaseOrder.supplier, reference: purchaseOrder.poNumber, notes: `Receiving for ${purchaseOrder.poNumber}`, performedBy: req.user?.email || '', performedByName: actorName, date: parsedReceivedDate, currentStock: product.stock, userId });
         }
 
@@ -237,11 +253,45 @@ const createReceiving = async (req, res, next) => {
       entityId: receiving._id?.toString?.() || null,
       poNumber: receiving.poNumber
     });
+    await createForAuthorizedUsers({
+      ownerId: userId,
+      permissionKey: 'supplyProcurement',
+      category: 'inventory',
+      severity: purchaseOrder.status === 'Received' ? 'success' : 'info',
+      title: purchaseOrder.status === 'Received'
+        ? `${purchaseOrder.poNumber} fully received`
+        : `${purchaseOrder.poNumber} partially received`,
+      description: purchaseOrder.status === 'Received'
+        ? 'All ordered items have been received.'
+        : 'Some ordered items are still outstanding.',
+      route: '/owner/inventory/supply-procurement',
+      actionLabel: 'View purchase order',
+      entityType: 'PurchaseOrder',
+      entityId: String(purchaseOrder._id),
+      dedupeKey: `purchase-order-${purchaseOrder.status.toLowerCase()}:${purchaseOrder._id}`
+    });
     res.status(201).json({ receiving, purchaseOrder });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
     next(error);
   }
+};
+
+const getArchivedPurchaseOrders = async (req, res, next) => {
+  try {
+    const userId = req.user?.effectiveUserId;
+    const purchaseOrders = await PurchaseOrder.find({ userId, archived: true }).sort({ archivedAt: -1 }).lean();
+    res.json({ purchaseOrders });
+  } catch (error) { next(error); }
+};
+
+const restorePurchaseOrder = async (req, res, next) => {
+  try {
+    const userId = req.user?.effectiveUserId;
+    const purchaseOrder = await PurchaseOrder.findOneAndUpdate({ _id: req.params.id, userId, archived: true }, { $set: { archived: false, archivedAt: null, archivedBy: '' } }, { new: true }).lean();
+    if (!purchaseOrder) return res.status(404).json({ message: 'Archived purchase order not found' });
+    res.json({ purchaseOrder });
+  } catch (error) { next(error); }
 };
 
 // ===== EXPORTS =====
@@ -273,6 +323,8 @@ const deletePurchaseOrder = async (req, res, next) => {
 
 module.exports = {
   getAllPurchaseOrders,
+  getArchivedPurchaseOrders,
+  restorePurchaseOrder,
   createPurchaseOrder,
   updatePurchaseOrder,
   getAllReceivings,

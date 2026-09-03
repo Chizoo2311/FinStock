@@ -5,6 +5,7 @@ const StockMovement = require('../models/StockMovement');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
 const { safeAuditLog } = require('../utils/auditLog');
+const { createForAuthorizedUsers } = require('../utils/notifications');
 const { logSuspicious } = require('../utils/suspicious');
 const { sendEmail, isValidEmail } = require('../utils/mailer');
 const {
@@ -1474,6 +1475,22 @@ const completeSale = async (req, res, next) => {
     logSuspicious(req, 'sensitive_action', 'sale_create', {
       entityId: sale?._id?.toString?.() || null,
       total: sale?.total || 0
+    });
+    await createForAuthorizedUsers({
+      ownerId: req.user.effectiveUserId,
+      recipientIds: [req.user.id],
+      permissionKey: 'transactions',
+      actionPermissionKey: 'transactions',
+      category: 'sales',
+      severity: 'success',
+      title: 'Sale completed successfully',
+      description: 'Your transaction was recorded and inventory has been updated.',
+      route: '/owner/sales/transactions',
+      actionRoute: '/owner/sales/transactions',
+      actionLabel: 'View transaction',
+      entityType: 'Sale',
+      entityId: String(sale._id),
+      dedupeKey: `sale-completed:${sale._id}`
     });
 
     return res.status(201).json({

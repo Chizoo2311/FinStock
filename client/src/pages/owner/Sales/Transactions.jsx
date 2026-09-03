@@ -25,6 +25,7 @@ const Transactions = ({ setHeaderActions }) => {
   const [transactions, setTransactions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [dateFilter, setDateFilter] = useState('last-7');
+  const [visibleTransactionCount, setVisibleTransactionCount] = useState(10);
   const [showStatusDD, setShowStatusDD] = useState(false);
   const [showDateDD, setShowDateDD] = useState(false);
   const dropdownRef = useRef(null);
@@ -216,6 +217,11 @@ const Transactions = ({ setHeaderActions }) => {
       (rangeStart && rangeEnd && transaction.dateObj >= rangeStart && transaction.dateObj <= rangeEnd);
     return matchesSearch && matchesStatus && matchesDate;
   });
+  const visibleTransactions = filteredTransactions.slice(0, visibleTransactionCount);
+
+  useEffect(() => {
+    setVisibleTransactionCount(10);
+  }, [searchQuery, statusFilter, dateFilter]);
 
   const viewTransaction = (transaction) => {
     setSelectedTransaction(transaction);
@@ -480,7 +486,7 @@ const Transactions = ({ setHeaderActions }) => {
                   <td colSpan="7" className="empty-state">Loading transactions...</td>
                 </tr>
               ) : filteredTransactions.length > 0 ? (
-                filteredTransactions.map((transaction) => (
+                visibleTransactions.map((transaction) => (
                   <tr key={transaction.id}>
                     <td>
                       <span className="transaction-id">{transaction.code}</span>
@@ -524,6 +530,12 @@ const Transactions = ({ setHeaderActions }) => {
             </tbody>
           </table>
         </div>
+        {filteredTransactions.length > 0 && (
+          <div className="table-see-more" aria-live="polite">
+            <span>Showing <strong>{visibleTransactions.length}</strong> of <strong>{filteredTransactions.length}</strong> transactions</span>
+            {visibleTransactions.length < filteredTransactions.length && <button type="button" onClick={() => setVisibleTransactionCount((count) => count + 10)}>See more</button>}
+          </div>
+        )}
 
       </div>
 

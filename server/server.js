@@ -38,6 +38,7 @@ const settingsRoutes = require('./routes/settings');
 const procurementRoutes = require('./routes/procurement');
 const auditLogRoutes = require('./routes/auditLog');
 const insightsRoutes = require('./routes/insights'); // ✅ Added AI Insights route
+const notificationRoutes = require('./routes/notifications');
 
 const app = express();
 let isDatabaseReady = false;
@@ -376,6 +377,9 @@ app.use('/api/audit-log', auditLogRoutes);
 
 // Insights Routes (Agentic AI)
 app.use('/api/insights', insightsRoutes); // ✅ Added AI Insights endpoint
+
+// User-specific, permission-aware operational notifications.
+app.use('/api/notifications', notificationRoutes);
 
 // Serve the built client in production so the app can be opened from one public URL.
 const clientBuildDir = path.join(__dirname, '../client/dist');

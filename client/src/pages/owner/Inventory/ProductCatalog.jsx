@@ -86,6 +86,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
   // API states
   const [products, setProducts] = useState([]);
+  const [visibleProductCount, setVisibleProductCount] = useState(10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -468,6 +469,11 @@ const ProductCatalog = ({ setHeaderActions }) => {
   };
 
   const filteredList = filteredProducts();
+  const visibleProducts = filteredList.slice(0, visibleProductCount);
+
+  useEffect(() => {
+    setVisibleProductCount(10);
+  }, [searchQuery, categoryFilter, stockFilter]);
 
   const getStatusClass = (status) => {
     switch (status) {
@@ -2463,7 +2469,7 @@ return (
                 </tr>
               </thead>
               <tbody>
-                {filteredList.map(product => (
+                {visibleProducts.map(product => (
                   <tr key={product._id} className="product-row">
                     <td className="product-col">
                       <div className="product-info">
@@ -2653,10 +2659,17 @@ return (
 
             {/* MOBILE CARDS */}
             <div className="mobile-cards-container">
-              {filteredList.map(product => (
+              {visibleProducts.map(product => (
                 <ProductCard key={product._id} product={product} />
               ))}
             </div>
+
+            {filteredList.length > 0 && (
+              <div className="table-see-more" aria-live="polite">
+                <span>Showing <strong>{visibleProducts.length}</strong> of <strong>{filteredList.length}</strong> products</span>
+                {visibleProducts.length < filteredList.length && <button type="button" onClick={() => setVisibleProductCount((count) => count + 10)}>See more</button>}
+              </div>
+            )}
 
           </div>
         </>

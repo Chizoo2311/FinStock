@@ -13,6 +13,7 @@ import OwnerInventory from './pages/owner/Inventory/Inventory';
 import OwnerSales from './pages/owner/Sales/Sales';
 import OwnerUserManagement from './pages/owner/UserManagement';
 import OwnerSettings from './pages/owner/Settings';
+import Notifications from './pages/owner/Notifications';
 import { sanitizeFieldValue, isSanitizableTextField, stripEmoji } from './utils/emojiSanitizer';
 
 const getStoredUser = () => {
@@ -147,6 +148,7 @@ function App() {
           path="/owner/settings/*"
           element={<PermissionRoute permissionKey="settings"><OwnerSettings /></PermissionRoute>}
         />
+        <Route path="/owner/notifications" element={<PermissionRoute><Notifications /></PermissionRoute>} />
       
         {/* Add these routes when you create the components */}
         {/* <Route path="/manager/dashboard" element={<ManagerDashboard />} /> */}

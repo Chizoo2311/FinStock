@@ -3564,6 +3564,23 @@
   font-weight: 700;
 }
 
+/* Compact Summary Report tables without changing the dashboard cards around them. */
+.sales-report-container .sales-report-tab-dashboard .table-container {
+  padding: 20px 22px;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) th {
+  height: 40px;
+  padding: 10px 12px !important;
+  font-size: 11px !important;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) td {
+  height: 52px;
+  padding: 11px 12px !important;
+  font-size: 13px !important;
+}
+
 .sales-report-container .sales-report-tab-dashboard .summary-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -4493,4 +4510,17 @@
   .sr-transaction-modal {
     padding: 20px;
   }
+}
+
+/* Final compact table pass for every Summary Report table. */
+.sales-report-container :is(.reports-table, .sales-report-data-table) th {
+  height: 40px;
+  padding: 10px 12px !important;
+  font-size: 11px !important;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) td {
+  height: 52px;
+  padding: 11px 12px !important;
+  font-size: 13px !important;
 }

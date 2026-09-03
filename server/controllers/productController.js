@@ -3,6 +3,7 @@ const Product = require('../models/Product');
 const ProductCategory = require('../models/ProductCategory');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
+const { notifyInventoryStateChange } = require('../utils/notifications');
 
 const LOW_STOCK_THRESHOLD = 26;
 const svgToDataUrl = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
@@ -592,7 +593,9 @@ const updateProduct = async (req, res, next) => {
     if (expiryDate !== undefined) product.expiryDate = expiryDate ? new Date(expiryDate) : null;
     if (productImages !== undefined) product.productImages = normalizeProductImages(productImages);
 
+    const previousStatus = product.status;
     const updatedProduct = await product.save();
+    await notifyInventoryStateChange({ ownerId: userId, product: updatedProduct, previousStatus });
     await safeAuditLog({
       req,
       entity: 'Product',

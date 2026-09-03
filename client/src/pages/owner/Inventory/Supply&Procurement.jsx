@@ -169,7 +169,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const SUPPLIER_FIELD_LIMITS = {
     companyName: 64,
     contactPerson: 64,
-    phone: 15,
+    phone: 10,
     address: 200,
     notes: 500,
     email: 254,
@@ -178,7 +178,13 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const supplierContactPersonRegex = /^[A-Za-z\s]+$/;
-  const supplierPhoneRegex = /^\d{1,15}$/;
+  const supplierPhoneRegex = /^9\d{9}$/;
+  const normalizePhilippineMobile = (value) => {
+    const digits = String(value || '').replace(/\D+/g, '');
+    const withoutCountryCode = digits.startsWith('63') ? digits.slice(2) : digits;
+    return (withoutCountryCode.startsWith('0') ? withoutCountryCode.slice(1) : withoutCountryCode).slice(0, 10);
+  };
+  const formatPhilippineMobile = (value) => `+63${normalizePhilippineMobile(value)}`;
   const todayDateString = new Date().toLocaleDateString('en-CA');
   const receiverNameRegex = /^[A-Za-z\s]+$/;
   const hourOptions = Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0'));
@@ -470,7 +476,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       setFormData({
         companyName: supplier.company,
         contactPerson: supplier.contactPerson,
-        phone: supplier.phone,
+        phone: normalizePhilippineMobile(supplier.phone),
         email: supplier.email,
         address: supplier.address || '',
         categories: savedCategories,
@@ -619,7 +625,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     }
 
     if (name === 'phone') {
-      nextValue = value.replace(/\D+/g, '').slice(0, SUPPLIER_FIELD_LIMITS.phone);
+      nextValue = normalizePhilippineMobile(value);
     }
 
     const limitedValue = SUPPLIER_FIELD_LIMITS[name]
@@ -669,7 +675,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       return false;
     }
     if (!supplierPhoneRegex.test(trimmedPhone)) {
-      notify.warning('Phone number must contain digits only and be 15 characters or less.');
+      notify.warning('Enter a valid Philippine mobile number: 10 digits starting with 9.');
       return false;
     }
 
@@ -842,7 +848,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       const created = await supplierAPI.create({
         company: formData.companyName.trim(),
         contactPerson: formData.contactPerson.trim(),
-        phone: formData.phone.trim(),
+        phone: formatPhilippineMobile(formData.phone),
         email: formData.email.trim(),
         address: formData.address.trim(),
         categories: getSupplierCategoriesForSave(),
@@ -1291,7 +1297,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
           const updated = await supplierAPI.update(selectedSupplier._id, {
             company: formData.companyName.trim(),
             contactPerson: formData.contactPerson.trim(),
-            phone: formData.phone.trim(),
+            phone: formatPhilippineMobile(formData.phone),
             email: formData.email.trim(),
             address: formData.address.trim(),
             categories: getSupplierCategoriesForSave(),
@@ -2196,16 +2202,18 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     <label className="sa-form-label">
                       Phone <span className="sa-required">*</span>
                     </label>
-                    <div className="sa-input-wrap">
+                    <div className="sa-input-wrap sa-phone-input-wrap">
                       <Phone size={16} className="sa-input-icon" />
+                      <span className="sa-phone-prefix" aria-hidden="true">+63</span>
                       <input
-                       type="tel"
+                        type="tel"
                         name="phone"
-                        className="sa-form-input has-icon"
-                        placeholder="+63 XXX XXX XXXX"
+                        className="sa-form-input has-icon sa-phone-input"
+                        placeholder="9XXXXXXXXX"
                         value={formData.phone}
                         onChange={handleInputChange}
                         inputMode="numeric"
+                        pattern="9[0-9]{9}"
                         maxLength={SUPPLIER_FIELD_LIMITS.phone}
                         required
                       />
@@ -2360,7 +2368,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <div className="sa-form-group">
                   <textarea
                     name="notes"
-                    className="sa-form-textarea"
+                    className="sa-form-textarea supplier-notes-field"
                     placeholder="Additional notes about this supplier..."
                     rows={3}
                     value={formData.notes}
@@ -2465,16 +2473,18 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     <label className="sa-form-label">
                       Phone <span className="sa-required">*</span>
                     </label>
-                    <div className="sa-input-wrap">
+                    <div className="sa-input-wrap sa-phone-input-wrap">
                       <Phone size={16} className="sa-input-icon" />
+                      <span className="sa-phone-prefix" aria-hidden="true">+63</span>
                       <input
                         type="tel"
                         name="phone"
-                        className="sa-form-input has-icon"
-                        placeholder="+63 XXX XXX XXXX"
+                        className="sa-form-input has-icon sa-phone-input"
+                        placeholder="9XXXXXXXXX"
                         value={formData.phone}
                         onChange={handleInputChange}
                         inputMode="numeric"
+                        pattern="9[0-9]{9}"
                         maxLength={SUPPLIER_FIELD_LIMITS.phone}
                         required
                       />
@@ -2629,7 +2639,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <div className="sa-form-group">
                   <textarea
                     name="notes"
-                    className="sa-form-textarea"
+                    className="sa-form-textarea supplier-notes-field"
                     placeholder="Additional notes about this supplier..."
                     rows={3}
                     value={formData.notes}

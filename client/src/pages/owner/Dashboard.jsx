@@ -3,7 +3,7 @@ import {
   Menu, X, Bell, TrendingUp, Package, Users, ShoppingCart, DollarSign, 
   AlertTriangle, Sparkles, ChevronDown, FileText, LogOut, User, 
   Grid, Settings, Tag, ClipboardList, Boxes, Truck, RotateCcw, 
-  CreditCard, BarChart
+  CreditCard, BarChart, CheckCheck, SlidersHorizontal
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -20,7 +20,8 @@ import {
 } from 'recharts';
 import { authAPI, procurementAPI, productAPI, salesAPI } from '../../services/api';
 import { confirmAction } from '../../services/notify';
-import { useOwnerNotifications } from '../../hooks/useOwnerNotifications';
+import { useNotifications } from '../../hooks/useNotifications';
+import NotificationBell from '../../components/NotificationBell';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
 import './CSS/CSS.css';
 
@@ -123,6 +124,7 @@ const Dashboard = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationFilter, setNotificationFilter] = useState('all');
   const [inventoryOpen, setInventoryOpen] = useState(() => (
     sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
   ));
@@ -136,13 +138,18 @@ const Dashboard = () => {
   const {
     notifications,
     unreadCount,
-    handleNotificationClick,
-    handleViewAllNotifications
-  } = useOwnerNotifications();
+    markAllRead,
+    openNotification
+  } = useNotifications();
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const toggleDropdown = () => setDropdownOpen(!dropdownOpen);
   const toggleNotification = () => setNotificationOpen(!notificationOpen);
+  const visibleNotifications = notifications.filter((notification) => (
+    notificationFilter === 'all'
+    || (notificationFilter === 'unread' && notification.unread)
+    || notification.category === notificationFilter
+  ));
 
   const setInventoryOpenPersist = (next) => {
     setInventoryOpen(next);
@@ -661,37 +668,7 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="header-right">
-            <div className="notification-wrapper" ref={notificationRef}>
-              <button className="notification-btn" onClick={toggleNotification}>
-                <Bell size={18} />
-                {unreadCount > 0 && <span className="notification-badge">{unreadCount}</span>}
-              </button>
-              
-              {notificationOpen && (
-                <div className="notification-panel">
-                  <div className="notification-panel-header">
-                    <h3>Notifications</h3>
-                  </div>
-                  <div className="notification-list">
-                    {notifications.map((notification) => (
-                      <div 
-                        key={notification.id} 
-                        className={`notification-item ${notification.type} ${notification.unread ? 'unread' : ''}`}
-                        onClick={() => handleNotificationClick(notification, () => setNotificationOpen(false))}
-                      >
-                        <div className="notification-content">
-                          <div className="notification-title">{notification.title}</div>
-                          <div className="notification-description">{notification.description}</div>
-                          <div className="notification-time">{notification.time}</div>
-                        </div>
-                        {notification.unread && <div className="unread-dot"></div>}
-                      </div>
-                    ))}
-                  </div>
-                  <button className="view-all-notifications" onClick={() => handleViewAllNotifications(() => setNotificationOpen(false))}>View all notifications</button>
-                </div>
-              )}
-            </div>
+            <NotificationBell />
             
             <div className="user-dropdown" ref={dropdownRef}>
               <div className="user-chip" onClick={toggleDropdown}>

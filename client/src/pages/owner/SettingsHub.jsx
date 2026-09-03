@@ -7,7 +7,6 @@ import {
   CalendarDays,
   CircleDollarSign,
   Check,
-  CheckCircle2,
   ChevronDown,
   Eye,
   EyeOff,
@@ -32,7 +31,7 @@ import {
   UserPlus,
   X
 } from 'lucide-react';
-import { auditLogAPI, authAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
+import { auditLogAPI, authAPI, procurementAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
 import { confirmAction, notify } from '../../services/notify';
 import { useLocation } from 'react-router-dom';
 
@@ -284,7 +283,6 @@ const SettingsHub = ({
   const [archiveItems, setArchiveItems] = useState([]);
   const [archiveSearch, setArchiveSearch] = useState('');
   const [archiveType, setArchiveType] = useState('all');
-  const [archiveCategory, setArchiveCategory] = useState('all');
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [archiveError, setArchiveError] = useState('');
 
@@ -301,6 +299,7 @@ const SettingsHub = ({
   const canRestoreProducts = isOwner || Boolean(userPermissions.productCatalog);
   const canRestoreUsers = isOwner || Boolean(userPermissions.userManagement);
   const canRestoreSuppliers = isOwner || Boolean(userPermissions.supplyProcurement);
+  const canRestorePurchaseOrders = isOwner || Boolean(userPermissions.supplyProcurement);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -395,16 +394,18 @@ const SettingsHub = ({
       try {
         setArchiveLoading(true);
         setArchiveError('');
-        const [products, users, suppliers] = await Promise.all([
+        const [products, users, suppliers, purchaseOrders] = await Promise.all([
           canRestoreProducts ? productAPI.getArchived() : Promise.resolve([]),
           canRestoreUsers ? userAPI.getArchived() : Promise.resolve([]),
-          canRestoreSuppliers ? supplierAPI.getArchived() : Promise.resolve([])
+          canRestoreSuppliers ? supplierAPI.getArchived() : Promise.resolve([]),
+          canRestorePurchaseOrders ? procurementAPI.getArchivedPurchaseOrders() : Promise.resolve([])
         ]);
         if (mounted) {
           setArchiveItems([
             ...(products || []).map((item) => ({ ...item, archiveType: 'product' })),
             ...(users || []).map((item) => ({ ...item, archiveType: 'user' })),
-            ...(suppliers || []).map((item) => ({ ...item, archiveType: 'supplier' }))
+            ...(suppliers || []).map((item) => ({ ...item, archiveType: 'supplier' })),
+            ...(purchaseOrders || []).map((item) => ({ ...item, archiveType: 'purchaseOrder' }))
           ]);
         }
       } catch (error) {
@@ -416,7 +417,7 @@ const SettingsHub = ({
     };
     loadArchive();
     return () => { mounted = false; };
-  }, [activeTab, canRestoreProducts, canRestoreSuppliers, canRestoreUsers, canViewArchive]);
+  }, [activeTab, canRestoreProducts, canRestorePurchaseOrders, canRestoreSuppliers, canRestoreUsers, canViewArchive]);
 
   useEffect(() => {
     if (!accessibleSettingsTabs.length) return;
@@ -425,13 +426,6 @@ const SettingsHub = ({
     }
   }, [accessibleSettingsTabs, activeTab]);
 
-  const archiveCategories = useMemo(() => (
-    Array.from(new Set([
-      ...archiveItems.filter((item) => item.archiveType === 'product').map((item) => item.category).filter(Boolean),
-      ...archiveItems.filter((item) => item.archiveType === 'supplier').flatMap((item) => Array.isArray(item.categories) ? item.categories : []).filter(Boolean)
-    ])).sort()
-  ), [archiveItems]);
-
   const filteredArchiveItems = useMemo(() => {
     const query = archiveSearch.trim().toLowerCase();
     return archiveItems.filter((item) => {
@@ -439,15 +433,19 @@ const SettingsHub = ({
         ? `${item.fullName || item.name} ${item.email || item.ownerEmailAddress} ${item.role} ${item.archivedBy}`
         : item.archiveType === 'supplier'
           ? `${item.company} ${item.contactPerson} ${item.email} ${item.phone} ${(item.categories || []).join(' ')} ${item.archivedBy}`
-          : `${item.name} ${item.sku} ${item.category} ${item.archivedBy}`;
+          : item.archiveType === 'purchaseOrder'
+            ? `${item.poNumber} ${item.supplier} ${item.status} ${item.archivedBy}`
+            : `${item.name} ${item.sku} ${item.category} ${item.archivedBy}`;
       const matchesQuery = !query || searchable.toLowerCase().includes(query);
-      const matchesType = archiveType === 'all' || item.archiveType === archiveType;
-      const matchesCategory = archiveCategory === 'all'
-        || (item.archiveType === 'product' && item.category === archiveCategory)
-        || (item.archiveType === 'supplier' && Array.isArray(item.categories) && item.categories.includes(archiveCategory));
-      return matchesQuery && matchesType && matchesCategory;
+      const module = item.archiveType === 'supplier' || item.archiveType === 'purchaseOrder'
+        ? 'procurement'
+        : item.archiveType === 'user'
+          ? 'users'
+          : 'products';
+      const matchesModule = archiveType === 'all' || module === archiveType;
+      return matchesQuery && matchesModule;
     });
-  }, [archiveCategory, archiveItems, archiveSearch, archiveType]);
+  }, [archiveItems, archiveSearch, archiveType]);
 
   const saveProfile = async () => {
     const name = profileName.trim();
@@ -555,9 +553,27 @@ const SettingsHub = ({
     }
   };
 
+  const restorePurchaseOrder = async (item) => {
+    const confirmed = await confirmAction({
+      title: 'Restore this purchase order?',
+      text: `${item.poNumber || 'This purchase order'} will return to Supply & Procurement.`,
+      confirmText: 'Restore Purchase Order',
+      cancelText: 'Cancel'
+    });
+    if (!confirmed) return;
+    try {
+      await procurementAPI.restorePurchaseOrder(item._id);
+      setArchiveItems((items) => items.filter((current) => current._id !== item._id));
+      notify.success('Purchase order restored to Supply & Procurement.');
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Failed to restore purchase order.');
+    }
+  };
+
   const restoreArchivedItem = (item) => {
     if (item.archiveType === 'user') return restoreUser(item);
     if (item.archiveType === 'supplier') return restoreSupplier(item);
+    if (item.archiveType === 'purchaseOrder') return restorePurchaseOrder(item);
     return restoreProduct(item);
   };
 
@@ -809,7 +825,7 @@ const SettingsHub = ({
 
   const renderArchive = () => (
     <div className="settings-module-stack">
-      <SectionHeading icon={Archive} title="Archive" description="Records removed from Inventory, Sales and User Management are kept here instead of being deleted." />
+      <SectionHeading icon={Archive} title="Archive" description="Records removed from active modules are kept here instead of being deleted." />
       {!canViewArchive ? (
         <section className="settings-restricted-state"><Lock size={24} /><strong>Archive access required</strong><span>Ask the owner to grant Product Catalog or User Management permission before viewing archived records.</span></section>
       ) : (
@@ -817,16 +833,16 @@ const SettingsHub = ({
           <section className="settings-filter-panel settings-archive-filters">
             <div className="settings-search-control">
               <Search size={17} />
-              <input placeholder="Search products, users, SKU, category, or email" value={archiveSearch} onChange={(event) => setArchiveSearch(event.target.value)} />
+              <input placeholder="Search records, purchase orders, SKU, category, or email" value={archiveSearch} onChange={(event) => setArchiveSearch(event.target.value)} />
             </div>
             <ActivityFilterDropdown
-              id="Filter archived records by type"
+              id="Filter archived records by module"
               value={archiveType}
               options={[
-                { value: 'all', label: 'All Types' },
-                { value: 'product', label: 'Products' },
-                { value: 'user', label: 'Users' },
-                { value: 'supplier', label: 'Suppliers' }
+                { value: 'all', label: 'All Modules' },
+                { value: 'products', label: 'Product Catalog' },
+                { value: 'users', label: 'User Management' },
+                { value: 'procurement', label: 'Supply & Procurement' }
               ]}
               open={openArchiveFilter === 'type'}
               onToggle={() => setOpenArchiveFilter((current) => (current === 'type' ? '' : 'type'))}
@@ -835,60 +851,55 @@ const SettingsHub = ({
                 setOpenArchiveFilter('');
               }}
             />
-            <ActivityFilterDropdown
-              id="Filter archived products by category"
-              value={archiveCategory}
-              options={[{ value: 'all', label: 'All Categories' }, ...archiveCategories.map((category) => ({ value: category, label: category }))]}
-              open={openArchiveFilter === 'category'}
-              onToggle={() => setOpenArchiveFilter((current) => (current === 'category' ? '' : 'category'))}
-              onChange={(value) => {
-                setArchiveCategory(value);
-                setOpenArchiveFilter('');
-              }}
-            />
-            <button type="button" className="settings-hub-secondary-btn" onClick={() => { setArchiveSearch(''); setArchiveType('all'); setArchiveCategory('all'); }}><X size={16} /> Clear</button>
+            <button type="button" className="settings-hub-secondary-btn" onClick={() => { setArchiveSearch(''); setArchiveType('all'); }}><X size={16} /> Clear</button>
           </section>
-          <section className="settings-table-panel">
+          <section className="settings-table-panel settings-archive-panel">
             <div className="settings-table-summary">{filteredArchiveItems.length} archived {filteredArchiveItems.length === 1 ? 'record' : 'records'}</div>
             {archiveError && <div className="settings-state-message error">{archiveError}</div>}
             {archiveLoading ? (
               <div className="settings-state-message">Loading archive...</div>
             ) : filteredArchiveItems.length === 0 ? (
-              <div className="settings-empty-state"><Archive size={24} /><strong>{archiveItems.length ? 'No archived records match your filters' : 'Nothing archived yet'}</strong><span>Archived products and users will appear here and can be restored later.</span></div>
+              <div className="settings-empty-state"><Archive size={24} /><strong>{archiveItems.length ? 'No archived records match your filters' : 'Nothing archived yet'}</strong><span>Archived products, suppliers, users, and purchase orders can be restored here.</span></div>
             ) : (
               <div className="settings-table-scroll">
                 <table className="settings-hub-table settings-archive-table">
-                  <thead><tr><th>Record</th><th>Type</th><th>Details</th><th>Archived By</th><th>Date Archived</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+                  <thead><tr><th>Record</th><th>Module</th><th>Type</th><th>Archived By</th><th>Date Archived</th><th>Status</th><th aria-label="Actions" /></tr></thead>
                   <tbody>
                     {filteredArchiveItems.map((item) => {
                       const isUserRecord = item.archiveType === 'user';
                       const isSupplierRecord = item.archiveType === 'supplier';
+                      const isPurchaseOrder = item.archiveType === 'purchaseOrder';
                       const recordId = item.id || item._id;
                       const name = isUserRecord
                         ? (item.fullName || item.name || 'Unnamed user')
                         : isSupplierRecord
                           ? (item.company || 'Unnamed supplier')
-                          : item.name;
+                          : isPurchaseOrder
+                            ? (item.poNumber || 'Purchase order')
+                            : item.name;
                       const subtext = isUserRecord
                         ? (item.email || item.ownerEmailAddress || 'No email')
                         : isSupplierRecord
                           ? (item.email || item.phone || 'No contact details')
-                          : item.sku;
-                      const details = isUserRecord
-                        ? startCase(item.role || 'staff')
-                        : isSupplierRecord
-                          ? ((Array.isArray(item.categories) && item.categories.length) ? item.categories.join(', ') : 'No categories')
-                          : (item.category || 'Uncategorized');
+                          : isPurchaseOrder
+                            ? (item.supplier || 'No supplier')
+                            : item.sku;
+                      const moduleLabel = isUserRecord ? 'User Management' : isPurchaseOrder || isSupplierRecord ? 'Supply & Procurement' : 'Product Catalog';
+                      const moduleClass = isUserRecord ? 'module-user' : isPurchaseOrder ? 'module-purchaseorder' : isSupplierRecord ? 'module-supplier' : 'module-product';
+                      const ModuleIcon = isUserRecord ? UserRound : isPurchaseOrder ? Archive : isSupplierRecord ? Truck : Package;
+                      const typeLabel = isPurchaseOrder
+                        ? (String(item.status).toLowerCase() === 'cancelled' ? 'Cancelled Purchase Order' : 'Archived Purchase Order')
+                        : isUserRecord ? 'Archived User' : isSupplierRecord ? 'Archived Supplier' : 'Archived Product';
 
                       return (
                         <tr key={`${item.archiveType}-${recordId}`}>
                           <td><strong>{name}</strong><small>{subtext}</small></td>
-                          <td>{isUserRecord ? 'User' : isSupplierRecord ? 'Supplier' : 'Product'}</td>
-                          <td>{details}</td>
+                          <td><span className={`settings-module-pill ${moduleClass}`}><ModuleIcon size={13} />{moduleLabel}</span></td>
+                          <td><span className="settings-activity-pill neutral"><Archive size={13} />{typeLabel}</span></td>
                           <td>{item.archivedBy || 'Unknown user'}</td>
                           <td>{formatDateTime(item.archivedAt || item.updatedAt)}</td>
-                          <td><span className="settings-status-pill"><CheckCircle2 size={13} /> Archived</span></td>
-                          <td><button type="button" className="settings-restore-btn" onClick={() => restoreArchivedItem(item)}><RotateCcw size={15} /> Restore</button></td>
+                          <td><span className="settings-archive-action-pill archived"><Archive size={14} /> Archived</span></td>
+                          <td><button type="button" className="settings-archive-action-pill restore" onClick={() => restoreArchivedItem(item)}><RotateCcw size={14} /> Restore</button></td>
                         </tr>
                       );
                     })}

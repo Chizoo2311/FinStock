@@ -1422,7 +1422,7 @@ const StockManagement = ({ setHeaderActions }) => {
                 </div>
                 <div className="sa-form-group">
                   <label className="sa-form-label">Notes</label>
-                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add supplier, receipt, or delivery notes" value={stockInForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockInForm, setStockInForm)} rows="3"></textarea>
+                  <textarea className="sa-form-textarea stock-form-textarea stock-notes-field" placeholder="Add supplier, receipt, or delivery notes" value={stockInForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockInForm, setStockInForm)} rows="3"></textarea>
                 </div>
               </div>
               <div className="sa-modal-footer">
@@ -1555,7 +1555,7 @@ const StockManagement = ({ setHeaderActions }) => {
                 )}
                 <div className="sa-form-group">
                   <label className="sa-form-label">Notes</label>
-                  <textarea className="sa-form-textarea stock-form-textarea" placeholder="Add release notes or reference details" value={stockOutForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockOutForm, setStockOutForm)} rows="3"></textarea>
+                  <textarea className="sa-form-textarea stock-form-textarea stock-notes-field" placeholder="Add release notes or reference details" value={stockOutForm.notes} onChange={e => handleInputChange('notes', e.target.value, stockOutForm, setStockOutForm)} rows="3"></textarea>
                 </div>
               </div>
               <div className="sa-modal-footer">
