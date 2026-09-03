@@ -79,6 +79,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
     location.state?.activeTab || 'all-replacements'
   );
   const [dateFilter, setDateFilter] = useState('last-30');
+  const [visibleReplacementCount, setVisibleReplacementCount] = useState(10);
   const [returns, setReturns] = useState([]);
   const [products, setProducts] = useState([]);
   const [issuedReplacementItems, setIssuedReplacementItems] = useState([]);
@@ -287,6 +288,11 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
     return matchesSearch && matchesStatus && matchesTab && matchesDate;
   });
+  const visibleReplacements = filteredReplacements.slice(0, visibleReplacementCount);
+
+  useEffect(() => {
+    setVisibleReplacementCount(10);
+  }, [activeTab, searchQuery, statusFilter, dateFilter]);
 
   const handleExportReport = () => {
     if (!filteredReplacements.length) {
@@ -880,7 +886,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
                     <td colSpan="7" className="empty-state">Loading replacements...</td>
                   </tr>
                 ) : filteredReplacements.length > 0 ? (
-                  filteredReplacements.map((replacementItem) => (
+                  visibleReplacements.map((replacementItem) => (
                     <tr key={replacementItem.id}>
                       <td>
                         <span className="return-id-v2">{replacementItem.code}</span>
@@ -915,6 +921,24 @@ const ItemReplacement = ({ setHeaderActions }) => {
               </tbody>
             </table>
           </div>
+
+          {!isLoading && filteredReplacements.length > 0 && (
+            <div className="st-pagination">
+              <span className="st-pagination-info">
+                Showing {visibleReplacements.length} of {filteredReplacements.length} replacements
+              </span>
+              {visibleReplacements.length < filteredReplacements.length && (
+                <div className="st-pagination-controls">
+                  <button type="button" className="st-page-btn" onClick={() => setVisibleReplacementCount((count) => count + 10)}>
+                    See More
+                  </button>
+                  <button type="button" className="st-page-btn" onClick={() => setVisibleReplacementCount(filteredReplacements.length)}>
+                    Show All
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
         </div>
       </div>

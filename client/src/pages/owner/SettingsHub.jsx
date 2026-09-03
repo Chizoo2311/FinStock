@@ -280,6 +280,8 @@ const SettingsHub = ({
   const [selectedActivity, setSelectedActivity] = useState(null);
   const [openActivityFilter, setOpenActivityFilter] = useState('');
   const [openArchiveFilter, setOpenArchiveFilter] = useState('');
+  const [visibleActivityCount, setVisibleActivityCount] = useState(10);
+  const [visibleArchiveCount, setVisibleArchiveCount] = useState(10);
   const [archiveItems, setArchiveItems] = useState([]);
   const [archiveSearch, setArchiveSearch] = useState('');
   const [archiveType, setArchiveType] = useState('all');
@@ -445,7 +447,21 @@ const SettingsHub = ({
       const matchesModule = archiveType === 'all' || module === archiveType;
       return matchesQuery && matchesModule;
     });
+<<<<<<< Updated upstream
   }, [archiveItems, archiveSearch, archiveType]);
+=======
+  }, [archiveCategory, archiveItems, archiveSearch, archiveType]);
+  const visibleActivityEntries = activityEntries.slice(0, visibleActivityCount);
+  const visibleArchiveItems = filteredArchiveItems.slice(0, visibleArchiveCount);
+
+  useEffect(() => {
+    setVisibleActivityCount(10);
+  }, [activityFilters]);
+
+  useEffect(() => {
+    setVisibleArchiveCount(10);
+  }, [archiveSearch, archiveType, archiveCategory]);
+>>>>>>> Stashed changes
 
   const saveProfile = async () => {
     const name = profileName.trim();
@@ -792,7 +808,7 @@ const SettingsHub = ({
               <colgroup><col className="activity-col-date" /><col className="activity-col-user" /><col className="activity-col-action" /><col className="activity-col-module" /><col className="activity-col-record" /><col className="activity-col-details" /></colgroup>
               <thead><tr><th>Date &amp; Time</th><th>User</th><th>Activity</th><th>Module</th><th>Affected Record</th><th>Details</th></tr></thead>
               <tbody>
-                {activityEntries.map((entry) => {
+                {visibleActivityEntries.map((entry) => {
                   const timestamp = formatActivityTimestamp(entry.timestamp);
                   const ActivityChipIcon = getActivityIcon(entry);
                   const ModuleIcon = getModuleIcon(entry);
@@ -817,6 +833,23 @@ const SettingsHub = ({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {!activityLoading && activityEntries.length > 0 && (
+          <div className="st-pagination">
+            <span className="st-pagination-info">
+              Showing {visibleActivityEntries.length} of {activityEntries.length} activity records
+            </span>
+            {visibleActivityEntries.length < activityEntries.length && (
+              <div className="st-pagination-controls">
+                <button type="button" className="st-page-btn" onClick={() => setVisibleActivityCount((count) => count + 10)}>
+                  See More
+                </button>
+                <button type="button" className="st-page-btn" onClick={() => setVisibleActivityCount(activityEntries.length)}>
+                  Show All
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -865,7 +898,7 @@ const SettingsHub = ({
                 <table className="settings-hub-table settings-archive-table">
                   <thead><tr><th>Record</th><th>Module</th><th>Type</th><th>Archived By</th><th>Date Archived</th><th>Status</th><th aria-label="Actions" /></tr></thead>
                   <tbody>
-                    {filteredArchiveItems.map((item) => {
+                    {visibleArchiveItems.map((item) => {
                       const isUserRecord = item.archiveType === 'user';
                       const isSupplierRecord = item.archiveType === 'supplier';
                       const isPurchaseOrder = item.archiveType === 'purchaseOrder';
@@ -905,6 +938,23 @@ const SettingsHub = ({
                     })}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {!archiveLoading && filteredArchiveItems.length > 0 && (
+              <div className="st-pagination">
+                <span className="st-pagination-info">
+                  Showing {visibleArchiveItems.length} of {filteredArchiveItems.length} archived records
+                </span>
+                {visibleArchiveItems.length < filteredArchiveItems.length && (
+                  <div className="st-pagination-controls">
+                    <button type="button" className="st-page-btn" onClick={() => setVisibleArchiveCount((count) => count + 10)}>
+                      See More
+                    </button>
+                    <button type="button" className="st-page-btn" onClick={() => setVisibleArchiveCount(filteredArchiveItems.length)}>
+                      Show All
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>

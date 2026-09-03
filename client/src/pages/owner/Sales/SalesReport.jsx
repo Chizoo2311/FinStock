@@ -29,10 +29,10 @@ import {
   Package,
   Sparkles,
   Eye,
-  FileText,
   Download,
   Wallet,
   ClipboardList,
+  Check,
   CheckCircle2,
   ShoppingCart,
   X
@@ -57,7 +57,7 @@ const SalesReport = ({ setHeaderActions }) => {
   const [showAllCashAdjustments, setShowAllCashAdjustments] = useState(false);
   const [selectedCashAdjustment, setSelectedCashAdjustment] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [dateFilter, setDateFilter] = useState('Last 30 Day Horizon');
+  const [dateFilter, setDateFilter] = useState('Last 7 Day Horizon');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
   const [customDateRange, setCustomDateRange] = useState(() => {
     const end = new Date();
@@ -84,7 +84,11 @@ const SalesReport = ({ setHeaderActions }) => {
   const [forecastLoading, setForecastLoading] = useState(false);
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
+  const [salesInsightFilter, setSalesInsightFilter] = useState('all');
+  const [insightChartWidths, setInsightChartWidths] = useState({ demand: 0, sales: 0 });
   const modalRef = useRef(null);
+  const demandChartRef = useRef(null);
+  const salesChartRef = useRef(null);
 
   useEffect(() => {
     let mounted = true;
@@ -122,6 +126,40 @@ const SalesReport = ({ setHeaderActions }) => {
   useEffect(() => {
     if (!selectedInsight || !modalRef.current) return;
     modalRef.current.scrollTop = 0;
+  }, [selectedInsight]);
+
+  useEffect(() => {
+    if (!selectedInsight) return undefined;
+
+    let frameId = 0;
+    let observer = null;
+
+    const measureCharts = () => {
+      setInsightChartWidths({
+        demand: demandChartRef.current?.clientWidth || 0,
+        sales: salesChartRef.current?.clientWidth || 0
+      });
+    };
+
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(measureCharts);
+    };
+
+    scheduleMeasure();
+    window.addEventListener('resize', scheduleMeasure);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(scheduleMeasure);
+      if (demandChartRef.current) observer.observe(demandChartRef.current);
+      if (salesChartRef.current) observer.observe(salesChartRef.current);
+    }
+
+    return () => {
+      cancelAnimationFrame(frameId);
+      window.removeEventListener('resize', scheduleMeasure);
+      if (observer) observer.disconnect();
+    };
   }, [selectedInsight]);
 
   const resolveRange = (filter) => {
@@ -191,6 +229,80 @@ const SalesReport = ({ setHeaderActions }) => {
   const customRangeLabel = customDateRange.start && customDateRange.end
     ? `${customDateRange.start} to ${customDateRange.end}`
     : 'Set date range';
+  const formatCurrency = (value) => `₱${Number(value || 0).toLocaleString('en-PH')}`;
+  const salesInsightItems = Array.isArray(forecastData?.items) ? forecastData.items : [];
+  const getSalesInsightPriority = (item) => {
+    const expectedTotal = Number(item?.expectedTotal || item?.forecastDemand || 0);
+    const highThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 5;
+    const mediumThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 2;
+    const probability = Number(item?.probability || (expectedTotal > 0 ? Math.min(99, Math.round((expectedTotal / Math.max(1, highThreshold)) * 100)) : 0));
+    const demandLevel = String(item?.demandLevel || '').toLowerCase();
+
+    if (demandLevel === 'high' || expectedTotal >= highThreshold || probability >= 70) {
+      return { key: 'high', label: 'High', tone: 'danger' };
+    }
+    if (demandLevel === 'medium' || demandLevel === 'moderate' || expectedTotal >= mediumThreshold || probability >= 35) {
+      return { key: 'medium', label: 'Moderate', tone: 'warning' };
+    }
+    return { key: 'low', label: 'Low', tone: 'stable' };
+  };
+  const salesInsightRows = salesInsightItems
+    .map((item) => {
+      const trend = Array.isArray(item?.trend) ? item.trend.map((value) => Number(value) || 0) : [];
+      const expectedTotal = Math.max(0, Math.round(Number(item?.expectedTotal || item?.forecastDemand || 0)));
+      const highThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 5;
+      const probability = Math.round(Number(item?.probability || (expectedTotal > 0 ? Math.min(99, (expectedTotal / Math.max(1, highThreshold)) * 100) : 0)));
+      const rangeLow = Math.max(0, Math.round(Number(item?.rangeLow ?? (trend.length ? Math.min(...trend) : 0))));
+      const rangeHigh = Math.max(0, Math.round(Number(item?.rangeHigh ?? (trend.length ? Math.max(...trend) : expectedTotal))));
+      const normalizedItem = {
+        ...item,
+        probability,
+        expectedTotal,
+        rangeLow,
+        rangeHigh
+      };
+      const priority = getSalesInsightPriority(normalizedItem);
+      const fallbackAction = priority.key === 'high'
+        ? 'Prepare stock'
+        : priority.key === 'medium'
+          ? 'Review stock'
+          : expectedTotal > 0
+            ? 'Light monitor'
+            : 'Low priority';
+      return {
+        ...normalizedItem,
+        priority,
+        revenue: Math.max(0, Number(item?.revenue || item?.expectedRevenue || 0)),
+        urgencyLabel: item?.urgencyLabel || fallbackAction
+      };
+    })
+    .sort((a, b) => {
+      const order = { high: 0, medium: 1, low: 2 };
+      if (order[a.priority.key] !== order[b.priority.key]) return order[a.priority.key] - order[b.priority.key];
+      return Number(b.probability || 0) - Number(a.probability || 0);
+    });
+  const filteredSalesInsightRows = salesInsightFilter === 'all'
+    ? salesInsightRows
+    : salesInsightRows.filter((item) => item.priority.key === salesInsightFilter);
+  const salesInsightCounts = salesInsightRows.reduce((counts, item) => {
+    counts[item.priority.key] = (counts[item.priority.key] || 0) + 1;
+    counts.all += 1;
+    return counts;
+  }, { all: 0, high: 0, medium: 0, low: 0 });
+  const topSalesInsight = salesInsightRows[0] || null;
+  const totalExpectedUnits = salesInsightRows.reduce((sum, item) => sum + Number(item.expectedTotal || 0), 0);
+  const maxDemandBucketCount = Math.max(1, salesInsightCounts.high, salesInsightCounts.medium, salesInsightCounts.low);
+  const salesDemandBuckets = [
+    { key: 'high', label: 'High Demand', count: salesInsightCounts.high, tone: 'danger' },
+    { key: 'medium', label: 'Moderate Demand', count: salesInsightCounts.medium, tone: 'warning' },
+    { key: 'low', label: 'Low Demand', count: salesInsightCounts.low, tone: 'stable' }
+  ];
+  const salesInsightFilterOptions = [
+    { key: 'all', label: 'All', count: salesInsightCounts.all },
+    { key: 'high', label: 'High', count: salesInsightCounts.high },
+    { key: 'medium', label: 'Moderate', count: salesInsightCounts.medium },
+    { key: 'low', label: 'Low', count: salesInsightCounts.low }
+  ];
 
   const openCustomRangeModal = () => {
     setCustomDateDraft(customDateRange);
@@ -255,58 +367,138 @@ const SalesReport = ({ setHeaderActions }) => {
       const historyStart = new Date(end);
       historyStart.setDate(end.getDate() - historyDays + 1);
       historyStart.setHours(0, 0, 0, 0);
+      const getSaleDate = (sale) => {
+        const date = sale?.createdAt ? new Date(sale.createdAt) : null;
+        return date && !Number.isNaN(date.getTime()) ? date : null;
+      };
+      const getItemQuantity = (item) => Number(item?.quantity ?? item?.qty ?? item?.count ?? 0) || 0;
+      const getItemTotal = (item) => {
+        const total = Number(item?.total ?? item?.lineTotal ?? item?.subtotal ?? item?.amount);
+        if (Number.isFinite(total) && total > 0) return total;
+        const price = Number(item?.price ?? item?.unitPrice ?? item?.sellingPrice ?? 0) || 0;
+        return price * getItemQuantity(item);
+      };
+      const getItemIdentity = (item) => {
+        const productName = item?.name || item?.productName || item?.product?.name || 'Unnamed';
+        const sku = item?.sku || item?.product?.sku || item?.productId || productName;
+        return {
+          key: String(sku || productName).trim() || productName,
+          productId: item?.productId || item?.product?._id || item?.product?.productId || sku || productName,
+          productName,
+          sku: sku || '-',
+          category: item?.category || item?.product?.category || 'Uncategorized',
+          currentQty: Number(item?.currentQty ?? item?.currentStock ?? item?.product?.stock ?? 0) || 0,
+          reorderLevel: Number(item?.reorderLevel ?? item?.product?.reorderLevel ?? 0) || 0,
+          unit: item?.unit || item?.product?.unit || 'unit'
+        };
+      };
+      const buildProductInsightRows = (sourceSales, historySales, historyWindowStart) => {
+        const productMap = new Map();
+
+        sourceSales.forEach((sale) => {
+          (sale.items || []).forEach((item) => {
+            const identity = getItemIdentity(item);
+            const key = identity.key;
+            if (!productMap.has(key)) {
+              productMap.set(key, {
+                productId: identity.productId,
+                productName: identity.productName,
+                sku: identity.sku,
+                category: identity.category,
+                currentQty: identity.currentQty,
+                currentStock: identity.currentQty,
+                reorderLevel: identity.reorderLevel,
+                unit: identity.unit,
+                unitsSold: 0,
+                revenue: 0,
+                recentDailySales: Array(historyDays).fill(0)
+              });
+            }
+            const entry = productMap.get(key);
+            entry.unitsSold += getItemQuantity(item);
+            entry.revenue += getItemTotal(item);
+          });
+        });
+
+        historySales.forEach((sale) => {
+          const saleDate = getSaleDate(sale);
+          if (!saleDate) return;
+          const dayIndex = Math.floor((saleDate - historyWindowStart) / 86400000);
+          (sale.items || []).forEach((item) => {
+            const key = getItemIdentity(item).key;
+            if (productMap.has(key) && dayIndex >= 0 && dayIndex < historyDays) {
+              productMap.get(key).recentDailySales[dayIndex] += getItemQuantity(item);
+            }
+          });
+        });
+
+        return Array.from(productMap.values())
+          .sort((a, b) => b.revenue - a.revenue)
+          .slice(0, 20);
+      };
 
       const inRange = sales.filter((sale) => {
-        const createdAt = sale.createdAt ? new Date(sale.createdAt) : null;
+        const createdAt = getSaleDate(sale);
         return createdAt && createdAt >= start && createdAt <= end && isCompletedSale(sale);
       });
 
       const historyRange = sales.filter((sale) => {
-        const createdAt = sale.createdAt ? new Date(sale.createdAt) : null;
+        const createdAt = getSaleDate(sale);
         return createdAt && createdAt >= historyStart && createdAt <= end && isCompletedSale(sale);
       });
 
-      const productMap = new Map();
+      let insightRows = buildProductInsightRows(inRange, historyRange, historyStart);
 
-      inRange.forEach((sale) => {
-        (sale.items || []).forEach((item) => {
-          const key = `${item.sku || item.name}`;
-          if (!productMap.has(key)) {
-            productMap.set(key, {
-              productName: item.name || 'Unnamed',
-              sku: item.sku || '-',
-              unitsSold: 0,
-              revenue: 0,
-              recentDailySales: Array(historyDays).fill(0)
-            });
-          }
-          const entry = productMap.get(key);
-          entry.unitsSold += Number(item.quantity) || 0;
-          entry.revenue += Number(item.total) || 0;
-        });
-      });
+      if (!insightRows.length) {
+        const completedSales = sales
+          .filter((sale) => {
+            const createdAt = getSaleDate(sale);
+            return createdAt && isCompletedSale(sale);
+          })
+          .sort((a, b) => getSaleDate(b) - getSaleDate(a));
 
-      historyRange.forEach((sale) => {
-        const saleDate = new Date(sale.createdAt);
-        const dayIndex = Math.floor((saleDate - historyStart) / 86400000);
-        (sale.items || []).forEach((item) => {
-          const key = `${item.sku || item.name}`;
-          if (productMap.has(key) && dayIndex >= 0 && dayIndex < historyDays) {
-            productMap.get(key).recentDailySales[dayIndex] += Number(item.quantity) || 0;
-          }
+        if (!completedSales.length) {
+          setForecastError('No completed sales are available yet, so insights cannot be generated.');
+          setForecastData(null);
+          return;
+        }
+
+        const latestSaleDate = new Date(completedSales[0].createdAt);
+        latestSaleDate.setHours(23, 59, 59, 999);
+        const fallbackHistoryStart = new Date(latestSaleDate);
+        fallbackHistoryStart.setDate(latestSaleDate.getDate() - historyDays + 1);
+        fallbackHistoryStart.setHours(0, 0, 0, 0);
+        const fallbackHistory = completedSales.filter((sale) => {
+          const createdAt = getSaleDate(sale);
+          return createdAt >= fallbackHistoryStart && createdAt <= latestSaleDate;
         });
-      });
+        insightRows = buildProductInsightRows(completedSales, fallbackHistory, fallbackHistoryStart);
+      }
+
+      if (!insightRows.length) {
+        setForecastError('No product line items were found in completed sales.');
+        setForecastData(null);
+        return;
+      }
 
       const rawData = await insightsAPI.generate({
         horizon: forecastHorizon,
         type: 'sales',
-        reportData: Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 20)
+        reportData: insightRows
       });
 
-      setForecastData(normalizeForecast(rawData));
+      const processedForecast = normalizeForecast(rawData);
+      if (!processedForecast?.items?.length) {
+        setForecastError('No insight items were returned. Please check if completed sales have product line items.');
+        setForecastData(null);
+        return;
+      }
+      setForecastData(processedForecast);
+      setSalesInsightFilter('all');
     } catch (error) {
       console.error('AI Insight Error:', error);
-      setForecastError('Failed to generate insights. Please check your connection and try again.');
+      const message = error?.response?.data?.error || error?.response?.data?.message || error?.message;
+      setForecastError(message || 'Failed to generate insights. Please check your connection and try again.');
       setForecastData(null);
     } finally {
       setForecastLoading(false);
@@ -349,7 +541,7 @@ const SalesReport = ({ setHeaderActions }) => {
       <div className="insight-inline-tooltip">
         <div className="insight-chart-tooltip-title">{label}</div>
         <div className="insight-chart-tooltip-line">
-          Demand confidence: <strong>{point?.probability ?? 0}%</strong>
+          Demand confidence: <strong>{point?.value ?? point?.probability ?? 0}%</strong>
         </div>
       </div>
     );
@@ -362,7 +554,7 @@ const SalesReport = ({ setHeaderActions }) => {
       <div className="insight-inline-tooltip">
         <div className="insight-chart-tooltip-title">{label}</div>
         <div className="insight-chart-tooltip-line">
-          Units sold: <strong>{point?.units ?? 0}</strong>
+          Units sold: <strong>{point?.value ?? point?.units ?? 0}</strong>
         </div>
       </div>
     );
@@ -875,7 +1067,7 @@ const SalesReport = ({ setHeaderActions }) => {
         </div>
         <p className="insights-subtitle">Sales analysis and recommendations for the selected horizon.</p>
         <div className="insights-controls">
-          <div className={`insights-dropdown ${isForecastMenuOpen ? 'open' : ''}`}>
+          <div className={`insights-dropdown ${isForecastMenuOpen ? 'open' : ''} ${forecastHorizon !== '7' || isForecastMenuOpen ? 'active' : ''}`}>
             <button type="button" className="insights-dropdown-trigger" onClick={() => setIsForecastMenuOpen((prev) => !prev)}>
               <span>{selectedForecastLabel}</span>
               <ChevronDown size={16} />
@@ -886,12 +1078,15 @@ const SalesReport = ({ setHeaderActions }) => {
                   <button
                     key={option.value}
                     type="button"
-                    className={`insights-dropdown-item ${option.value === forecastHorizon ? 'active' : ''}`}
+                    className={`insights-dropdown-item ${option.value === forecastHorizon && forecastHorizon !== '7' ? 'active' : ''}`}
                     onClick={() => {
                       setForecastHorizon(option.value);
                       setIsForecastMenuOpen(false);
                     }}
                   >
+                    {option.value === forecastHorizon && (
+                      <Check size={16} className="insights-dropdown-check" />
+                    )}
                     {option.label}
                   </button>
                 ))}
@@ -912,40 +1107,166 @@ const SalesReport = ({ setHeaderActions }) => {
           <div className="insights-loading-text">Running Agentic AI analysis on historical transactions...</div>
         </div>
       ) : forecastData?.items?.length ? (
-        <div className="forecast-results">
-          {['highDemand', 'mediumDemand', 'lowDemand'].map((groupKey) => {
-            const items = forecastData?.groups?.[groupKey] || [];
-            if (!items.length) return null;
-            const titleMap = { highDemand: 'High Demand', mediumDemand: 'Moderate Demand', lowDemand: 'Low Demand' };
-            const dotClassMap = { highDemand: 'high', mediumDemand: 'medium', lowDemand: 'low' };
-            return (
-              <div key={groupKey} className="forecast-group">
-                <div className="forecast-group-header">
-                  <span className={`forecast-group-dot ${dotClassMap[groupKey]}`}></span>
-                  <h4>{titleMap[groupKey]}</h4>
-                  <span className="forecast-group-count">({items.length})</span>
-                </div>
-                <div className="forecast-group-grid">
-                  {items.map((item) => (
-                    <div key={item.productId || item.sku} className={`forecast-card ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
-                      <div className="forecast-badge">{item.demandLevel} Demand</div>
-                      <div className="forecast-title">{item.productName}</div>
-                      <div className="forecast-subtitle">{item.subtitle || 'Demand forecast based on recent performance.'}</div>
-                      <p className="forecast-description">{item.narrative}</p>
-                      <div className={`forecast-reco ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
-                        <Sparkles size={14} />
-                        <span><strong>Recommendation:</strong> {item.recommendation}</span>
-                      </div>
-                      <div className="forecast-actions">
-                        <button type="button" className="forecast-btn ghost" onClick={() => setSelectedInsight(item)}><Eye size={15} />View Details</button>
-                        <button type="button" className="forecast-btn" onClick={() => downloadItemReport(item)}><FileText size={15} />Generate Report</button>
-                      </div>
-                    </div>
-                  ))}
+        <div className="sales-insight-dashboard">
+          <div className="sales-insight-kpis">
+            <div className="sales-insight-kpi">
+              <span>Products Analyzed</span>
+              <strong>{salesInsightCounts.all.toLocaleString()}</strong>
+            </div>
+            <div className="sales-insight-kpi danger">
+              <span>High Demand</span>
+              <strong>{salesInsightCounts.high.toLocaleString()}</strong>
+            </div>
+            <div className="sales-insight-kpi">
+              <span>Top Product</span>
+              <strong>{topSalesInsight?.productName || 'N/A'}</strong>
+            </div>
+            <div className="sales-insight-kpi">
+              <span>Expected Units</span>
+              <strong>{totalExpectedUnits.toLocaleString()}</strong>
+            </div>
+          </div>
+
+          <div className="sales-insight-visual-row">
+            <section className="sales-insight-panel">
+              <div className="sales-insight-panel-head">
+                <div>
+                  <span>Demand Distribution</span>
+                  <strong>{selectedForecastLabel}</strong>
                 </div>
               </div>
-            );
-          })}
+              <div className="sales-demand-bars">
+                {salesDemandBuckets.map((bucket) => (
+                  <button
+                    key={bucket.key}
+                    type="button"
+                    className={`sales-demand-bar ${bucket.tone} ${salesInsightFilter === bucket.key ? 'active' : ''}`}
+                    onClick={() => setSalesInsightFilter(bucket.key)}
+                  >
+                    <div>
+                      <span>{bucket.label}</span>
+                      <strong>{bucket.count}</strong>
+                    </div>
+                    <div className="sales-demand-track">
+                      <i style={{ width: `${Math.max(8, (bucket.count / maxDemandBucketCount) * 100)}%` }} />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="sales-insight-panel highlight">
+              <div className="sales-insight-panel-head">
+                <div>
+                  <span>Action Focus</span>
+                  <strong>{totalExpectedUnits.toLocaleString()} units</strong>
+                </div>
+              </div>
+              <p>{forecastData.summary || 'Sales demand has been analyzed for the selected horizon.'}</p>
+              <div className="sales-insight-action-mix">
+                {salesDemandBuckets.map((bucket) => (
+                  <span
+                    key={bucket.key}
+                    className={bucket.tone}
+                    style={{ flexGrow: Math.max(bucket.count, 0.35) }}
+                    title={`${bucket.label}: ${bucket.count}`}
+                  />
+                ))}
+              </div>
+              <div className="sales-insight-action-legend">
+                {salesDemandBuckets.map((bucket) => (
+                  <span key={bucket.key}><i className={bucket.tone} />{bucket.label}</span>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <div className="sales-insight-table-panel">
+            <div className="sales-insight-table-head">
+              <div>
+                <h4>Prioritized Sales Insights</h4>
+                <p>{filteredSalesInsightRows.length} of {salesInsightCounts.all} products shown</p>
+              </div>
+              <div className="sales-insight-filter-pills">
+                {salesInsightFilterOptions.map((option) => (
+                  <button
+                    key={option.key}
+                    type="button"
+                    className={salesInsightFilter === option.key ? 'active' : ''}
+                    onClick={() => setSalesInsightFilter(option.key)}
+                  >
+                    {option.label}
+                    <span>{option.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="reports-table-wrapper">
+              <table className="reports-table sales-insight-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Status</th>
+                    <th>Expected</th>
+                    <th>Range</th>
+                    <th>Confidence</th>
+                    <th>Recommended Action</th>
+                    <th className="text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredSalesInsightRows.length ? (
+                    filteredSalesInsightRows.map((item) => (
+                      <tr key={item.productId || item.sku || item.productName}>
+                        <td>
+                          <div className="product-cell">
+                            <span className="product-name">{item.productName}</span>
+                            <span className="sku-text">{item.sku || 'N/A'}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`insight-demand-pill ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
+                            {item.demandLevel || 'Moderate'} Demand
+                          </span>
+                        </td>
+                        <td>{Number(item.expectedTotal || 0).toLocaleString()} units</td>
+                        <td>{Number(item.rangeLow || 0).toLocaleString()}-{Number(item.rangeHigh || 0).toLocaleString()}</td>
+                        <td>
+                          <div className="sales-insight-confidence">
+                            <strong>{item.probability || 0}%</strong>
+                            <span>{item.urgencyLabel || item.priority.label}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="sales-insight-row-action">{item.recommendation || 'Monitor demand trend.'}</span>
+                        </td>
+                        <td className="text-center">
+                          <div className="sales-insight-row-actions">
+                            <button
+                              type="button"
+                              className="action-icon-btn view-btn"
+                              onClick={() => setSelectedInsight(item)}
+                              aria-label={`View ${item.productName}`}
+                              title={`View ${item.productName}`}
+                            >
+                              <Eye size={16} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="7" className="reports-empty-cell">
+                        No insights match this demand filter.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       ) : (
         <div className="insights-empty">
@@ -963,7 +1284,7 @@ const SalesReport = ({ setHeaderActions }) => {
         <div className="filter-dropdown-container sales-report-header-dropdown">
           <button
             type="button"
-            className={`filter-dropdown-btn sales-report-header-filter ${dateFilter !== 'Last 30 Day Horizon' || isDateMenuOpen ? 'active' : ''}`}
+            className={`filter-dropdown-btn sales-report-header-filter ${(dateFilter !== 'Last 7 Day Horizon' || isDateMenuOpen) ? 'active' : ''}`}
             onClick={() => setIsDateMenuOpen((open) => !open)}
           >
             <Calendar size={16} />
@@ -986,8 +1307,8 @@ const SalesReport = ({ setHeaderActions }) => {
                     setDateFilter(option);
                   }}
                 >
-                  <span>{option}</span>
                   {dateFilter === option && <span className="checkmark">✓</span>}
+                  <span>{option}</span>
                 </button>
               ))}
             </div>
@@ -1008,7 +1329,6 @@ const SalesReport = ({ setHeaderActions }) => {
       {loadError && <div className="report-empty">{loadError}</div>}
 
       {renderSalesInsights()}
-
       <div className="report-tabs">
         <button type="button" className={`tab-btn ${activeTab === 'summary' ? 'active' : ''}`} onClick={() => setActiveTab('summary')}><Clock size={16} />Summary</button>
         <button type="button" className={`tab-btn ${activeTab === 'performance-trend' ? 'active' : ''}`} onClick={() => setActiveTab('performance-trend')}><TrendingUp size={16} />Performance &amp; Trend</button>
@@ -1192,7 +1512,7 @@ const SalesReport = ({ setHeaderActions }) => {
               </div>
             </div>
             <div className="summary-trend-chart">
-              <ResponsiveContainer width="100%" height={320}>
+              <ResponsiveContainer width="100%" height={320} minWidth={0}>
                 <RechartsLineChart data={reportData.dailySalesData}>
                   <CartesianGrid stroke="#d8e3f0" strokeDasharray="4 5" vertical={false} />
                   <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 12 }} tickLine={false} axisLine={false} />
@@ -1667,107 +1987,137 @@ const SalesReport = ({ setHeaderActions }) => {
       {selectedInsight && (
         (() => {
           const modalHorizon = Number(forecastData?.forecastDays || forecastHorizon || 7);
-          const demandEvolutionData = buildDemandEvolutionData(selectedInsight, modalHorizon);
-          const recentSalesHistoryData = buildRecentSalesHistoryData(selectedInsight, modalHorizon);
-          const maxDemandValue = Math.max(...demandEvolutionData.map((point) => point.probability), 100);
-          const maxSalesValue = Math.max(...recentSalesHistoryData.map((point) => point.units), 1);
+          const demandEvolutionData = buildDemandEvolutionData(selectedInsight, modalHorizon)
+            .map((point) => ({ ...point, value: Math.round(Number(point.probability || 0)) }));
+          const recentSalesHistoryData = buildRecentSalesHistoryData(selectedInsight, modalHorizon)
+            .map((point) => ({ ...point, value: Math.round(Number(point.units || 0)) }));
+          const maxSalesValue = Math.max(...recentSalesHistoryData.map((point) => point.value), 1);
+          const hasRecentSalesData = recentSalesHistoryData.some((point) => point.value > 0);
+          const demandScore = Math.max(0, Math.min(100, Math.round(Number(selectedInsight.probability || 0))));
+          const priority = selectedInsight.priority || getSalesInsightPriority(selectedInsight);
+          const expectedTotal = Math.max(0, Math.round(Number(selectedInsight.expectedTotal || 0)));
+          const rangeLow = Math.max(0, Math.round(Number(selectedInsight.rangeLow || 0)));
+          const rangeHigh = Math.max(0, Math.round(Number(selectedInsight.rangeHigh || 0)));
+          const expectedRevenue = Math.max(0, Number(selectedInsight.revenue || selectedInsight.expectedRevenue || 0));
 
           return (
             <div className="insight-modal-overlay" onClick={() => setSelectedInsight(null)}>
-              <div ref={modalRef} className="insight-modal insight-modal--sales" onClick={(event) => event.stopPropagation()}>
-                <div className="insight-modal-header insight-modal-header--sales">
+              <div ref={modalRef} className="insight-modal insight-modal-showcase insight-modal-showcase--sales" onClick={(event) => event.stopPropagation()}>
+                <div className={`insight-showcase-hero ${priority.tone}`}>
+                  <div className="insight-showcase-title">
+                    <span className={`insight-priority-badge ${priority.tone}`}>{priority.label} Demand</span>
+                    <h3>{selectedInsight.productName}</h3>
+                    <p>{selectedInsight.sku || 'No SKU'} · {selectedInsight.unit || 'unit'} · {modalHorizon}-day forecast</p>
+                  </div>
+
+                  <div className="insight-showcase-risk">
+                    <span>Demand Confidence</span>
+                    <strong>{demandScore}%</strong>
+                    <div className="insight-showcase-risk-track">
+                      <i style={{ width: `${demandScore}%` }} />
+                    </div>
+                  </div>
+
+                </div>
+
+                <div className="insight-showcase-metrics">
                   <div>
-                    <div className="insight-modal-title-row">
-                      <h3>{selectedInsight.productName}</h3>
-                      <span className={`insight-demand-pill ${String(selectedInsight.demandLevel || 'Moderate').toLowerCase()}`}>{selectedInsight.demandLevel || 'Moderate'} Demand</span>
-                    </div>
-                    <p>{selectedInsight.sku || 'No SKU'} • {selectedInsight.unit || 'unit'}</p>
+                    <span>Expected units</span>
+                    <strong>{expectedTotal.toLocaleString()} {selectedInsight.unit || 'unit'}</strong>
                   </div>
-                  <button type="button" className="modal-close-btn5" title="Close" onClick={() => setSelectedInsight(null)}>
-                    <X size={18} />
-                  </button>
+                  <div>
+                    <span>Forecast range</span>
+                    <strong>{rangeLow.toLocaleString()}-{rangeHigh.toLocaleString()}</strong>
+                  </div>
+                  <div>
+                    <span>Expected revenue</span>
+                    <strong>{formatCurrency(expectedRevenue)}</strong>
+                  </div>
+                  <div>
+                    <span>Horizon</span>
+                    <strong>{modalHorizon} days</strong>
+                  </div>
                 </div>
 
-                <div className="insight-modal-grid">
-                  <div className="insight-modal-metric"><span>Probability</span><strong>{selectedInsight.probability || 0}%</strong></div>
-                  <div className="insight-modal-metric"><span>Expected Total</span><strong>{selectedInsight.expectedTotal || 0}</strong></div>
-                  <div className="insight-modal-metric"><span>Range</span><strong>{selectedInsight.rangeLow || 0}–{selectedInsight.rangeHigh || 0}</strong></div>
-                  <div className="insight-modal-metric"><span>Demand Level</span><strong>{selectedInsight.demandLevel || 'Moderate'}</strong></div>
-                  <div className="insight-modal-metric"><span>Urgency</span><strong>{selectedInsight.urgencyLabel || 'Soon'}</strong></div>
-                  <div className="insight-modal-metric"><span>Horizon</span><strong>{modalHorizon} days</strong></div>
-                </div>
+                <div className="insight-showcase-layout">
+                  <section className="insight-story-panel">
+                    <div className="insight-modal-section-title">Client Summary</div>
+                    <p className="insight-modal-text">
+                      {selectedInsight.narrative || 'No analysis available for this item.'}
+                    </p>
 
-                <p className="insight-modal-text">{selectedInsight.narrative}</p>
+                    <div className="insight-modal-section-title">Recommended Next Step</div>
+                    <div className="insight-modal-recommendation insight-showcase-recommendation">
+                      <Lightbulb size={16} />
+                      <span>{selectedInsight.recommendation || 'Monitor demand trend.'}</span>
+                    </div>
 
-                <div className="insight-modal-chart-grid">
-                  <div className="insight-chart-card insight-chart-card--line">
-                    <div className="insight-chart-head">
+                    <div className="insight-modal-meta insight-showcase-meta">
+                      <div><span>SKU</span> <strong>{selectedInsight.sku || 'N/A'}</strong></div>
+                      <div><span>Unit</span> <strong>{selectedInsight.unit || 'unit'}</strong></div>
+                      <div><span>Demand</span> <strong>{selectedInsight.demandLevel || 'Moderate'}</strong></div>
+                      <div><span>Urgency</span> <strong>{selectedInsight.urgencyLabel || priority.label}</strong></div>
+                    </div>
+                  </section>
+
+                  <section className="insight-analytics-panel">
+                    <div className="insight-mini-chart-head">
                       <div>
-                        <p className="insight-chart-kicker">Demand Evolution ({modalHorizon} days)</p>
-                        <p className="insight-chart-subtitle">Statistical demand confidence across the selected sales horizon.</p>
+                        <span>Demand Evolution</span>
+                        <strong>{modalHorizon} days</strong>
                       </div>
-                      <span className="insight-chart-microstat">{selectedInsight.probability || 0}% peak</span>
+                      <span className="insight-mini-chip">{demandScore}% current</span>
                     </div>
-                    <div className="insight-line-chart-shell">
-                      <div className="insight-line-yaxis">
-                        <span>{Math.max(100, Math.ceil(maxDemandValue / 10) * 10)}%</span>
-                        <span>50%</span>
-                        <span>0%</span>
-                      </div>
-                      <div className="insight-line-plot">
-                        <ResponsiveContainer width="100%" height={220}>
-                          <AreaChart data={demandEvolutionData}>
-                            <defs>
-                              <linearGradient id="salesDemandFill" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#2563eb" stopOpacity={0.2} />
-                                <stop offset="100%" stopColor="#2563eb" stopOpacity={0.03} />
-                              </linearGradient>
-                            </defs>
-                            <CartesianGrid stroke="#d6deeb" strokeDasharray="4 4" vertical={false} />
-                            <XAxis dataKey="day" tick={{ fill: '#64748b', fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={18} />
-                            <YAxis domain={[0, Math.max(100, Math.ceil(maxDemandValue / 10) * 10)]} hide />
-                            <RechartsTooltip content={renderDemandTooltip} cursor={{ stroke: '#93c5fd', strokeDasharray: '4 4' }} />
-                            <Area type="monotone" dataKey="probability" stroke="none" fill="url(#salesDemandFill)" />
-                            <Line type="monotone" dataKey="probability" stroke="#1e40af" strokeWidth={2.2} dot={{ r: 3, strokeWidth: 2, fill: '#ffffff' }} activeDot={{ r: 5 }} />
-                          </AreaChart>
-                        </ResponsiveContainer>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="insight-chart-card insight-chart-card--line">
-                    <div className="insight-chart-head">
-                      <div>
-                        <p className="insight-chart-kicker">Recent Sales History ({modalHorizon} days)</p>
-                        <p className="insight-chart-subtitle">Actual daily units sold used to support the sales insight.</p>
-                      </div>
-                      <span className="insight-chart-microstat">{selectedInsight.expectedTotal || 0} expected units</span>
-                    </div>
-                    <div className="insight-line-chart-shell">
-                      <div className="insight-line-yaxis">
-                        <span>{Math.max(1, Math.ceil(maxSalesValue))}</span>
-                        <span>{Math.max(1, Math.ceil(maxSalesValue / 2))}</span>
-                        <span>0</span>
-                      </div>
-                      <div className="insight-line-plot">
-                        <ResponsiveContainer width="100%" height={220}>
-                          <RechartsLineChart data={recentSalesHistoryData}>
-                            <CartesianGrid stroke="#d6deeb" strokeDasharray="4 4" vertical={false} />
-                            <XAxis dataKey="day" tick={{ fill: '#64748b', fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={18} />
-                            <YAxis domain={[0, Math.max(1, Math.ceil(maxSalesValue))]} hide />
-                            <RechartsTooltip content={renderHistoryTooltip} cursor={{ stroke: '#86efac', strokeDasharray: '4 4' }} />
-                            <Line type="monotone" dataKey="units" stroke="#16a34a" strokeWidth={2.2} dot={{ r: 3, strokeWidth: 2, fill: '#ffffff' }} activeDot={{ r: 5 }} />
+                    <div className="insight-chart-card line-chart showcase">
+                      <div ref={demandChartRef} className="insight-recharts-shell showcase">
+                        {insightChartWidths.demand > 0 && (
+                          <RechartsLineChart
+                            width={insightChartWidths.demand}
+                            height={220}
+                            data={demandEvolutionData}
+                            margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
+                          >
+                            <CartesianGrid stroke="#D1D5DB" strokeDasharray="4 4" vertical={false} />
+                            <XAxis dataKey="day" axisLine={{ stroke: '#9CA3AF' }} tickLine={{ stroke: '#9CA3AF' }} tick={{ fill: '#8B94A6', fontSize: 12 }} />
+                            <YAxis domain={[0, 100]} axisLine={{ stroke: '#9CA3AF' }} tickLine={{ stroke: '#9CA3AF' }} tick={{ fill: '#8B94A6', fontSize: 12 }} tickFormatter={(value) => `${value}%`} />
+                            <RechartsTooltip content={renderDemandTooltip} cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }} wrapperStyle={{ outline: 'none' }} />
+                            <Line type="monotone" dataKey="value" stroke="#1E3A5F" strokeWidth={3} dot={{ r: 4, fill: '#1E3A5F' }} activeDot={{ r: 6, fill: '#F59E0B', stroke: '#1E3A5F', strokeWidth: 2 }} />
                           </RechartsLineChart>
-                        </ResponsiveContainer>
+                        )}
                       </div>
                     </div>
-                  </div>
+
+                    <div className="insight-mini-chart-head">
+                      <div>
+                        <span>Recent Sales History</span>
+                        <strong>{modalHorizon} days</strong>
+                      </div>
+                      <span className="insight-mini-chip">{hasRecentSalesData ? 'Live sales data' : 'No sales data'}</span>
+                    </div>
+                    <div className="insight-chart-card line-chart showcase">
+                      <div ref={salesChartRef} className="insight-recharts-shell showcase">
+                        {insightChartWidths.sales > 0 && (
+                          <RechartsLineChart
+                            width={insightChartWidths.sales}
+                            height={220}
+                            data={recentSalesHistoryData}
+                            margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
+                          >
+                            <CartesianGrid stroke="#D1D5DB" strokeDasharray="4 4" vertical={false} />
+                            <XAxis dataKey="day" axisLine={{ stroke: '#9CA3AF' }} tickLine={{ stroke: '#9CA3AF' }} tick={{ fill: '#8B94A6', fontSize: 12 }} />
+                            <YAxis domain={[0, maxSalesValue]} allowDecimals={false} axisLine={{ stroke: '#9CA3AF' }} tickLine={{ stroke: '#9CA3AF' }} tick={{ fill: '#8B94A6', fontSize: 12 }} />
+                            <RechartsTooltip content={renderHistoryTooltip} cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }} wrapperStyle={{ outline: 'none' }} />
+                            <Line type="monotone" dataKey="value" stroke="#0EA5E9" strokeWidth={3} dot={{ r: 4, fill: '#0EA5E9' }} activeDot={{ r: 6, fill: '#F59E0B', stroke: '#0EA5E9', strokeWidth: 2 }} />
+                          </RechartsLineChart>
+                        )}
+                      </div>
+                      {!hasRecentSalesData && (
+                        <div className="insight-chart-empty">No recent sales data</div>
+                      )}
+                    </div>
+                  </section>
                 </div>
 
-                <div className="insight-modal-recommendation">
-                  <Sparkles size={14} />
-                  <span>{selectedInsight.recommendation}</span>
-                </div>
                 <div className="insight-modal-actions">
                   <button type="button" className="forecast-btn ghost" onClick={() => setSelectedInsight(null)}>Close</button>
                   <button type="button" className="forecast-btn" onClick={() => downloadItemReport(selectedInsight)}>

@@ -5680,3 +5680,54 @@
   color: #071b39 !important;
   box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
 }
+
+/* Purchase Order filters aligned with the rest of the owner module filters */
+.supplier-management-page .po-table-controls {
+  gap: 12px !important;
+}
+
+.supplier-management-page .po-table-controls .po-filter-picker {
+  flex: 0 0 auto !important;
+  min-width: 0 !important;
+}
+
+.supplier-management-page .po-table-controls .po-filter-btn,
+.supplier-management-page .po-table-controls .po-filter-btn:is(:hover, :focus, :focus-visible, :active) {
+  min-width: 200px !important;
+  min-height: 46px !important;
+  height: 46px !important;
+  padding: 0 18px !important;
+  border: 1px solid #dbe4ef !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  color: #10213d !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  transform: none !important;
+}
+
+.supplier-management-page .po-table-controls .po-filter-btn:hover {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+.supplier-management-page .po-table-controls .po-filter-btn.active,
+.supplier-management-page .po-table-controls .po-filter-btn.active:is(:hover, :focus, :focus-visible, :active) {
+  border-color: #2f3fb8 !important;
+  background: #eef2ff !important;
+  color: #1f3bb9 !important;
+  box-shadow: none !important;
+}
+
+.supplier-management-page .po-table-controls .po-filter-btn .chevron-icon {
+  width: 16px !important;
+  height: 16px !important;
+  color: #64748b !important;
+}
+
+.supplier-management-page .po-table-controls .po-filter-dropdown {
+  min-width: 200px !important;
+  border-radius: 12px !important;
+}

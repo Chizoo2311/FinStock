@@ -8,6 +8,7 @@ const router = express.Router();
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 const GEMINI_RETRY_DELAYS_MS = [600, 1400, 2800];
+const GEMINI_REQUEST_TIMEOUT_MS = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS) || 10000;
 
 // --- NEW: Strict JSON Schema Definition ---
 const forecastSchema = {
@@ -32,6 +33,8 @@ const forecastSchema = {
           bufferUnits: { type: SchemaType.NUMBER },
           forecastDemand: { type: SchemaType.NUMBER },
           probability: { type: SchemaType.NUMBER },
+          rangeLow: { type: SchemaType.NUMBER },
+          rangeHigh: { type: SchemaType.NUMBER },
           trend: { 
             type: SchemaType.ARRAY,
             items: { type: SchemaType.NUMBER }
@@ -62,6 +65,19 @@ const hasNumericValue = (value) => Number.isFinite(Number(value));
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const withTimeout = (promise, ms, label) => {
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      const error = new Error(`${label} timed out after ${ms}ms`);
+      error.code = 'ETIMEDOUT';
+      reject(error);
+    }, ms);
+  });
+
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
+};
+
 const isRetryableGeminiError = (error) => {
   const status = Number(error?.status || error?.response?.status);
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
@@ -72,7 +88,11 @@ const generateContentWithRetry = async (model, prompt) => {
 
   for (let attempt = 0; attempt < GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
     try {
-      return await model.generateContent(prompt);
+      return await withTimeout(
+        model.generateContent(prompt),
+        GEMINI_REQUEST_TIMEOUT_MS,
+        'Gemini insight generation'
+      );
     } catch (error) {
       lastError = error;
 
@@ -125,6 +145,13 @@ const buildInventoryUrgency = (probability) => {
   if (safeProbability >= 50) return 'Soon';
   if (safeProbability >= 35) return 'Monitor';
   return 'Stable';
+};
+
+const buildSalesConfidence = (expectedTotal, thresholds) => {
+  const safeExpected = Math.max(0, Number(expectedTotal) || 0);
+  const highThreshold = Math.max(1, Number(thresholds?.high) || 1);
+  if (safeExpected <= 0) return 0;
+  return Math.max(1, Math.min(99, Math.round((safeExpected / highThreshold) * 100)));
 };
 
 const normalizeLookup = (value) => String(value || '').trim().toLowerCase();
@@ -245,6 +272,20 @@ const getSalesRecommendationMetrics = (item, horizonNum) => {
   };
 };
 
+const buildSalesUrgency = (item, horizonNum, thresholds) => {
+  const expectedTotal = Math.max(0, Number(item?.statisticalExpectedTotal ?? item?.expectedTotal) || 0);
+  const demandLevel = buildDemandLevel(expectedTotal, thresholds);
+  const trajectory = buildTrajectoryLabel(item?.trajectory);
+  const metrics = getSalesRecommendationMetrics(item, horizonNum);
+
+  if (demandLevel === 'High' && metrics.recommendedUnits > 0) return 'Prepare stock';
+  if (demandLevel === 'High') return 'Prioritize';
+  if (demandLevel === 'Medium' && trajectory === 'downward') return 'Watch slowdown';
+  if (demandLevel === 'Medium') return 'Review stock';
+  if (expectedTotal > 0) return 'Light monitor';
+  return 'Low priority';
+};
+
 const buildInventoryNarrative = (item, horizonNum) => {
   const productName = item?.productName || item?.name || 'This product';
   const probability = Math.max(0, Math.round(Number(item?.statisticalProbability) || 0));
@@ -354,6 +395,12 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
     const aiItem = itemsByKey.get(key) || {};
 
     if (type === 'sales') {
+      const statisticalTrend = Array.isArray(sourceItem.statisticalTrend) ? sourceItem.statisticalTrend : [];
+      const expectedTotal = Math.max(0, Number(sourceItem.statisticalExpectedTotal) || 0);
+      const rangeLow = statisticalTrend.length ? Math.min(...statisticalTrend) : 0;
+      const rangeHigh = statisticalTrend.length ? Math.max(...statisticalTrend) : expectedTotal;
+      const salesMetrics = getSalesRecommendationMetrics(sourceItem, horizonNum);
+
       return {
         ...sourceItem,
         ...aiItem,
@@ -365,12 +412,16 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
           : null,
         reorderLevel: hasNumericValue(sourceItem.reorderLevel) ? Number(sourceItem.reorderLevel) : null,
         unit: sourceItem.unit || 'unit',
-        expectedTotal: sourceItem.statisticalExpectedTotal,
-        bufferUnits: getSalesRecommendationMetrics(sourceItem, horizonNum).bufferUnits,
-        recommendedUnits: getSalesRecommendationMetrics(sourceItem, horizonNum).recommendedUnits,
-        trend: Array.isArray(sourceItem.statisticalTrend) ? sourceItem.statisticalTrend : [],
+        expectedTotal,
+        probability: buildSalesConfidence(expectedTotal, dynamicSalesThresholds),
+        rangeLow,
+        rangeHigh,
+        bufferUnits: salesMetrics.bufferUnits,
+        recommendedUnits: salesMetrics.recommendedUnits,
+        trend: statisticalTrend,
         // Uses the predicted total sales amount
-        demandLevel: aiItem.demandLevel || buildDemandLevel(sourceItem.statisticalExpectedTotal, dynamicSalesThresholds)
+        demandLevel: aiItem.demandLevel || buildDemandLevel(expectedTotal, dynamicSalesThresholds),
+        urgencyLabel: aiItem.urgencyLabel || buildSalesUrgency(sourceItem, horizonNum, dynamicSalesThresholds)
       };
     }
 
@@ -535,7 +586,7 @@ router.post('/generate', async (req, res) => {
     });
 
     const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
+      model: "gemini-3.6-flash",
       generationConfig: {
         responseMimeType: "application/json",
         responseSchema: forecastSchema, // <-- Applied here

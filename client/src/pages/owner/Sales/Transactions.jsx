@@ -33,7 +33,7 @@ const Transactions = ({ setHeaderActions }) => {
   const handlePrintReceipt = () => {
     const content = transReceiptRef.current;
     if (!content) return;
-    const printWindow = window.open('', '_blank', 'width=400,height=600');
+    const printWindow = window.open('', '_blank', 'width=320,height=600');
     if (!printWindow) {
       notify.error('Pop-up blocked. Please allow pop-ups for this site.');
       return;
@@ -42,26 +42,46 @@ const Transactions = ({ setHeaderActions }) => {
       <!DOCTYPE html>
       <html><head><title>Receipt</title>
       <style>
+        @page { size: 58mm auto; margin: 0; }
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Segoe UI', sans-serif; padding: 24px; color: #1e293b; max-width: 400px; margin: 0 auto; }
-        .receipt-brand { text-align: center; margin-bottom: 16px; }
-        .receipt-brand-title { font-size: 18px; font-weight: 700; }
-        .receipt-brand-subtitle { font-size: 13px; color: #64748b; margin-top: 2px; }
-        .receipt-divider { border-top: 1px solid #e2e8f0; margin: 12px 0; }
+        html, body { width: 58mm; margin: 0; background: #fff; }
+        body {
+          font-family: Consolas, 'Courier New', monospace;
+          padding: 2mm 2mm 10mm;
+          color: #000 !important;
+          font-size: 11px;
+          font-weight: 850;
+          line-height: 1.32;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+          text-rendering: geometricPrecision;
+          -webkit-text-stroke: 0.16px #000;
+        }
+        .modal-body, .modal-body * {
+          color: #000 !important;
+          font-weight: 850 !important;
+          text-shadow: none !important;
+        }
+        .receipt-brand { text-align: center; margin-bottom: 8px; }
+        .receipt-brand-title { font-size: 13px; font-weight: 900 !important; line-height: 1.2; color: #000 !important; }
+        .receipt-brand-subtitle { font-size: 10px; color: #000 !important; font-weight: 800 !important; margin-top: 2px; }
+        .receipt-divider { border-top: 1px dashed #000; margin: 7px 0; }
         .receipt-divider.dashed { border-top-style: dashed; }
         .receipt-meta { text-align: center; margin-bottom: 4px; }
-        .receipt-value { font-size: 14px; font-weight: 600; }
-        .receipt-muted { font-size: 12px; color: #94a3b8; }
-        .receipt-items { display: flex; flex-direction: column; gap: 10px; }
-        .receipt-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px dashed #e2e8f0; padding-bottom: 10px; }
-        .receipt-item-name { font-size: 14px; font-weight: 600; }
-        .receipt-item-sub { font-size: 12px; color: #64748b; }
-        .receipt-item-right { text-align: right; white-space: nowrap; }
-        .receipt-totals, .receipt-payment { display: flex; flex-direction: column; gap: 6px; }
-        .receipt-row { display: flex; justify-content: space-between; font-size: 13px; color: #475569; }
-        .receipt-row.total { font-size: 16px; font-weight: 700; color: #1e293b; padding-top: 6px; border-top: 2px solid #1e293b; }
-        .receipt-row.highlight { color: #16a34a; font-weight: 600; }
-        .receipt-footer-note { text-align: center; font-size: 12px; color: #94a3b8; margin-top: 12px; }
+        .receipt-value { font-size: 11px; font-weight: 700 !important; color: #000 !important; }
+        .receipt-muted { font-size: 10px; color: #000 !important; font-weight: 800 !important; }
+        .receipt-items { display: flex; flex-direction: column; gap: 6px; }
+        .receipt-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; border-bottom: 1px dashed #777; padding-bottom: 6px; break-inside: avoid; color: #000; }
+        .receipt-item-name { font-size: 11px; font-weight: 700 !important; overflow-wrap: anywhere; color: #000 !important; }
+        .receipt-item-sub { font-size: 10px; color: #000 !important; font-weight: 800 !important; }
+        .receipt-item-right { text-align: right; white-space: nowrap; font-size: 11px; font-weight: 700 !important; color: #000 !important; }
+        .receipt-totals, .receipt-payment { display: flex; flex-direction: column; gap: 4px; }
+        .receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; font-size: 11px; color: #000 !important; font-weight: 700 !important; }
+        .receipt-row span:last-child { text-align: right; overflow-wrap: anywhere; }
+        .receipt-row.total { font-size: 13px; font-weight: 900 !important; color: #000 !important; padding-top: 5px; border-top: 1px solid #000; }
+        .receipt-row.highlight { color: #000 !important; font-weight: 800 !important; }
+        .receipt-inline-divider { border-top: 1px dashed #777; margin: 5px 0 1px; }
+        .receipt-footer-note { text-align: center; font-size: 10px; color: #000 !important; font-weight: 700 !important; margin-top: 8px; }
       </style>
       </head><body>${content.innerHTML}</body></html>
     `);
@@ -534,6 +554,32 @@ const Transactions = ({ setHeaderActions }) => {
           <div className="table-see-more" aria-live="polite">
             <span>Showing <strong>{visibleTransactions.length}</strong> of <strong>{filteredTransactions.length}</strong> transactions</span>
             {visibleTransactions.length < filteredTransactions.length && <button type="button" onClick={() => setVisibleTransactionCount((count) => count + 10)}>See more</button>}
+          </div>
+        )}
+
+        {!isLoading && filteredTransactions.length > 0 && (
+          <div className="st-pagination">
+            <span className="st-pagination-info">
+              Showing {visibleTransactions.length} of {filteredTransactions.length} transactions
+            </span>
+            {visibleTransactions.length < filteredTransactions.length && (
+              <div className="st-pagination-controls">
+                <button
+                  type="button"
+                  className="st-page-btn"
+                  onClick={() => setVisibleTransactionCount((count) => count + 10)}
+                >
+                  See More
+                </button>
+                <button
+                  type="button"
+                  className="st-page-btn"
+                  onClick={() => setVisibleTransactionCount(filteredTransactions.length)}
+                >
+                  Show All
+                </button>
+              </div>
+            )}
           </div>
         )}
 

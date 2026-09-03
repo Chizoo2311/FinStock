@@ -43,7 +43,11 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+<<<<<<< Updated upstream
   const [highlightKey, setHighlightKey] = useState('');
+=======
+  const [visibleRecordCount, setVisibleRecordCount] = useState(10);
+>>>>>>> Stashed changes
 
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -308,6 +312,11 @@ const InventoryStatus = ({ setHeaderActions }) => {
   };
 
   const activeRecords = isReplacementTab ? filteredReplacementEntries : filteredProducts;
+  const visibleRecords = activeRecords.slice(0, visibleRecordCount);
+
+  useEffect(() => {
+    setVisibleRecordCount(10);
+  }, [activeTab, selectedCategory, searchQuery]);
 
   useEffect(() => {
     if (!setHeaderActions) return undefined;
@@ -813,7 +822,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
             </thead>
             <tbody>
               {isReplacementTab ? (
-                filteredReplacementEntries.map((entry) => (
+                visibleRecords.map((entry) => (
                   <tr key={entry.id}>
                     <td className="replacement-date-cell">{formatHistoryDate(entry.date)}</td>
                     <td className="replacement-product-cell">
@@ -835,7 +844,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
                   </tr>
                 ))
               ) : (
-                filteredProducts.map((product, index) => {
+                visibleRecords.map((product, index) => {
                   const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
                   const rowHighlighted = highlightKey && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey));
 
@@ -969,7 +978,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
               {isReplacementTab ? 'No replacement records found matching your criteria' : 'No products found matching your criteria'}
             </div>
           ) : isReplacementTab ? (
-            filteredReplacementEntries.map((entry) => (
+            visibleRecords.map((entry) => (
               <div key={entry.id} className="mobile-inventory-card mobile-replacement-card">
                 <div className="mobile-card-header">
                   <span className={`replacement-status-badge status-${entry.replacementStatus.toLowerCase()}`}>
@@ -1002,7 +1011,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
               </div>
             ))
           ) : (
-            filteredProducts.map((product, index) => {
+            visibleRecords.map((product, index) => {
               const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
               const cardHighlighted = highlightKey && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey));
               return (
@@ -1043,6 +1052,32 @@ const InventoryStatus = ({ setHeaderActions }) => {
           )}
         </div>
       </div>
+
+      {activeRecords.length > 0 && (
+        <div className="st-pagination">
+          <span className="st-pagination-info">
+            Showing {visibleRecords.length} of {activeRecords.length} {isReplacementTab ? 'replacement records' : 'products'}
+          </span>
+          {visibleRecords.length < activeRecords.length && (
+            <div className="st-pagination-controls">
+              <button
+                type="button"
+                className="st-page-btn"
+                onClick={() => setVisibleRecordCount((count) => count + 10)}
+              >
+                See More
+              </button>
+              <button
+                type="button"
+                className="st-page-btn"
+                onClick={() => setVisibleRecordCount(activeRecords.length)}
+              >
+                Show All
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
 
       {/* View Product Modal */}

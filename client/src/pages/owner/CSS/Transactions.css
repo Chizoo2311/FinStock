@@ -1049,7 +1049,8 @@
 
 .receipt-muted {
   font-size: 12px;
-  color: #64748b;
+  color: #111827;
+  font-weight: 600;
 }
 
 .receipt-items {
@@ -1080,13 +1081,15 @@
 
 .receipt-item-sub {
   font-size: 12px;
-  color: #64748b;
+  color: #111827;
+  font-weight: 600;
 }
 
 .receipt-item-right {
   text-align: right;
   font-size: 13px;
-  color: #475569;
+  color: #111827;
+  font-weight: 600;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1108,7 +1111,8 @@
   align-items: flex-start;
   gap: 12px;
   font-size: 13px;
-  color: #475569;
+  color: #111827;
+  font-weight: 600;
 }
 
 .receipt-row span:first-child {
@@ -1119,6 +1123,7 @@
   min-width: 0;
   text-align: right;
   overflow-wrap: anywhere;
+  font-weight: 650;
 }
 
 .receipt-row.total {
@@ -1146,7 +1151,8 @@
 .receipt-footer-note {
   text-align: center;
   font-size: 12px;
-  color: #6b7280;
+  color: #111827;
+  font-weight: 600;
   line-height: 1.5;
 }
 
@@ -1538,4 +1544,71 @@
   flex: 0 1 240px !important;
   min-width: 220px !important;
   max-width: 260px !important;
+}
+/* Shared table reveal controls */
+.transactions-container .st-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 18px 0 0;
+  padding: 18px 20px;
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.transactions-container .st-pagination-info {
+  color: #64748b;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.transactions-container .st-pagination-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.transactions-container .st-page-btn {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid #dbe3ef;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.transactions-container .st-page-btn:hover:not(:disabled) {
+  border-color: #c8d5e6;
+  background: #f8fafc;
+}
+
+@media (max-width: 640px) {
+  .transactions-container .st-pagination {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px 16px;
+  }
+
+  .transactions-container .st-pagination-info {
+    text-align: center;
+  }
+
+  .transactions-container .st-pagination-controls {
+    justify-content: center;
+  }
+
+  .transactions-container .st-page-btn {
+    flex: 1 1 calc(50% - 6px);
+    justify-content: center;
+  }
 }

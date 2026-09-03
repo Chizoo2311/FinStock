@@ -201,6 +201,7 @@ const UserManagement = () => {
   const [searchInput, setSearchInput] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [visibleUserCount, setVisibleUserCount] = useState(10);
   const [showRoleDropdown, setShowRoleDropdown] = useState(false);
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const roleFilterRef = useRef(null);
@@ -1000,6 +1001,11 @@ const UserManagement = () => {
     const matchesStatus = statusFilter === 'all' || user.status === statusFilter;
     return matchesSearch && matchesRole && matchesStatus;
   });
+  const visibleUsers = filteredUsers.slice(0, visibleUserCount);
+
+  useEffect(() => {
+    setVisibleUserCount(10);
+  }, [searchQuery, roleFilter, statusFilter]);
   const selectedNewUserPermissionsCount = permissionModules.filter((module) => Boolean(newUser.permissions[module.key])).length;
   const renderPermissionGroups = (permissions, onChange) => (
     <div className="um-permission-groups">
@@ -1330,7 +1336,7 @@ const UserManagement = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredUsers.map((user) => (
+                  {visibleUsers.map((user) => (
                     <tr key={user.id}>
                       <td>
                         <div className="um-user-cell">
@@ -1419,6 +1425,24 @@ const UserManagement = () => {
                 </tbody>
               </table>
             </div>
+
+            {filteredUsers.length > 0 && (
+              <div className="st-pagination">
+                <span className="st-pagination-info">
+                  Showing {visibleUsers.length} of {filteredUsers.length} users
+                </span>
+                {visibleUsers.length < filteredUsers.length && (
+                  <div className="st-pagination-controls">
+                    <button type="button" className="st-page-btn" onClick={() => setVisibleUserCount((count) => count + 10)}>
+                      See More
+                    </button>
+                    <button type="button" className="st-page-btn" onClick={() => setVisibleUserCount(filteredUsers.length)}>
+                      Show All
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
           </div>
 

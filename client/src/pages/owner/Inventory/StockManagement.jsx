@@ -77,7 +77,8 @@ const StockManagement = ({ setHeaderActions }) => {
   const dropdownRef = useRef(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [filterType, setFilterType] = useState('all');
-  const [filterDateRange, setFilterDateRange] = useState('all');
+  const [filterDateRange, setFilterDateRange] = useState('last7');
+  const [visibleMovementCount, setVisibleMovementCount] = useState(10);
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
   const [visibleMovementCount, setVisibleMovementCount] = useState(STOCK_HISTORY_PAGE_SIZE);
@@ -273,6 +274,11 @@ const StockManagement = ({ setHeaderActions }) => {
 
     return matchesSearch && matchesTab && matchesFilterType && matchesDate;
   });
+  const visibleMovements = filteredMovements.slice(0, visibleMovementCount);
+
+  useEffect(() => {
+    setVisibleMovementCount(10);
+  }, [activeTab, filterDateRange, filterType, searchQuery]);
 
   const visibleMovements = filteredMovements.slice(0, visibleMovementCount);
 
@@ -969,35 +975,31 @@ const StockManagement = ({ setHeaderActions }) => {
             <div className="inline-filters">
               <div className="filter-dropdown-container">
                 <button
-                  className={`filter-dropdown-btn ${(filterDateRange !== 'all' || showDateDropdown) ? 'active' : ''}`}
+                  className={`filter-dropdown-btn ${filterDateRange !== 'last7' ? 'active' : ''}`}
                   onClick={() => {
                     setShowDateDropdown(!showDateDropdown);
                     setShowTypeDropdown(false);
                   }}
                 >
-                  <span>{filterDateRange === 'all' ? 'All Dates' : (
-                    filterDateRange === 'today' ? 'Today' : filterDateRange === 'last7' ? 'Last 7 Days' : 'This Month')
+                  <span>{filterDateRange === 'last7' ? 'Last 7 Days' : (
+                    filterDateRange === 'all' ? 'All Dates' : 'This Month')
                   }</span>
                   <ChevronDown size={16} className="chevron-icon" />
                 </button>
                 {showDateDropdown && (
                   <div className="filter-dropdown-menu">
-                    {['All Dates', 'Today', 'Last 7 Days', 'This Month'].map((opt, i) => (
+                    {['Last 7 Days', 'This Month', 'All Dates'].map((opt, i) => (
                       <button
                         key={i}
                         className={`filter-dropdown-item ${((opt === 'All Dates' && filterDateRange === 'all') ||
-                          (opt === 'Today' && filterDateRange === 'today') ||
-                          (opt === 'Last 7 Days' && filterDateRange === 'last7') ||
                           (opt === 'This Month' && filterDateRange === 'thisMonth')) ? 'active' : ''}`}
                         onClick={() => {
-                          const val = opt === 'All Dates' ? 'all' : opt === 'Today' ? 'today' : opt === 'Last 7 Days' ? 'last7' : 'thisMonth';
+                          const val = opt === 'Last 7 Days' ? 'last7' : opt === 'This Month' ? 'thisMonth' : 'all';
                           setFilterDateRange(val);
                           setShowDateDropdown(false);
                         }}
                       >
                         {((opt === 'All Dates' && filterDateRange === 'all') ||
-                          (opt === 'Today' && filterDateRange === 'today') ||
-                          (opt === 'Last 7 Days' && filterDateRange === 'last7') ||
                           (opt === 'This Month' && filterDateRange === 'thisMonth')) ? (
                           <span className="checkmark">✓</span>
                         ) : null}
@@ -1200,18 +1202,37 @@ const StockManagement = ({ setHeaderActions }) => {
         )}
 
         {filteredMovements.length > 0 && (
+<<<<<<< Updated upstream
           <div className="st-pagination" aria-live="polite">
             <span className="st-pagination-info">
               Showing <strong>{visibleMovements.length}</strong> of <strong>{filteredMovements.length}</strong> movements
+=======
+          <div className="st-pagination stock-movement-show-more">
+            <span className="st-pagination-info">
+              Showing {visibleMovements.length} of {filteredMovements.length} movements
+>>>>>>> Stashed changes
             </span>
             {visibleMovements.length < filteredMovements.length && (
               <div className="st-pagination-controls">
                 <button
                   type="button"
                   className="st-page-btn"
+<<<<<<< Updated upstream
                   onClick={() => setVisibleMovementCount((count) => count + STOCK_HISTORY_PAGE_SIZE)}
                 >
                   See more
+=======
+                  onClick={() => setVisibleMovementCount((count) => count + 10)}
+                >
+                  See More
+                </button>
+                <button
+                  type="button"
+                  className="st-page-btn"
+                  onClick={() => setVisibleMovementCount(filteredMovements.length)}
+                >
+                  Show All
+>>>>>>> Stashed changes
                 </button>
               </div>
             )}

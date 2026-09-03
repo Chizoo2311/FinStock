@@ -118,7 +118,8 @@ const buildCspDirectives = () => {
     objectSrc: ["'none'"],
     scriptSrc,
     styleSrc: ["'self'", "'unsafe-inline'"],
-    connectSrc: [...connectSrc]
+    connectSrc: [...connectSrc],
+    workerSrc: ["'self'", 'blob:']
   };
 };
 

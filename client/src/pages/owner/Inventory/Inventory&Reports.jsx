@@ -102,6 +102,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [forecastLoading, setForecastLoading] = useState(false);
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
+  const [insightPriorityFilter, setInsightPriorityFilter] = useState('all');
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [attentionVisibleCount, setAttentionVisibleCount] = useState(10);
   const [categoryVisibleCount, setCategoryVisibleCount] = useState(10);
@@ -510,6 +511,72 @@ const InventoryReports = ({ setHeaderActions }) => {
     forecastOptions.find((option) => option.value === insightHorizon)?.label || '7-day horizon';
   const hasSelectedForecast = Boolean(insightHorizon);
   const inventoryItems = Array.isArray(reportData?.insightItems) ? reportData.insightItems : [];
+  const generatedInsightItems = Array.isArray(forecastData?.items) ? forecastData.items : [];
+  const getInsightPriority = (item) => {
+    const probability = Number(item?.probability || 0);
+    const demandLevel = String(item?.demandLevel || '').toLowerCase();
+    const currentStock = Number(item?.currentStock ?? item?.currentQty ?? 0);
+    const reorderLevel = Number(item?.reorderLevel ?? 0);
+
+    if (currentStock <= 0 || probability >= 80 || demandLevel === 'high') {
+      return { key: 'critical', label: 'Critical', tone: 'danger' };
+    }
+    if (probability >= 60 || currentStock <= reorderLevel) {
+      return { key: 'warning', label: 'Warning', tone: 'warning' };
+    }
+    if (demandLevel === 'low' || probability <= 35) {
+      return { key: 'stable', label: 'Stable', tone: 'stable' };
+    }
+    return { key: 'opportunity', label: 'Opportunity', tone: 'opportunity' };
+  };
+  const insightDashboardRows = generatedInsightItems
+    .map((item) => {
+      const priority = getInsightPriority(item);
+      const currentStock = Math.max(0, Number(item?.currentStock ?? item?.currentQty ?? 0));
+      const reorderLevel = Math.max(0, Number(item?.reorderLevel ?? 0));
+      const probability = Math.round(Number(item?.probability || 0));
+      const recommendation = getInsightRecommendation(item);
+      const summary = item?.subtitle || `${item?.demandLevel || 'Moderate'} demand with ${probability}% stockout risk`;
+
+      return {
+        ...item,
+        currentStock,
+        reorderLevel,
+        probability,
+        recommendation,
+        insightSummary: summary,
+        priority
+      };
+    })
+    .sort((a, b) => {
+      const order = { critical: 0, warning: 1, opportunity: 2, stable: 3 };
+      if (order[a.priority.key] !== order[b.priority.key]) return order[a.priority.key] - order[b.priority.key];
+      return Number(b.probability || 0) - Number(a.probability || 0);
+    });
+  const filteredInsightRows = insightPriorityFilter === 'all'
+    ? insightDashboardRows
+    : insightDashboardRows.filter((item) => item.priority.key === insightPriorityFilter);
+  const insightCounts = insightDashboardRows.reduce((counts, item) => {
+    counts[item.priority.key] = (counts[item.priority.key] || 0) + 1;
+    return counts;
+  }, { all: insightDashboardRows.length, critical: 0, warning: 0, opportunity: 0, stable: 0 });
+  const topInsightOpportunity = insightDashboardRows.find((item) => item.priority.key === 'opportunity')
+    || insightDashboardRows[0]
+    || null;
+  const totalSuggestedReorder = insightDashboardRows.reduce((sum, item) => (
+    sum + Math.max(0, Number(item.suggestedReorderQty || item.forecastDemand || 0))
+  ), 0);
+  const maxRiskBucketCount = Math.max(1, insightCounts.critical, insightCounts.warning, insightCounts.opportunity, insightCounts.stable);
+  const insightRiskBuckets = [
+    { key: 'critical', label: 'Critical', count: insightCounts.critical, tone: 'danger' },
+    { key: 'warning', label: 'Warning', count: insightCounts.warning, tone: 'warning' },
+    { key: 'opportunity', label: 'Opportunity', count: insightCounts.opportunity, tone: 'opportunity' },
+    { key: 'stable', label: 'Stable', count: insightCounts.stable, tone: 'stable' }
+  ];
+  const insightFilterOptions = [
+    { key: 'all', label: 'All', count: insightCounts.all },
+    ...insightRiskBuckets
+  ];
   const totalUnitsInStock = inventoryItems.reduce((sum, item) => (
     sum + Math.max(0, Number(item.currentQty || item.currentStock || 0))
   ), 0);
@@ -905,6 +972,7 @@ const InventoryReports = ({ setHeaderActions }) => {
 
       const processedForecast = normalizeForecast(rawData);
       setForecastData(processedForecast);
+      setInsightPriorityFilter('all');
     } catch (error) {
       console.error("AI Insight Error:", error);
       setForecastError('Failed to generate insights. Please check your connection and try again.');
@@ -2050,7 +2118,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             </p>
           </div>
           <div className="insights-toolbar">
-            <div className={`insights-dropdown ${isForecastMenuOpen ? 'open' : ''}`}>
+            <div className={`insights-dropdown ${isForecastMenuOpen ? 'open' : ''} ${insightHorizon !== '7' || isForecastMenuOpen ? 'active' : ''}`}>
               <button
                 type="button"
                 className="insights-dropdown-trigger"
@@ -2105,117 +2173,165 @@ const InventoryReports = ({ setHeaderActions }) => {
             </div>
           </div>
         ) : forecastData?.items?.length ? (
-          <div className="forecast-results">
-            {[
-              {
-                key: 'highDemandStockoutRisk',
-                title: 'High Demand / Stockout Risk',
-                dotClass: 'high',
-                items: forecastData?.groups?.highDemandStockoutRisk || []
-              },
-              {
-                key: 'mediumDemandMonitor',
-                title: 'Medium Demand / Monitor',
-                dotClass: 'medium',
-                items: forecastData?.groups?.mediumDemandMonitor || []
-              },
-              {
-                key: 'lowDemandStable',
-                title: 'Low Demand / Stable',
-                dotClass: 'low',
-                items: forecastData?.groups?.lowDemandStable || []
-              }
-            ]
-              .filter((group) => group.items.length > 0)
-              .map((group) => (
-                <div key={group.key} className="forecast-group">
-                  <div className="forecast-group-header">
-                    <span className={`forecast-group-dot ${group.dotClass}`}></span>
-                    <h4>{group.title}</h4>
-                    <span className="forecast-group-count">({group.items.length})</span>
-                  </div>
-                  <div className="forecast-group-grid">
-                    {group.items.map((item) => {
-                      const trendSeries = getTrendSeries(item);
-                      const horizon = Number(forecastData?.forecastDays || insightHorizon || trendSeries.length || 7);
-                      return (
-                        <div key={item.productId || item.sku || item.productName} className={`forecast-card ${item.demandLevel.toLowerCase()}`}>
-                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                            <div className="forecast-badge">
-                              {item.demandLevel} Demand
-                            </div>
-                            {item.volatilityTag === 'seasonal_volatile' && (
-                              <div className="forecast-volatility-badge">
-                                {getVolatilityLevel(item.volatilityScore)}
-                              </div>
-                            )}
-                          </div>
-                          <div className="forecast-title">{item.productName}</div>
-                          <div className="forecast-subtitle">
-                            {item.subtitle || 'Stock approaching reorder level — monitor closely'}
-                          </div>
-                          <p className="forecast-description">{item.narrative}</p>
-                          <div className="forecast-trend-label">{horizon}-Day Demand Trend</div>
-                          <div
-                            className="forecast-trend-strip"
-                            style={{ gridTemplateColumns: `repeat(${Math.max(horizon, 1)}, minmax(0, 1fr))` }}
-                          >
-                            {trendSeries.slice(0, horizon).map((point, idx) => (
-                              <span
-                                key={`${item.productId}-${idx}`}
-                                className={`trend-segment ${getTrendBarClass(point)}`}
-                                title={getTrendTooltipText(point, idx)}
-                                aria-label={getTrendTooltipText(point, idx)}
-                              ></span>
-                            ))}
-                          </div>
-                          <div className="forecast-trend-legend" aria-label="Demand trend legend">
-                            <span className="forecast-trend-legend-item">
-                              <span className="forecast-trend-legend-dot stable"></span>
-                              Lower risk
-                            </span>
-                            <span className="forecast-trend-legend-item">
-                              <span className="forecast-trend-legend-dot elevated"></span>
-                              Elevated risk
-                            </span>
-                            <span className="forecast-trend-legend-item">
-                              <span className="forecast-trend-legend-dot critical"></span>
-                              Critical risk
-                            </span>
-                          </div>
-                          <div className={`forecast-reco ${item.demandLevel.toLowerCase()}`}>
-                            <Lightbulb size={14} />
-                            <span>
-                              <strong>Recommendation:</strong> {getInsightRecommendation(item)}
-                            </span>
-                          </div>
-                          <div className="forecast-actions">
-                            <button
-                              type="button"
-                              className="forecast-btn ghost"
-                              onClick={() => setSelectedInsight(item)}
-                            >
-                              <Eye size={15} />
-                              View Details
-                            </button>
-                            <button
-                              type="button"
-                              className="forecast-btn"
-                              onClick={() => downloadInsightReport(item)}
-                            >
-                              <FileText size={15} />
-                              Generate Report
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+          <div className="insight-dashboard">
+            <div className="insight-executive-grid">
+              <div className="insight-kpi">
+                <span>Products Analyzed</span>
+                <strong>{insightCounts.all.toLocaleString()}</strong>
+              </div>
+              <div className="insight-kpi danger">
+                <span>Critical Risks</span>
+                <strong>{insightCounts.critical.toLocaleString()}</strong>
+              </div>
+              <div className="insight-kpi">
+                <span>Top Opportunity</span>
+                <strong>{topInsightOpportunity?.productName || 'N/A'}</strong>
+              </div>
+              <div className="insight-kpi">
+                <span>Suggested Reorder</span>
+                <strong>{totalSuggestedReorder.toLocaleString()}</strong>
+              </div>
+            </div>
+
+            <div className="insight-visual-row">
+              <section className="insight-visual-panel">
+                <div className="insight-panel-head">
+                  <h4>Risk Distribution</h4>
+                  <span>{selectedForecastLabel}</span>
                 </div>
-              ))}
-            {forecastData.summary && (
-              <div className="forecast-summary">{forecastData.summary}</div>
-            )}
+                <div className="insight-risk-bars">
+                  {insightRiskBuckets.map((bucket) => (
+                    <button
+                      key={bucket.key}
+                      type="button"
+                      className={`insight-risk-bar ${bucket.tone} ${insightPriorityFilter === bucket.key ? 'active' : ''}`}
+                      onClick={() => setInsightPriorityFilter(bucket.key)}
+                    >
+                      <span>{bucket.label}</span>
+                      <div>
+                        <i style={{ width: `${Math.max(8, (bucket.count / maxRiskBucketCount) * 100)}%` }} />
+                      </div>
+                      <strong>{bucket.count}</strong>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="insight-visual-panel">
+                <div className="insight-panel-head">
+                  <h4>Action Mix</h4>
+                  <span>{totalSuggestedReorder.toLocaleString()} units</span>
+                </div>
+                <div className="insight-action-meter">
+                  {insightRiskBuckets.map((bucket) => (
+                    <span
+                      key={bucket.key}
+                      className={bucket.tone}
+                      style={{ flexGrow: Math.max(bucket.count, 0.35) }}
+                      title={`${bucket.label}: ${bucket.count}`}
+                    />
+                  ))}
+                </div>
+                <div className="insight-action-legend">
+                  {insightRiskBuckets.map((bucket) => (
+                    <span key={bucket.key}><i className={bucket.tone} />{bucket.label}</span>
+                  ))}
+                </div>
+              </section>
+            </div>
+
+            <div className="insight-table-panel">
+              <div className="insight-table-toolbar">
+                <div>
+                  <h4>Prioritized Product Insights</h4>
+                  <span>{filteredInsightRows.length} of {insightCounts.all} products shown</span>
+                </div>
+                <div className="insight-filter-pills">
+                  {insightFilterOptions.map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      className={insightPriorityFilter === option.key ? 'active' : ''}
+                      onClick={() => setInsightPriorityFilter(option.key)}
+                    >
+                      {option.label}
+                      <span>{option.count}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="insight-table-wrap">
+                <table className="reports-table insight-priority-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>Category</th>
+                      <th>Status</th>
+                      <th>Key Metric</th>
+                      <th>Recommended Action</th>
+                      <th className="text-center">Priority</th>
+                      <th className="text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredInsightRows.length ? (
+                      filteredInsightRows.map((item) => (
+                        <tr key={item.productId || item.sku || item.productName}>
+                          <td>
+                            <div className="product-cell">
+                              <span className="product-name">{item.productName}</span>
+                              <span className="sku-text">{item.sku || 'N/A'}</span>
+                            </div>
+                          </td>
+                          <td>{item.category || 'Uncategorized'}</td>
+                          <td>
+                            <span className={`insight-demand-pill ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
+                              {item.demandLevel || 'Moderate'} Demand
+                            </span>
+                          </td>
+                          <td>
+                            <div className="insight-key-metric">
+                              <strong>{item.probability}% risk</strong>
+                              <span>{item.currentStock} on hand / reorder {item.reorderLevel}</span>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="insight-row-action">{item.recommendation}</span>
+                          </td>
+                          <td className="text-center">
+                            <span className={`insight-priority-badge ${item.priority.tone}`}>
+                              {item.priority.label}
+                            </span>
+                          </td>
+                          <td className="text-center">
+                            <button
+                              type="button"
+                              className="action-icon-btn view-btn"
+                              onClick={() => setSelectedInsight(item)}
+                              aria-label={`View ${item.productName}`}
+                              title={`View ${item.productName}`}
+                            >
+                              <Eye size={16} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan="7" className="reports-empty-cell">
+                          No insights match this priority filter.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {forecastData.summary && (
+                <div className="forecast-summary compact">{forecastData.summary}</div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="insights-empty">
@@ -2266,147 +2382,182 @@ const InventoryReports = ({ setHeaderActions }) => {
         }));
         const maxSales = Math.max(...salesChartData.map((point) => point.value), 1);
         const hasRecentSalesData = salesSeries.some((point) => point.value > 0);
+        const riskScore = Math.max(0, Math.min(100, Math.round(Number(selectedInsight.probability || 0))));
+        const priority = getInsightPriority(selectedInsight);
+        const forecastDemand = Math.max(
+          0,
+          Math.round(Number(selectedInsight.forecastDemand ?? selectedInsight.predictedDemand ?? selectedInsight.demandForecast ?? 0))
+        );
+        const suggestedReorder = Math.max(
+          0,
+          Math.round(Number(selectedInsight.suggestedReorderQty ?? selectedInsight.suggestedOrderQty ?? reorderQty ?? 0))
+        );
 
         return (
           <div className="insight-modal-overlay" onClick={() => setSelectedInsight(null)}>
-            <div className="insight-modal" onClick={(event) => event.stopPropagation()}>
-              <div className="insight-modal-header">
-                <div>
+            <div className="insight-modal insight-modal-showcase" onClick={(event) => event.stopPropagation()}>
+              <div className={`insight-showcase-hero ${priority.tone}`}>
+                <div className="insight-showcase-title">
+                  <span className={`insight-priority-badge ${priority.tone}`}>{priority.label}</span>
                   <h3>{selectedInsight.productName}</h3>
-                  <p> {modalHorizon}-day forecast analysis</p>
+                  <p>{selectedInsight.sku || 'N/A'} · {categoryLabel} · {modalHorizon}-day forecast</p>
                 </div>
-                <button
-                  type="button"
-                  className="modal-close-btn5"
-                  title="Close"
-                  onClick={() => setSelectedInsight(null)}
-                >
-                  <X size={18} />
-                </button>
-              </div>
 
-              <div className="insight-modal-risk-row">
-                <div className="insight-modal-risk">
+                <div className="insight-showcase-risk">
                   <span>Stockout Risk</span>
-                  <strong>{Math.round(Number(selectedInsight.probability || 0))}%</strong>
-                </div>
-                <div className="insight-modal-stock">
-                  Current stock: {Math.max(0, currentStock)} {unitLabel}
+                  <strong>{riskScore}%</strong>
+                  <div className="insight-showcase-risk-track">
+                    <i style={{ width: `${riskScore}%` }} />
+                  </div>
                 </div>
               </div>
-              {selectedInsight.volatilityTag === 'seasonal_volatile' && (
-                <div className="insight-modal-volatility">
-                  {getVolatilityLevel(selectedInsight.volatilityScore)} (Score: {Math.round(Number(selectedInsight.volatilityScore || 0))})
+
+              <div className="insight-showcase-metrics">
+                <div>
+                  <span>On hand</span>
+                  <strong>{Math.max(0, currentStock)} {unitLabel}</strong>
                 </div>
-              )}
-
-              <div className="insight-modal-section-title">Analysis</div>
-              <p className="insight-modal-text">
-                {selectedInsight.narrative || 'No analysis available for this item.'}
-              </p>
-
-              <div className="insight-modal-section-title">
-                Demand Evolution ({modalHorizon} days)
+                <div>
+                  <span>Reorder point</span>
+                  <strong>{reorderLevel} {unitLabel}</strong>
+                </div>
+                <div>
+                  <span>Forecast demand</span>
+                  <strong>{forecastDemand.toLocaleString()} {unitLabel}</strong>
+                </div>
+                <div>
+                  <span>Suggested reorder</span>
+                  <strong>{suggestedReorder.toLocaleString()} {unitLabel}</strong>
+                </div>
               </div>
-              <div className="insight-chart-card line-chart">
-                <div ref={demandChartRef} className="insight-recharts-shell">
-                  {insightChartWidths.demand > 0 && (
-                    <RechartsLineChart
-                      width={insightChartWidths.demand}
-                      height={280}
-                      data={demandChartData}
-                      margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
-                    >
-                      <CartesianGrid stroke="#D1D5DB" strokeDasharray="4 4" vertical={false} />
-                      <XAxis
-                        dataKey="day"
-                        axisLine={{ stroke: '#9CA3AF' }}
-                        tickLine={{ stroke: '#9CA3AF' }}
-                        tick={{ fill: '#8B94A6', fontSize: 13 }}
-                      />
-                      <YAxis
-                        domain={[0, 100]}
-                        axisLine={{ stroke: '#9CA3AF' }}
-                        tickLine={{ stroke: '#9CA3AF' }}
-                        tick={{ fill: '#8B94A6', fontSize: 13 }}
-                        tickFormatter={(value) => `${value}%`}
-                      />
-                      <RechartsTooltip
-                        content={<InventoryInsightTooltip valueFormatter={(value) => `Risk : ${value}%`} />}
-                        cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }}
-                        wrapperStyle={{ outline: 'none' }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="value"
-                        stroke="#1E3A5F"
-                        strokeWidth={3}
-                        dot={{ r: 4, fill: '#1E3A5F' }}
-                        activeDot={{ r: 6, fill: '#F59E0B', stroke: '#1E3A5F', strokeWidth: 2 }}
-                      />
-                    </RechartsLineChart>
+
+              <div className="insight-showcase-layout">
+                <section className="insight-story-panel">
+                  <div className="insight-modal-section-title">Client Summary</div>
+                  <p className="insight-modal-text">
+                    {selectedInsight.narrative || 'No analysis available for this item.'}
+                  </p>
+
+                  {selectedInsight.volatilityTag === 'seasonal_volatile' && (
+                    <div className="insight-modal-volatility">
+                      {getVolatilityLevel(selectedInsight.volatilityScore)} (Score: {Math.round(Number(selectedInsight.volatilityScore || 0))})
+                    </div>
                   )}
-                </div>
-              </div>
 
-              <div className="insight-modal-section-title">Recent Sales History ({modalHorizon} days)</div>
-              <div className="insight-chart-card line-chart">
-                <div ref={salesChartRef} className="insight-recharts-shell">
-                  {insightChartWidths.sales > 0 && (
-                    <RechartsLineChart
-                      width={insightChartWidths.sales}
-                      height={280}
-                      data={salesChartData}
-                      margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
-                    >
-                      <CartesianGrid stroke="#D1D5DB" strokeDasharray="4 4" vertical={false} />
-                      <XAxis
-                        dataKey="day"
-                        axisLine={{ stroke: '#9CA3AF' }}
-                        tickLine={{ stroke: '#9CA3AF' }}
-                        tick={{ fill: '#8B94A6', fontSize: 13 }}
-                      />
-                      <YAxis
-                        domain={[0, maxSales]}
-                        allowDecimals={false}
-                        axisLine={{ stroke: '#9CA3AF' }}
-                        tickLine={{ stroke: '#9CA3AF' }}
-                        tick={{ fill: '#8B94A6', fontSize: 13 }}
-                      />
-                      <RechartsTooltip
-                        content={<InventoryInsightTooltip valueFormatter={(value) => `Sales : ${value}`} />}
-                        cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }}
-                        wrapperStyle={{ outline: 'none' }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="value"
-                        stroke="#1E3A5F"
-                        strokeWidth={3}
-                        dot={{ r: 4, fill: '#1E3A5F' }}
-                        activeDot={{ r: 6, fill: '#F59E0B', stroke: '#1E3A5F', strokeWidth: 2 }}
-                      />
-                    </RechartsLineChart>
-                  )}
-                </div>
-                {!hasRecentSalesData && (
-                  <div className="insight-chart-empty">No recent sales data</div>
-                )}
-              </div>
+                  <div className="insight-modal-section-title">Recommended Next Step</div>
+                  <div className="insight-modal-recommendation insight-showcase-recommendation">
+                    <Lightbulb size={16} />
+                    <span>{getInsightRecommendation(selectedInsight)}</span>
+                  </div>
 
-              <div className="insight-modal-section-title">Recommendation</div>
-              <div className="insight-modal-recommendation">
-                <Lightbulb size={14} />
-                <span>{getInsightRecommendation(selectedInsight)}</span>
-              </div>
+                  <div className="insight-modal-meta insight-showcase-meta">
+                    <div><span>Supplier</span> <strong>{supplierLabel}</strong></div>
+                    <div><span>Cost</span> <strong>{formatCurrency(costValue)}</strong></div>
+                    <div><span>SKU</span> <strong>{selectedInsight.sku || 'N/A'}</strong></div>
+                    <div><span>Category</span> <strong>{categoryLabel}</strong></div>
+                  </div>
+                </section>
 
-              <div className="insight-modal-meta">
-                <div><span>SKU:</span> <strong>{selectedInsight.sku || 'N/A'}</strong></div>
-                <div><span>Category:</span> <strong>{categoryLabel}</strong></div>
-                <div><span>Reorder Level:</span> <strong>{reorderLevel} {unitLabel}</strong></div>
-                <div><span>Reorder Qty:</span> <strong>{reorderQty} {unitLabel}</strong></div>
-                <div><span>Supplier:</span> <strong>{supplierLabel}</strong></div>
-                <div><span>Cost:</span> <strong>{formatCurrency(costValue)}</strong></div>
+                <section className="insight-analytics-panel">
+                  <div className="insight-mini-chart-head">
+                    <div>
+                      <span>Demand Risk Trend</span>
+                      <strong>{modalHorizon} days</strong>
+                    </div>
+                    <span className="insight-mini-chip">{riskScore}% current</span>
+                  </div>
+                  <div className="insight-chart-card line-chart showcase">
+                    <div ref={demandChartRef} className="insight-recharts-shell showcase">
+                      {insightChartWidths.demand > 0 && (
+                        <RechartsLineChart
+                          width={insightChartWidths.demand}
+                          height={220}
+                          data={demandChartData}
+                          margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
+                        >
+                          <CartesianGrid stroke="#D1D5DB" strokeDasharray="4 4" vertical={false} />
+                          <XAxis
+                            dataKey="day"
+                            axisLine={{ stroke: '#9CA3AF' }}
+                            tickLine={{ stroke: '#9CA3AF' }}
+                            tick={{ fill: '#8B94A6', fontSize: 12 }}
+                          />
+                          <YAxis
+                            domain={[0, 100]}
+                            axisLine={{ stroke: '#9CA3AF' }}
+                            tickLine={{ stroke: '#9CA3AF' }}
+                            tick={{ fill: '#8B94A6', fontSize: 12 }}
+                            tickFormatter={(value) => `${value}%`}
+                          />
+                          <RechartsTooltip
+                            content={<InventoryInsightTooltip valueFormatter={(value) => `Risk : ${value}%`} />}
+                            cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }}
+                            wrapperStyle={{ outline: 'none' }}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="value"
+                            stroke="#1E3A5F"
+                            strokeWidth={3}
+                            dot={{ r: 4, fill: '#1E3A5F' }}
+                            activeDot={{ r: 6, fill: '#F59E0B', stroke: '#1E3A5F', strokeWidth: 2 }}
+                          />
+                        </RechartsLineChart>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="insight-mini-chart-head">
+                    <div>
+                      <span>Recent Sales History</span>
+                      <strong>{modalHorizon} days</strong>
+                    </div>
+                    <span className="insight-mini-chip">{hasRecentSalesData ? 'Live movement data' : 'No movement data'}</span>
+                  </div>
+                  <div className="insight-chart-card line-chart showcase">
+                    <div ref={salesChartRef} className="insight-recharts-shell showcase">
+                      {insightChartWidths.sales > 0 && (
+                        <RechartsLineChart
+                          width={insightChartWidths.sales}
+                          height={220}
+                          data={salesChartData}
+                          margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
+                        >
+                          <CartesianGrid stroke="#D1D5DB" strokeDasharray="4 4" vertical={false} />
+                          <XAxis
+                            dataKey="day"
+                            axisLine={{ stroke: '#9CA3AF' }}
+                            tickLine={{ stroke: '#9CA3AF' }}
+                            tick={{ fill: '#8B94A6', fontSize: 12 }}
+                          />
+                          <YAxis
+                            domain={[0, maxSales]}
+                            allowDecimals={false}
+                            axisLine={{ stroke: '#9CA3AF' }}
+                            tickLine={{ stroke: '#9CA3AF' }}
+                            tick={{ fill: '#8B94A6', fontSize: 12 }}
+                          />
+                          <RechartsTooltip
+                            content={<InventoryInsightTooltip valueFormatter={(value) => `Sales : ${value}`} />}
+                            cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }}
+                            wrapperStyle={{ outline: 'none' }}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="value"
+                            stroke="#0EA5E9"
+                            strokeWidth={3}
+                            dot={{ r: 4, fill: '#0EA5E9' }}
+                            activeDot={{ r: 6, fill: '#F59E0B', stroke: '#0EA5E9', strokeWidth: 2 }}
+                          />
+                        </RechartsLineChart>
+                      )}
+                    </div>
+                    {!hasRecentSalesData && (
+                      <div className="insight-chart-empty">No recent sales data</div>
+                    )}
+                  </div>
+                </section>
               </div>
 
               <div className="insight-modal-actions">

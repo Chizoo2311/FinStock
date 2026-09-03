@@ -67,9 +67,12 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [successMessage, setSuccessMessage] = useState('');
   const [suppliers, setSuppliers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [visibleSupplierCount, setVisibleSupplierCount] = useState(10);
 
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [receivingHistory, setReceivingHistory] = useState([]);
+  const [visiblePurchaseOrderCount, setVisiblePurchaseOrderCount] = useState(10);
+  const [visibleReceivingCount, setVisibleReceivingCount] = useState(10);
   const [showCreatePOModal, setShowCreatePOModal] = useState(false);
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [selectedReceivingReport, setSelectedReceivingReport] = useState(null);
@@ -284,6 +287,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   };
 
   const filteredSuppliers = getFilteredSuppliers();
+  const visibleSuppliers = filteredSuppliers.slice(0, visibleSupplierCount);
 
   // debounce supplier search input
   useEffect(() => {
@@ -912,6 +916,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     }
     return true;
   });
+  const visiblePurchaseOrders = filteredPurchaseOrders.slice(0, visiblePurchaseOrderCount);
 
   // Receive modal - filter POs
   const filteredReceiveModalPOs = purchaseOrders.filter((po) => {
@@ -929,7 +934,20 @@ const SupplierManagement = ({ setHeaderActions }) => {
       row.notes?.toLowerCase().includes(search)
     );
   });
+  const visibleReceivingHistory = filteredReceivingHistory.slice(0, visibleReceivingCount);
   const escapeCsvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+  useEffect(() => {
+    setVisibleSupplierCount(10);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setVisiblePurchaseOrderCount(10);
+  }, [poSearchQuery, poStatusFilter, poSupplierFilter]);
+
+  useEffect(() => {
+    setVisibleReceivingCount(10);
+  }, [receiveSearchQuery]);
 
   const downloadCsv = (filename, headers, rows) => {
     const csvContent = [headers, ...rows]
@@ -1448,7 +1466,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredSuppliers.map((supplier) => (
+                    {visibleSuppliers.map((supplier) => (
                       <tr key={supplier._id} className="st-row">
                         <td>
                           <div className="st-supplier-cell">
@@ -1558,6 +1576,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   ))}
                 </tbody>
               </table>
+              <div className="st-pagination">
+                <span className="st-pagination-info">
+                  Showing {visibleSuppliers.length} of {filteredSuppliers.length} suppliers
+                </span>
+                {visibleSuppliers.length < filteredSuppliers.length && (
+                  <div className="st-pagination-controls">
+                    <button type="button" className="st-page-btn" onClick={() => setVisibleSupplierCount((count) => count + 10)}>
+                      See More
+                    </button>
+                    <button type="button" className="st-page-btn" onClick={() => setVisibleSupplierCount(filteredSuppliers.length)}>
+                      Show All
+                    </button>
+                  </div>
+                )}
+              </div>
               </div>
             )}
           </div>
@@ -1636,11 +1669,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <div className="filter-dropdown-container po-filter-picker" ref={poStatusFilterRef}>
                   <button
                     type="button"
-                    className={`po-filter-btn ${poStatusFilter !== 'All' ? 'active' : ''}`}
+                    className={`filter-dropdown-btn po-filter-btn ${poStatusFilter !== 'All' || showPoStatusFilter ? 'active' : ''}`}
                     onClick={() => { setShowPoStatusFilter(!showPoStatusFilter); setShowPoSupplierFilter(false); }}
                   >
                     <span>{poStatusFilter === 'All' ? 'All Statuses' : poStatusFilter}</span>
-                    <ChevronDown size={14} className="chevron-icon" />
+                    <ChevronDown size={16} className="chevron-icon" />
                   </button>
                   {showPoStatusFilter && (
                     <div className="filter-dropdown-menu po-filter-dropdown">
@@ -1664,11 +1697,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <div className="filter-dropdown-container po-filter-picker" ref={poSupplierFilterRef}>
                   <button
                     type="button"
-                    className={`po-filter-btn ${poSupplierFilter !== 'All' ? 'active' : ''}`}
+                    className={`filter-dropdown-btn po-filter-btn ${poSupplierFilter !== 'All' || showPoSupplierFilter ? 'active' : ''}`}
                     onClick={() => { setShowPoSupplierFilter(!showPoSupplierFilter); setShowPoStatusFilter(false); }}
                   >
                     <span>{poSupplierFilter === 'All' ? 'All Suppliers' : poSupplierFilter}</span>
-                    <ChevronDown size={14} className="chevron-icon" />
+                    <ChevronDown size={16} className="chevron-icon" />
                   </button>
                   {showPoSupplierFilter && (
                     <div className="filter-dropdown-menu po-filter-dropdown">
@@ -1713,7 +1746,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredPurchaseOrders.map((po) => (
+                    {visiblePurchaseOrders.map((po) => (
                       <tr key={po._id || po.poNumber} className="st-row">
                         <td>
                           <span className="po-number-cell">{po.poNumber || po.id}</span>
@@ -1859,6 +1892,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     ))}
                   </tbody>
                 </table>
+                <div className="st-pagination">
+                  <span className="st-pagination-info">
+                    Showing {visiblePurchaseOrders.length} of {filteredPurchaseOrders.length} purchase orders
+                  </span>
+                  {visiblePurchaseOrders.length < filteredPurchaseOrders.length && (
+                    <div className="st-pagination-controls">
+                      <button type="button" className="st-page-btn" onClick={() => setVisiblePurchaseOrderCount((count) => count + 10)}>
+                        See More
+                      </button>
+                      <button type="button" className="st-page-btn" onClick={() => setVisiblePurchaseOrderCount(filteredPurchaseOrders.length)}>
+                        Show All
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1907,7 +1955,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredReceivingHistory.map((row) => (
+                  {visibleReceivingHistory.map((row) => (
                     <tr key={row._id || row.id} className="st-row">
                       <td className="sp-mono">{row.poNumber || row.id}</td>
                       <td>{row.receivedDate ? formatReceivingDateTime(row.receivedDate) : row.receivedDate}</td>
@@ -1933,6 +1981,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   ))}
                 </tbody>
               </table>
+              <div className="st-pagination">
+                <span className="st-pagination-info">
+                  Showing {visibleReceivingHistory.length} of {filteredReceivingHistory.length} receiving records
+                </span>
+                {visibleReceivingHistory.length < filteredReceivingHistory.length && (
+                  <div className="st-pagination-controls">
+                    <button type="button" className="st-page-btn" onClick={() => setVisibleReceivingCount((count) => count + 10)}>
+                      See More
+                    </button>
+                    <button type="button" className="st-page-btn" onClick={() => setVisibleReceivingCount(filteredReceivingHistory.length)}>
+                      Show All
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </>

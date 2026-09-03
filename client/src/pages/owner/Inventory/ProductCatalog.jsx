@@ -57,6 +57,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState('all');
+  const [visibleProductCount, setVisibleProductCount] = useState(10);
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [showStockDropdown, setShowStockDropdown] = useState(false);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
@@ -469,7 +470,11 @@ const ProductCatalog = ({ setHeaderActions }) => {
   };
 
   const filteredList = filteredProducts();
+<<<<<<< Updated upstream
   const visibleProducts = filteredList.slice(0, visibleProductCount);
+=======
+  const visibleProductList = filteredList.slice(0, visibleProductCount);
+>>>>>>> Stashed changes
 
   useEffect(() => {
     setVisibleProductCount(10);
@@ -2469,7 +2474,11 @@ return (
                 </tr>
               </thead>
               <tbody>
+<<<<<<< Updated upstream
                 {visibleProducts.map(product => (
+=======
+                {visibleProductList.map(product => (
+>>>>>>> Stashed changes
                   <tr key={product._id} className="product-row">
                     <td className="product-col">
                       <div className="product-info">
@@ -2659,7 +2668,11 @@ return (
 
             {/* MOBILE CARDS */}
             <div className="mobile-cards-container">
+<<<<<<< Updated upstream
               {visibleProducts.map(product => (
+=======
+              {visibleProductList.map(product => (
+>>>>>>> Stashed changes
                 <ProductCard key={product._id} product={product} />
               ))}
             </div>
@@ -2672,6 +2685,31 @@ return (
             )}
 
           </div>
+          {filteredList.length > 0 && (
+            <div className="st-pagination">
+              <span className="st-pagination-info">
+                Showing {visibleProductList.length} of {filteredList.length} products
+              </span>
+              {visibleProductList.length < filteredList.length && (
+                <div className="st-pagination-controls">
+                  <button
+                    type="button"
+                    className="st-page-btn"
+                    onClick={() => setVisibleProductCount((count) => count + 10)}
+                  >
+                    See More
+                  </button>
+                  <button
+                    type="button"
+                    className="st-page-btn"
+                    onClick={() => setVisibleProductCount(filteredList.length)}
+                  >
+                    Show All
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
