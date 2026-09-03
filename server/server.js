@@ -404,6 +404,10 @@ if (fs.existsSync(clientIndexFile)) {
       return next();
     }
 
+    if (req.path.startsWith('/assets/')) {
+      return res.status(404).type('text/plain').send('Asset not found');
+    }
+
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');

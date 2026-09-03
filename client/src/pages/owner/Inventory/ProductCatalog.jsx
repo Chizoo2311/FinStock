@@ -2664,13 +2664,6 @@ return (
               ))}
             </div>
 
-            {filteredList.length > 0 && (
-              <div className="table-see-more" aria-live="polite">
-                <span>Showing <strong>{visibleProducts.length}</strong> of <strong>{filteredList.length}</strong> products</span>
-                {visibleProducts.length < filteredList.length && <button type="button" onClick={() => setVisibleProductCount((count) => count + 10)}>See more</button>}
-              </div>
-            )}
-
           </div>
           {filteredList.length > 0 && (
             <div className="st-pagination">
