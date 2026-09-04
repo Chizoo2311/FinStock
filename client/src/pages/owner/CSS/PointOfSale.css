@@ -1911,6 +1911,51 @@
   flex-shrink: 0;
 }
 
+/* Keep POS product categories as their original independent buttons. */
+.dashboard-container .pos-container .category-filters {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: auto !important;
+  max-width: none !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  flex-wrap: wrap !important;
+}
+
+.dashboard-container .pos-container .category-filters .category-btn {
+  flex: 0 0 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 8px 16px !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #374151 !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: normal !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.dashboard-container .pos-container .category-filters .category-btn:hover {
+  border-color: #d1d5db !important;
+  background: #f9fafb !important;
+  color: #374151 !important;
+}
+
+.dashboard-container .pos-container .category-filters .category-btn.active {
+  border-color: var(--primary-blue) !important;
+  background: var(--primary-blue) !important;
+  color: #ffffff !important;
+}
+
 .cart-totals {
   border-top: 1px solid #dbe4ef;
 }

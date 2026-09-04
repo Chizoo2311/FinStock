@@ -1,8 +1,8 @@
 const Notification = require('../models/Notification');
 const User = require('../models/User');
-const { hasPermission } = require('../utils/notifications');
+const { backfillExistingNotifications, hasPermission } = require('../utils/notifications');
 
-const getCurrentUser = (req) => User.findById(req.user?.id).select('_id role permissions isActive archived').lean();
+const getCurrentUser = (req) => User.findById(req.user?.id).select('_id role permissions isActive archived ownerEmailAddress businessEmail').lean();
 
 const formatNotification = (notification, user) => {
   if (!hasPermission(user, notification.permissionKey)) return null;
@@ -20,6 +20,7 @@ const listNotifications = async (req, res, next) => {
   try {
     const user = await getCurrentUser(req);
     if (!user || !user.isActive || user.archived) return res.status(401).json({ message: 'Account is unavailable' });
+    await backfillExistingNotifications({ ownerId: req.user?.effectiveUserId, user });
     const filter = { recipientId: user._id, archivedAt: req.query.archived === 'true' ? { $ne: null } : null };
     if (req.query.unread === 'true') filter.readAt = null;
     if (['inventory', 'sales', 'system'].includes(req.query.category)) filter.category = req.query.category;
