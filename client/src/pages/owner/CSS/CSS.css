@@ -1814,7 +1814,7 @@
 
 .dashboard-product-row {
   display: grid;
-  grid-template-columns: minmax(90px, 0.8fr) minmax(120px, 1.55fr) 28px;
+  grid-template-columns: minmax(160px, 210px) minmax(0, 1fr) 28px;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -2259,7 +2259,7 @@
   }
 
   .dashboard-product-row {
-    grid-template-columns: minmax(80px, 0.8fr) minmax(100px, 1.5fr) 24px;
+    grid-template-columns: minmax(96px, 140px) minmax(0, 1fr) 24px;
     gap: 8px;
   }
 
