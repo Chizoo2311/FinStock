@@ -23,6 +23,11 @@ const cashAdjustmentSchema = new mongoose.Schema({
     trim: true,
     maxlength: 500
   },
+  adjustedBy: {
+    type: String,
+    default: '',
+    trim: true
+  },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

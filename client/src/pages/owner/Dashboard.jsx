@@ -451,7 +451,6 @@ const Dashboard = () => {
           time: createdAt
             ? createdAt.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })
             : '-',
-          payment: sale?.paymentMethod || 'Cash',
           total: Number(sale?.total || 0)
         };
       });

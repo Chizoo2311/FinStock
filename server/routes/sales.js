@@ -44,7 +44,6 @@ const saleCreateSchema = z.object({
     },
     z.string().max(160).optional()
   ),
-  paymentMethod: z.string().optional(),
   deliveryDate: z.string().optional(),
   taxRate: z.preprocess(
     (value) => {
@@ -164,7 +163,6 @@ const saleEmailReceiptSchema = z.object({
 const salesQuerySchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
-  payment: z.string().optional(),
   status: z.string().optional(),
   search: z.string().optional()
 });

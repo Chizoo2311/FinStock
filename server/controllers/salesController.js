@@ -315,7 +315,7 @@ const buildReplacementLineItems = async (sale, rawItems) => {
   });
 };
 
-const buildSale = (productsMap, items, payload, userId) => {
+const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
   const saleItems = items.map((item) => {
     const product = productsMap.get(item.productId.toString());
     const price = Number(product.price || 0);
@@ -354,7 +354,7 @@ const buildSale = (productsMap, items, payload, userId) => {
     customerEmail: payload.customerEmail?.trim()?.toLowerCase() || '',
     customerPhone: String(payload.customerPhone || '').trim(),
     customerAddress: String(payload.customerAddress || '').trim(),
-    paymentMethod: payload.paymentMethod?.trim() || 'Cash',
+    processedBy,
     status: 'Completed',
     subtotal,
     discountType,
@@ -721,7 +721,13 @@ const processSale = async (req, session) => {
     updatedProducts.push(product);
   }
 
-  const sale = buildSale(productsMap, items, req.body, req.user.effectiveUserId);
+  const sale = buildSale(
+    productsMap,
+    items,
+    req.body,
+    req.user.effectiveUserId,
+    req.user.fullName || req.user.name || req.user.email || 'Unknown user'
+  );
   if (session) {
     await sale.save({ session });
   } else {
@@ -761,21 +767,17 @@ const getAllSales = async (req, res, next) => {
   try {
     const { getRedisClient } = require('../utils/redisClient');
     const redisClient = getRedisClient();
-    const { startDate, endDate, payment, status, search } = req.query;
+    const { startDate, endDate, status, search } = req.query;
     const filter = { userId: req.user.effectiveUserId };
 
     // Build cache key based on query params
-    const cacheKey = `salesList:${filter.userId}:${startDate || ''}:${endDate || ''}:${payment || ''}:${status || ''}:${search || ''}`;
+    const cacheKey = `salesList:${filter.userId}:${startDate || ''}:${endDate || ''}:${status || ''}:${search || ''}`;
 
     if (redisClient) {
       const cached = await redisClient.get(cacheKey);
       if (cached) {
         return res.json(JSON.parse(cached));
       }
-    }
-
-    if (payment && payment !== 'all') {
-      filter.paymentMethod = { $regex: `^${payment}$`, $options: 'i' };
     }
 
     if (status && status !== 'all') {

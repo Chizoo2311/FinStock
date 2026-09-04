@@ -583,36 +583,6 @@
   font-size: 15px;
 }
 
-/* Payment Badges */
-.payment-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.payment-cash {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.payment-card {
-  background: #dbeafe;
-  color: #1e40af;
-}
-
-.payment-online {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.payment-online {
-  background: #ede9fe;
-  color: #6d28d9;
-}
-
 /* Status Badges */
 .status-badge {
   display: inline-flex;

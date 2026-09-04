@@ -533,37 +533,6 @@
   color: var(--primary-blue);
 }
 
-/* Payment Methods */
-.payment-methods {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.payment-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 14px 8px;
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #6b7280;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.payment-btn:hover {
-  background: #f9fafb;
-  border-color: var(--primary-blue);
-  color: var(--primary-blue);
-}
-
 /* Complete Sale Button */
 .complete-sale-btn {
   display: flex;
@@ -723,14 +692,6 @@
     display: none;
   }
 
-  .payment-methods {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .payment-btn {
-    font-size: 12px;
-    padding: 12px 6px;
-  }
 }
 
 /* Mobile Portrait (320px - 639px) */
@@ -835,22 +796,6 @@
 
   .total-amount {
     font-size: 20px;
-  }
-
-  .payment-methods {
-    gap: 6px;
-    margin-bottom: 12px;
-  }
-
-  .payment-btn {
-    padding: 10px 6px;
-    font-size: 11px;
-    gap: 4px;
-  }
-
-  .payment-btn svg {
-    width: 16px;
-    height: 16px;
   }
 
   .complete-sale-btn {

@@ -123,6 +123,7 @@ const ACTIVITY_MODULE_LABELS = {
   StockMovement: 'Inventory',
   CashBalance: 'Cash',
   CashAdjustment: 'Cash',
+  CashReconciliation: 'Cash',
   Settings: 'Company Settings',
   Supplier: 'Procurement',
   PurchaseOrder: 'Procurement',
@@ -139,6 +140,7 @@ const getActivityRecord = (entry) => {
   if (label) return label;
   if (entry.entity === 'Sale' && record?._id) return `TXN-${String(record._id).slice(-4).toUpperCase()}`;
   if (entry.entity === 'CashAdjustment' && record?._id) return `ADJ-${String(record._id).slice(-4).toUpperCase()}`;
+  if (entry.entity === 'CashReconciliation' && record?.businessDate) return `Cash count ${record.businessDate}`;
   return entry?.actor || entry?.actorId || 'System record';
 };
 const getActivityTone = (entry) => {

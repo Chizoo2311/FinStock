@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -41,7 +41,12 @@ import '../CSS/SalesReport.css';
 import { cashAPI, productAPI, salesAPI, insightsAPI } from '../../../services/api';
 
 const toDateInputValue = (date) => date.toISOString().slice(0, 10);
-const formatCurrency = (value) => `₱${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const toBusinessDateValue = (date) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+}).format(date);
 const formatCount = (value) => Number(value || 0).toLocaleString('en-US');
 const normalizeLookupValue = (value) => String(value || '').trim().toLowerCase();
 
@@ -76,6 +81,7 @@ const SalesReport = ({ setHeaderActions }) => {
   const [products, setProducts] = useState([]);
   const [cashBalance, setCashBalance] = useState(null);
   const [cashAdjustments, setCashAdjustments] = useState([]);
+  const [cashSummary, setCashSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [forecastHorizon, setForecastHorizon] = useState('7');
@@ -114,6 +120,7 @@ const SalesReport = ({ setHeaderActions }) => {
         setProducts([]);
         setCashBalance(null);
         setCashAdjustments([]);
+        setCashSummary(null);
         setLoadError('Failed to load sales report data.');
       } finally {
         if (mounted) setIsLoading(false);
@@ -162,7 +169,7 @@ const SalesReport = ({ setHeaderActions }) => {
     };
   }, [selectedInsight]);
 
-  const resolveRange = (filter) => {
+  const resolveRange = useCallback((filter) => {
     const end = new Date();
     end.setHours(23, 59, 59, 999);
     const start = new Date(end);
@@ -206,7 +213,7 @@ const SalesReport = ({ setHeaderActions }) => {
     }
 
     return { start, end };
-  };
+  }, [customDateRange.end, customDateRange.start]);
 
   const forecastOptions = [
     { value: '7', label: '7 Day Horizon' },
@@ -324,11 +331,6 @@ const SalesReport = ({ setHeaderActions }) => {
     || (Array.isArray(sale?.issuedReplacementItems) && sale.issuedReplacementItems.length > 0)
   );
 
-  const isLegacyReplacementCompletionStatus = (status) => {
-    const normalized = String(status || '').trim().toLowerCase();
-    return normalized === 'returned' || normalized === 'partial return' || normalized === 'partial-return';
-  };
-
   const isCompletedSale = (sale) => {
     const status = String(sale?.status || '').trim().toLowerCase();
     return ['completed', 'complete', 'paid', 'success', 'successful', 'done'].includes(status)
@@ -336,12 +338,17 @@ const SalesReport = ({ setHeaderActions }) => {
   };
 
   const hasSaleCashImpact = (sale) => {
-    const normalized = String(sale?.status || '').trim().toLowerCase();
-    return normalized === 'completed'
-      || normalized === 'pending'
-      || normalized === 'approved'
-      || isLegacyReplacementCompletionStatus(normalized);
+    return String(sale?.status || '').trim().toLowerCase() === 'completed';
   };
+
+  useEffect(() => {
+    let active = true;
+    const { start, end } = resolveRange(dateFilter);
+    cashAPI.getSummary({ startDate: toBusinessDateValue(start), endDate: toBusinessDateValue(end) })
+      .then((result) => { if (active) setCashSummary(result || null); })
+      .catch(() => { if (active) setCashSummary(null); });
+    return () => { active = false; };
+  }, [dateFilter, resolveRange]);
 
   const normalizeForecast = (forecast) => {
     if (!forecast) return null;
@@ -850,31 +857,18 @@ const SalesReport = ({ setHeaderActions }) => {
     }, { pending: 0, approved: 0, completed: 0 });
 
     const openingBalance = Number(cashBalance?.openingBalance) || 0;
-    const allAdjustmentsValue = (cashAdjustments || []).reduce((sum, adjustment) => {
-      const amount = Number(adjustment.amount) || 0;
-      return adjustment.type === 'remove' ? sum - amount : sum + amount;
-    }, 0);
-    const allCashSalesValue = sales.filter((sale) => hasSaleCashImpact(sale)).reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
-    const currentBalance = openingBalance + allCashSalesValue + allAdjustmentsValue;
+    const currentBalance = cashSummary?.currentPosition
+      ? Number(cashSummary.currentPosition.currentCashBalance || 0)
+      : openingBalance;
     const cashSales = inRange.filter((sale) => hasSaleCashImpact(sale));
-    const periodSalesAdded = cashSales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
+    const periodSalesAdded = Number(cashSummary?.periodSummary?.cashSales ?? cashSales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0));
     const periodAdjustments = (cashAdjustments || []).filter((adjustment) => {
       const createdAt = adjustment.createdAt ? new Date(adjustment.createdAt) : null;
       return createdAt && !Number.isNaN(createdAt.getTime()) && createdAt >= start && createdAt <= end;
     });
-    const periodCashAdded = periodAdjustments.filter((adjustment) => adjustment.type !== 'remove').reduce((sum, adjustment) => sum + (Number(adjustment.amount) || 0), 0);
-    const periodCashRemoved = periodAdjustments.filter((adjustment) => adjustment.type === 'remove').reduce((sum, adjustment) => sum + (Number(adjustment.amount) || 0), 0);
-    const periodNetMovement = periodSalesAdded + periodCashAdded - periodCashRemoved;
-    const salesBeforePeriod = sales.filter((sale) => {
-      const createdAt = sale.createdAt ? new Date(sale.createdAt) : null;
-      return createdAt && createdAt < start && hasSaleCashImpact(sale);
-    }).reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
-    const adjustmentsBeforePeriod = (cashAdjustments || []).filter((adjustment) => {
-      const createdAt = adjustment.createdAt ? new Date(adjustment.createdAt) : null;
-      return createdAt && createdAt < start;
-    }).reduce((sum, adjustment) => sum + (adjustment.type === 'remove' ? -(Number(adjustment.amount) || 0) : (Number(adjustment.amount) || 0)), 0);
-    const periodOpeningPosition = openingBalance + salesBeforePeriod + adjustmentsBeforePeriod;
-    const periodClosingPosition = periodOpeningPosition + periodNetMovement;
+    const periodCashAdded = Number(cashSummary?.periodSummary?.adjustmentsIn ?? periodAdjustments.filter((adjustment) => adjustment.type !== 'remove').reduce((sum, adjustment) => sum + (Number(adjustment.amount) || 0), 0));
+    const periodCashRemoved = Number(cashSummary?.periodSummary?.adjustmentsOut ?? periodAdjustments.filter((adjustment) => adjustment.type === 'remove').reduce((sum, adjustment) => sum + (Number(adjustment.amount) || 0), 0));
+    const periodNetMovement = Number(cashSummary?.periodSummary?.netCashMovement ?? (periodSalesAdded + periodCashAdded - periodCashRemoved));
     const cashActivityMap = new Map();
     cashSales.forEach((sale) => {
       const date = new Date(sale.createdAt);
@@ -1006,8 +1000,6 @@ const SalesReport = ({ setHeaderActions }) => {
       reconciliationData: {
         openingBalance,
         currentBalance,
-        periodOpeningPosition,
-        periodClosingPosition,
         periodSalesAdded,
         periodCashAdded,
         periodCashRemoved,
@@ -1018,7 +1010,7 @@ const SalesReport = ({ setHeaderActions }) => {
       recentTransactions,
       recentAdjustments: cashAdjustmentRecords.slice(0, 5)
     };
-  }, [cashAdjustments, cashBalance, customDateRange.end, customDateRange.start, dateFilter, products, sales]);
+  }, [cashAdjustments, cashBalance, cashSummary, customDateRange.end, customDateRange.start, dateFilter, products, resolveRange, sales]);
 
   const summaryTrendSeries = reportData.summaryTrendData[summaryTrendView] || [];
   const visibleRecentTransactions = showAllRecentTransactions
@@ -1759,29 +1751,29 @@ const SalesReport = ({ setHeaderActions }) => {
         <div className="inventory-summary-dashboard sales-report-tab-dashboard">
           <div className="ir-kpi-grid cash-reconciliation-kpis">
             <div className="ir-kpi-card ir-kpi-feature"><div className="ir-kpi-head"><span>Current Cash Balance</span><div className="ir-kpi-icon"><Wallet size={20} /></div></div><strong>{formatCurrency(reportData.reconciliationData.currentBalance)}</strong><p>All recorded cash activity</p></div>
-            <div className="ir-kpi-card"><div className="ir-kpi-head"><span>Period Opening Position</span><div className="ir-kpi-icon"><Clock size={20} /></div></div><strong>{formatCurrency(reportData.reconciliationData.periodOpeningPosition)}</strong><p>Balance before this period</p></div>
-            <div className="ir-kpi-card"><div className="ir-kpi-head"><span>Sales Added</span><div className="ir-kpi-icon"><TrendingUp size={20} /></div></div><strong>{formatCurrency(reportData.reconciliationData.periodSalesAdded)}</strong><p>Recorded sales in this period</p></div>
+            <div className="ir-kpi-card"><div className="ir-kpi-head"><span>Net Cash Movement</span><div className="ir-kpi-icon"><Clock size={20} /></div></div><strong>{formatCurrency(reportData.reconciliationData.periodNetMovement)}</strong><p>Selected-period cash in less cash out</p></div>
+            <div className="ir-kpi-card"><div className="ir-kpi-head"><span>Cash Sales</span><div className="ir-kpi-icon"><TrendingUp size={20} /></div></div><strong>{formatCurrency(reportData.reconciliationData.periodSalesAdded)}</strong><p>Completed cash payments in this period</p></div>
             <div className="ir-kpi-card"><div className="ir-kpi-head"><span>Cash Added</span><div className="ir-kpi-icon"><DollarSign size={20} /></div></div><strong>{formatCurrency(reportData.reconciliationData.periodCashAdded)}</strong><p>Manual additions in this period</p></div>
             <div className="ir-kpi-card"><div className="ir-kpi-head"><span>Cash Removed</span><div className="ir-kpi-icon"><TrendingDown size={20} /></div></div><strong>{formatCurrency(reportData.reconciliationData.periodCashRemoved)}</strong><p>Manual removals in this period</p></div>
           </div>
 
           <section className="ir-summary-panel cash-activity-panel">
-            <div className="sr-panel-header"><div><h3>Cash Activity Over Time</h3><p>Recorded sales and manual cash movements in the selected period.</p></div></div>
+            <div className="sr-panel-header"><div><h3>Cash Activity Over Time</h3><p>Completed cash payments and manual cash movements in the selected period.</p></div></div>
             {reportData.reconciliationData.cashActivity.length ? <div className="cash-activity-chart">
               <ResponsiveContainer width="100%" height="100%" minWidth={0}><AreaChart data={reportData.reconciliationData.cashActivity} margin={{ top: 12, right: 18, bottom: 8, left: 12 }}>
                 <defs><linearGradient id="cashSalesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#10a760" stopOpacity={0.18} /><stop offset="100%" stopColor="#10a760" stopOpacity={0.02} /></linearGradient></defs>
                 <CartesianGrid stroke="#d7e1ec" strokeDasharray="4 4" vertical={false} /><XAxis dataKey="label" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} /><YAxis tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} /><RechartsTooltip formatter={(value, name) => [formatCurrency(value), name]} cursor={{ stroke: '#cbd5e1', strokeDasharray: '4 4' }} />
-                <Area type="monotone" dataKey="sales" name="Sales" stroke="#10a760" strokeWidth={2.5} fill="url(#cashSalesFill)" /><Line type="monotone" dataKey="added" name="Cash Added" stroke="#347de0" strokeWidth={2.5} dot={{ r: 3 }} /><Line type="monotone" dataKey="removed" name="Cash Removed" stroke="#e65b19" strokeWidth={2.5} dot={{ r: 3 }} />
+                <Area type="monotone" dataKey="sales" name="Cash Sales" stroke="#10a760" strokeWidth={2.5} fill="url(#cashSalesFill)" /><Line type="monotone" dataKey="added" name="Cash Added" stroke="#347de0" strokeWidth={2.5} dot={{ r: 3 }} /><Line type="monotone" dataKey="removed" name="Cash Removed" stroke="#e65b19" strokeWidth={2.5} dot={{ r: 3 }} />
               </AreaChart></ResponsiveContainer>
-              <div className="cash-chart-legend"><span className="sales">Sales</span><span className="added">Cash Added</span><span className="removed">Cash Removed</span></div>
+              <div className="cash-chart-legend"><span className="sales">Cash Sales</span><span className="added">Cash Added</span><span className="removed">Cash Removed</span></div>
             </div> : <div className="report-empty">No cash activity in this range.</div>}
           </section>
 
           <section className="ir-summary-panel cash-reconciliation-panel">
             <div className="sr-panel-header"><div><h3>Reconciliation Breakdown</h3><p>How the recorded cash position changed during this period.</p></div></div>
             <div className="cash-reconciliation-breakdown">
-              <div className="cash-reconciliation-row"><span>Opening position</span><strong>{formatCurrency(reportData.reconciliationData.periodOpeningPosition)}</strong></div><div className="cash-reconciliation-row positive"><span>Sales added</span><strong>+{formatCurrency(reportData.reconciliationData.periodSalesAdded)}</strong></div><div className="cash-reconciliation-row positive"><span>Manual cash added</span><strong>+{formatCurrency(reportData.reconciliationData.periodCashAdded)}</strong></div><div className="cash-reconciliation-row negative"><span>Manual cash removed</span><strong>-{formatCurrency(reportData.reconciliationData.periodCashRemoved)}</strong></div><div className="cash-reconciliation-row net"><span>Net movement</span><strong>{reportData.reconciliationData.periodNetMovement < 0 ? '-' : '+'}{formatCurrency(Math.abs(reportData.reconciliationData.periodNetMovement))}</strong></div><div className="cash-reconciliation-row total"><span>Calculated closing position</span><strong>{formatCurrency(reportData.reconciliationData.periodClosingPosition)}</strong></div>
-              <p className="cash-reconciliation-note">Calculated from recorded system activity. A physical drawer count is not stored, so no cash variance is inferred.</p>
+              <div className="cash-reconciliation-row positive"><span>Cash sales</span><strong>+{formatCurrency(reportData.reconciliationData.periodSalesAdded)}</strong></div><div className="cash-reconciliation-row positive"><span>Manual cash added</span><strong>+{formatCurrency(reportData.reconciliationData.periodCashAdded)}</strong></div><div className="cash-reconciliation-row negative"><span>Manual cash removed</span><strong>-{formatCurrency(reportData.reconciliationData.periodCashRemoved)}</strong></div><div className="cash-reconciliation-row net"><span>Net movement</span><strong>{reportData.reconciliationData.periodNetMovement < 0 ? '-' : '+'}{formatCurrency(Math.abs(reportData.reconciliationData.periodNetMovement))}</strong></div>
+              <p className="cash-reconciliation-note">Selected-period activity uses the same cash calculation as Payments &amp; Cash. Daily physical counts and discrepancies remain in the operational cash workspace.</p>
             </div>
           </section>
 

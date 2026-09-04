@@ -115,9 +115,10 @@ const saleSchema = new mongoose.Schema({
     trim: true,
     maxlength: 160
   },
-  paymentMethod: {
+  processedBy: {
     type: String,
-    default: 'Cash'
+    default: '',
+    trim: true
   },
   status: {
     type: String,

@@ -252,7 +252,7 @@ const OwnerSales = () => {
         : isItemReplacementRoute
           ? 'Track, manage, and analyze item replacements'
           : isPaymentsRoute
-            ? 'Monitor cash balance, sales totals, and adjustments'
+            ? 'Monitor opening cash, completed cash sales, and recorded drawer movements'
             : isSalesReportsRoute
               ? 'Comprehensive sales analytics and performance insights'
               : 'Track and manage all sales activities';

@@ -284,9 +284,13 @@ export const cashAPI = {
     const response = await api.get('/cash/balance');
     return response.data.balance || { openingBalance: 0 };
   },
-  updateBalance: async (openingBalance) => {
-    const response = await api.put('/cash/balance', { openingBalance });
+  updateBalance: async (payload) => {
+    const response = await api.put('/cash/balance', payload);
     return response.data.balance;
+  },
+  getSummary: async (params) => {
+    const response = await api.get('/cash/summary', { params });
+    return response.data;
   },
   getAdjustments: async (params) => {
     const response = await api.get('/cash/adjustments', { params });
@@ -295,6 +299,14 @@ export const cashAPI = {
   createAdjustment: async (payload) => {
     const response = await api.post('/cash/adjustments', payload);
     return response.data.adjustment;
+  },
+  getReconciliations: async (params) => {
+    const response = await api.get('/cash/reconciliations', { params });
+    return response.data.reconciliations || [];
+  },
+  createReconciliation: async (payload) => {
+    const response = await api.post('/cash/reconciliations', payload);
+    return response.data.reconciliation;
   }
 };
 
