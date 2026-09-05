@@ -107,7 +107,7 @@ const DrawerBreakdown = ({ current, compact = false }) => (
     <strong className="pcm-drawer-total">{peso(current?.currentCashBalance)}</strong>
     <p>System-calculated cash based on the latest opening amount and recorded drawer activity.</p>
     <dl>
-      <div><dt>Opening cash</dt><dd>{peso(current?.openingBalance?.amount)}</dd></div>
+      <div><dt>Opening cash</dt><dd>{current?.hasOpeningCash ? peso(current?.openingBalance?.amount) : 'Not set'}</dd></div>
       <div><dt>Completed cash sales</dt><dd className="pc-positive">+{peso(current?.cashSalesReceived)}</dd></div>
       <div><dt>Exchange payments</dt><dd className="pc-positive">+{peso(current?.exchangeCashPayments)}</dd></div>
       <div><dt>Manual cash in</dt><dd className="pc-positive">+{peso(current?.cashAdjustmentsIn)}</dd></div>
@@ -138,8 +138,8 @@ const Payments = ({ setHeaderActions }) => {
   const [focusedReconciliationId, setFocusedReconciliationId] = useState('');
   const [dialog, setDialog] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [openingAmount, setOpeningAmount] = useState('0');
-  const [openingReason, setOpeningReason] = useState('');
+  const [openingAmount, setOpeningAmount] = useState('');
+  const [openingRemarks, setOpeningRemarks] = useState('');
   const [actualCash, setActualCash] = useState('');
   const [reconciliationNotes, setReconciliationNotes] = useState('');
   const [adjustmentStep, setAdjustmentStep] = useState(1);
@@ -202,7 +202,6 @@ const Payments = ({ setHeaderActions }) => {
       setSummary(data);
       setReconciliations(history);
       setTodayReconciliation(today[0] || null);
-      setOpeningAmount(String(data?.currentPosition?.openingBalance?.amount ?? 0));
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Payments & Cash records could not be loaded.');
     } finally {
@@ -214,6 +213,20 @@ const Payments = ({ setHeaderActions }) => {
   useEffect(() => {
     const timer = window.setTimeout(() => load(), 120);
     return () => window.clearTimeout(timer);
+  }, [load]);
+
+  useEffect(() => {
+    const refreshVisibleData = () => {
+      if (document.visibilityState === 'visible') load('refresh');
+    };
+    const timer = window.setInterval(refreshVisibleData, 60_000);
+    window.addEventListener('focus', refreshVisibleData);
+    document.addEventListener('visibilitychange', refreshVisibleData);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshVisibleData);
+      document.removeEventListener('visibilitychange', refreshVisibleData);
+    };
   }, [load]);
 
   useEffect(() => {
@@ -244,22 +257,40 @@ const Payments = ({ setHeaderActions }) => {
     URL.revokeObjectURL(link.href);
   }, [summary]);
 
+  const hasOpeningCash = Boolean(summary?.currentPosition?.hasOpeningCash);
+
   const beginAdjustment = useCallback(() => {
+    if (!hasOpeningCash) {
+      notify.warning('Set today’s opening cash before recording a manual adjustment.');
+      return;
+    }
     setAdjustmentStep(1);
     setAdjustment({ type: 'add', amount: '', reason: '', remarks: '', clientRequestId: newRequestId() });
     setDialog('adjustment');
-  }, []);
+  }, [hasOpeningCash]);
 
   useEffect(() => {
     if (!setHeaderActions) return undefined;
     setHeaderActions(
       <div className="pc-header-actions">
-        <button type="button" className="pc-header-secondary" onClick={() => exportRows('ledger')}><Download size={16} />Export ledger</button>
-        <button type="button" className="pc-header-primary" onClick={beginAdjustment}><WalletCards size={16} />Adjust cash</button>
+        <button
+          type="button"
+          className="pc-header-secondary owner-export-icon-btn"
+          onClick={() => exportRows('ledger')}
+          aria-label="Export cash ledger"
+          title="Export cash ledger"
+        ><Download size={18} /></button>
+        <button
+          type="button"
+          className="pc-header-primary"
+          onClick={beginAdjustment}
+          disabled={!hasOpeningCash}
+          title={hasOpeningCash ? 'Adjust cash' : 'Set opening cash first'}
+        ><WalletCards size={16} />Adjust cash</button>
       </div>
     );
     return () => setHeaderActions(null);
-  }, [beginAdjustment, exportRows, setHeaderActions]);
+  }, [beginAdjustment, exportRows, hasOpeningCash, setHeaderActions]);
 
   const applyQuickFilter = (value) => {
     setPreset(value);
@@ -324,17 +355,24 @@ const Payments = ({ setHeaderActions }) => {
   };
 
   const saveOpening = async () => {
+    if (saving) return;
+    if (current?.hasOpeningCash) {
+      setDialog(null);
+      return notify.warning('Opening cash has already been set for today.');
+    }
     const value = Number(openingAmount);
     if (!Number.isFinite(value) || value < 0 || value > LIMIT) return notify.warning('Enter a valid opening cash amount.');
-    if (current?.openingBalance && !openingReason.trim()) return notify.warning('Enter a reason for changing today’s opening cash.');
     try {
       setSaving(true);
-      await cashAPI.updateBalance({ openingBalance: value, reason: openingReason.trim() });
+      await cashAPI.setOpeningCash({ openingAmount: value, remarks: openingRemarks.trim() });
       setDialog(null);
-      setOpeningReason('');
-      notify.success('Opening cash was saved.');
+      setOpeningRemarks('');
+      notify.success('Opening cash was set for today.');
       await load('refresh');
-    } catch (requestError) { notify.error(requestError.response?.data?.message || 'Unable to save opening cash.'); }
+    } catch (requestError) {
+      notify.error(requestError.response?.data?.message || 'Unable to set opening cash.');
+      if (requestError.response?.status === 409) await load('refresh');
+    }
     finally { setSaving(false); }
   };
 
@@ -361,8 +399,7 @@ const Payments = ({ setHeaderActions }) => {
       setSearch(row.sourceId);
       return;
     }
-    setOpeningReason('');
-    setDialog('opening');
+    notify.info('Opening cash is locked after it is recorded for the business day.');
   };
 
   const FilterCard = () => {
@@ -392,7 +429,25 @@ const Payments = ({ setHeaderActions }) => {
     return <>
       <section className="pc-stat-grid ledger-stats">
         <StatCard accent icon={WalletCards} label="Current Drawer Position" value={signedPeso(current?.currentCashBalance)} helper={`Net cash movement ${signedPeso(period?.netCashMovement, true)}`} />
-        <StatCard icon={Landmark} label="Opening cash" value={peso(current?.openingBalance?.amount)} helper={current?.openingBalance ? `Set for ${dateLabel(current.openingBalance.effectiveDate)}` : 'Not set for today'} action={<button type="button" className="pc-inline-action" onClick={() => { setOpeningReason(''); setDialog('opening'); }}>{current?.openingBalance ? 'Update' : 'Set'}</button>} />
+        <StatCard
+          icon={Landmark}
+          label="Opening cash"
+          value={current?.hasOpeningCash ? peso(current.openingBalance?.amount) : 'Not set for today'}
+          helper={current?.hasOpeningCash
+            ? `Recorded by ${current.openingBalance?.enteredBy || 'authorized user'} · ${dateLabel(current.businessDate)}`
+            : 'Count the physical drawer before recording cash activity.'}
+          action={!current?.hasOpeningCash ? (
+            <button
+              type="button"
+              className="pc-inline-action"
+              onClick={() => {
+                setOpeningAmount('');
+                setOpeningRemarks('');
+                setDialog('opening');
+              }}
+            >Set Opening Cash</button>
+          ) : null}
+        />
         <StatCard icon={CircleDollarSign} label="Completed cash sales" value={peso(period?.cashSales)} helper={`${period?.cashSalesTransactions || 0} transactions`} tone="green" />
         <StatCard icon={ArrowDownLeft} label="Manual cash in" value={peso(period?.adjustmentsIn)} helper={`Exchange payments ${peso(period?.exchangePayments)}`} tone="green" />
         <StatCard icon={ArrowUpRight} label="Manual cash out" value={`-${peso(period?.adjustmentsOut)}`} helper={`Exchange refunds ${peso(period?.exchangeRefunds)}`} tone="red" />
@@ -405,7 +460,7 @@ const Payments = ({ setHeaderActions }) => {
         </header>
         <div className="pc-table-scroll">
           <table className="pc-table ledger-table"><thead><tr><th>Date &amp; Time</th><th>Reference</th><th>Activity</th><th>Description</th><th>Cash In</th><th>Cash Out</th><th>Running Balance</th><th>Recorded By</th><th>Actions</th></tr></thead>
-            <tbody>{rows.length ? pageRows(rows).map((row, index) => <tr key={`${row.reference}-${index}`}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-reference">{row.reference}</td><td><span className={`pc-activity-pill ${row.cashOut ? 'out' : row.type === 'Opening Balance' ? 'opening' : row.type === 'Cash Sale' ? 'sale' : 'in'}`}>{row.type}</span></td><td>{row.description}</td><td className="pc-positive">{row.cashIn ? peso(row.cashIn) : '—'}</td><td className="pc-negative">{row.cashOut ? peso(row.cashOut) : '—'}</td><td><strong>{row.runningBalance == null ? 'Period-relative unavailable' : peso(row.runningBalance)}</strong></td><td>{row.recordedBy || 'Not recorded'}</td><td><button type="button" className="pc-row-action" title={`Open source for ${row.reference}`} onClick={() => openLedgerSource(row)}><MoreVertical size={17} /></button></td></tr>) : <tr><td colSpan="9"><div className="pc-empty-row"><ReceiptText size={22} /><strong>No cash ledger entries match these filters.</strong><span>Try another date range or clear the filters.</span></div></td></tr>}</tbody>
+            <tbody>{rows.length ? pageRows(rows).map((row, index) => <tr key={`${row.reference}-${index}`}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-reference">{row.reference}</td><td><span className={`pc-activity-pill ${row.cashOut ? 'out' : row.type === 'Opening Cash' ? 'opening' : row.type === 'Cash Sale' ? 'sale' : 'in'}`}>{row.type}</span></td><td>{row.description}</td><td className="pc-positive">{row.cashIn || row.type === 'Opening Cash' ? peso(row.cashIn) : '—'}</td><td className="pc-negative">{row.cashOut ? peso(row.cashOut) : '—'}</td><td><strong>{row.runningBalance == null ? 'Period-relative unavailable' : peso(row.runningBalance)}</strong></td><td>{row.recordedBy || 'Not recorded'}</td><td><button type="button" className="pc-row-action" title={`Open source for ${row.reference}`} onClick={() => openLedgerSource(row)}><MoreVertical size={17} /></button></td></tr>) : <tr><td colSpan="9"><div className="pc-empty-row"><ReceiptText size={22} /><strong>No cash ledger entries match these filters.</strong><span>Try another date range or clear the filters.</span></div></td></tr>}</tbody>
           </table>
         </div>
         <footer className="pc-table-footer"><span>Showing {rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(currentPage * PAGE_SIZE, rows.length)} of {rows.length} records</span><Pager count={rows.length} page={currentPage} onChange={setPage} /></footer>
@@ -434,7 +489,7 @@ const Payments = ({ setHeaderActions }) => {
       </section>
       <div className="pc-sales-layout">
         <section className="pc-table-card">
-          <header className="pc-table-header"><SectionTitle icon={CircleDollarSign} title="Completed Cash Sales" subtitle="POS transactions completed with Cash for this period."/><div className="pc-table-tools"><button type="button" onClick={() => exportRows('sales')}><Download size={14}/>Export sales</button><span>{rows.length} records</span></div></header>
+          <header className="pc-table-header"><SectionTitle icon={CircleDollarSign} title="Completed Cash Sales" subtitle="POS transactions completed with Cash for this period."/><div className="pc-table-tools"><button type="button" className="owner-export-icon-btn owner-export-icon-btn--compact" onClick={() => exportRows('sales')} aria-label="Export cash sales" title="Export cash sales"><Download size={16}/></button><span>{rows.length} records</span></div></header>
           <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Date &amp; Time</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Cashier</th><th>Actions</th></tr></thead><tbody>{rows.length ? pageRows(rows).map((row) => <tr key={row.id}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-link-reference">{row.transactionNo}</td><td>{row.customer}</td><td>{row.itemCount}</td><td><strong>{peso(row.saleTotal)}</strong></td><td>{row.processedBy || 'Not recorded'}</td><td><button type="button" className="pc-row-action" title={`Open ${row.transactionNo}`} onClick={() => navigate('/owner/sales/transactions', { state: { transactionId: row.id } })}><MoreVertical size={17}/></button></td></tr>) : <tr><td colSpan="7"><div className="pc-empty-row"><CircleDollarSign size={22}/><strong>No completed cash sales for this period.</strong></div></td></tr>}</tbody></table></div>
           <footer className="pc-table-footer"><span>Showing {rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(currentPage * PAGE_SIZE, rows.length)} of {rows.length} records</span><Pager count={rows.length} page={currentPage} onChange={setPage}/></footer>
         </section>
@@ -457,7 +512,7 @@ const Payments = ({ setHeaderActions }) => {
         <StatCard icon={CalendarDays} label="Last Adjustment" value={last ? dateTime(last.dateTime, timeZone) : 'No adjustment'} helper={last ? `By ${last.adjustedBy || 'Not recorded'}` : 'No manual records in this period'} />
       </section>
       <section className="pc-table-card">
-        <header className="pc-table-header"><SectionTitle icon={Banknote} title="Cash adjustments" subtitle="Manual cash in and cash out entries not generated by another workflow."/><div className="pc-table-tools"><button type="button" onClick={() => exportRows('adjustments')}><Download size={14}/>Export adjustments</button><span>{rows.length} records</span></div></header>
+        <header className="pc-table-header"><SectionTitle icon={Banknote} title="Cash adjustments" subtitle="Manual cash in and cash out entries not generated by another workflow."/><div className="pc-table-tools"><button type="button" className="owner-export-icon-btn owner-export-icon-btn--compact" onClick={() => exportRows('adjustments')} aria-label="Export cash adjustments" title="Export cash adjustments"><Download size={16}/></button><span>{rows.length} records</span></div></header>
         <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Date &amp; Time</th><th>Reference</th><th>Adjustment Type</th><th>Amount</th><th>Reason</th><th>Remarks</th><th>Adjusted By</th><th>Actions</th></tr></thead><tbody>{rows.length ? pageRows(rows).map((row) => <tr key={row.id}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-reference">{adjustmentCode(row.id)}</td><td><span className={`pc-activity-pill ${row.typeKey === 'remove' ? 'out' : 'in'}`}>{row.type === 'Cash Out' ? 'Manual Cash Out' : 'Manual Cash In'}</span></td><td className={row.typeKey === 'remove' ? 'pc-negative' : 'pc-positive'}><strong>{row.typeKey === 'remove' ? '-' : '+'}{peso(row.amount)}</strong></td><td>{row.reason}</td><td>{row.remarks || '—'}</td><td>{row.adjustedBy || 'Not recorded'}</td><td><button type="button" className="pc-row-action" title={`Locate ${adjustmentCode(row.id)} in the ledger`} onClick={() => { setTab('ledger'); setActivityType('adjustments'); setSearchInput(row.id); setSearch(row.id); }}><MoreVertical size={17}/></button></td></tr>) : <tr><td colSpan="8"><div className="pc-empty-row"><Banknote size={22}/><strong>No manual cash adjustments found.</strong></div></td></tr>}</tbody></table></div>
         <footer className="pc-table-footer"><span>Showing {rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(currentPage * PAGE_SIZE, rows.length)} of {rows.length} records</span><Pager count={rows.length} page={currentPage} onChange={setPage}/></footer>
       </section>
@@ -492,7 +547,88 @@ const Payments = ({ setHeaderActions }) => {
   );
 
   const SimpleModal = () => (
-    <div className="pc-modal-backdrop" onMouseDown={closeDialog}><section className="pc-simple-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><header><span>{dialog === 'opening' ? <Landmark size={21}/> : <Scale size={21}/>}</span><div><h2>{dialog === 'opening' ? `${current?.openingBalance ? 'Update' : 'Set'} Opening Cash` : 'Reconcile Cash'}</h2><p>{dialog === 'opening' ? 'Record the starting physical cash for today.' : 'Compare expected cash with the physical count.'}</p></div><button type="button" onClick={closeDialog}><X size={19}/></button></header><main>{dialog === 'opening' ? <><label><span>Opening cash</span><div className="pcm-money-input"><i>₱</i><input type="number" min="0" max={LIMIT} value={openingAmount} onChange={(event) => setOpeningAmount(event.target.value)}/></div></label><label><span>Reason {current?.openingBalance ? '*' : '(optional)'}</span><textarea rows="3" maxLength={200} value={openingReason} onChange={(event) => setOpeningReason(event.target.value)} placeholder="Explain this opening balance or update"/></label><div className="pcm-info-line"><Info size={17}/>Opening cash is an audited starting balance, not a sale.</div></> : <><div className="pc-reconcile-readonly"><div><span>Business Date</span><strong>{dateLabel(current?.openingBalance?.effectiveDate)}</strong></div><div><span>Expected Cash</span><strong>{signedPeso(current?.currentCashBalance)}</strong></div></div><label><span>Actual Counted Cash</span><div className="pcm-money-input"><i>₱</i><input type="number" min="0" max={LIMIT} value={actualCash} onChange={(event) => setActualCash(event.target.value)} placeholder="0.00"/></div></label><div className={`pc-live-difference ${difference == null ? '' : difference < 0 ? 'short' : difference > 0 ? 'over' : 'balanced'}`}><span>Difference</span><strong>{difference == null ? '—' : signedPeso(difference, true)}</strong><small>{difference == null ? 'Enter the counted cash' : difference === 0 ? 'Balanced' : difference < 0 ? `Short by ${peso(Math.abs(difference))}` : `Over by ${peso(difference)}`}</small></div><label><span>Notes {difference !== null && Math.round(difference * 100) !== 0 ? '*' : '(optional)'}</span><textarea className="owner-notes-field" rows="3" maxLength={500} value={reconciliationNotes} onChange={(event) => setReconciliationNotes(event.target.value)} placeholder="Explain any shortage or overage"/></label><div className="pcm-info-line"><Info size={17}/>Reconciliation records an observation and never changes the drawer automatically.</div></>}</main><footer><button type="button" onClick={closeDialog}>Cancel</button><button type="button" className="primary" disabled={saving} onClick={dialog === 'opening' ? saveOpening : saveReconciliation}>{saving ? 'Saving...' : dialog === 'opening' ? 'Save Opening Cash' : 'Confirm Reconciliation'}</button></footer></section></div>
+    <div className="pc-modal-backdrop" onMouseDown={closeDialog}>
+      <section
+        className="pc-simple-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pc-simple-modal-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header>
+          <span>{dialog === 'opening' ? <Landmark size={21}/> : <Scale size={21}/>}</span>
+          <div>
+            <h2 id="pc-simple-modal-title">{dialog === 'opening' ? 'Set Opening Cash' : 'Reconcile Cash'}</h2>
+            <p>{dialog === 'opening' ? 'Record the physical cash counted at the start of today.' : 'Compare expected cash with the physical count.'}</p>
+          </div>
+          <button type="button" aria-label="Close" onClick={closeDialog}><X size={19}/></button>
+        </header>
+        <main>
+          {dialog === 'opening' ? (
+            <>
+              <label>
+                <span>Business Date</span>
+                <input
+                  className="pc-readonly-input"
+                  type="text"
+                  value={dateLabel(current?.businessDate)}
+                  readOnly
+                  aria-readonly="true"
+                />
+              </label>
+              <label>
+                <span>Opening Amount (₱) <b>*</b></span>
+                <div className="pcm-money-input">
+                  <i>₱</i>
+                  <input
+                    type="number"
+                    min="0"
+                    max={LIMIT}
+                    step="0.01"
+                    value={openingAmount}
+                    onChange={(event) => setOpeningAmount(event.target.value)}
+                    placeholder="0.00"
+                    required
+                    autoFocus
+                  />
+                </div>
+              </label>
+              <label>
+                <span>Remarks (optional)</span>
+                <textarea
+                  className="owner-notes-field"
+                  rows="3"
+                  maxLength={500}
+                  value={openingRemarks}
+                  onChange={(event) => setOpeningRemarks(event.target.value)}
+                  placeholder="Add notes about the opening cash count..."
+                />
+              </label>
+              <div className="pcm-info-line"><Info size={17}/>Opening cash is recorded once for the business day and is not a sale or adjustment.</div>
+            </>
+          ) : (
+            <>
+              <div className="pc-reconcile-readonly"><div><span>Business Date</span><strong>{dateLabel(current?.openingBalance?.effectiveDate)}</strong></div><div><span>Expected Cash</span><strong>{signedPeso(current?.currentCashBalance)}</strong></div></div>
+              <label><span>Actual Counted Cash</span><div className="pcm-money-input"><i>₱</i><input type="number" min="0" max={LIMIT} value={actualCash} onChange={(event) => setActualCash(event.target.value)} placeholder="0.00"/></div></label>
+              <div className={`pc-live-difference ${difference == null ? '' : difference < 0 ? 'short' : difference > 0 ? 'over' : 'balanced'}`}><span>Difference</span><strong>{difference == null ? '—' : signedPeso(difference, true)}</strong><small>{difference == null ? 'Enter the counted cash' : difference === 0 ? 'Balanced' : difference < 0 ? `Short by ${peso(Math.abs(difference))}` : `Over by ${peso(difference)}`}</small></div>
+              <label><span>Notes {difference !== null && Math.round(difference * 100) !== 0 ? '*' : '(optional)'}</span><textarea className="owner-notes-field" rows="3" maxLength={500} value={reconciliationNotes} onChange={(event) => setReconciliationNotes(event.target.value)} placeholder="Explain any shortage or overage"/></label>
+              <div className="pcm-info-line"><Info size={17}/>Reconciliation records an observation and never changes the drawer automatically.</div>
+            </>
+          )}
+        </main>
+        <footer>
+          <button type="button" onClick={closeDialog}>Cancel</button>
+          <button
+            type="button"
+            className="primary"
+            disabled={saving || (dialog === 'opening' && openingAmount === '')}
+            onClick={dialog === 'opening' ? saveOpening : saveReconciliation}
+          >
+            {saving ? 'Saving...' : dialog === 'opening' ? 'Set Opening Cash' : 'Confirm Reconciliation'}
+          </button>
+        </footer>
+      </section>
+    </div>
   );
 
   return (

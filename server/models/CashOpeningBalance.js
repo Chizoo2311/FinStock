@@ -18,6 +18,22 @@ const cashOpeningBalanceSchema = new mongoose.Schema({
     required: true,
     trim: true
   },
+  sourceType: {
+    type: String,
+    enum: ['opening_cash'],
+    default: 'opening_cash',
+    immutable: true
+  },
+  recordedByUserId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  locked: {
+    type: Boolean,
+    default: true,
+    immutable: true
+  },
   previousAmount: {
     type: Number,
     default: null
@@ -28,6 +44,12 @@ const cashOpeningBalanceSchema = new mongoose.Schema({
     default: 'create'
   },
   reason: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 500
+  },
+  remarks: {
     type: String,
     default: '',
     trim: true,
@@ -45,5 +67,15 @@ const cashOpeningBalanceSchema = new mongoose.Schema({
 });
 
 cashOpeningBalanceSchema.index({ userId: 1, effectiveDate: 1, enteredAt: -1 });
+// Legacy records may contain audited update rows. New locked daily openings are
+// unique without deleting that history.
+cashOpeningBalanceSchema.index(
+  { userId: 1, effectiveDate: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { locked: true },
+    name: 'unique_locked_opening_per_business_day'
+  }
+);
 
 module.exports = mongoose.model('CashOpeningBalance', cashOpeningBalanceSchema);

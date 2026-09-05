@@ -641,9 +641,14 @@ const StockManagement = ({ setHeaderActions }) => {
     if (!setHeaderActions) return undefined;
 
     setHeaderActions(
-      <button className="stock-action-btn export-btn stock-header-export" onClick={handleExportCSV} type="button">
+      <button
+        className="stock-action-btn export-btn stock-header-export owner-export-icon-btn"
+        onClick={handleExportCSV}
+        type="button"
+        aria-label="Export stock movements"
+        title="Export stock movements"
+      >
         <Upload size={18} />
-        Export
       </button>
     );
 

@@ -42,6 +42,43 @@
   font-size: 14px;
 }
 
+.notifications-heading-group,
+.notifications-back-dashboard {
+  display: flex;
+  align-items: center;
+}
+
+.notifications-heading-group {
+  min-width: 0;
+  gap: 16px;
+}
+
+.notifications-back-dashboard {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #cfdeed !important;
+  border-radius: 999px !important;
+  background: #fff !important;
+  color: #123967;
+  box-shadow: none !important;
+  cursor: pointer;
+  transform: none !important;
+}
+
+.notifications-back-dashboard:hover {
+  border-color: #9eb9d6 !important;
+  background: #f3f8fd !important;
+}
+
+.notifications-back-dashboard:focus,
+.notifications-back-dashboard:focus-visible,
+.notifications-back-dashboard:active {
+  outline: none !important;
+}
+
 .notifications-account,
 .notifications-profile,
 .notifications-bell {
@@ -881,6 +918,16 @@
 
   .notifications-title p {
     font-size: 12px;
+  }
+
+  .notifications-heading-group {
+    gap: 10px;
+  }
+
+  .notifications-back-dashboard {
+    width: 38px;
+    height: 38px;
+    padding: 0;
   }
 
   .notifications-profile strong,

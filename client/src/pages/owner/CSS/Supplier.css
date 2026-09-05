@@ -2042,6 +2042,23 @@
   flex-shrink: 0;
 }
 
+.po-quantity-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.po-line-total {
+  min-width: 100px;
+  color: #16233b;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .po-items-summary {
   display: flex;
   justify-content: space-between;
@@ -2052,6 +2069,33 @@
   border-radius: 8px;
   font-size: 0.875rem;
   color: #1e40af;
+}
+
+.po-calculated-total {
+  background: #f8fafc !important;
+  color: #16233b !important;
+  font-weight: 600;
+  cursor: default;
+}
+
+.po-total-helper {
+  display: block;
+  margin-top: 6px;
+  color: #64748b;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .po-quantity-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .po-quantity-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 
 /* ===== PO Table Item Tags ===== */
@@ -5624,6 +5668,719 @@
 
 .supplier-management-page textarea.receiving-notes-field {
   border-radius: 22px !important;
+}
+
+/* Four-step Create PO workflow */
+.supplier-management-page .create-po-modal {
+  width: min(920px, calc(100vw - 32px));
+  max-width: 920px;
+  height: min(760px, calc(100vh - 32px));
+  max-height: 94vh;
+}
+
+.supplier-management-page .po-stepper {
+  display: flex;
+  align-items: center;
+  padding: 18px 28px;
+  border-bottom: 1px solid #e5edf6;
+  background: #fff;
+}
+
+.supplier-management-page .po-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: max-content;
+  color: #7b8aa2;
+  font-size: 12px;
+}
+
+.supplier-management-page .po-step > span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #cddbea;
+  border-radius: 50%;
+  background: #fff;
+  color: #51647f;
+  font-weight: 700;
+}
+
+.supplier-management-page .po-step.active,
+.supplier-management-page .po-step.complete { color: #075fc6; }
+.supplier-management-page .po-step.active > span,
+.supplier-management-page .po-step.complete > span {
+  border-color: #0b75df;
+  background: #0b75df;
+  color: #fff;
+}
+
+.supplier-management-page .po-step-line {
+  flex: 1;
+  height: 2px;
+  min-width: 24px;
+  margin: 0 10px;
+  background: #dce6f1;
+}
+.supplier-management-page .po-step-line.complete { background: #0b75df; }
+
+.supplier-management-page .po-wizard-body {
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.supplier-management-page .po-wizard-section {
+  flex: 1;
+  min-height: 0;
+  border-bottom: 0;
+  padding-bottom: 12px;
+}
+
+.supplier-management-page .create-po-modal .po-product-dropdown {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  margin-top: 8px;
+  box-shadow: none;
+}
+.supplier-management-page .create-po-modal .po-product-list { max-height: 245px; overflow: auto; }
+.supplier-management-page .po-product-option-head,
+.supplier-management-page .create-po-modal .po-product-picker .filter-dropdown-item {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.5fr) minmax(90px, 1fr) minmax(100px, 1fr) 60px 65px 70px 65px;
+  align-items: center;
+  gap: 10px;
+  min-width: 720px;
+}
+.supplier-management-page .po-product-option-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 9px 14px;
+  border-bottom: 1px solid #dce6f1;
+  background: #f7faff;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.supplier-management-page .create-po-modal .po-product-picker .filter-dropdown-item {
+  min-height: 50px;
+  padding: 9px 14px;
+  color: #526580;
+  font-size: 12px;
+}
+.supplier-management-page .create-po-modal .po-product-picker .filter-dropdown-item .po-product-name {
+  color: #10213d;
+  white-space: normal;
+}
+.supplier-management-page .po-product-select-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #075fc6;
+  font-weight: 700;
+}
+
+.supplier-management-page .po-supplier-summary {
+  display: grid;
+  grid-template-columns: auto minmax(170px, 1fr) minmax(250px, 1.4fr);
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+  padding: 18px;
+  border: 1px solid #d9e5f2;
+  border-radius: 16px;
+  background: #f8fbff;
+}
+.supplier-management-page .po-supplier-avatar {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #e4f2ff;
+  color: #0875df;
+}
+.supplier-management-page .po-supplier-main,
+.supplier-management-page .po-supplier-facts { display: flex; flex-direction: column; gap: 5px; }
+.supplier-management-page .po-supplier-main strong { color: #10213d; font-size: 15px; }
+.supplier-management-page .po-supplier-main span,
+.supplier-management-page .po-supplier-facts span { color: #61728e; font-size: 12px; }
+.supplier-management-page .po-supplier-facts span { display: flex; align-items: center; gap: 7px; }
+
+.supplier-management-page .po-order-lines {
+  overflow: hidden;
+  border: 1px solid #dce6f1;
+  border-radius: 14px;
+}
+.supplier-management-page .po-order-line {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) 90px 150px 130px;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 9px 14px;
+  border-bottom: 1px solid #edf2f7;
+}
+.supplier-management-page .po-order-line:last-child { border-bottom: 0; }
+.supplier-management-page .po-order-line-head {
+  min-height: 40px;
+  background: #f7faff;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.supplier-management-page .po-order-product { display: flex; flex-direction: column; gap: 3px; }
+.supplier-management-page .po-order-product small { color: #71819a; }
+.supplier-management-page .po-order-line > input,
+.supplier-management-page .po-cost-input {
+  height: 38px;
+  border: 1px solid #cedbeb;
+  border-radius: 999px;
+  background: #fff;
+}
+.supplier-management-page .po-order-line > input { width: 100%; padding: 0 12px; }
+.supplier-management-page .po-cost-input { display: flex; align-items: center; gap: 5px; padding: 0 12px; color: #64748b; }
+.supplier-management-page .po-cost-input input { width: 100%; border: 0; outline: 0; background: transparent; color: #10213d; }
+
+.supplier-management-page .po-notes-field {
+  min-height: 104px;
+  border-radius: 22px;
+  padding: 14px 18px;
+  background: #f8fbff;
+}
+.supplier-management-page .po-notes-count { align-self: flex-end; color: #71819a; font-size: 11px; }
+
+.supplier-management-page .po-review-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.supplier-management-page .po-review-card,
+.supplier-management-page .po-review-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 15px 16px;
+  border: 1px solid #dce6f1;
+  border-radius: 14px;
+  background: #f8fbff;
+}
+.supplier-management-page .po-review-card > span,
+.supplier-management-page .po-review-notes > span { color: #71819a; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.supplier-management-page .po-review-card > strong { color: #10213d; }
+.supplier-management-page .po-review-card > small { color: #61728e; }
+.supplier-management-page .po-review-items { overflow: hidden; border: 1px solid #dce6f1; border-radius: 14px; }
+.supplier-management-page .po-review-items > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 16px; border-bottom: 1px solid #edf2f7; }
+.supplier-management-page .po-review-items > div:last-child { border-bottom: 0; }
+.supplier-management-page .po-review-items span { display: flex; flex-direction: column; gap: 3px; }
+.supplier-management-page .po-review-items small { color: #71819a; }
+.supplier-management-page .po-review-notes p { margin: 0; color: #405372; line-height: 1.5; }
+.supplier-management-page .po-review-total { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-radius: 14px; background: #10213d; color: #fff; }
+.supplier-management-page .po-review-total strong { font-size: 22px; }
+
+.supplier-management-page .po-wizard-footer {
+  justify-content: space-between;
+  margin-top: auto;
+}
+.supplier-management-page .po-wizard-footer > div { display: flex; gap: 10px; }
+.supplier-management-page .po-wizard-footer button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 999px; }
+
+@media (max-width: 760px) {
+  .supplier-management-page .po-step strong { display: none; }
+  .supplier-management-page .po-stepper { padding: 14px 18px; }
+  .supplier-management-page .po-supplier-summary { grid-template-columns: auto 1fr; }
+  .supplier-management-page .po-supplier-facts { grid-column: 1 / -1; }
+  .supplier-management-page .po-order-line { grid-template-columns: 1fr 72px; }
+  .supplier-management-page .po-order-line > :nth-child(3),
+  .supplier-management-page .po-order-line > :nth-child(4) { grid-column: auto; }
+  .supplier-management-page .po-review-grid { grid-template-columns: 1fr; }
+}
+
+/* Reference-aligned Create Purchase Order modal */
+.supplier-management-page .create-po-modal {
+  width: min(1180px, calc(100vw - 40px));
+  max-width: 1180px;
+  height: min(760px, calc(100dvh - 32px));
+  max-height: calc(100dvh - 32px);
+  border-radius: 16px;
+  color: #0b183d;
+  background: #fff;
+}
+
+.supplier-management-page .create-po-modal > .sa-modal-header {
+  flex: 0 0 78px;
+  min-height: 78px;
+  padding: 12px 22px;
+  border-bottom-color: #dce6f2;
+  background: #fff;
+}
+
+.supplier-management-page .create-po-modal .sa-modal-header-left { gap: 14px; }
+.supplier-management-page .create-po-modal .sa-modal-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1682f6, #3262e8);
+  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.2);
+}
+.supplier-management-page .create-po-modal .sa-modal-icon svg { width: 23px; height: 23px; }
+.supplier-management-page .create-po-modal .sa-modal-title {
+  margin-bottom: 4px;
+  color: #08183f;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.supplier-management-page .create-po-modal .sa-modal-subtitle {
+  color: #5b6e91;
+  font-size: 13px;
+}
+.supplier-management-page .create-po-modal .modal-close-btn5 {
+  position: static;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  margin-left: 18px;
+  color: #60708f;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.supplier-management-page .create-po-modal .modal-close-btn5:hover { background: #f2f6fb; color: #122343; }
+
+.supplier-management-page .po-reference-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #5f7090;
+}
+.supplier-management-page .po-reference-stepper.in-header { margin-left: auto; }
+.supplier-management-page .po-reference-stepper.below-header {
+  flex: 0 0 62px;
+  min-height: 62px;
+  border-bottom: 1px solid #dce6f2;
+  background: #fff;
+}
+.supplier-management-page .po-reference-step { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
+.supplier-management-page .po-reference-step > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1.5px solid #ccd9e8;
+  border-radius: 50%;
+  background: #fff;
+  color: #5c6c8b;
+  font-size: 15px;
+  font-weight: 700;
+}
+.supplier-management-page .po-reference-step strong { font-size: 13px; font-weight: 700; }
+.supplier-management-page .po-reference-step.active { color: #0067de; }
+.supplier-management-page .po-reference-step.active > span {
+  border-color: #0878ed;
+  background: #0878ed;
+  color: #fff;
+}
+.supplier-management-page .po-reference-step.complete > span {
+  border-color: #d6e7ff;
+  background: #dceafe;
+  color: #0878ed;
+}
+.supplier-management-page .po-reference-line { width: 56px; height: 2px; background: #d3dfec; }
+.supplier-management-page .po-reference-line.complete { background: #0878ed; }
+
+.supplier-management-page .po-reference-form {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+}
+.supplier-management-page .po-reference-content { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.supplier-management-page .po-reference-step-one { display: flex; flex-direction: column; overflow: hidden; }
+
+.supplier-management-page .po-reference-supplier-row {
+  display: grid;
+  grid-template-columns: minmax(360px, 42%) minmax(0, 58%);
+  align-items: center;
+  gap: 24px;
+  min-height: 122px;
+  padding: 12px 22px;
+  border-bottom: 1px solid #dce6f2;
+}
+.supplier-management-page .po-reference-supplier-picker > label {
+  display: block;
+  margin-bottom: 6px;
+  color: #08183f;
+  font-size: 16px;
+  font-weight: 700;
+}
+.supplier-management-page .po-reference-supplier-picker > label span,
+.supplier-management-page .po-reference-date-grid b { color: #ef3333; }
+.supplier-management-page .po-reference-supplier-picker .filter-dropdown-btn {
+  height: 48px;
+  padding: 0 20px;
+  border: 1px solid #cbd9e9;
+  border-radius: 999px;
+  color: #17274a;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.supplier-management-page .po-reference-supplier-picker .po-supplier-dropdown {
+  top: calc(100% + 8px);
+  width: 100%;
+  min-width: 100%;
+  z-index: 60;
+}
+.supplier-management-page .po-reference-supplier-picker .po-product-search-wrap { display: flex; align-items: center; gap: 8px; }
+.supplier-management-page .po-reference-supplier-picker .po-product-search-wrap input { flex: 1; }
+.supplier-management-page .po-dropdown-empty { padding: 22px; text-align: center; color: #71809a; }
+
+.supplier-management-page .po-reference-supplier-facts {
+  min-height: 92px;
+  padding: 10px 18px;
+  border: 1px solid #d5e3f2;
+  border-radius: 12px;
+  background: #f8fbff;
+}
+.supplier-management-page .po-reference-supplier-facts dl,
+.supplier-management-page .po-reference-supplier-card dl,
+.supplier-management-page .po-reference-summary-card dl,
+.supplier-management-page .po-reference-final-summary dl { margin: 0; }
+.supplier-management-page .po-reference-supplier-facts dl > div,
+.supplier-management-page .po-reference-supplier-card dl > div,
+.supplier-management-page .po-reference-summary-card dl > div,
+.supplier-management-page .po-reference-final-summary dl > div {
+  display: grid;
+  grid-template-columns: 165px minmax(0, 1fr);
+  gap: 10px;
+  padding: 2px 0;
+  color: #5f7090;
+  font-size: 13px;
+}
+.supplier-management-page .po-reference-supplier-facts dt,
+.supplier-management-page .po-reference-supplier-facts dd,
+.supplier-management-page .po-reference-supplier-card dt,
+.supplier-management-page .po-reference-supplier-card dd,
+.supplier-management-page .po-reference-summary-card dt,
+.supplier-management-page .po-reference-summary-card dd,
+.supplier-management-page .po-reference-final-summary dt,
+.supplier-management-page .po-reference-final-summary dd { margin: 0; }
+
+.supplier-management-page .po-reference-product-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 285px;
+  gap: 18px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px 18px 14px 22px;
+  overflow: hidden;
+}
+.supplier-management-page .po-reference-products-panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
+.supplier-management-page .po-reference-products-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.supplier-management-page .po-reference-products-toolbar h3,
+.supplier-management-page .po-reference-side h3,
+.supplier-management-page .po-reference-review-main h3,
+.supplier-management-page .po-reference-review-side h3 {
+  margin: 0;
+  color: #08183f;
+  font-size: 16px;
+  font-weight: 700;
+}
+.supplier-management-page .po-reference-products-toolbar p,
+.supplier-management-page .po-reference-items-title p {
+  margin: 3px 0 0;
+  color: #5e7194;
+  font-size: 13px;
+}
+.supplier-management-page .po-reference-filters { display: flex; align-items: center; gap: 10px; }
+.supplier-management-page .po-reference-search,
+.supplier-management-page .po-reference-category {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  border: 1px solid #cad9e9;
+  border-radius: 999px;
+  background: #fff;
+  color: #577098;
+}
+.supplier-management-page .po-reference-search { width: 290px; gap: 10px; padding: 0 16px; }
+.supplier-management-page .po-reference-search input { min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; color: #17274a; font: inherit; }
+.supplier-management-page .po-reference-search input::placeholder { color: #6d80a1; }
+.supplier-management-page .po-reference-category { position: relative; width: 160px; padding: 0 14px 0 16px; }
+.supplier-management-page .po-reference-category select { width: 100%; appearance: none; border: 0; outline: 0; background: transparent; color: #17274a; font: inherit; font-weight: 600; cursor: pointer; }
+.supplier-management-page .po-reference-category svg { pointer-events: none; }
+
+.supplier-management-page .po-reference-product-table,
+.supplier-management-page .po-reference-review-table {
+  overflow: hidden;
+  border: 1px solid #d4e2f0;
+  border-radius: 11px;
+  background: #fff;
+}
+.supplier-management-page .po-reference-product-table { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+.supplier-management-page .po-reference-product-head,
+.supplier-management-page .po-reference-product-row {
+  display: grid;
+  grid-template-columns: 38px minmax(120px, 1.35fr) minmax(74px, .8fr) minmax(82px, .9fr) minmax(82px, .9fr) minmax(90px, .95fr) 140px;
+  align-items: center;
+  min-width: 760px;
+}
+.supplier-management-page .po-reference-product-table { overflow-x: auto; }
+.supplier-management-page .po-reference-product-head {
+  height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid #dbe6f1;
+  color: #5d6f90;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.supplier-management-page .po-reference-product-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.supplier-management-page .po-reference-product-row {
+  min-height: 46px;
+  padding: 0 12px;
+  border-bottom: 1px solid #e1e9f2;
+  color: #5b6f92;
+  font-size: 13px;
+}
+.supplier-management-page .po-reference-product-row:last-child { border-bottom: 0; }
+.supplier-management-page .po-reference-product-row.selected { background: #eaf4ff; }
+.supplier-management-page .po-reference-product-row > strong { color: #0d1c40; }
+.supplier-management-page .po-reference-product-head input,
+.supplier-management-page .po-reference-product-row > input { width: 18px; height: 18px; accent-color: #0878ed; cursor: pointer; }
+.supplier-management-page .po-reference-product-body { min-height: 0; max-height: none; flex: 1 1 auto; overflow-y: auto; }
+
+.supplier-management-page .po-reference-qty {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  align-items: center;
+  height: 36px;
+  border: 1px solid #cad9e9;
+  border-radius: 999px;
+  background: #fff;
+  color: #0e2045;
+  text-align: center;
+}
+.supplier-management-page .po-reference-qty button { display: grid; place-items: center; width: 32px; height: 34px; padding: 0; border: 0; background: transparent; color: #294a79; cursor: pointer; }
+.supplier-management-page .po-reference-qty button:disabled { color: #b8c3d2; cursor: default; }
+.supplier-management-page .po-reference-qty span { font-weight: 600; }
+
+.supplier-management-page .po-reference-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  flex-direction: column;
+  padding: 32px;
+  color: #7686a3;
+  text-align: center;
+}
+.supplier-management-page .po-reference-empty svg { margin-bottom: 14px; color: #a9b9cf; fill: #eef3fa; }
+.supplier-management-page .po-reference-empty strong { color: #091940; font-size: 19px; }
+.supplier-management-page .po-reference-empty p { margin: 6px 0 0; color: #5e7194; font-size: 14px; line-height: 1.45; }
+
+.supplier-management-page .po-reference-side,
+.supplier-management-page .po-reference-review-side { display: flex; min-height: 0; flex-direction: column; gap: 12px; overflow-y: auto; }
+.supplier-management-page .po-reference-summary-card,
+.supplier-management-page .po-reference-help-card,
+.supplier-management-page .po-reference-supplier-card,
+.supplier-management-page .po-reference-final-summary {
+  border: 1px solid #d4e3f2;
+  border-radius: 14px;
+  background: #f8fbff;
+}
+.supplier-management-page .po-reference-summary-card { padding: 16px 18px; }
+.supplier-management-page .po-reference-summary-card h3 { margin-bottom: 10px; }
+.supplier-management-page .po-reference-summary-card dl > div,
+.supplier-management-page .po-reference-final-summary dl > div { grid-template-columns: 1fr auto; padding: 8px 0; font-weight: 600; }
+.supplier-management-page .po-reference-summary-card dd,
+.supplier-management-page .po-reference-final-summary dd { color: #08183f; font-weight: 700; }
+.supplier-management-page .po-reference-estimate { margin-top: 6px; padding-top: 12px; border-top: 1px solid #d6e2ef; }
+.supplier-management-page .po-reference-estimate span { display: block; color: #132344; font-size: 15px; font-weight: 700; }
+.supplier-management-page .po-reference-estimate strong { display: block; margin-top: 4px; color: #0872e6; font-size: 25px; line-height: 1.1; text-align: right; }
+
+.supplier-management-page .po-reference-help-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  padding: 15px 16px 12px;
+  color: #0872e6;
+}
+.supplier-management-page .po-reference-help-card div strong { color: #0d1c40; font-size: 14px; }
+.supplier-management-page .po-reference-help-card p { margin: 4px 0 0; color: #5e7194; font-size: 12px; line-height: 1.4; }
+.supplier-management-page .po-reference-help-card button,
+.supplier-management-page .po-reference-items-title button,
+.supplier-management-page .po-reference-card-title button,
+.supplier-management-page .po-reference-empty button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid #cad9e9;
+  border-radius: 999px;
+  background: #fff;
+  color: #0d1c40;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.supplier-management-page .po-reference-help-card button { grid-column: 1 / -1; justify-content: space-between; width: 100%; margin-top: 4px; }
+
+.supplier-management-page .po-reference-step-two {
+  display: grid;
+  grid-template-columns: minmax(0, 2.08fr) minmax(320px, .97fr);
+  overflow: hidden;
+}
+.supplier-management-page .po-reference-review-main { min-width: 0; padding: 14px 20px; overflow-y: auto; }
+.supplier-management-page .po-reference-review-side { padding: 12px; border-left: 1px solid #dce6f2; overflow-y: auto; }
+.supplier-management-page .po-reference-order-info { margin-bottom: 16px; }
+.supplier-management-page .po-reference-order-info > h3 { margin-bottom: 8px; }
+.supplier-management-page .po-reference-date-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.supplier-management-page .po-reference-date-grid label > span,
+.supplier-management-page .po-reference-notes > span { display: block; margin-bottom: 8px; color: #5a6d8d; font-size: 14px; font-weight: 700; }
+.supplier-management-page .po-reference-date-grid label > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 18px;
+  border: 1px solid #cad9e9;
+  border-radius: 999px;
+  color: #17335f;
+  background: #fff;
+}
+.supplier-management-page .po-date-display { color: #0d1c40; font-weight: 600; }
+.supplier-management-page .po-date-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.supplier-management-page .po-reference-date-grid small { display: block; margin-top: 6px; color: #5e7194; text-align: center; }
+.supplier-management-page .po-reference-items-title { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.supplier-management-page .po-reference-items-title button { min-width: 195px; }
+
+.supplier-management-page .po-reference-review-table { max-height: 230px; overflow: auto; }
+.supplier-management-page .po-reference-review-head,
+.supplier-management-page .po-reference-review-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.25fr) minmax(80px, .85fr) minmax(90px, 1fr) 135px 130px 145px 62px;
+  align-items: center;
+  gap: 10px;
+  min-width: 820px;
+}
+.supplier-management-page .po-reference-review-head { position: sticky; top: 0; z-index: 1; height: 42px; padding: 0 14px; border-bottom: 1px solid #dce6f2; background: #f8fbff; color: #5c6f90; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.supplier-management-page .po-reference-review-row { min-height: 58px; padding: 6px 14px; border-bottom: 1px solid #dce6f2; color: #5b6f92; background: #fff; font-size: 13px; }
+.supplier-management-page .po-reference-review-row:last-child { border-bottom: 0; }
+.supplier-management-page .po-reference-review-row > strong { color: #0d1c40; }
+.supplier-management-page .po-reference-review-row > input { width: 100%; height: 42px; padding: 0 18px; border: 1px solid #cad9e9; border-radius: 999px; color: #0d1c40; font: inherit; box-sizing: border-box; }
+.supplier-management-page .po-reference-delete { display: grid; place-items: center; width: 40px; height: 40px; border: 0; background: transparent; color: #596f93; cursor: pointer; }
+.supplier-management-page .po-reference-empty.review-empty { min-height: 272px; }
+.supplier-management-page .po-reference-empty.review-empty button { margin-top: 14px; }
+
+.supplier-management-page .po-reference-notes { display: block; margin-top: 12px; }
+.supplier-management-page .po-reference-notes textarea { width: 100%; min-height: 76px; padding: 12px 16px; border: 1px solid #cad9e9; border-radius: 12px; outline: 0; resize: vertical; color: #17274a; font: inherit; box-sizing: border-box; }
+.supplier-management-page .po-reference-notes textarea::placeholder { color: #8292ad; }
+.supplier-management-page .po-reference-notes small { display: block; margin-top: 4px; color: #5e7194; text-align: right; }
+
+.supplier-management-page .po-reference-supplier-card,
+.supplier-management-page .po-reference-final-summary { padding: 16px 18px; }
+.supplier-management-page .po-reference-card-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.supplier-management-page .po-reference-card-title:has(> svg) { justify-content: flex-start; }
+.supplier-management-page .po-reference-card-title button { min-height: 40px; padding: 0 16px; }
+.supplier-management-page .po-reference-supplier-name { display: block; margin: 4px 0 10px; color: #08183f; font-size: 16px; }
+.supplier-management-page .po-reference-supplier-card dl > div { grid-template-columns: 140px 1fr; }
+.supplier-management-page .po-reference-final-summary .po-reference-card-title svg { padding: 7px; box-sizing: content-box; border-radius: 9px; background: #e1f1ff; color: #0878ed; }
+.supplier-management-page .po-reference-final-summary dl .subtotal { margin-top: 8px; padding-top: 18px; border-top: 1px solid #d6e2ef; }
+.supplier-management-page .po-reference-final-total { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 6px; padding: 14px 0 2px; border-top: 1px solid #d6e2ef; }
+.supplier-management-page .po-reference-final-total span { color: #0d1c40; font-size: 16px; font-weight: 700; }
+.supplier-management-page .po-reference-final-total strong { color: #0872e6; font-size: 25px; }
+
+.supplier-management-page .po-reference-footer {
+  display: flex;
+  flex: 0 0 66px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 22px;
+  border-top: 1px solid #dce6f2;
+  background: #fff;
+}
+.supplier-management-page .po-reference-footer > div { display: flex; gap: 14px; }
+.supplier-management-page .po-reference-secondary,
+.supplier-management-page .po-reference-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 26px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.supplier-management-page .po-reference-secondary { border: 1px solid #cad9e9; background: #fff; color: #0d1c40; }
+.supplier-management-page .po-reference-primary { min-width: 285px; border: 0; background: #10213f; color: #fff; }
+.supplier-management-page .po-reference-primary:disabled { background: #bdc9dc; color: #fff; cursor: not-allowed; }
+
+@media (max-width: 1100px) {
+  .supplier-management-page .po-reference-stepper.in-header { display: none; }
+  .supplier-management-page .create-po-modal > .sa-modal-header { flex-basis: 86px; min-height: 86px; }
+  .supplier-management-page .po-reference-step-one::before { content: ''; display: block; height: 0; }
+  .supplier-management-page .po-reference-supplier-row { grid-template-columns: 1fr 1fr; gap: 20px; }
+  .supplier-management-page .po-reference-product-layout { grid-template-columns: 1fr; }
+  .supplier-management-page .po-reference-side { display: grid; grid-template-columns: 1fr 1fr; }
+  .supplier-management-page .po-reference-products-toolbar { align-items: flex-start; flex-direction: column; }
+  .supplier-management-page .po-reference-filters { width: 100%; }
+  .supplier-management-page .po-reference-search { flex: 1; }
+}
+
+@media (max-width: 820px) {
+  .supplier-management-page .create-po-modal { width: calc(100vw - 20px); height: calc(100vh - 20px); }
+  .supplier-management-page .create-po-modal .sa-modal-title { font-size: 18px; }
+  .supplier-management-page .create-po-modal .sa-modal-subtitle { font-size: 12px; }
+  .supplier-management-page .create-po-modal .sa-modal-icon { width: 46px; height: 46px; }
+  .supplier-management-page .po-reference-stepper.below-header { flex-basis: 64px; min-height: 64px; }
+  .supplier-management-page .po-reference-step strong { display: none; }
+  .supplier-management-page .po-reference-line { width: 90px; }
+  .supplier-management-page .po-reference-supplier-row { grid-template-columns: 1fr; padding: 18px; }
+  .supplier-management-page .po-reference-product-layout { padding: 18px; }
+  .supplier-management-page .po-reference-side { grid-template-columns: 1fr; }
+  .supplier-management-page .po-reference-filters { align-items: stretch; flex-direction: column; }
+  .supplier-management-page .po-reference-search,
+  .supplier-management-page .po-reference-category { width: 100%; box-sizing: border-box; }
+  .supplier-management-page .po-reference-step-two { grid-template-columns: 1fr; overflow-y: auto; }
+  .supplier-management-page .po-reference-review-main,
+  .supplier-management-page .po-reference-review-side { overflow: visible; }
+  .supplier-management-page .po-reference-review-side { border-top: 1px solid #dce6f2; border-left: 0; }
+  .supplier-management-page .po-reference-date-grid { grid-template-columns: 1fr; gap: 14px; }
+  .supplier-management-page .po-reference-items-title { align-items: flex-start; flex-direction: column; }
+  .supplier-management-page .po-reference-footer { flex-basis: auto; padding: 12px 16px; }
+  .supplier-management-page .po-reference-footer > div { flex: 1; }
+  .supplier-management-page .po-reference-secondary,
+  .supplier-management-page .po-reference-primary { min-width: 0; min-height: 48px; padding: 0 18px; }
+  .supplier-management-page .po-reference-footer > .po-reference-primary { flex: 1; }
 }
 
 /* Final Supply & Procurement segmented tabs */

@@ -26,6 +26,8 @@
 .pc-header-primary svg { display: block; flex: 0 0 auto; color: #fff; stroke: currentColor; opacity: 1; visibility: visible; }
 .pc-header-secondary:hover { background: #f3f7fb; }
 .pc-header-primary:hover { border-color: #12477d; background: #12477d; color: #fff !important; }
+.pc-header-primary:disabled,
+.pc-header-primary:disabled:hover { border-color: #aebfd1; background: #aebfd1; box-shadow: none; cursor: not-allowed; }
 .pc-error { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 9px 13px; border: 1px solid #fecaca; border-radius: 10px; background: #fff4f4; color: #b4232c; font-size: 13px; }
 .pc-error span { flex: 1; }
 .pc-error button { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -92,7 +94,9 @@
 .pc-stat-copy > span { display: block; color: #506786; font-size: 12px; line-height: 1.3; }
 .pc-stat-copy > strong { display: block; margin: 6px 0 5px; color: #061d42; font-size: clamp(19px,1.65vw,24px); line-height: 1.05; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .pc-stat-copy > small { display: block; color: var(--pc-muted); font-size: 11px; line-height: 1.45; }
-.pc-inline-action { position: absolute; right: 10px; bottom: 9px; border: 0; background: transparent; color: #0f69bd; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.pc-stat-card:has(.pc-inline-action) .pc-stat-copy { padding-bottom: 24px; }
+.pc-inline-action { position: absolute; right: 10px; bottom: 9px; min-height: 27px; padding: 0 10px; border: 1px solid #c9ddf2; border-radius: 999px; background: #f4f9ff; color: #0f69bd; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.pc-inline-action:hover { border-color: #9fc4e9; background: #eaf4ff; }
 .pc-positive { color: #079447 !important; }
 .pc-negative { color: #ee263b !important; }
 
@@ -302,10 +306,13 @@
 .pc-simple-modal header p { margin: 4px 0 0; color: var(--pc-muted); font-size: 12px; }
 .pc-simple-modal > main { display: grid; gap: 14px; padding: 18px; overflow-y: auto; background: #fbfdff; }
 .pc-simple-modal main > label { display: grid; gap: 7px; color: #254363; font-size: 12px; font-weight: 600; }
+.pc-simple-modal main > label > span b { color: #ef3347; }
+.pc-readonly-input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #d7e1ec; border-radius: 8px; outline: 0; background: #f1f5f9; color: #526985; font: inherit; font-size: 13px; cursor: default; }
 .pc-simple-modal textarea { width: 100%; min-height: 74px; padding: 10px 12px; border: 1px solid #cfdbe9; border-radius: 8px; outline: 0; color: var(--pc-ink); font: inherit; font-size: 13px; resize: vertical; }
 .pc-simple-modal > footer { display: flex; justify-content: flex-end; gap: 9px; padding: 12px 18px; border-top: 1px solid var(--pc-line); }
 .pc-simple-modal footer button { min-height: 38px; padding: 0 17px; border: 1px solid #cfdae8; border-radius: 999px; background: #fff; color: var(--pc-ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .pc-simple-modal footer button.primary { border-color: var(--pc-navy); background: var(--pc-navy); color: #fff; }
+.pc-simple-modal footer button:disabled { opacity: .62; cursor: not-allowed; }
 .pc-reconcile-readonly { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; border: 1px solid var(--pc-line); border-radius: 9px; background: #fff; }
 .pc-reconcile-readonly > div { padding: 12px; border-left: 1px solid var(--pc-line); }
 .pc-reconcile-readonly > div:first-child { border-left: 0; }

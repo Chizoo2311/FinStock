@@ -133,7 +133,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
   useEffect(() => {
     if (!setHeaderActions) return undefined;
-    setHeaderActions(<div className="sales-header-actions"><label className="filter-dropdown-container"><select className="filter-dropdown-btn sales-header-filter" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} aria-label="Replacement date filter">{DATE_FILTERS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><button type="button" className="export-report-btn sales-header-action" onClick={exportReport}><Download size={17} />Export Report</button><button type="button" className="new-return-btn sales-header-action" onClick={() => setShowWorkflow(true)}><Plus size={18} />New Replacement</button></div>);
+    setHeaderActions(<div className="sales-header-actions"><label className="filter-dropdown-container"><select className="filter-dropdown-btn sales-header-filter" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} aria-label="Replacement date filter">{DATE_FILTERS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><button type="button" className="export-report-btn sales-header-action owner-export-icon-btn" onClick={exportReport} aria-label="Export item replacements" title="Export item replacements"><Download size={18} /></button><button type="button" className="new-return-btn sales-header-action" onClick={() => setShowWorkflow(true)}><Plus size={18} />New Replacement</button></div>);
     return () => setHeaderActions(null);
   }, [dateFilter, exportReport, setHeaderActions]);
 

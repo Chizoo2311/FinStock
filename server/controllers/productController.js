@@ -53,7 +53,7 @@ const normalizeSuppliers = (suppliers) => {
     .map((supplier) => {
       if (typeof supplier === 'string') {
         const name = supplier.trim();
-        return name ? { name, contact: '', phone: '' } : null;
+        return name ? { supplierId: null, name, contact: '', phone: '', cost: 0 } : null;
       }
 
       if (!supplier || typeof supplier !== 'object') return null;
@@ -62,9 +62,13 @@ const normalizeSuppliers = (suppliers) => {
       if (!name) return null;
 
       return {
+        supplierId: mongoose.Types.ObjectId.isValid(supplier.supplierId)
+          ? supplier.supplierId
+          : null,
         name,
         contact: String(supplier.contact || supplier.supplierContact || '').trim(),
-        phone: String(supplier.phone || supplier.supplierPhone || '').trim()
+        phone: String(supplier.phone || supplier.supplierPhone || '').trim(),
+        cost: Math.max(0, parseFloat(supplier.cost) || 0)
       };
     })
     .filter(Boolean);

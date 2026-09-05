@@ -69,6 +69,10 @@ const InventoryStatus = ({ setHeaderActions }) => {
         reorderPoint: Math.max(Number(p.reorderLevel ?? p.reorderPoint ?? 26), 26),
         maxLevel: p.maxLevel || 1000,
         unitPrice: p.price || p.unitPrice || 0,
+        purchaseCost: p.cost || 0,
+        reorderQuantity: Math.max(0, Number(p.reorderQuantity) || 0),
+        suppliers: Array.isArray(p.suppliers) ? p.suppliers : [],
+        supplierName: p.supplierName || '',
         unit: p.unit || 'pcs',
         // keep raw status/condition if present; UI computes statuses from quantity
         status: p.status,
@@ -319,9 +323,14 @@ const InventoryStatus = ({ setHeaderActions }) => {
     if (!setHeaderActions) return undefined;
 
     setHeaderActions(
-      <button className="inventory-action-btn export-btn inventory-header-export" type="button" onClick={handleExportInventoryStatus}>
+      <button
+        className="inventory-action-btn export-btn inventory-header-export owner-export-icon-btn"
+        type="button"
+        onClick={handleExportInventoryStatus}
+        aria-label="Export inventory status"
+        title="Export inventory status"
+      >
         <Upload size={18} />
-        Export
       </button>
     );
 

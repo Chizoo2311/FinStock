@@ -415,9 +415,14 @@ const InventoryReports = ({ setHeaderActions }) => {
 
     setHeaderActions(
       <div className="sales-header-actions">
-        <button className="export-report-btn" type="button" onClick={downloadForecastReport}>
+        <button
+          className="export-report-btn owner-export-icon-btn"
+          type="button"
+          onClick={downloadForecastReport}
+          aria-label="Export inventory report"
+          title="Export inventory report"
+        >
           <Upload size={18} />
-          <span>Export</span>
         </button>
       </div>
     );

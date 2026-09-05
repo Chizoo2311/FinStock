@@ -56,4 +56,14 @@ describe('cash route validation and permissions', () => {
 
     expect(response.status).toBe(400);
   });
+
+  test('requires an opening amount when setting opening cash', async () => {
+    const response = await request(createApp())
+      .post('/api/cash/opening')
+      .set('Authorization', `Bearer ${tokenFor({ paymentsCash: true })}`)
+      .send({ remarks: 'Opening count' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation error');
+  });
 });

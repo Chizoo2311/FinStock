@@ -8,8 +8,14 @@ router.use(authenticateToken, requirePermission('paymentsCash'));
 
 const balanceSchema = z.object({
   openingBalance: z.number().min(0).max(99999999),
-  reason: z.string().max(500).optional()
+  reason: z.string().max(500).optional(),
+  remarks: z.string().max(500).optional()
 });
+
+const openingCashSchema = z.object({
+  openingAmount: z.number().min(0).max(99999999),
+  remarks: z.string().trim().max(500).optional()
+}).strict();
 
 const adjustmentSchema = z.object({
   type: z.enum(['add', 'remove']),
@@ -56,6 +62,9 @@ const reconciliationSchema = z.object({
 // ===== ROUTES =====
 
 router.get('/balance', cashController.getCashBalance);
+router.post('/opening', validateBody(openingCashSchema), cashController.setOpeningCash);
+// Kept as a compatibility alias for older clients. It follows the same
+// set-once rule and can no longer update an existing daily opening.
 router.put('/balance', validateBody(balanceSchema), cashController.updateCashBalance);
 router.get('/summary', validateQuery(summaryQuerySchema), cashController.getCashSummary);
 router.get('/transactions', validateQuery(transactionsQuerySchema), cashController.getLinkableTransactions);

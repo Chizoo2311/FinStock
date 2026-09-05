@@ -17,6 +17,11 @@ const purchaseOrderSchema = new mongoose.Schema(
       required: true,
       trim: true
     },
+    supplierId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Supplier',
+      default: null
+    },
     items: {
       type: Number,
       required: true
@@ -34,6 +39,12 @@ const purchaseOrderSchema = new mongoose.Schema(
     },
     expectedDelivery: {
       type: Date
+    },
+    notes: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: ''
     },
     actualReceivedDate: {
       type: Date

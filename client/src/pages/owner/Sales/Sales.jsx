@@ -8,7 +8,6 @@ import {
   Users,
   Grid,
   Settings,
-  LogOut,
   ChevronDown,
   Tag,
   FileText,
@@ -24,6 +23,7 @@ import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { authAPI } from '../../../services/api';
 import { confirmAction } from '../../../services/notify';
 import NotificationBell from '../../../components/NotificationBell';
+import AccountProfile from '../../../components/AccountProfile';
 import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
 import '../CSS/CSS.css';
 
@@ -153,14 +153,6 @@ const OwnerSales = () => {
   const normalizedRole = String(storedUser.role || '').toLowerCase();
   const isAdminUser = normalizedRole === 'admin' || normalizedRole === 'owner';
 
-  const fullName = (storedUser && (storedUser.fullName || storedUser.name || storedUser.email)) || '';
-  const nameParts = fullName.trim().split(' ').filter(Boolean);
-  const firstName = nameParts[0] || 'User';
-  const lastName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : '';
-  const displayName = lastName ? `${firstName} ${lastName}` : firstName;
-  const avatarText = lastName
-    ? `${firstName.charAt(0).toUpperCase()}${lastName.charAt(0).toUpperCase()}`
-    : firstName.charAt(0).toUpperCase();
   const settingsPermissionKeys = [
     'settingsCompanyInformation',
     'settingsBranding',
@@ -368,23 +360,13 @@ const OwnerSales = () => {
             {/* Notification Panel */}
             <NotificationBell />
 
-            {/* User Dropdown */}
-            <div className="user-dropdown" ref={dropdownRef}>
-              <div className="user-chip" onClick={toggleDropdown}>
-                <div className="user-avatar-header">{avatarText}</div>
-                <span className="user-name-header">{displayName}</span>
-                <ChevronDown size={16} />
-              </div>
-
-              {dropdownOpen && (
-                <div className="dropdown-menu">
-                  <div className="dropdown-divider"></div>
-                  <button className="dropdown-item danger" onClick={handleLogout}>
-                    <LogOut size={16} /> Sign Out
-                  </button>
-                </div>
-              )}
-            </div>
+            <AccountProfile
+              containerRef={dropdownRef}
+              user={storedUser}
+              open={dropdownOpen}
+              onToggle={toggleDropdown}
+              onSignOut={handleLogout}
+            />
           </div>
         </header>
 

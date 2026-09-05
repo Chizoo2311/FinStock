@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Receiving = require('../models/Receiving');
 const Product = require('../models/Product');
 const PurchaseOrder = require('../models/PurchaseOrder');
+const Supplier = require('../models/Supplier');
 const StockMovement = require('../models/StockMovement');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
@@ -22,6 +23,7 @@ const getStartOfToday = () => {
 };
 
 const RECEIVER_NAME_REGEX = /^[A-Za-z\s]+$/;
+const roundCurrency = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 // ===== GET ALL PURCHASE ORDERS =====
 const getAllPurchaseOrders = async (req, res, next) => {
@@ -44,10 +46,82 @@ const createPurchaseOrder = async (req, res, next) => {
     if (!userId) {
       return res.status(401).json({ message: 'Invalid user token' });
     }
-    const { supplier, items, total, itemDetails, expectedDelivery } = req.body;
-    if (!supplier || !items || !total) {
+    const { supplier, supplierId, itemDetails, expectedDelivery, notes } = req.body;
+    if (!supplier || !supplierId || !Array.isArray(itemDetails) || itemDetails.length === 0) {
       return res.status(400).json({ message: 'Missing required fields' });
     }
+
+    const selectedSupplier = await Supplier.findOne({
+      _id: supplierId,
+      userId,
+      status: 'Active',
+      archived: { $ne: true }
+    }).select('_id company').lean();
+    if (!selectedSupplier || selectedSupplier.company !== supplier) {
+      return res.status(400).json({ message: 'The selected supplier is unavailable' });
+    }
+
+    const productIds = [...new Set(itemDetails.map((item) => String(item.productId || '')))];
+    if (productIds.some((productId) => !mongoose.Types.ObjectId.isValid(productId))) {
+      return res.status(400).json({ message: 'One or more selected products are invalid' });
+    }
+
+    const catalogProducts = await Product.find({
+      _id: { $in: productIds },
+      userId,
+      archived: { $ne: true }
+    }).select('_id name sku cost supplierName suppliers').lean();
+    const productMap = new Map(catalogProducts.map((product) => [String(product._id), product]));
+
+    if (productMap.size !== productIds.length) {
+      return res.status(400).json({ message: 'One or more selected products are unavailable in Product Catalog' });
+    }
+
+    const supplierName = selectedSupplier.company.trim().toLowerCase();
+    const unassociatedProducts = catalogProducts.filter((product) => {
+      const hasAssociation = (product.suppliers || []).some((association) => (
+        String(association.supplierId || '') === String(selectedSupplier._id)
+        || String(association.name || '').trim().toLowerCase() === supplierName
+      ));
+      const hasLegacyAssociation = String(product.supplierName || '').trim().toLowerCase() === supplierName;
+      return !hasAssociation && !hasLegacyAssociation;
+    });
+    if (unassociatedProducts.length > 0) {
+      return res.status(400).json({
+        message: `${unassociatedProducts.map((product) => product.name).join(', ')} cannot be ordered from ${selectedSupplier.company}`
+      });
+    }
+
+    const normalizedItemDetails = itemDetails.map((item) => {
+      const product = productMap.get(String(item.productId));
+      const supplierAssociation = (product.suppliers || []).find((association) => (
+        String(association.supplierId || '') === String(selectedSupplier._id)
+        || String(association.name || '').trim().toLowerCase() === selectedSupplier.company.trim().toLowerCase()
+      ));
+      const quantity = Math.max(1, Number(item.quantity) || 1);
+      const submittedUnitCost = Number(item.unitCost);
+      const catalogUnitCost = Number(supplierAssociation?.cost) || Number(product.cost) || 0;
+      const unitCost = roundCurrency(Math.max(0, Number.isFinite(submittedUnitCost) ? submittedUnitCost : catalogUnitCost));
+      return {
+        productId: String(product._id),
+        productName: product.name,
+        sku: product.sku || '',
+        quantity,
+        unitCost
+      };
+    });
+    const productsWithoutCost = normalizedItemDetails.filter((item) => item.unitCost <= 0);
+    if (productsWithoutCost.length > 0) {
+      return res.status(400).json({
+        message: `Add a valid Product Catalog cost for: ${productsWithoutCost.map((item) => item.productName).join(', ')}`
+      });
+    }
+
+    const items = normalizedItemDetails.reduce((sum, item) => sum + item.quantity, 0);
+    const total = roundCurrency(normalizedItemDetails.reduce(
+      (sum, item) => sum + (item.unitCost * item.quantity),
+      0
+    ));
     if (expectedDelivery) {
       const parsedExpectedDelivery = new Date(expectedDelivery);
       if (Number.isNaN(parsedExpectedDelivery.getTime())) {
@@ -66,10 +140,12 @@ const createPurchaseOrder = async (req, res, next) => {
       userId,
       poNumber,
       supplier,
+      supplierId: selectedSupplier._id,
       items,
-      itemDetails: itemDetails || [],
+      itemDetails: normalizedItemDetails,
       total,
       expectedDelivery: expectedDelivery ? new Date(expectedDelivery) : undefined,
+      notes: String(notes || '').trim(),
       actualReceivedDate: null,
       status: 'Pending'
     });

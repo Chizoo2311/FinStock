@@ -277,6 +277,10 @@ export const cashAPI = {
     const response = await api.put('/cash/balance', payload);
     return response.data.balance;
   },
+  setOpeningCash: async (payload) => {
+    const response = await api.post('/cash/opening', payload);
+    return response.data.balance;
+  },
   getSummary: async (params) => {
     const response = await api.get('/cash/summary', { params });
     return response.data;

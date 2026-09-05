@@ -1372,9 +1372,14 @@ const SalesReport = ({ setHeaderActions }) => {
             </div>
           )}
         </div>
-        <button className="export-report-btn sales-header-action" type="button" onClick={handleExportReport}>
+        <button
+          className="export-report-btn sales-header-action owner-export-icon-btn"
+          type="button"
+          onClick={handleExportReport}
+          aria-label="Export sales report"
+          title="Export sales report"
+        >
           <Upload size={18} />
-          <span>Export Report</span>
         </button>
       </div>
     );

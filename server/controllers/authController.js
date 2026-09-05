@@ -192,6 +192,8 @@ const issueLoginToken = async (user, res) => {
       email: user.ownerEmailAddress,
       fullName: user.fullName,
       role: normalizeRole(user.role),
+      customRoleName: user.customRoleName || '',
+      accountType: user.accountType || '',
       ownerId: (user.ownerId || user._id).toString(),
       permissions: resolvedPermissions
     },
@@ -219,6 +221,8 @@ const issueLoginToken = async (user, res) => {
       fullName: user.fullName,
       email: user.ownerEmailAddress,
       role: normalizeRole(user.role),
+      customRoleName: user.customRoleName || '',
+      accountType: user.accountType || '',
       permissions: resolvedPermissions,
       ownerId: user.ownerId ? user.ownerId.toString() : undefined
     }
@@ -299,6 +303,8 @@ const register = async (req, res, next) => {
         email: user.ownerEmailAddress,
         fullName: user.fullName,
         role: normalizeRole(user.role),
+        customRoleName: user.customRoleName || '',
+        accountType: user.accountType || '',
         ownerId: user.ownerId ? user.ownerId.toString() : undefined,
         permissions: buildAllPermissions()
       },
@@ -315,6 +321,8 @@ const register = async (req, res, next) => {
         fullName: user.fullName,
         email: user.ownerEmailAddress,
         role: normalizeRole(user.role),
+        customRoleName: user.customRoleName || '',
+        accountType: user.accountType || '',
         permissions: buildAllPermissions(),
         ownerId: user.ownerId ? user.ownerId.toString() : undefined
       }

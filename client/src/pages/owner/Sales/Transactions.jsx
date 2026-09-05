@@ -340,9 +340,14 @@ const Transactions = ({ setHeaderActions }) => {
     if (!setHeaderActions) return undefined;
 
     setHeaderActions(
-      <button className="export-btn sales-header-action" onClick={handleExport} type="button">
+      <button
+        className="export-btn sales-header-action owner-export-icon-btn"
+        onClick={handleExport}
+        type="button"
+        aria-label="Export transactions"
+        title="Export transactions"
+      >
         <Upload size={18} />
-        <span>Export</span>
       </button>
     );
 

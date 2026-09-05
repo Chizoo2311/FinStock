@@ -161,18 +161,19 @@ const buildSalesAnalytics = (sales = [], timeZone = getBusinessTimeZone()) => {
 const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, activityType, timeZone }) => {
   const rows = [];
   openingEntries.forEach((openingEntry) => {
+    const remarks = String(openingEntry.remarks || openingEntry.reason || '').trim();
     rows.push({
-      dateTime: openingEntry.businessDayStart,
-      reference: `OPEN-${openingEntry.effectiveDate}`,
-      type: 'Opening Balance',
-      description: `Opening cash for ${openingEntry.effectiveDate}`,
+      dateTime: openingEntry.enteredAt || openingEntry.businessDayStart,
+      reference: `OPN-${String(openingEntry.effectiveDate || '').replace(/-/g, '')}`,
+      type: 'Opening Cash',
+      description: `Opening cash for ${openingEntry.effectiveDate}${remarks ? ` · ${remarks}` : ''}`,
       cashIn: roundCurrency(openingEntry.amount || 0),
       cashOut: 0,
       openingAmount: roundCurrency(openingEntry.amount || 0),
       businessDate: openingEntry.effectiveDate,
       recordedBy: openingEntry.enteredBy || '',
       sourceId: String(openingEntry._id || ''),
-      sourceType: 'opening',
+      sourceType: 'opening_cash',
       stableId: String(openingEntry._id || openingEntry.enteredAt || openingEntry.effectiveDate)
     });
   });
@@ -233,10 +234,12 @@ const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, 
   const searchValue = String(search || '').trim().toLowerCase();
   const ordered = rows
     .sort((a, b) => {
+      const dateDiff = String(a.businessDate || '').localeCompare(String(b.businessDate || ''));
+      if (dateDiff !== 0) return dateDiff;
+      if (a.type === 'Opening Cash' && b.type !== 'Opening Cash') return -1;
+      if (b.type === 'Opening Cash' && a.type !== 'Opening Cash') return 1;
       const timeDiff = new Date(a.dateTime || 0).getTime() - new Date(b.dateTime || 0).getTime();
       if (timeDiff !== 0) return timeDiff;
-      if (a.type === 'Opening Balance' && b.type !== 'Opening Balance') return -1;
-      if (b.type === 'Opening Balance' && a.type !== 'Opening Balance') return 1;
       return String(a.stableId).localeCompare(String(b.stableId));
     });
 
@@ -247,7 +250,7 @@ const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, 
       activeBusinessDate = row.businessDate;
       runningBalance = null;
     }
-    if (row.type === 'Opening Balance') {
+    if (row.type === 'Opening Cash') {
       runningBalance = row.openingAmount;
     } else if (runningBalance !== null) {
       runningBalance = roundCurrency(runningBalance + row.cashIn - row.cashOut);
@@ -258,7 +261,7 @@ const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, 
     const type = String(activityType || 'all');
     if (type === 'in' && !row.cashIn) return false;
     if (type === 'out' && !row.cashOut) return false;
-    if (type === 'opening' && row.type !== 'Opening Balance') return false;
+    if (type === 'opening' && row.type !== 'Opening Cash') return false;
     if (type === 'sales' && row.type !== 'Cash Sale') return false;
     if (type === 'adjustments' && !row.type.startsWith('Manual Cash')) return false;
     if (type === 'exchanges' && !row.type.startsWith('Exchange')) return false;
@@ -346,8 +349,12 @@ const getCashBalance = async (req, res, next) => {
       success: true,
       balance: {
         openingBalance: openingEntry?.amount ?? legacyAmount,
+        hasOpeningCash: Boolean(openingEntry || legacyAmount || (record?.updatedAt && getBusinessDateKey(record.updatedAt, timeZone) === todayKey)),
+        businessDate: todayKey,
         effectiveDate: openingEntry?.effectiveDate || todayKey,
         enteredBy: openingEntry?.enteredBy || '',
+        recordedByUserId: openingEntry?.recordedByUserId || null,
+        remarks: openingEntry?.remarks || openingEntry?.reason || '',
         enteredAt: openingEntry?.enteredAt || null,
         updatedAt: record?.updatedAt || null
       }
@@ -357,71 +364,82 @@ const getCashBalance = async (req, res, next) => {
   }
 };
 
-// ===== UPDATE CASH BALANCE =====
-const updateCashBalance = async (req, res, next) => {
+// ===== SET OPENING CASH =====
+// Opening cash is an immutable business-day fact. Corrections require a
+// separately governed workflow; this endpoint never overwrites the first count.
+const setOpeningCash = async (req, res, next) => {
   try {
-    const openingBalance = Number(req.body?.openingBalance);
+    const openingBalance = Number(req.body?.openingAmount ?? req.body?.openingBalance);
     const timeZone = getBusinessTimeZone();
-    // Opening cash is a business-day snapshot, never a back-dated filtered report value.
     const effectiveDate = getBusinessDateKey(new Date(), timeZone);
-    const reason = String(req.body?.reason || '').trim();
+    const remarks = String(req.body?.remarks ?? req.body?.reason ?? '').trim();
     if (Number.isNaN(openingBalance) || openingBalance < 0) {
-      return res.status(400).json({ message: 'Opening balance must be a non-negative number' });
+      return res.status(400).json({ message: 'Opening amount must be a non-negative number' });
     }
     if (openingBalance > 99999999) {
-      return res.status(400).json({ message: 'Opening balance must be 99,999,999 or less' });
+      return res.status(400).json({ message: 'Opening amount must be 99,999,999 or less' });
     }
 
-    const previousEntry = await CashOpeningBalance.findOne({
+    const existingEntry = await CashOpeningBalance.findOne({
       userId: req.user.effectiveUserId,
       effectiveDate
-    }).sort({ enteredAt: -1 });
-    if (previousEntry && !reason) {
-      return res.status(400).json({ message: 'A reason is required when updating opening cash' });
+    }).sort({ enteredAt: -1 }).lean();
+    if (existingEntry) {
+      return res.status(409).json({
+        message: 'Opening cash has already been set for this business day and cannot be overwritten'
+      });
     }
 
-    const updated = await CashBalance.findOneAndUpdate(
-      { userId: req.user.effectiveUserId },
-      { openingBalance },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    );
-
+    const actorId = String(req.user?.id || req.user?._id || '');
     const historyEntry = await CashOpeningBalance.create({
       userId: req.user.effectiveUserId,
       amount: openingBalance,
       effectiveDate,
-      previousAmount: previousEntry ? Number(previousEntry.amount || 0) : null,
-      action: previousEntry ? 'update' : 'create',
-      reason,
+      sourceType: 'opening_cash',
+      recordedByUserId: /^[0-9a-fA-F]{24}$/.test(actorId) ? actorId : null,
+      locked: true,
+      previousAmount: null,
+      action: 'create',
+      reason: remarks,
+      remarks,
       enteredBy: getActorLabel(req),
       enteredAt: new Date()
     });
 
+    // Maintain the legacy balance document for read compatibility. The dated
+    // opening record above remains the accounting source of truth.
+    await CashBalance.findOneAndUpdate(
+      { userId: req.user.effectiveUserId },
+      { openingBalance, updatedAt: new Date() },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    ).catch(() => null);
+
     await safeAuditLog({
       req,
-      entity: 'CashBalance',
-      action: previousEntry ? 'Update' : 'Create',
+      entity: 'CashOpeningBalance',
+      action: 'Create',
       details: {
-        balance: updated,
-        effectiveDate,
-        previousAmount: previousEntry ? Number(previousEntry.amount || 0) : null,
-        reason
+        detail: 'opening_cash_create',
+        openingCash: historyEntry,
+        businessDate: effectiveDate,
+        amount: openingBalance,
+        remarks
       }
     });
-    logSuspicious(req, 'sensitive_action', 'cash_balance_update', {
-      entityId: updated?._id?.toString?.() || null,
-      openingBalance: updated?.openingBalance || 0
+    logSuspicious(req, 'sensitive_action', 'opening_cash_create', {
+      entityId: historyEntry?._id?.toString?.() || null,
+      openingBalance
     });
     await createForAuthorizedUsers({
       ownerId: req.user.effectiveUserId,
       permissionKey: 'paymentsCash',
       actionPermissionKey: 'paymentsCash',
       category: 'sales',
-      eventType: previousEntry ? 'opening_cash_updated' : 'opening_cash_recorded',
+      eventType: 'opening_cash_recorded',
       relatedModule: 'Payments & Cash',
       severity: 'info',
-      title: previousEntry ? 'Opening Cash Updated' : 'Opening Cash Recorded',
-      description: `${formatMoney(openingBalance)} opening cash was ${previousEntry ? 'updated' : 'recorded'} for ${formatBusinessDateLabel(effectiveDate)}.`,
+      title: 'Opening Cash Recorded',
+      description: `${formatMoney(openingBalance)} opening cash was recorded for ${formatBusinessDateLabel(effectiveDate)}.`,
       route: `/owner/sales/payments-cash?tab=ledger&opening=${encodeURIComponent(effectiveDate)}`,
       actionRoute: `/owner/sales/payments-cash?tab=ledger&opening=${encodeURIComponent(effectiveDate)}`,
       actionLabel: 'View cash ledger',
@@ -430,23 +448,34 @@ const updateCashBalance = async (req, res, next) => {
       reference: `OPN-${effectiveDate.replace(/-/g, '')}`,
       context: effectiveDate,
       ...actorFromRequest(req),
-      metadata: { amount: openingBalance, businessDate: effectiveDate, reason, previousAmount: previousEntry?.amount ?? null },
+      metadata: { amount: openingBalance, businessDate: effectiveDate, remarks },
       dedupeKey: `opening-cash:${historyEntry._id}`
     }).catch(() => null);
 
-    res.json({
+    res.status(201).json({
       success: true,
       balance: {
-        openingBalance: updated.openingBalance,
+        openingBalance: historyEntry.amount,
+        hasOpeningCash: true,
+        businessDate: effectiveDate,
         effectiveDate,
         enteredBy: historyEntry.enteredBy,
+        recordedByUserId: historyEntry.recordedByUserId || null,
+        remarks: historyEntry.remarks || '',
         enteredAt: historyEntry.enteredAt
       }
     });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({
+        message: 'Opening cash has already been set for this business day and cannot be overwritten'
+      });
+    }
     next(error);
   }
 };
+
+const updateCashBalance = setOpeningCash;
 
 const getCashSummary = async (req, res, next) => {
   try {
@@ -588,11 +617,14 @@ const getCashSummary = async (req, res, next) => {
       timeZone,
       currentPosition: {
         asOf: new Date(),
+        businessDate: todayKey,
         openingBalance: currentOpening
           ? {
             amount: roundCurrency(currentOpening.amount || 0),
             effectiveDate: currentOpening.effectiveDate,
             enteredBy: currentOpening.enteredBy || '',
+            recordedByUserId: currentOpening.recordedByUserId || null,
+            remarks: currentOpening.remarks || currentOpening.reason || '',
             enteredAt: currentOpening.enteredAt
           }
           : null,
@@ -722,6 +754,23 @@ const createCashAdjustment = async (req, res, next) => {
         clientRequestId: normalizedRequestId
       }).lean();
       if (existing) return res.json({ success: true, adjustment: existing, duplicate: true });
+    }
+
+    const timeZone = getBusinessTimeZone();
+    const todayKey = getBusinessDateKey(new Date(), timeZone);
+    const [todayOpening, legacyBalance] = await Promise.all([
+      CashOpeningBalance.findOne({
+        userId: req.user.effectiveUserId,
+        effectiveDate: todayKey
+      }).sort({ enteredAt: -1 }).lean(),
+      CashBalance.findOne({ userId: req.user.effectiveUserId }).lean()
+    ]);
+    const hasLegacyOpening = legacyBalance?.updatedAt
+      && getBusinessDateKey(legacyBalance.updatedAt, timeZone) === todayKey;
+    if (!todayOpening && !hasLegacyOpening) {
+      return res.status(409).json({
+        message: 'Set opening cash before recording a manual cash adjustment'
+      });
     }
 
     let linkedTransaction = null;
@@ -922,11 +971,16 @@ const createCashReconciliation = async (req, res, next) => {
 // ===== EXPORTS =====
 module.exports = {
   getCashBalance,
+  setOpeningCash,
   updateCashBalance,
   getCashSummary,
   getCashAdjustments,
   getLinkableTransactions,
   createCashAdjustment,
   getCashReconciliations,
-  createCashReconciliation
+  createCashReconciliation,
+  _test: {
+    buildLedger,
+    getBusinessDayPosition
+  }
 };

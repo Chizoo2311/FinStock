@@ -2,6 +2,7 @@ import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   Banknote,
   Bell,
   Boxes,
@@ -26,6 +27,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../../hooks/useNotifications';
 import { confirmAction, notify } from '../../services/notify';
+import AccountProfile from '../../components/AccountProfile';
 import './CSS/Notifications.css';
 
 const PAGE_SIZE = 6;
@@ -269,12 +271,6 @@ export default function Notifications() {
   });
 
   const [storedUser] = useState(parseStoredUser);
-  const fullName = storedUser.fullName || storedUser.name || storedUser.email || 'User';
-  const nameParts = fullName.trim().split(/\s+/).filter(Boolean);
-  const displayName = nameParts.length > 1 ? `${nameParts[0]} ${nameParts[nameParts.length - 1]}` : nameParts[0];
-  const initials = nameParts.length > 1
-    ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase()
-    : (nameParts[0]?.[0] || 'U').toUpperCase();
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -364,9 +360,19 @@ export default function Notifications() {
   return (
     <main className="notifications-page">
       <header className="notifications-topbar">
-        <div className="notifications-title">
-          <h1>Notifications</h1>
-          <p>Stay updated with important activities in your store.</p>
+        <div className="notifications-heading-group">
+          <button
+            className="notifications-back-dashboard"
+            type="button"
+            onClick={() => navigate('/owner/dashboard')}
+            aria-label="Back to Dashboard"
+          >
+            <ArrowLeft size={18} />
+          </button>
+          <div className="notifications-title">
+            <h1>Notifications</h1>
+            <p>Stay updated with important activities in your store.</p>
+          </div>
         </div>
         <div className="notifications-account">
           <button
@@ -383,11 +389,7 @@ export default function Notifications() {
             <Bell size={23} />
             {unreadCount > 0 && <span>{unreadCount > 99 ? '99+' : unreadCount}</span>}
           </button>
-          <button className="notifications-profile" type="button" onClick={() => navigate('/owner/dashboard')}>
-            <span className="notifications-avatar">{initials}</span>
-            <strong>{displayName}</strong>
-            <ChevronDown size={17} />
-          </button>
+          <AccountProfile user={storedUser} />
         </div>
       </header>
 

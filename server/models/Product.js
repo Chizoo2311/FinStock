@@ -20,6 +20,11 @@ const variantSchema = new mongoose.Schema({
 }, { _id: true });
 
 const supplierSchema = new mongoose.Schema({
+  supplierId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Supplier',
+    default: null
+  },
   name: {
     type: String,
     default: '',
@@ -34,6 +39,11 @@ const supplierSchema = new mongoose.Schema({
     type: String,
     default: '',
     trim: true
+  },
+  cost: {
+    type: Number,
+    default: 0,
+    min: 0
   }
 }, { _id: false });
 

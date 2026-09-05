@@ -2243,12 +2243,15 @@ select.wizard-input {
 .supplier-existing-item span:last-child { color: #64748b; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .supplier-empty { border: 2px dashed #e2e8f0; border-radius: 16px; padding: 2rem; text-align: center; color: #64748b; display: flex; flex-direction: column; gap: 0.5rem; align-items: center; }
 .supplier-empty.compact { padding: 1rem; }
-.supplier-cards { display: flex; flex-wrap: wrap; gap: 0.7rem; }
-.supplier-card { border: 1px solid #dbe3ef; border-radius: 999px; padding: 0.45rem 0.55rem 0.45rem 0.9rem; background: #ffffff; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06); }
+.supplier-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.7rem; }
+.supplier-card { border: 1px solid #dbe3ef; border-radius: 18px; padding: 0.8rem 0.9rem; background: #ffffff; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06); }
 .supplier-card-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .supplier-card-header h5 { margin: 0; font-size: 0.9rem; color: #111827; line-height: 1.2; }
 .supplier-card-header button { width: 28px; height: 28px; border: none; border-radius: 999px; background: #fee2e2; color: #dc2626; cursor: pointer; display: grid; place-items: center; padding: 0; transition: background-color 0.2s ease, color 0.2s ease; }
 .supplier-card-header button:hover { background: #dc2626; color: #ffffff; }
+.supplier-cost-field { display: grid; gap: 0.35rem; margin-top: 0.65rem; font-size: 0.75rem; color: #64748b; }
+.supplier-cost-field > div { display: flex; align-items: center; gap: 0.45rem; height: 40px; padding: 0 0.75rem; border: 1px solid #dbe3ef; border-radius: 999px; background: #f8fbff; color: #475569; }
+.supplier-cost-field input { width: 100%; border: 0; outline: 0; background: transparent; color: #10213d; font: inherit; }
 
 .review-card { border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.25rem; background: #ffffff; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06); display: flex; flex-direction: column; gap: 1rem; }
 .review-card-header { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #0f172a; }

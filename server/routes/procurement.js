@@ -13,22 +13,25 @@ const objectIdParam = z.object({
 
 const poCreateSchema = z.object({
   supplier: z.string().min(1),
-  items: z.number().int().positive(),
-  total: z.number().nonnegative(),
+  supplierId: z.string().regex(/^[0-9a-fA-F]{24}$/),
+  items: z.number().int().positive().optional(),
+  total: z.number().nonnegative().optional(),
   itemDetails: z.array(z.object({
-    productId: z.string().optional(),
-    productName: z.string().min(1),
+    productId: z.string().regex(/^[0-9a-fA-F]{24}$/),
+    productName: z.string().min(1).optional(),
     sku: z.string().optional(),
     quantity: z.number().int().positive(),
     unitCost: z.number().nonnegative().optional()
-  })).optional(),
+  })).min(1),
   expectedDelivery: z.string().optional(),
+  notes: z.string().max(500).optional(),
   status: z.string().optional(),
   poNumber: z.string().optional()
 });
 
 const poUpdateSchema = z.object({
   supplier: z.string().optional(),
+  supplierId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
   items: z.number().int().positive().optional(),
   total: z.number().nonnegative().optional(),
   itemDetails: z.array(z.object({
@@ -39,6 +42,7 @@ const poUpdateSchema = z.object({
     unitCost: z.number().nonnegative().optional()
   })).optional(),
   expectedDelivery: z.string().optional(),
+  notes: z.string().max(500).optional(),
   status: z.string().optional(),
   poNumber: z.string().optional()
 });

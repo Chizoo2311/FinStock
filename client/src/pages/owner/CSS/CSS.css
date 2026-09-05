@@ -2956,11 +2956,11 @@
   --owner-control-text: #16324f;
   --owner-control-text-muted: #5f738c;
   --owner-control-focus: rgba(41, 97, 154, 0.14);
-  --owner-primary-bg: #244f80;
-  --owner-primary-bg-hover: #1f466f;
-  --owner-primary-border: #244f80;
+  --owner-primary-bg: var(--primary-blue);
+  --owner-primary-bg-hover: var(--primary-blue-dark);
+  --owner-primary-border: var(--primary-blue);
   --owner-primary-text: #ffffff;
-  --owner-primary-shadow: 0 12px 24px -18px rgba(36, 79, 128, 0.65);
+  --owner-primary-shadow: 0 12px 24px -18px rgba(22, 35, 59, 0.65);
   --owner-secondary-bg: #ffffff;
   --owner-secondary-bg-hover: #f7fafd;
   --owner-secondary-border: #d6e1ee;
@@ -3075,7 +3075,7 @@
   padding-right: var(--owner-control-padding-x) !important;
   border: 1px solid var(--owner-primary-border) !important;
   border-radius: var(--owner-control-radius) !important;
-  background: linear-gradient(180deg, #2b5b90 0%, var(--owner-primary-bg) 100%) !important;
+  background: var(--owner-primary-bg) !important;
   color: var(--owner-primary-text) !important;
   box-shadow: var(--owner-primary-shadow) !important;
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
@@ -3105,7 +3105,7 @@
   .modal-action-btn.primary,
   .category-btn.active
 ):hover {
-  background: linear-gradient(180deg, #315f92 0%, var(--owner-primary-bg-hover) 100%) !important;
+  background: var(--owner-primary-bg-hover) !important;
   border-color: var(--owner-primary-bg-hover) !important;
   color: var(--owner-primary-text) !important;
   box-shadow: 0 16px 28px -20px rgba(31, 70, 111, 0.62) !important;
@@ -3278,6 +3278,245 @@
 .dashboard-container .export-report-btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 4px var(--owner-control-focus) !important;
+}
+
+/* Header exports are intentionally icon-only; their accessible names live in aria-label/title. */
+#root .dashboard-container .owner-export-icon-btn {
+  width: var(--owner-control-height) !important;
+  min-width: var(--owner-control-height) !important;
+  height: var(--owner-control-height) !important;
+  min-height: var(--owner-control-height) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 var(--owner-control-height);
+  gap: 0 !important;
+  padding: 0 !important;
+  border: 1px solid var(--owner-secondary-border) !important;
+  border-radius: 50% !important;
+  background: var(--owner-secondary-bg) !important;
+  color: var(--owner-secondary-text) !important;
+  box-shadow: none !important;
+  font-size: 0 !important;
+}
+
+#root .dashboard-container .owner-export-icon-btn:hover {
+  border-color: var(--owner-control-border-strong) !important;
+  background: var(--owner-secondary-bg-hover) !important;
+  color: #0f2740 !important;
+  transform: translateY(-1px);
+}
+
+#root .dashboard-container .owner-export-icon-btn svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+#root .dashboard-container .owner-export-icon-btn--compact {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  flex-basis: 36px;
+}
+
+/* Payments uses its own header class, so bind it to the same navigation navy too. */
+#root .dashboard-container .pc-header-primary {
+  border-color: var(--primary-blue) !important;
+  background: var(--primary-blue) !important;
+  color: #ffffff !important;
+  box-shadow: var(--owner-primary-shadow) !important;
+}
+
+#root .dashboard-container .pc-header-primary:hover {
+  border-color: var(--primary-blue-dark) !important;
+  background: var(--primary-blue-dark) !important;
+  color: #ffffff !important;
+}
+
+/* One authoritative navy treatment for primary actions in every owner module. */
+#root .dashboard-container :is(
+  button.primary-btn,
+  button.action-btn.primary,
+  button.catalog-action-btn.add-btn,
+  button.stock-action-btn:not(.export-btn),
+  button.inventory-action-btn:not(.export-btn),
+  button.sales-header-action:not(.owner-export-icon-btn),
+  button.um-add-btn,
+  button.um-add-role-btn,
+  button.add-staff-btn,
+  button.new-return-btn,
+  button.adjust-cash-btn,
+  button.pc-header-primary,
+  button.pc-search-button,
+  button.pcm-next,
+  .pc-simple-modal footer button.primary,
+  button.complete-sale-btn,
+  button.pos-btn.primary,
+  button.modal-action-btn.primary,
+  button.settings-hub-primary-btn,
+  button.settings-restore-btn,
+  button.opening-balance-save,
+  button.um-btn-primary,
+  button.sa-btn-submit,
+  button.ir-primary-button:not(.danger),
+  button.inventory-alert-action.primary,
+  button.sales-date-action-btn.primary,
+  button.insights-generate-btn.active,
+  button.forecast-btn:not(.ghost),
+  .notification-detail-actions button.primary
+) {
+  border-color: var(--primary-blue) !important;
+  background: var(--primary-blue) !important;
+  color: #ffffff !important;
+  box-shadow: var(--owner-primary-shadow) !important;
+}
+
+#root .dashboard-container :is(
+  button.primary-btn,
+  button.action-btn.primary,
+  button.catalog-action-btn.add-btn,
+  button.stock-action-btn:not(.export-btn),
+  button.inventory-action-btn:not(.export-btn),
+  button.sales-header-action:not(.owner-export-icon-btn),
+  button.um-add-btn,
+  button.um-add-role-btn,
+  button.add-staff-btn,
+  button.new-return-btn,
+  button.adjust-cash-btn,
+  button.pc-header-primary,
+  button.pc-search-button,
+  button.pcm-next,
+  .pc-simple-modal footer button.primary,
+  button.complete-sale-btn,
+  button.pos-btn.primary,
+  button.modal-action-btn.primary,
+  button.settings-hub-primary-btn,
+  button.settings-restore-btn,
+  button.opening-balance-save,
+  button.um-btn-primary,
+  button.sa-btn-submit,
+  button.ir-primary-button:not(.danger),
+  button.inventory-alert-action.primary,
+  button.sales-date-action-btn.primary,
+  button.insights-generate-btn.active,
+  button.forecast-btn:not(.ghost),
+  .notification-detail-actions button.primary
+):hover:not(:disabled) {
+  border-color: var(--primary-blue-dark) !important;
+  background: var(--primary-blue-dark) !important;
+  color: #ffffff !important;
+}
+
+#root .dashboard-container :is(
+  button.catalog-action-btn.add-btn,
+  button.stock-action-btn:not(.export-btn),
+  button.sales-header-action:not(.owner-export-icon-btn),
+  button.um-add-btn,
+  button.pc-header-primary,
+  button.pc-search-button,
+  button.pcm-next,
+  button.complete-sale-btn,
+  button.pos-btn.primary,
+  button.modal-action-btn.primary,
+  button.settings-hub-primary-btn,
+  button.um-btn-primary,
+  button.sa-btn-submit,
+  button.ir-primary-button:not(.danger),
+  button.inventory-alert-action.primary,
+  button.sales-date-action-btn.primary,
+  button.insights-generate-btn.active,
+  button.forecast-btn:not(.ghost),
+  .notification-detail-actions button.primary
+) svg {
+  color: currentColor !important;
+  stroke: currentColor !important;
+}
+
+#root .dashboard-container :is(
+  button.primary-btn,
+  button.action-btn.primary,
+  button.catalog-action-btn.add-btn,
+  button.stock-action-btn:not(.export-btn),
+  button.inventory-action-btn:not(.export-btn),
+  button.sales-header-action:not(.owner-export-icon-btn),
+  button.um-add-btn,
+  button.um-add-role-btn,
+  button.add-staff-btn,
+  button.new-return-btn,
+  button.adjust-cash-btn,
+  button.pc-header-primary,
+  button.pc-search-button,
+  button.pcm-next,
+  .pc-simple-modal footer button.primary,
+  button.complete-sale-btn,
+  button.pos-btn.primary,
+  button.modal-action-btn.primary,
+  button.settings-hub-primary-btn,
+  button.settings-restore-btn,
+  button.opening-balance-save,
+  button.um-btn-primary,
+  button.sa-btn-submit,
+  button.ir-primary-button:not(.danger),
+  button.inventory-alert-action.primary,
+  button.sales-date-action-btn.primary,
+  button.insights-generate-btn.active,
+  button.forecast-btn:not(.ghost),
+  .notification-detail-actions button.primary
+):disabled {
+  opacity: 0.55;
+  transform: none !important;
+  cursor: not-allowed;
+}
+
+/* Stock Management keeps its operational color coding by design. */
+#root .dashboard-container .stock-management-container .stock-history-actions .stock-in-btn,
+#root .dashboard-container .stock-management-container .sm-stock-in-submit {
+  border-color: transparent !important;
+  background: #10b981 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container .stock-management-container .stock-history-actions .stock-in-btn:hover,
+#root .dashboard-container .stock-management-container .sm-stock-in-submit:hover {
+  background: #059669 !important;
+  box-shadow: 0 8px 18px rgba(16, 185, 129, 0.24) !important;
+}
+
+#root .dashboard-container .stock-management-container .stock-history-actions .stock-out-btn,
+#root .dashboard-container .stock-management-container .sm-stock-out-submit {
+  border-color: transparent !important;
+  background: #ef4444 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container .stock-management-container .stock-history-actions .stock-out-btn:hover,
+#root .dashboard-container .stock-management-container .sm-stock-out-submit:hover {
+  background: #dc2626 !important;
+  box-shadow: 0 8px 18px rgba(239, 68, 68, 0.24) !important;
+}
+
+#root .dashboard-container .stock-management-container .stock-history-actions .adjustment-btn,
+#root .dashboard-container .stock-management-container .sm-adjustment-submit {
+  border-color: transparent !important;
+  background: #f8b40b !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container .stock-management-container .stock-history-actions .adjustment-btn {
+  color: #ffffff !important;
+}
+
+#root .dashboard-container .stock-management-container .sm-adjustment-submit {
+  color: #0f172a !important;
+}
+
+#root .dashboard-container .stock-management-container .stock-history-actions .adjustment-btn:hover,
+#root .dashboard-container .stock-management-container .sm-adjustment-submit:hover {
+  background: #f0a500 !important;
+  box-shadow: 0 8px 18px rgba(245, 158, 11, 0.24) !important;
 }
 
 /* Shared segmented tabs across owner modules */

@@ -212,11 +212,10 @@ const ProductCatalog = ({ setHeaderActions }) => {
     const loadSuppliers = async () => {
       try {
         const list = await supplierAPI.getAll();
-        const activeNames = list
+        const activeSuppliers = list
           .filter((s) => s.status === 'Active')
-          .map((s) => s.company)
-          .filter(Boolean);
-        setSupplierOptions(activeNames);
+          .filter((s) => s.company);
+        setSupplierOptions(activeSuppliers);
       } catch (err) {
         console.error('Failed to load suppliers', err);
       }
@@ -346,7 +345,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const resolveStatus = (product) => {
     const stock = Number(product?.stock ?? 0);
     const reorderLevel = Math.max(Number(product?.reorderLevel ?? product?.reorderPoint ?? 26), 26);
-    const status = product?.status;
 
     if (stock <= 0) return 'Out of Stock';
     if (stock <= reorderLevel) return 'Low Stock';
@@ -369,36 +367,18 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const getReorderPoint = (product) =>
     Math.max(0, Number(product?.reorderLevel ?? product?.reorderPoint ?? 0) || 0);
 
-  const getMaximumStock = (product) => {
-    const candidates = [
-      product?.maximumStock,
-      product?.maxStock,
-      product?.maximumLevel,
-      product?.maxLevel,
-      product?.stockLimit
-    ];
-
-    const value = candidates
-      .map((candidate) => Number(candidate))
-      .find((candidate) => Number.isFinite(candidate) && candidate > 0);
-
-    return value || 0;
-  };
-
   const getStockMetrics = (product) => {
     const currentStock = Math.max(0, Number(product?.stock ?? 0) || 0);
     const unitPrice = Math.max(0, Number(product?.price ?? 0) || 0);
     const reorderPoint = getReorderPoint(product);
-    const maximumStock = getMaximumStock(product);
-    const stockPercent = maximumStock > 0
-      ? Math.min(100, Math.max(0, Math.round((currentStock / maximumStock) * 100)))
-      : 0;
+    const stockPercent = reorderPoint > 0
+      ? Math.min(100, Math.max(0, Math.round((currentStock / reorderPoint) * 100)))
+      : currentStock > 0 ? 100 : 0;
 
     return {
       currentStock,
       unitPrice,
       reorderPoint,
-      maximumStock,
       stockPercent,
       vsReorder: currentStock - reorderPoint,
       stockValue: currentStock * unitPrice,
@@ -1215,9 +1195,14 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
     setHeaderActions(
       <div className="catalog-header-actions product-catalog-header-actions">
-        <button className="catalog-action-btn export-btn" onClick={handleExportProducts} type="button">
+        <button
+          className="catalog-action-btn export-btn owner-export-icon-btn"
+          onClick={handleExportProducts}
+          type="button"
+          aria-label="Export products"
+          title="Export products"
+        >
           <Upload size={18} />
-          Export
         </button>
         <button
           className="catalog-action-btn add-btn"
@@ -1951,7 +1936,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
           selectedSuppliers.map((supplier) => getSupplierName(supplier)).filter(Boolean);
         const selectedNames = getSupplierNames();
         const filteredSupplierOptions = supplierOptions.filter((supplier) =>
-          supplier.toLowerCase().includes(supplierQuery.toLowerCase())
+          supplier.company.toLowerCase().includes(supplierQuery.toLowerCase())
         );
 
         const goToAddSupplier = () => {
@@ -1966,17 +1951,35 @@ const ProductCatalog = ({ setHeaderActions }) => {
           setFormData({ ...formData, suppliers: updatedSuppliers });
         };
 
-        const addSupplier = (name) => {
-          if (!name) return;
-          if (selectedNames.includes(name)) return;
+        const addSupplier = (supplier) => {
+          if (!supplier?.company) return;
+          if (selectedNames.includes(supplier.company)) return;
           setFormData({
             ...formData,
             suppliers: [
               ...selectedSuppliers,
-              { name }
+              {
+                supplierId: supplier._id,
+                name: supplier.company,
+                contact: supplier.contactPerson || '',
+                phone: supplier.phone || '',
+                cost: Math.max(0, Number(formData.cost) || 0)
+              }
             ]
           });
           setSupplierQuery('');
+        };
+
+        const updateSupplierCost = (name, value) => {
+          const nextValue = value === '' ? '' : Math.max(0, Number(value) || 0);
+          setFormData({
+            ...formData,
+            suppliers: selectedSuppliers.map((supplier) => (
+              getSupplierName(supplier) === name
+                ? { ...supplier, cost: nextValue }
+                : supplier
+            ))
+          });
         };
 
         return (
@@ -2019,21 +2022,21 @@ const ProductCatalog = ({ setHeaderActions }) => {
               <div className="supplier-options">
                 {filteredSupplierOptions.length ? (
                   filteredSupplierOptions.map((supplier) => {
-                    const isSelected = selectedNames.includes(supplier);
+                    const isSelected = selectedNames.includes(supplier.company);
                     return (
                       <button
-                        key={supplier}
+                        key={supplier._id}
                         type="button"
                         className={`supplier-option ${isSelected ? 'selected' : ''}`}
                         onClick={() => {
                           if (isSelected) {
-                            removeSupplier(supplier);
+                            removeSupplier(supplier.company);
                           } else {
                             addSupplier(supplier);
                           }
                         }}
                       >
-                        <span>{supplier}</span>
+                        <span>{supplier.company}</span>
                         <span className="supplier-option-status">
                           {isSelected ? 'Selected' : 'Select'}
                         </span>
@@ -2060,7 +2063,20 @@ const ProductCatalog = ({ setHeaderActions }) => {
                     <X size={16} />
                   </button>
                 </div>
-
+                <label className="supplier-cost-field">
+                  <span>Purchase cost for this supplier</span>
+                  <div>
+                    <span>₱</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={supplier?.cost ?? formData.cost ?? ''}
+                      onChange={(event) => updateSupplierCost(getSupplierName(supplier), event.target.value)}
+                      aria-label={`Purchase cost from ${getSupplierName(supplier)}`}
+                    />
+                  </div>
+                </label>
               </div>
             ))}
           </div>
@@ -2148,6 +2164,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
             {formData.suppliers.map((supplier) => (
               <div key={supplier.name} className="review-supplier-row">
                 <span>{supplier.name}</span>
+                <strong>₱{Number(supplier.cost ?? formData.cost ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
               </div>
             ))}
           </div>
@@ -2309,9 +2326,14 @@ return (
           <p>Manage your products, inventory, and pricing</p>
         </div>
         <div className="catalog-header-actions">
-          <button className="catalog-action-btn export-btn" onClick={handleExportProducts} type="button">
+          <button
+            className="catalog-action-btn export-btn owner-export-icon-btn"
+            onClick={handleExportProducts}
+            type="button"
+            aria-label="Export products"
+            title="Export products"
+          >
             <Upload size={18} />
-            Export
           </button>
           {/* Removed filter with settings UI */}
           <button
@@ -2726,7 +2748,7 @@ return (
                 <div className="stock-level-top">
                   <div className="stock-level-title">
                     <Layers size={18} />
-                    <span>Stock level</span>
+                    <span>Stock vs reorder point</span>
                   </div>
                   <strong>{metrics.stockPercent}%</strong>
                 </div>
@@ -2735,7 +2757,7 @@ return (
                 </div>
                 <div className="stock-progress-labels">
                   <span>0</span>
-                  <span>Reorder {metrics.reorderPoint}</span>
+                  <span>Reorder point {metrics.reorderPoint}</span>
                 </div>
               </section>
 
