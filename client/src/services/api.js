@@ -1,5 +1,6 @@
 // src/services/api.js
 import axios from 'axios';
+import { emitNotificationSync } from '../utils/notificationSync';
 
 const buildApiUrl = (value) => {
   if (!value) return null;
@@ -49,7 +50,11 @@ api.interceptors.request.use(async (config) => {
 
 // Handle response errors
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = String(response.config?.method || 'get').toLowerCase();
+    if (!['get', 'head', 'options'].includes(method)) emitNotificationSync();
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config || {};
     const isCsrfError = error.response?.status === 403
@@ -257,7 +262,9 @@ export const notificationAPI = {
   list: async (params) => (await api.get('/notifications', { params })).data,
   markRead: async (ids) => (await api.patch('/notifications/read', { ids })).data,
   markAllRead: async () => (await api.patch('/notifications/read-all')).data,
-  archive: async (id) => (await api.patch(`/notifications/${id}/archive`)).data
+  archive: async (id) => (await api.patch(`/notifications/${id}/archive`)).data,
+  unarchive: async (id) => (await api.patch(`/notifications/${id}/unarchive`)).data,
+  remove: async (id) => (await api.delete(`/notifications/${id}`)).data
 };
 
 // Cash API

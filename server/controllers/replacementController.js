@@ -6,7 +6,12 @@ const ExchangeSettlement = require('../models/ExchangeSettlement');
 const StockMovement = require('../models/StockMovement');
 const AuditLog = require('../models/AuditLog');
 const { safeAuditLog } = require('../utils/auditLog');
-const { createForAuthorizedUsers } = require('../utils/notifications');
+const {
+  actorFromRequest,
+  createForAuthorizedUsers,
+  formatMoney,
+  notifyInventoryStateChange
+} = require('../utils/notifications');
 const {
   getBusinessDateKey,
   getBusinessDayBoundsFromKey,
@@ -70,20 +75,54 @@ const buildInventoryPlan = (items = []) => ({
   nonSellableReturns: items.filter((line) => line.resolution !== 'shortage' && line.physicalReturn && line.returnHandling !== 'Return to Sellable Stock')
     .map((line) => ({ product: line.product, quantity: Number(line.quantity || 0), line }))
 });
-const notifyReplacementStatus = (req, item, status, description, severity = 'success') => createForAuthorizedUsers({
-  ownerId: req.user.effectiveUserId,
-  permissionKey: 'returnsRefunds',
-  category: 'sales',
-  severity,
-  title: `${replacementCode(item)} ${status}`,
-  description: String(description || '').slice(0, 280),
-  route: '/owner/sales/returns-refunds',
-  actionRoute: '/owner/sales/returns-refunds',
-  actionLabel: 'View replacement',
-  entityType: 'Replacement',
-  entityId: String(item._id),
-  dedupeKey: `replacement-status:${item._id}:${status.toLowerCase().replace(/\s+/g, '-')}`
-});
+const notifyReplacementStatus = async (req, item, status, detail, severity = 'success') => {
+  const sale = await Sale.findOne({ _id: item.sale, userId: item.userId }).select('customerName createdAt').lean();
+  const code = replacementCode(item);
+  const customer = String(sale?.customerName || '').trim() || 'Walk-in Customer';
+  const normalizedStatus = String(status || '').toLowerCase();
+  const titleByStatus = {
+    approved: 'Item Replacement Approved',
+    rejected: 'Item Replacement Rejected',
+    scheduled: 'Replacement Delivery Scheduled',
+    completed: 'Item Replacement Completed'
+  };
+  const descriptionByStatus = {
+    approved: `${code} for ${customer} was approved and is ready for fulfillment.`,
+    rejected: `${code} for ${customer} was rejected${detail ? `. Reason: ${detail}` : '.'}`,
+    scheduled: `${code} for ${customer} was scheduled for ${item.fulfillmentMethod || 'fulfillment'}.`,
+    completed: `${code} for ${customer} was completed successfully.`
+  };
+  const route = `/owner/sales/returns-refunds?replacement=${encodeURIComponent(item._id)}`;
+  return createForAuthorizedUsers({
+    ownerId: req.user.effectiveUserId,
+    permissionKey: 'returnsRefunds',
+    actionPermissionKey: 'returnsRefunds',
+    category: 'sales',
+    eventType: `replacement_${normalizedStatus}`,
+    relatedModule: 'Item Replacements',
+    severity,
+    title: titleByStatus[normalizedStatus] || 'Item Replacement Updated',
+    description: (descriptionByStatus[normalizedStatus] || String(detail || 'The item replacement was updated.')).slice(0, 280),
+    route,
+    actionRoute: route,
+    actionLabel: 'View replacement',
+    entityType: 'Replacement',
+    entityId: String(item._id),
+    reference: code,
+    context: customer,
+    ...actorFromRequest(req),
+    metadata: {
+      status: item.status,
+      customer,
+      itemCount: item.items?.length || 0,
+      originalTransaction: sale ? transactionCode(sale) : '',
+      reason: normalizedStatus === 'rejected' ? String(detail || '') : '',
+      fulfillmentMethod: item.fulfillmentMethod || '',
+      scheduledDeliveryDate: item.scheduledDeliveryDate || null
+    },
+    dedupeKey: `replacement-status:${item._id}:${normalizedStatus.replace(/\s+/g, '-')}`
+  });
+};
 
 const handle = (fn) => async (req, res, next) => {
   try {
@@ -419,18 +458,36 @@ exports.create = handle(async (req, res) => {
     }], { session });
     return replacement;
   });
-  createForAuthorizedUsers({
+  const originalSale = await Sale.findOne({ _id: created.sale, userId: created.userId }).select('customerName createdAt').lean();
+  const code = replacementCode(created);
+  const customer = String(originalSale?.customerName || '').trim() || 'Walk-in Customer';
+  const route = `/owner/sales/returns-refunds?replacement=${encodeURIComponent(created._id)}`;
+  await createForAuthorizedUsers({
     ownerId: req.user.effectiveUserId,
     permissionKey: 'returnsRefunds',
+    actionPermissionKey: 'returnsRefunds',
     category: 'sales',
+    eventType: 'replacement_request_submitted',
+    relatedModule: 'Item Replacements',
     severity: 'info',
-    title: `${replacementCode(created)} is pending approval`,
-    description: `${created.items.length} replacement item${created.items.length === 1 ? '' : 's'} require review.`,
-    route: '/owner/sales/returns-refunds',
-    actionRoute: '/owner/sales/returns-refunds',
+    title: 'Item Replacement Request Submitted',
+    description: `Replacement request ${code} for ${customer} was submitted and is awaiting approval.`,
+    route,
+    actionRoute: route,
     actionLabel: 'Review replacement',
     entityType: 'Replacement',
     entityId: String(created._id),
+    reference: code,
+    context: customer,
+    ...actorFromRequest(req),
+    metadata: {
+      status: created.status,
+      customer,
+      itemCount: created.items.length,
+      originalTransaction: originalSale ? transactionCode(originalSale) : '',
+      amount: Number(created.priceDifference || 0),
+      reason: created.items[0]?.reason || ''
+    },
     dedupeKey: `replacement-pending:${created._id}`
   }).catch(() => null);
   res.status(201).json({ replacement: await present(created) });
@@ -467,7 +524,7 @@ exports.approve = handle(async (req, res) => {
   item.activity.push(activity(req, 'Approved', item.approvalRemarks));
   await item.save();
   await safeAuditLog({ req, entity: 'Replacement', action: 'Approved', details: { replacementId: item._id, remarks: item.approvalRemarks } });
-  notifyReplacementStatus(req, item, 'approved', 'The replacement request passed business review and is ready for fulfillment.').catch(() => null);
+  await notifyReplacementStatus(req, item, 'approved', 'The replacement request passed business review and is ready for fulfillment.').catch(() => null);
   res.json({ replacement: await present(item) });
 });
 
@@ -479,7 +536,7 @@ exports.reject = handle(async (req, res) => {
   item.activity.push(activity(req, 'Rejected', item.rejectionReason));
   await item.save();
   await safeAuditLog({ req, entity: 'Replacement', action: 'Rejected', details: { replacementId: item._id, reason: item.rejectionReason } });
-  notifyReplacementStatus(req, item, 'rejected', item.rejectionReason, 'warning').catch(() => null);
+  await notifyReplacementStatus(req, item, 'rejected', item.rejectionReason, 'warning').catch(() => null);
   res.json({ replacement: await present(item) });
 });
 
@@ -498,14 +555,14 @@ exports.schedule = handle(async (req, res) => {
   item.activity.push(activity(req, 'Fulfillment scheduled', item.fulfillmentMethod));
   await item.save();
   await safeAuditLog({ req, entity: 'Replacement', action: 'FulfillmentScheduled', details: { replacementId: item._id, method: item.fulfillmentMethod, scheduledDeliveryDate: item.scheduledDeliveryDate } });
-  notifyReplacementStatus(req, item, 'scheduled', `Fulfillment method: ${item.fulfillmentMethod}.`, 'info').catch(() => null);
+  await notifyReplacementStatus(req, item, 'scheduled', `Fulfillment method: ${item.fulfillmentMethod}.`, 'info').catch(() => null);
   res.json({ replacement: await present(item) });
 });
 
 exports.complete = handle(async (req, res) => {
   const outcome = await inTransaction(async (session) => {
     const item = await record(req, req.params.id, session);
-    if (item.status === 'Completed') return { item, alreadyCompleted: true };
+    if (item.status === 'Completed') return { item, alreadyCompleted: true, inventoryStateChanges: [] };
     if (item.status !== 'Approved') fail('Only approved requests can be completed');
 
     const fulfillmentMethod = req.body.fulfillmentMethod || item.fulfillmentMethod || 'Release Now';
@@ -523,6 +580,7 @@ exports.complete = handle(async (req, res) => {
 
     const returns = Array.isArray(req.body.returns) ? req.body.returns : [];
     const movements = [];
+    const inventoryStateChanges = [];
     const repCode = replacementCode(item);
     const originalSale = await Sale.findOne({ _id: item.sale, userId: item.userId })
       .session(session)
@@ -572,6 +630,9 @@ exports.complete = handle(async (req, res) => {
         stock: { $gte: entry.quantity }
       }, { $inc: { stock: -entry.quantity } }, { new: true, session });
       if (!updated) fail('Insufficient available stock or an inactive product. Try again when stock is available');
+      const previousStatus = updated.status;
+      await updated.save({ session });
+      inventoryStateChanges.push({ product: updated, previousStatus });
       movements.push({ ...movement(entry.product, entry.quantity, 'Stock Out', 'Replacement Out', entry.line), currentStock: updated.stock });
     }
 
@@ -582,6 +643,9 @@ exports.complete = handle(async (req, res) => {
         archived: false
       }, { $inc: { stock: entry.quantity } }, { new: true, session });
       if (!updated) fail('Restore the returned product in the catalog before returning it to sellable stock');
+      const previousStatus = updated.status;
+      await updated.save({ session });
+      inventoryStateChanges.push({ product: updated, previousStatus });
       movements.push({ ...movement(entry.product, entry.quantity, 'Stock In', 'Replacement Return', entry.line), currentStock: updated.stock });
     }
 
@@ -646,11 +710,58 @@ exports.complete = handle(async (req, res) => {
         stockMovementCount: movements.length
       })
     }], { session });
-    return { item, alreadyCompleted: false };
+    return { item, alreadyCompleted: false, inventoryStateChanges };
   });
 
   if (!outcome.alreadyCompleted) {
-    notifyReplacementStatus(req, outcome.item, 'completed', 'Inventory and any required exchange settlement were recorded automatically.').catch(() => null);
+    await Promise.all(outcome.inventoryStateChanges.map(({ product, previousStatus }) => (
+      notifyInventoryStateChange({
+        ownerId: req.user.effectiveUserId,
+        product,
+        previousStatus
+      }).catch(() => null)
+    )));
+    await notifyReplacementStatus(req, outcome.item, 'completed', 'Inventory and any required exchange settlement were recorded automatically.').catch(() => null);
+    if (outcome.item.settlement) {
+      const settlement = await ExchangeSettlement.findOne({
+        _id: outcome.item.settlement,
+        userId: outcome.item.userId
+      }).lean();
+      if (settlement) {
+        const code = replacementCode(outcome.item);
+        const directionLabel = settlement.direction === 'refund' ? 'refund' : 'payment';
+        const title = settlement.direction === 'refund' ? 'Exchange Refund Recorded' : 'Exchange Payment Recorded';
+        const settlementDate = getBusinessDateKey(settlement.processedAt || settlement.createdAt || new Date());
+        const route = `/owner/sales/payments-cash?tab=ledger&search=${encodeURIComponent(code)}&date=${encodeURIComponent(settlementDate)}`;
+        await createForAuthorizedUsers({
+          ownerId: req.user.effectiveUserId,
+          permissionKey: 'paymentsCash',
+          actionPermissionKey: 'paymentsCash',
+          category: 'sales',
+          eventType: `exchange_${directionLabel}_recorded`,
+          relatedModule: 'Payments & Cash',
+          severity: 'success',
+          title,
+          description: `${formatMoney(settlement.amount)} cash ${directionLabel} was recorded automatically for item exchange ${code}.`,
+          route,
+          actionRoute: route,
+          actionLabel: 'View cash ledger',
+          entityType: 'ExchangeSettlement',
+          entityId: String(settlement._id),
+          reference: code,
+          context: settlement.transactionCode || '',
+          ...actorFromRequest(req),
+          metadata: {
+            amount: Number(settlement.amount || 0),
+            direction: settlement.direction,
+            paymentMethod: settlement.paymentMethod || 'Cash',
+            replacementCode: code,
+            originalTransaction: settlement.transactionCode || ''
+          },
+          dedupeKey: `exchange-settlement:${settlement._id}`
+        }).catch(() => null);
+      }
+    }
   }
 
   res.json({

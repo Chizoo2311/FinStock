@@ -23,7 +23,6 @@ import {
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { authAPI } from '../../../services/api';
 import { confirmAction } from '../../../services/notify';
-import { useOwnerNotifications } from '../../../hooks/useOwnerNotifications';
 import NotificationBell from '../../../components/NotificationBell';
 import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
 import '../CSS/CSS.css';
@@ -39,7 +38,6 @@ const OwnerSales = () => {
   const companyLogo = useCompanyLogo();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [notificationOpen, setNotificationOpen] = useState(false);
   const [headerActions, setHeaderActions] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
     sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
@@ -51,17 +49,9 @@ const OwnerSales = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dropdownRef = useRef(null);
-  const notificationRef = useRef(null);
-  const {
-    notifications,
-    unreadCount,
-    handleNotificationClick,
-    handleViewAllNotifications
-  } = useOwnerNotifications();
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const toggleDropdown = () => setDropdownOpen(!dropdownOpen);
-  const toggleNotification = () => setNotificationOpen(!notificationOpen);
 
   const setInventoryOpenPersist = (next) => {
     setInventoryOpen(next);
@@ -100,15 +90,11 @@ const OwnerSales = () => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }
-      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
-        setNotificationOpen(false);
-      }
     };
 
     const handleEscape = (event) => {
       if (event.key === 'Escape') {
         setDropdownOpen(false);
-        setNotificationOpen(false);
         setSidebarOpen(false);
       }
     };

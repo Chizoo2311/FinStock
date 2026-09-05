@@ -1,5 +1,7 @@
+const crypto = require('crypto');
 const User = require('../models/User');
 const { safeAuditLog, serializeDoc } = require('../utils/auditLog');
+const { actorFromRequest, createForAuthorizedUsers } = require('../utils/notifications');
 const { normalizeRole } = require('./authController');
 
 const NAME_REGEX = /^[A-Za-z\s]+$/;
@@ -149,6 +151,34 @@ const createUser = async (req, res, next) => {
       console.error('Failed to send user credentials email:', mailErr);
     }
 
+    await safeAuditLog({
+      req,
+      entity: 'User',
+      action: 'Create',
+      details: { user: serializeDoc(user) }
+    });
+    await createForAuthorizedUsers({
+      ownerId: owner._id,
+      permissionKey: 'userManagement',
+      actionPermissionKey: 'userManagement',
+      category: 'system',
+      eventType: 'user_created',
+      relatedModule: 'User Management',
+      severity: 'success',
+      title: 'New User Added',
+      description: `${user.fullName} was added as a system user.`,
+      route: `/owner/user-management?user=${encodeURIComponent(user._id)}`,
+      actionRoute: `/owner/user-management?user=${encodeURIComponent(user._id)}`,
+      actionLabel: 'View user',
+      entityType: 'User',
+      entityId: String(user._id),
+      reference: user.fullName,
+      context: user.customRoleName || normalizeRole(user.role),
+      ...actorFromRequest(req),
+      metadata: { userName: user.fullName, role: user.customRoleName || normalizeRole(user.role), status: 'Active' },
+      dedupeKey: `user-created:${user._id}`
+    }).catch(() => null);
+
     res.status(201).json({
       message: 'User account created successfully. Login credentials have been sent to the user\'s email.',
       user: {
@@ -164,12 +194,6 @@ const createUser = async (req, res, next) => {
       }
     });
 
-    await safeAuditLog({
-      req,
-      entity: 'User',
-      action: 'Create',
-      details: { user: serializeDoc(user) }
-    });
   } catch (error) {
     next(error);
   }
@@ -215,6 +239,39 @@ const updateUser = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    await safeAuditLog({
+      req,
+      entity: 'User',
+      action: 'Update',
+      details: { user: serializeDoc(user) }
+    });
+    await createForAuthorizedUsers({
+      ownerId: owner._id,
+      permissionKey: 'userManagement',
+      actionPermissionKey: 'userManagement',
+      category: 'system',
+      eventType: 'user_updated',
+      relatedModule: 'User Management',
+      severity: 'info',
+      title: 'User Account Updated',
+      description: `${user.fullName}'s account, role, or permissions were updated.`,
+      route: `/owner/user-management?user=${encodeURIComponent(user._id)}`,
+      actionRoute: `/owner/user-management?user=${encodeURIComponent(user._id)}`,
+      actionLabel: 'View user',
+      entityType: 'User',
+      entityId: String(user._id),
+      reference: user.fullName,
+      context: user.customRoleName || normalizeRole(user.role),
+      ...actorFromRequest(req),
+      metadata: { userName: user.fullName, role: user.customRoleName || normalizeRole(user.role), status: user.isActive ? 'Active' : 'Inactive' },
+      dedupeKey: `user-updated:${user._id}:${crypto.createHash('sha1').update(JSON.stringify({
+        name: user.fullName,
+        role: user.customRoleName || normalizeRole(user.role),
+        status: user.isActive,
+        permissions: user.permissions
+      })).digest('hex').slice(0, 16)}`
+    }).catch(() => null);
+
     res.json({
       message: 'User updated successfully',
       user: {
@@ -229,13 +286,6 @@ const updateUser = async (req, res, next) => {
         lastActive: user.lastActive,
         lastLogin: user.lastLogin
       }
-    });
-
-    await safeAuditLog({
-      req,
-      entity: 'User',
-      action: 'Update',
-      details: { user: serializeDoc(user) }
     });
   } catch (error) {
     next(error);
@@ -264,6 +314,28 @@ const updateUserStatus = async (req, res, next) => {
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
+
+    await createForAuthorizedUsers({
+      ownerId: owner._id,
+      permissionKey: 'userManagement',
+      actionPermissionKey: 'userManagement',
+      category: 'system',
+      eventType: isActive ? 'user_activated' : 'user_deactivated',
+      relatedModule: 'User Management',
+      severity: isActive ? 'success' : 'warning',
+      title: isActive ? 'User Account Activated' : 'User Account Deactivated',
+      description: `${user.fullName}'s system access was ${isActive ? 'activated' : 'deactivated'}.`,
+      route: `/owner/user-management?user=${encodeURIComponent(user._id)}`,
+      actionRoute: `/owner/user-management?user=${encodeURIComponent(user._id)}`,
+      actionLabel: 'View user',
+      entityType: 'User',
+      entityId: String(user._id),
+      reference: user.fullName,
+      context: user.customRoleName || normalizeRole(user.role),
+      ...actorFromRequest(req),
+      metadata: { userName: user.fullName, role: user.customRoleName || normalizeRole(user.role), status: isActive ? 'Active' : 'Inactive' },
+      dedupeKey: `user-status:${user._id}:${isActive}`
+    }).catch(() => null);
 
     res.json({
       message: 'User status updated successfully',
@@ -323,6 +395,28 @@ const archiveUser = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    await createForAuthorizedUsers({
+      ownerId: owner._id,
+      permissionKey: 'userManagement',
+      actionPermissionKey: 'userManagement',
+      category: 'system',
+      eventType: 'user_archived',
+      relatedModule: 'User Management',
+      severity: 'warning',
+      title: 'User Account Archived',
+      description: `${user.fullName}'s system account was archived.`,
+      route: '/owner/settings?tab=archive',
+      actionRoute: '/owner/settings?tab=archive',
+      actionLabel: 'View archive',
+      entityType: 'User',
+      entityId: String(user._id),
+      reference: user.fullName,
+      context: user.customRoleName || normalizeRole(user.role),
+      ...actorFromRequest(req),
+      metadata: { userName: user.fullName, role: user.customRoleName || normalizeRole(user.role), status: 'Archived' },
+      dedupeKey: `user-archived:${user._id}`
+    }).catch(() => null);
+
     res.json({
       message: 'User archived successfully',
       user: formatUserResponse(user)
@@ -367,6 +461,28 @@ const restoreUser = async (req, res, next) => {
     if (!user) {
       return res.status(404).json({ message: 'Archived user not found' });
     }
+
+    await createForAuthorizedUsers({
+      ownerId: owner._id,
+      permissionKey: 'userManagement',
+      actionPermissionKey: 'userManagement',
+      category: 'system',
+      eventType: 'user_restored',
+      relatedModule: 'User Management',
+      severity: 'success',
+      title: 'User Account Restored',
+      description: `${user.fullName}'s system account was restored.`,
+      route: `/owner/user-management?user=${encodeURIComponent(user._id)}`,
+      actionRoute: `/owner/user-management?user=${encodeURIComponent(user._id)}`,
+      actionLabel: 'View user',
+      entityType: 'User',
+      entityId: String(user._id),
+      reference: user.fullName,
+      context: user.customRoleName || normalizeRole(user.role),
+      ...actorFromRequest(req),
+      metadata: { userName: user.fullName, role: user.customRoleName || normalizeRole(user.role), status: 'Active' },
+      dedupeKey: `user-restored:${user._id}`
+    }).catch(() => null);
 
     res.json({
       message: 'User restored successfully',

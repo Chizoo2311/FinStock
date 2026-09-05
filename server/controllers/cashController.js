@@ -5,6 +5,7 @@ const CashReconciliation = require('../models/CashReconciliation');
 const ExchangeSettlement = require('../models/ExchangeSettlement');
 const Sale = require('../models/Sale');
 const { safeAuditLog } = require('../utils/auditLog');
+const { actorFromRequest, createForAuthorizedUsers, formatMoney } = require('../utils/notifications');
 const { logSuspicious } = require('../utils/suspicious');
 const {
   getBusinessDateKey,
@@ -30,6 +31,14 @@ const getActorLabel = (req) => (
     || 'Unknown user'
   ).trim()
 );
+
+const formatBusinessDateLabel = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  if (!match) return String(value || '');
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+  }).format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))));
+};
 
 const mapAdjustment = (adjustment) => ({
   id: String(adjustment?._id || ''),
@@ -403,6 +412,27 @@ const updateCashBalance = async (req, res, next) => {
       entityId: updated?._id?.toString?.() || null,
       openingBalance: updated?.openingBalance || 0
     });
+    await createForAuthorizedUsers({
+      ownerId: req.user.effectiveUserId,
+      permissionKey: 'paymentsCash',
+      actionPermissionKey: 'paymentsCash',
+      category: 'sales',
+      eventType: previousEntry ? 'opening_cash_updated' : 'opening_cash_recorded',
+      relatedModule: 'Payments & Cash',
+      severity: 'info',
+      title: previousEntry ? 'Opening Cash Updated' : 'Opening Cash Recorded',
+      description: `${formatMoney(openingBalance)} opening cash was ${previousEntry ? 'updated' : 'recorded'} for ${formatBusinessDateLabel(effectiveDate)}.`,
+      route: `/owner/sales/payments-cash?tab=ledger&opening=${encodeURIComponent(effectiveDate)}`,
+      actionRoute: `/owner/sales/payments-cash?tab=ledger&opening=${encodeURIComponent(effectiveDate)}`,
+      actionLabel: 'View cash ledger',
+      entityType: 'CashOpeningBalance',
+      entityId: String(historyEntry._id),
+      reference: `OPN-${effectiveDate.replace(/-/g, '')}`,
+      context: effectiveDate,
+      ...actorFromRequest(req),
+      metadata: { amount: openingBalance, businessDate: effectiveDate, reason, previousAmount: previousEntry?.amount ?? null },
+      dedupeKey: `opening-cash:${historyEntry._id}`
+    }).catch(() => null);
 
     res.json({
       success: true,
@@ -731,6 +761,36 @@ const createCashAdjustment = async (req, res, next) => {
       amount: created?.amount || 0,
       type: created?.type || ''
     });
+    const adjustmentReference = `ADJ-${String(created._id).slice(-8).toUpperCase()}`;
+    const movementLabel = created.type === 'remove' ? 'cash-out' : 'cash-in';
+    await createForAuthorizedUsers({
+      ownerId: req.user.effectiveUserId,
+      permissionKey: 'paymentsCash',
+      actionPermissionKey: 'paymentsCash',
+      category: 'sales',
+      eventType: 'cash_adjustment_recorded',
+      relatedModule: 'Payments & Cash',
+      severity: 'info',
+      title: 'Cash Adjustment Recorded',
+      description: `${formatMoney(created.amount)} manual ${movementLabel} adjustment was recorded for ${created.reason}.`,
+      route: `/owner/sales/payments-cash?tab=adjustments&adjustment=${encodeURIComponent(created._id)}&date=${encodeURIComponent(getBusinessDateKey(created.createdAt || new Date()))}`,
+      actionRoute: `/owner/sales/payments-cash?tab=adjustments&adjustment=${encodeURIComponent(created._id)}&date=${encodeURIComponent(getBusinessDateKey(created.createdAt || new Date()))}`,
+      actionLabel: 'View adjustment',
+      entityType: 'CashAdjustment',
+      entityId: String(created._id),
+      reference: adjustmentReference,
+      context: created.reason,
+      ...actorFromRequest(req),
+      metadata: {
+        amount: Number(created.amount || 0),
+        adjustmentType: created.type,
+        reason: created.reason,
+        remarks: created.notes || '',
+        linkedTransaction: created.linkedTransactionCode || '',
+        referenceNo: created.referenceNo || ''
+      },
+      dedupeKey: `cash-adjustment:${created._id}`
+    }).catch(() => null);
 
     res.status(201).json({
       success: true,
@@ -816,6 +876,42 @@ const createCashReconciliation = async (req, res, next) => {
       actualCash,
       difference
     });
+    const reconciliationTitle = reconciliation.status === 'short'
+      ? 'Cash Shortage Recorded'
+      : reconciliation.status === 'over'
+        ? 'Cash Overage Recorded'
+        : 'Cash Reconciliation Completed';
+    const reconciliationDescription = reconciliation.status === 'balanced'
+      ? `The cash drawer was balanced successfully for ${formatBusinessDateLabel(businessDate)}.`
+      : `End-of-day reconciliation recorded a ${formatMoney(Math.abs(difference))} cash ${reconciliation.status === 'short' ? 'shortage' : 'overage'} for ${formatBusinessDateLabel(businessDate)}.`;
+    await createForAuthorizedUsers({
+      ownerId: req.user.effectiveUserId,
+      permissionKey: 'paymentsCash',
+      actionPermissionKey: 'paymentsCash',
+      category: 'sales',
+      eventType: `cash_reconciliation_${reconciliation.status}`,
+      relatedModule: 'Payments & Cash',
+      severity: reconciliation.status === 'balanced' ? 'success' : 'warning',
+      title: reconciliationTitle,
+      description: reconciliationDescription,
+      route: `/owner/sales/payments-cash?tab=ledger&reconciliation=${encodeURIComponent(reconciliation._id)}&date=${encodeURIComponent(businessDate)}`,
+      actionRoute: `/owner/sales/payments-cash?tab=ledger&reconciliation=${encodeURIComponent(reconciliation._id)}&date=${encodeURIComponent(businessDate)}`,
+      actionLabel: 'View reconciliation',
+      entityType: 'CashReconciliation',
+      entityId: String(reconciliation._id),
+      reference: businessDate,
+      context: `${formatBusinessDateLabel(businessDate)} • ${reconciliation.status === 'balanced' ? 'Balanced' : `${reconciliation.status === 'short' ? 'Short' : 'Over'} by ${formatMoney(Math.abs(difference))}`}`,
+      ...actorFromRequest(req),
+      metadata: {
+        businessDate,
+        expectedCash,
+        actualCash,
+        difference,
+        status: reconciliation.status,
+        notes
+      },
+      dedupeKey: `cash-reconciliation:${reconciliation._id}`
+    }).catch(() => null);
     res.status(201).json({ success: true, reconciliation });
   } catch (error) {
     if (error?.code === 11000) return res.status(409).json({ message: 'This business day already has a finalized cash count' });

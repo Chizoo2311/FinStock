@@ -10,7 +10,7 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid,
   ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import '../CSS/PaymentsCash.css';
 import { cashAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
@@ -119,6 +119,7 @@ const DrawerBreakdown = ({ current, compact = false }) => (
 
 const Payments = ({ setHeaderActions }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -134,6 +135,7 @@ const Payments = ({ setHeaderActions }) => {
   const [pages, setPages] = useState({ ledger: 1, sales: 1, adjustments: 1 });
   const [reconciliations, setReconciliations] = useState([]);
   const [todayReconciliation, setTodayReconciliation] = useState(null);
+  const [focusedReconciliationId, setFocusedReconciliationId] = useState('');
   const [dialog, setDialog] = useState(null);
   const [saving, setSaving] = useState(false);
   const [openingAmount, setOpeningAmount] = useState('0');
@@ -144,6 +146,37 @@ const Payments = ({ setHeaderActions }) => {
   const [adjustment, setAdjustment] = useState({
     type: 'add', amount: '', reason: '', remarks: '', clientRequestId: ''
   });
+
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    const requestedTab = query.get('tab');
+    const adjustmentId = query.get('adjustment');
+    const requestedSearch = query.get('search');
+    const openingDate = query.get('opening');
+    const reconciliationId = query.get('reconciliation');
+    const recordDate = query.get('date') || openingDate;
+    if (['ledger', 'sales', 'adjustments'].includes(requestedTab)) setTab(requestedTab);
+    if (adjustmentId) {
+      const adjustmentReference = `ADJ-${adjustmentId.slice(-8).toUpperCase()}`;
+      setTab('adjustments');
+      setSearchInput(adjustmentReference);
+      setSearch(adjustmentReference);
+    } else if (requestedSearch) {
+      setSearchInput(requestedSearch);
+      setSearch(requestedSearch);
+    }
+    if (recordDate) {
+      setStartDate(recordDate);
+      setEndDate(recordDate);
+    }
+    setFocusedReconciliationId(reconciliationId || '');
+    if (reconciliationId) {
+      setTab('ledger');
+    }
+    if (openingDate) {
+      setTab('ledger');
+    }
+  }, [location.search]);
 
   const params = useMemo(() => ({
     preset,
@@ -440,7 +473,7 @@ const Payments = ({ setHeaderActions }) => {
         <div className="pc-recon-values"><div><span>Expected Cash</span><strong>{signedPeso(todayReconciliation?.expectedCash ?? current?.currentCashBalance)}</strong></div><div><span>Actual Counted</span><strong>{todayReconciliation ? peso(todayReconciliation.actualCash) : 'Not counted'}</strong></div><div><span>Difference</span><strong>{todayReconciliation ? signedPeso(todayReconciliation.difference, true) : '—'}</strong></div></div>
         <div className="pc-recon-action">{todayReconciliation ? <div><strong>Confirmed by {todayReconciliation.reconciledBy}</strong><span>{dateTime(todayReconciliation.reconciledAt, timeZone)}</span></div> : <><div><strong>Ready to count the drawer?</strong><span>A confirmed count is finalized and does not alter the drawer balance.</span></div><button type="button" disabled={!current?.hasOpeningCash} onClick={() => { setActualCash(''); setReconciliationNotes(''); setDialog('reconcile'); }}>Reconcile cash</button></>}</div>
       </div>
-      <details className="pc-recon-history"><summary>Reconciliation history <span>{reconciliations.length} records</span></summary>{reconciliations.length ? <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Business Date</th><th>Expected</th><th>Actual</th><th>Difference</th><th>Status</th><th>Reconciled By</th><th>Reconciled At</th><th>Notes</th></tr></thead><tbody>{reconciliations.map((record) => <tr key={record._id}><td>{dateLabel(record.businessDate)}</td><td>{signedPeso(record.expectedCash)}</td><td>{peso(record.actualCash)}</td><td>{signedPeso(record.difference, true)}</td><td><span className={`pc-recon-pill ${record.status}`}>{record.status}</span></td><td>{record.reconciledBy}</td><td>{dateTime(record.reconciledAt, timeZone)}</td><td>{record.notes || '—'}</td></tr>)}</tbody></table></div> : <div className="pc-mini-empty">No reconciliation records in the selected period.</div>}</details>
+      <details className="pc-recon-history" open={focusedReconciliationId ? true : undefined}><summary>Reconciliation history <span>{reconciliations.length} records</span></summary>{reconciliations.length ? <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Business Date</th><th>Expected</th><th>Actual</th><th>Difference</th><th>Status</th><th>Reconciled By</th><th>Reconciled At</th><th>Notes</th></tr></thead><tbody>{reconciliations.map((record) => <tr className={String(record._id) === focusedReconciliationId ? 'pc-notification-highlight' : ''} key={record._id}><td>{dateLabel(record.businessDate)}</td><td>{signedPeso(record.expectedCash)}</td><td>{peso(record.actualCash)}</td><td>{signedPeso(record.difference, true)}</td><td><span className={`pc-recon-pill ${record.status}`}>{record.status}</span></td><td>{record.reconciledBy}</td><td>{dateTime(record.reconciledAt, timeZone)}</td><td>{record.notes || '—'}</td></tr>)}</tbody></table></div> : <div className="pc-mini-empty">No reconciliation records in the selected period.</div>}</details>
     </section>
   );
 

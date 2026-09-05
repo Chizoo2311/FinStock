@@ -5,7 +5,12 @@ const StockMovement = require('../models/StockMovement');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
 const { safeAuditLog } = require('../utils/auditLog');
-const { createForAuthorizedUsers } = require('../utils/notifications');
+const {
+  actorFromRequest,
+  createForAuthorizedUsers,
+  formatMoney,
+  notifyInventoryStateChange
+} = require('../utils/notifications');
 const { logSuspicious } = require('../utils/suspicious');
 const { sendEmail, isValidEmail } = require('../utils/mailer');
 const {
@@ -705,6 +710,7 @@ const processSale = async (req, session) => {
   }
 
   const updatedProducts = [];
+  const inventoryStateChanges = [];
   for (const item of items) {
     const product = productsMap.get(item.productId.toString());
     if (!product) {
@@ -713,6 +719,7 @@ const processSale = async (req, session) => {
     if ((product.stock || 0) < item.quantity) {
       throw new SaleError(`Insufficient stock for ${product.name}`, 400);
     }
+    const previousStatus = product.status;
     product.stock = (product.stock || 0) - item.quantity;
     if (session) {
       await product.save({ session });
@@ -720,6 +727,7 @@ const processSale = async (req, session) => {
       await product.save();
     }
     updatedProducts.push(product);
+    inventoryStateChanges.push({ product, previousStatus });
   }
 
   const sale = buildSale(
@@ -759,7 +767,46 @@ const processSale = async (req, session) => {
     await StockMovement.insertMany(movements);
   }
 
+  sale.$locals.notificationInventoryChanges = inventoryStateChanges;
   return sale;
+};
+
+const publishSaleNotifications = async (req, sale) => {
+  await Promise.all((sale.$locals.notificationInventoryChanges || []).map(({ product, previousStatus }) => (
+    notifyInventoryStateChange({
+      ownerId: req.user.effectiveUserId,
+      product,
+      previousStatus
+    }).catch(() => null)
+  )));
+
+  await createForAuthorizedUsers({
+    ownerId: req.user.effectiveUserId,
+    recipientIds: [req.user.id],
+    permissionKey: 'transactions',
+    actionPermissionKey: 'transactions',
+    category: 'sales',
+    eventType: 'sale_completed',
+    relatedModule: 'Transactions',
+    severity: 'success',
+    title: sale.paymentMethod === 'Cash' ? 'Cash Sale Completed' : 'Sale Completed',
+    description: `${sale.customerName?.trim() || 'Walk-in Customer'} completed a ${formatMoney(sale.total)} ${String(sale.paymentMethod || 'cash').toLowerCase()} sale.`,
+    route: `/owner/sales/transactions?transaction=${encodeURIComponent(sale._id)}`,
+    actionRoute: `/owner/sales/transactions?transaction=${encodeURIComponent(sale._id)}`,
+    actionLabel: 'View transaction',
+    entityType: 'Sale',
+    entityId: String(sale._id),
+    reference: `TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()}`,
+    context: sale.customerName?.trim() || 'Walk-in Customer',
+    ...actorFromRequest(req),
+    metadata: {
+      customer: sale.customerName?.trim() || 'Walk-in Customer',
+      amount: Number(sale.total || 0),
+      paymentMethod: sale.paymentMethod || 'Cash',
+      itemCount: (sale.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0)
+    },
+    dedupeKey: `sale-completed:${sale._id}`
+  }).catch(() => null);
 };
 
 // ===== HANDLER FUNCTIONS =====
@@ -1479,22 +1526,7 @@ const completeSale = async (req, res, next) => {
       entityId: sale?._id?.toString?.() || null,
       total: sale?.total || 0
     });
-    await createForAuthorizedUsers({
-      ownerId: req.user.effectiveUserId,
-      recipientIds: [req.user.id],
-      permissionKey: 'transactions',
-      actionPermissionKey: 'transactions',
-      category: 'sales',
-      severity: 'success',
-      title: 'Sale completed successfully',
-      description: 'Your transaction was recorded and inventory has been updated.',
-      route: '/owner/sales/transactions',
-      actionRoute: '/owner/sales/transactions',
-      actionLabel: 'View transaction',
-      entityType: 'Sale',
-      entityId: String(sale._id),
-      dedupeKey: `sale-completed:${sale._id}`
-    });
+    await publishSaleNotifications(req, sale);
 
     return res.status(201).json({
       success: true,
@@ -1524,6 +1556,7 @@ const completeSale = async (req, res, next) => {
           entityId: sale?._id?.toString?.() || null,
           total: sale?.total || 0
         });
+        await publishSaleNotifications(req, sale);
 
         return res.status(201).json({
           success: true,

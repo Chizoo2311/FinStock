@@ -1,9 +1,11 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const Settings = require('../models/Settings');
 const User = require('../models/User');
 const LoginOtp = require('../models/LoginOtp');
 const { safeAuditLog } = require('../utils/auditLog');
+const { actorFromRequest, createForAuthorizedUsers } = require('../utils/notifications');
 const { logSuspicious } = require('../utils/suspicious');
 
 const SETTINGS_EDIT_TOKEN_TTL = '10m';
@@ -260,6 +262,35 @@ const updateSettings = async (req, res, next) => {
         logoLength: mergedSettings?.branding?.logoUrl?.length || 0
       }
     });
+    const changedSections = [
+      payload.company ? 'company information' : '',
+      payload.branding ? 'branding' : ''
+    ].filter(Boolean);
+    const sectionCopy = changedSections.length
+      ? changedSections.join(' and ')
+      : 'system settings';
+    const settingsTab = payload.branding && !payload.company ? 'branding' : 'company';
+    await createForAuthorizedUsers({
+      ownerId: userId,
+      permissionKey: 'settings',
+      actionPermissionKey: 'settings',
+      category: 'system',
+      eventType: 'settings_updated',
+      relatedModule: 'Settings',
+      severity: 'info',
+      title: 'Important Settings Updated',
+      description: `The store's ${sectionCopy} ${changedSections.length === 1 ? 'was' : 'were'} updated by ${actorFromRequest(req).actorName}.`,
+      route: `/owner/settings?tab=${settingsTab}`,
+      actionRoute: `/owner/settings?tab=${settingsTab}`,
+      actionLabel: 'View settings',
+      entityType: 'Settings',
+      entityId: String(updated._id),
+      reference: changedSections.map((section) => section.replace(/\b\w/g, (letter) => letter.toUpperCase())).join(', ') || 'System Settings',
+      context: actorFromRequest(req).actorName,
+      ...actorFromRequest(req),
+      metadata: { changedSections, updatedBy: actorFromRequest(req).actorName },
+      dedupeKey: `settings-updated:${updated._id}:${crypto.createHash('sha1').update(JSON.stringify(req.body || {})).digest('hex').slice(0, 16)}`
+    }).catch(() => null);
     logSuspicious(req, 'sensitive_action', 'settings_update', {
       entityId: updated?._id?.toString?.() || null
     });

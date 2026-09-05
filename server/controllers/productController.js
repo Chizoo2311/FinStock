@@ -473,6 +473,7 @@ const createProduct = async (req, res, next) => {
     });
 
     const savedProduct = await newProduct.save();
+    await notifyInventoryStateChange({ ownerId: userId, product: savedProduct, previousStatus: '' }).catch(() => null);
     await safeAuditLog({
       req,
       entity: 'Product',
@@ -595,7 +596,7 @@ const updateProduct = async (req, res, next) => {
 
     const previousStatus = product.status;
     const updatedProduct = await product.save();
-    await notifyInventoryStateChange({ ownerId: userId, product: updatedProduct, previousStatus });
+    await notifyInventoryStateChange({ ownerId: userId, product: updatedProduct, previousStatus }).catch(() => null);
     await safeAuditLog({
       req,
       entity: 'Product',

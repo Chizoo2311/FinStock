@@ -5,7 +5,7 @@ const PurchaseOrder = require('../models/PurchaseOrder');
 const StockMovement = require('../models/StockMovement');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
-const { createForAuthorizedUsers, notifyInventoryStateChange } = require('../utils/notifications');
+const { actorFromRequest, createForAuthorizedUsers, formatMoney, notifyInventoryStateChange } = require('../utils/notifications');
 
 // ===== HELPER FUNCTION =====
 const generatePoNumber = () => {
@@ -87,16 +87,30 @@ const createPurchaseOrder = async (req, res, next) => {
     await createForAuthorizedUsers({
       ownerId: userId,
       permissionKey: 'supplyProcurement',
+      actionPermissionKey: 'supplyProcurement',
       category: 'inventory',
+      eventType: 'purchase_order_created',
+      relatedModule: 'Supply & Procurement',
       severity: 'info',
-      title: `Purchase order ${purchaseOrder.poNumber} created`,
-      description: `Supplier: ${purchaseOrder.supplier}.`,
-      route: '/owner/inventory/supply-procurement',
+      title: 'Purchase Order Created',
+      description: `${purchaseOrder.poNumber} for ${purchaseOrder.supplier} was created for ${formatMoney(purchaseOrder.total)}.`,
+      route: `/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
+      actionRoute: `/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
       actionLabel: 'View purchase order',
       entityType: 'PurchaseOrder',
       entityId: String(purchaseOrder._id),
+      reference: purchaseOrder.poNumber,
+      context: purchaseOrder.supplier,
+      ...actorFromRequest(req),
+      metadata: {
+        supplier: purchaseOrder.supplier,
+        itemCount: Number(purchaseOrder.items || 0),
+        amount: Number(purchaseOrder.total || 0),
+        status: purchaseOrder.status,
+        expectedDelivery: purchaseOrder.expectedDelivery || null
+      },
       dedupeKey: `purchase-order-created:${purchaseOrder._id}`
-    });
+    }).catch(() => null);
     res.status(201).json({ purchaseOrder });
   } catch (error) {
     next(error);
@@ -194,6 +208,7 @@ const createReceiving = async (req, res, next) => {
     }
     let receiving;
     let purchaseOrder;
+    const inventoryStateChanges = [];
         purchaseOrder = await PurchaseOrder.findOne({ poNumber, userId });
         if (!purchaseOrder) throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
         if (purchaseOrder.status === 'Cancelled') throw Object.assign(new Error('Cancelled purchase orders cannot receive items'), { statusCode: 400 });
@@ -230,7 +245,7 @@ const createReceiving = async (req, res, next) => {
           const previousStatus = product.status;
           product.stock += item.receivedQty;
           await product.save();
-          await notifyInventoryStateChange({ ownerId: userId, product, previousStatus });
+          inventoryStateChanges.push({ product, previousStatus });
           movements.push({ product: product._id, type: 'Stock In', quantity: item.receivedQty, reason: 'Purchase Order Receiving', supplier: purchaseOrder.supplier, reference: purchaseOrder.poNumber, notes: `Receiving for ${purchaseOrder.poNumber}`, performedBy: req.user?.email || '', performedByName: actorName, date: parsedReceivedDate, currentStock: product.stock, userId });
         }
 
@@ -253,23 +268,39 @@ const createReceiving = async (req, res, next) => {
       entityId: receiving._id?.toString?.() || null,
       poNumber: receiving.poNumber
     });
+    await Promise.all(inventoryStateChanges.map(({ product, previousStatus }) => (
+      notifyInventoryStateChange({ ownerId: userId, product, previousStatus }).catch(() => null)
+    )));
     await createForAuthorizedUsers({
       ownerId: userId,
       permissionKey: 'supplyProcurement',
+      actionPermissionKey: 'supplyProcurement',
       category: 'inventory',
+      eventType: purchaseOrder.status === 'Received' ? 'purchase_order_fully_received' : 'purchase_order_partially_received',
+      relatedModule: 'Supply & Procurement',
       severity: purchaseOrder.status === 'Received' ? 'success' : 'info',
-      title: purchaseOrder.status === 'Received'
-        ? `${purchaseOrder.poNumber} fully received`
-        : `${purchaseOrder.poNumber} partially received`,
+      title: purchaseOrder.status === 'Received' ? 'Purchase Order Fully Received' : 'Purchase Order Partially Received',
       description: purchaseOrder.status === 'Received'
-        ? 'All ordered items have been received.'
-        : 'Some ordered items are still outstanding.',
-      route: '/owner/inventory/supply-procurement',
+        ? `${purchaseOrder.poNumber} from ${purchaseOrder.supplier} was fully received. ${receiving.items} units were recorded in this receipt.`
+        : `${purchaseOrder.poNumber} from ${purchaseOrder.supplier} was partially received. ${receiving.items} units were recorded and some items remain outstanding.`,
+      route: `/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
+      actionRoute: `/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
       actionLabel: 'View purchase order',
       entityType: 'PurchaseOrder',
       entityId: String(purchaseOrder._id),
+      reference: purchaseOrder.poNumber,
+      context: purchaseOrder.supplier,
+      ...actorFromRequest(req),
+      metadata: {
+        supplier: purchaseOrder.supplier,
+        receivedQuantity: Number(receiving.items || 0),
+        status: purchaseOrder.status,
+        receivingId: String(receiving._id),
+        receivedBy: receiving.receivedBy,
+        receivedAt: receiving.receivedDate
+      },
       dedupeKey: `purchase-order-${purchaseOrder.status.toLowerCase()}:${purchaseOrder._id}`
-    });
+    }).catch(() => null);
     res.status(201).json({ receiving, purchaseOrder });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });

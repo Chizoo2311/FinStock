@@ -20,7 +20,6 @@ import {
 } from 'recharts';
 import { authAPI, procurementAPI, productAPI, salesAPI } from '../../services/api';
 import { confirmAction } from '../../services/notify';
-import { useNotifications } from '../../hooks/useNotifications';
 import NotificationBell from '../../components/NotificationBell';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
 import './CSS/CSS.css';
@@ -123,8 +122,6 @@ const Dashboard = () => {
   const companyLogo = useCompanyLogo();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [notificationOpen, setNotificationOpen] = useState(false);
-  const [notificationFilter, setNotificationFilter] = useState('all');
   const [inventoryOpen, setInventoryOpen] = useState(() => (
     sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
   ));
@@ -132,24 +129,11 @@ const Dashboard = () => {
     sessionStorage.getItem('sidebar.salesOpen') === 'true'
   ));
   const dropdownRef = useRef(null);
-  const notificationRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const {
-    notifications,
-    unreadCount,
-    markAllRead,
-    openNotification
-  } = useNotifications();
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const toggleDropdown = () => setDropdownOpen(!dropdownOpen);
-  const toggleNotification = () => setNotificationOpen(!notificationOpen);
-  const visibleNotifications = notifications.filter((notification) => (
-    notificationFilter === 'all'
-    || (notificationFilter === 'unread' && notification.unread)
-    || notification.category === notificationFilter
-  ));
 
   const setInventoryOpenPersist = (next) => {
     setInventoryOpen(next);
@@ -188,15 +172,11 @@ const Dashboard = () => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }
-      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
-        setNotificationOpen(false);
-      }
     };
 
     const handleEscape = (event) => {
       if (event.key === 'Escape') {
         setDropdownOpen(false);
-        setNotificationOpen(false);
         setSidebarOpen(false);
       }
     };

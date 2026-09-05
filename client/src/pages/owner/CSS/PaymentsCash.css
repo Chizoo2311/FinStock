@@ -164,6 +164,7 @@
 .pc-recon-history { border-top: 1px solid var(--pc-line); }
 .pc-recon-history summary { padding: 11px 17px; color: #294562; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .pc-recon-history summary span { float: right; padding: 3px 8px; border-radius: 999px; background: #edf3f8; font-size: 10px; }
+.pc-table tr.pc-notification-highlight td { background: #eaf4ff; }
 
 .pc-sales-layout { min-width: 0; display: grid; grid-template-columns: minmax(0,3fr) minmax(245px,.95fr); gap: 12px; align-items: start; }
 .pc-sales-insights { display: grid; gap: 0; overflow: hidden; border: 1px solid var(--pc-line); border-radius: 12px; background: #fff; }

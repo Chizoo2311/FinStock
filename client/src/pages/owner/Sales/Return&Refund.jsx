@@ -64,6 +64,18 @@ const ItemReplacement = ({ setHeaderActions }) => {
     if (location.state?.activeTab) setActiveTab(location.state.activeTab);
   }, [location.state?.activeTab]);
 
+  useEffect(() => {
+    const replacementId = new URLSearchParams(location.search).get('replacement');
+    if (!replacementId) return undefined;
+    let mounted = true;
+    setActiveTab('all-replacements');
+    setDateFilter('all');
+    replacementAPI.get(replacementId)
+      .then((replacement) => { if (mounted) setSelected(replacement); })
+      .catch((error) => notify.error(error.response?.data?.message || 'Unable to open this replacement.'));
+    return () => { mounted = false; };
+  }, [location.search]);
+
   const inDateRange = useCallback((record) => {
     if (dateFilter === 'all') return true;
     const date = new Date(record.createdAt || 0);

@@ -13,12 +13,14 @@ import {
   Printer,
   ChevronDown
 } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import '../CSS/Transactions.css';
 import { salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 
 const Transactions = ({ setHeaderActions }) => {
+  const location = useLocation();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -198,6 +200,21 @@ const Transactions = ({ setHeaderActions }) => {
       rawIssuedReplacementItems: Array.isArray(t.issuedReplacementItems) ? t.issuedReplacementItems : []
     };
   });
+
+  useEffect(() => {
+    const transactionId = new URLSearchParams(location.search).get('transaction');
+    if (!transactionId || !mappedTransactions.length) return;
+    const match = mappedTransactions.find((transaction) => (
+      transaction.id === transactionId || transaction.code.toLowerCase() === transactionId.toLowerCase()
+    ));
+    if (match) {
+      setDateFilter('all');
+      setSearchQuery(match.code);
+      setSelectedTransaction(match);
+    }
+    // The mapped records change only when the loaded source transaction list changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search, transactions]);
 
   const isReplacementTransaction = (transaction) => (
     (Array.isArray(transaction.rawReplacementItems) && transaction.rawReplacementItems.length > 0)

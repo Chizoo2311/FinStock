@@ -1,12 +1,43 @@
+const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Product = require('../models/Product');
-const AuditLog = require('../models/AuditLog');
+
+const SETTINGS_PERMISSION_KEYS = [
+  'settings',
+  'settingsCompanyInformation',
+  'settingsBranding',
+  'settingsAccountsSecurity',
+  'settingsSystemActivity',
+  'settingsArchive'
+];
+const backfillTimestamps = new Map();
+const BACKFILL_INTERVAL_MS = 60 * 1000;
 
 const hasPermission = (user, permissionKey) => {
   const role = String(user?.role || '').toLowerCase();
-  return role === 'admin' || role === 'owner' || Boolean(user?.permissions?.[permissionKey]);
+  if (role === 'admin' || role === 'owner') return true;
+  if (permissionKey === 'settings') {
+    return SETTINGS_PERMISSION_KEYS.some((key) => Boolean(user?.permissions?.[key]));
+  }
+  return Boolean(user?.permissions?.[permissionKey]);
 };
+
+const actorFromRequest = (req) => ({
+  actorId: String(req?.user?.id || req?.user?._id || req?.user?.email || ''),
+  actorName: String(
+    req?.user?.fullName
+    || req?.user?.name
+    || req?.user?.email
+    || req?.user?.ownerEmailAddress
+    || 'System user'
+  ).trim()
+});
+
+const formatMoney = (value) => `₱${Number(value || 0).toLocaleString('en-PH', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+})}`;
 
 const getOwnerUsers = async (ownerId, permissionKey) => {
   const users = await User.find({
@@ -22,21 +53,87 @@ const createForAuthorizedUsers = async ({ ownerId, permissionKey, recipientIds, 
     !recipientIds || recipientIds.map(String).includes(String(user._id))
   ));
   const writes = recipients.map((recipient) => {
+    const dedupeRecipientKey = notification.dedupeKey
+      ? `${recipient._id}:${notification.dedupeKey}`
+      : undefined;
     const filter = notification.dedupeKey
-      ? { recipientId: recipient._id, dedupeKey: notification.dedupeKey, resolvedAt: null }
-      : { _id: new (require('mongoose').Types.ObjectId)() };
-    return Notification.updateOne(filter, {
-      $setOnInsert: { ownerId, recipientId: recipient._id, permissionKey, ...notification }
-    }, { upsert: true });
+      ? { $or: [
+        { dedupeRecipientKey },
+        { recipientId: recipient._id, dedupeKey: notification.dedupeKey, resolvedAt: null }
+      ] }
+      : { _id: new mongoose.Types.ObjectId() };
+    const update = {
+      $setOnInsert: { ownerId, recipientId: recipient._id, permissionKey, ...notification, dedupeRecipientKey }
+    };
+    if (dedupeRecipientKey) update.$set = { dedupeRecipientKey };
+    return Notification.updateOne(filter, update, { upsert: true }).catch((error) => {
+      if (error?.code === 11000) return null;
+      throw error;
+    });
   });
   await Promise.all(writes);
+};
+
+const createForUser = async ({ ownerId, user, permissionKey, ...notification }) => {
+  if (!hasPermission(user, permissionKey)) return;
+  const dedupeRecipientKey = notification.dedupeKey
+    ? `${user._id}:${notification.dedupeKey}`
+    : undefined;
+  const filter = notification.dedupeKey
+    ? { $or: [
+      { dedupeRecipientKey },
+      { recipientId: user._id, dedupeKey: notification.dedupeKey, resolvedAt: null }
+    ] }
+    : { _id: new mongoose.Types.ObjectId() };
+  const update = {
+    $setOnInsert: { ownerId, recipientId: user._id, permissionKey, ...notification, dedupeRecipientKey }
+  };
+  if (dedupeRecipientKey) update.$set = { dedupeRecipientKey };
+  await Notification.updateOne(filter, update, { upsert: true }).catch((error) => {
+    if (error?.code === 11000) return null;
+    throw error;
+  });
 };
 
 const resolveActiveAlert = async ({ ownerId, entityId, dedupeKey }) => {
   await Notification.updateMany(
     { ownerId, entityId: String(entityId), dedupeKey, resolvedAt: null },
-    { $set: { resolvedAt: new Date() } }
+    { $set: { resolvedAt: new Date() }, $unset: { dedupeRecipientKey: '' } }
   );
+};
+
+const inventoryNotificationPayload = ({ product, isOut }) => {
+  const stock = Number(product.stock || 0);
+  const status = isOut ? 'Out of Stock' : 'Low Stock';
+  const productId = String(product._id);
+  return {
+    actionPermissionKey: 'supplyProcurement',
+    category: 'inventory',
+    eventType: isOut ? 'inventory_out_of_stock' : 'inventory_low_stock',
+    relatedModule: 'Inventory',
+    severity: isOut ? 'critical' : 'warning',
+    title: isOut ? 'Out of Stock Alert' : 'Low Stock Alert',
+    description: isOut
+      ? `${product.name} is currently out of stock.`
+      : `${product.name} has reached its minimum stock level. ${stock} ${stock === 1 ? 'unit' : 'units'} remaining.`,
+    route: `/owner/inventory/inventory-status?tab=${encodeURIComponent(status)}&sku=${encodeURIComponent(product.sku || productId)}&highlight=${encodeURIComponent(productId)}`,
+    actionRoute: `/owner/inventory/supply-procurement?createForProduct=${encodeURIComponent(productId)}`,
+    actionLabel: 'Create purchase order',
+    entityType: 'Product',
+    entityId: productId,
+    reference: product.sku || productId,
+    context: product.name,
+    actorId: 'system',
+    actorName: 'System',
+    metadata: {
+      productName: product.name,
+      sku: product.sku || '',
+      stock,
+      reorderLevel: Number(product.reorderLevel || 0),
+      status
+    },
+    dedupeKey: `inventory-alert:${productId}`
+  };
 };
 
 const notifyInventoryStateChange = async ({ ownerId, product, previousStatus }) => {
@@ -51,80 +148,40 @@ const notifyInventoryStateChange = async ({ ownerId, product, previousStatus }) 
   }
   if (!isAlerting || (wasAlerting && previousStatus === currentStatus)) return;
 
-  const isOut = currentStatus === 'Out of Stock';
-  const stock = Number(product.stock || 0);
   await createForAuthorizedUsers({
     ownerId,
     permissionKey: 'inventoryStatus',
-    actionPermissionKey: isOut ? 'stockManagement' : 'supplyProcurement',
-    category: 'inventory',
-    severity: isOut ? 'critical' : 'warning',
-    title: `${product.name} is ${isOut ? 'out of stock' : 'running low'}`,
-    description: isOut
-      ? 'No units are currently on hand.'
-      : `${stock} ${stock === 1 ? 'unit' : 'units'} left. Reorder point is ${Number(product.reorderLevel || 0)}.`,
-    route: '/owner/inventory/inventory-status',
-    actionRoute: isOut ? '/owner/inventory/stock-management' : '/owner/inventory/supply-procurement',
-    actionLabel: isOut ? 'Restock' : 'Create purchase order',
-    entityType: 'Product',
-    entityId: String(product._id),
-    dedupeKey: baseKey
+    ...inventoryNotificationPayload({ product, isOut: currentStatus === 'Out of Stock' })
   });
 };
 
-const BACKFILL_AUDIT_TYPES = {
-  purchaseorder: { permissionKey: 'supplyProcurement', category: 'inventory', route: '/owner/inventory/supply-procurement' },
-  receiving: { permissionKey: 'supplyProcurement', category: 'inventory', route: '/owner/inventory/supply-procurement' },
-  stockmovement: { permissionKey: 'stockManagement', category: 'inventory', route: '/owner/inventory/stock-management' },
-  sale: { permissionKey: 'transactions', category: 'sales', route: '/owner/sales/transactions' },
-  settings: { permissionKey: 'settings', category: 'system', route: '/owner/settings' },
-  user: { permissionKey: 'userManagement', category: 'system', route: '/owner/user-management' }
-};
-
-const readable = (value) => String(value || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-
-const createForUser = async ({ ownerId, user, permissionKey, ...notification }) => {
-  if (!hasPermission(user, permissionKey)) return;
-  const filter = notification.dedupeKey
-    ? { recipientId: user._id, dedupeKey: notification.dedupeKey, resolvedAt: null }
-    : { _id: new (require('mongoose').Types.ObjectId)() };
-  await Notification.updateOne(filter, {
-    $setOnInsert: { ownerId, recipientId: user._id, permissionKey, ...notification }
-  }, { upsert: true });
-};
-
+// Backfill only active inventory alerts because they represent current business
+// state. Audit history is intentionally not mirrored into Notifications.
 const backfillExistingNotifications = async ({ ownerId, user }) => {
-  const products = await Product.find({ userId: ownerId, archived: { $ne: true }, status: { $in: ['Low Stock', 'Out of Stock'] } })
-    .sort({ updatedAt: -1 }).limit(30).lean();
-  await Promise.all(products.map((product) => {
-    const isOut = product.status === 'Out of Stock';
-    const stock = Number(product.stock || 0);
-    return createForUser({
-      ownerId, user, permissionKey: 'inventoryStatus', actionPermissionKey: isOut ? 'stockManagement' : 'supplyProcurement', category: 'inventory', severity: isOut ? 'critical' : 'warning',
-      title: `${product.name} is ${isOut ? 'out of stock' : 'running low'}`,
-      description: isOut ? 'No units are currently on hand.' : `${stock} ${stock === 1 ? 'unit' : 'units'} left. Reorder point is ${Number(product.reorderLevel || 0)}.`,
-      route: '/owner/inventory/inventory-status', actionRoute: isOut ? '/owner/inventory/stock-management' : '/owner/inventory/supply-procurement', actionLabel: isOut ? 'Restock' : 'Create purchase order',
-      entityType: 'Product', entityId: String(product._id), dedupeKey: `inventory-alert:${product._id}`, createdAt: product.updatedAt || product.createdAt
-    });
-  }));
+  const cacheKey = `${ownerId}:${user?._id}`;
+  const lastRun = backfillTimestamps.get(cacheKey) || 0;
+  if (Date.now() - lastRun < BACKFILL_INTERVAL_MS) return;
+  backfillTimestamps.set(cacheKey, Date.now());
+  const products = await Product.find({
+    userId: ownerId,
+    archived: { $ne: true },
+    status: { $in: ['Low Stock', 'Out of Stock'] }
+  }).sort({ updatedAt: -1 }).limit(30).lean();
 
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const audits = await AuditLog.find({ ownerId: String(ownerId), createdAt: { $gte: since } }).sort({ createdAt: -1 }).limit(40).lean();
-  await Promise.all(audits.map((audit) => {
-    const config = BACKFILL_AUDIT_TYPES[String(audit.entity || '').toLowerCase()];
-    if (!config) return null;
-    if (String(audit.entity || '').toLowerCase() === 'sale') {
-      const actor = String(audit.actorId || '').toLowerCase();
-      const userEmails = [user.ownerEmailAddress, user.businessEmail].filter(Boolean).map((value) => String(value).toLowerCase());
-      if (actor && !userEmails.includes(actor)) return null;
-    }
-    return createForUser({
-      ownerId, user, permissionKey: config.permissionKey, category: config.category, severity: 'info',
-      title: `${readable(audit.entity)} ${String(audit.action || 'updated').toLowerCase()}`,
-      description: 'A relevant system update was recorded.', route: config.route, actionRoute: config.route, actionLabel: `View ${readable(audit.entity)}`,
-      entityType: readable(audit.entity), entityId: String(audit._id), dedupeKey: `audit:${audit._id}`, createdAt: audit.createdAt
-    });
-  }));
+  await Promise.all(products.map((product) => createForUser({
+    ownerId,
+    user,
+    permissionKey: 'inventoryStatus',
+    ...inventoryNotificationPayload({ product, isOut: product.status === 'Out of Stock' }),
+    createdAt: product.updatedAt || product.createdAt
+  })));
 };
 
-module.exports = { hasPermission, createForAuthorizedUsers, notifyInventoryStateChange, backfillExistingNotifications };
+module.exports = {
+  actorFromRequest,
+  backfillExistingNotifications,
+  createForAuthorizedUsers,
+  formatMoney,
+  hasPermission,
+  notifyInventoryStateChange
+};

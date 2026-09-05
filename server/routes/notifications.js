@@ -11,5 +11,7 @@ router.get('/', controller.listNotifications);
 router.patch('/read', validateBody(z.object({ ids: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/)).max(100) })), controller.markRead);
 router.patch('/read-all', controller.markAllRead);
 router.patch('/:id/archive', validateParams(objectIdParam), controller.archiveNotification);
+router.patch('/:id/unarchive', validateParams(objectIdParam), controller.unarchiveNotification);
+router.delete('/:id', validateParams(objectIdParam), controller.deleteNotification);
 
 module.exports = router;

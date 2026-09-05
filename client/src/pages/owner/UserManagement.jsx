@@ -36,7 +36,6 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authAPI, userAPI } from '../../services/api';
 import { notify, confirmAction } from '../../services/notify';
-import { useOwnerNotifications } from '../../hooks/useOwnerNotifications';
 import NotificationBell from '../../components/NotificationBell';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
 import './CSS/CSS.css';
@@ -190,7 +189,6 @@ const UserManagement = () => {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [notificationOpen, setNotificationOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
     sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
   ));
@@ -238,18 +236,10 @@ const UserManagement = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dropdownRef = useRef(null);
-  const notificationRef = useRef(null);
-  const {
-    notifications,
-    unreadCount,
-    handleNotificationClick,
-    handleViewAllNotifications
-  } = useOwnerNotifications();
   const userMenuRefs = useRef({});
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const toggleDropdown = () => setDropdownOpen(!dropdownOpen);
-  const toggleNotification = () => setNotificationOpen(!notificationOpen);
 
   const setInventoryOpenPersist = (next) => {
     setInventoryOpen(next);
@@ -759,9 +749,6 @@ const UserManagement = () => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }
-      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
-        setNotificationOpen(false);
-      }
       // Close user menus when clicking outside
       const clickedOutsideUserMenus = Object.keys(userMenuRefs.current).every(
         key => !userMenuRefs.current[key]?.contains(event.target)
@@ -774,7 +761,6 @@ const UserManagement = () => {
     const handleEscape = (event) => {
       if (event.key === 'Escape') {
         setDropdownOpen(false);
-        setNotificationOpen(false);
         setSidebarOpen(false);
         setShowAddUserModal(false);
         setShowEditUserModal(false);
@@ -950,6 +936,17 @@ const UserManagement = () => {
       ]
     }
   ]);
+
+  useEffect(() => {
+    const userId = new URLSearchParams(location.search).get('user');
+    if (!userId || !users.length) return;
+    const requestedUser = users.find((user) => user.id === userId);
+    if (!requestedUser) return;
+    setSearchInput(requestedUser.name || requestedUser.email || '');
+    handleEditUser(requestedUser.id);
+    // Open a deep-linked user once the user list and role definitions are available.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search, users]);
 
   const activeUsers = users.filter(u => u.status === 'Active').length;
   const totalRoles = roles.length;

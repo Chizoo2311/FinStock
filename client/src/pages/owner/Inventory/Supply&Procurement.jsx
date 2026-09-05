@@ -88,6 +88,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [supplierSearchQuery, setSupplierSearchQuery] = useState('');
   const supplierDropdownRef = useRef(null);
   const handledCreatePORequestRef = useRef('');
+  const handledNotificationRouteRef = useRef('');
 
   // PO tab filter dropdowns
   const [poStatusFilter, setPoStatusFilter] = useState('All');
@@ -104,7 +105,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [selectedPO, setSelectedPO] = useState(null);
 
   // PO modal status dropdown
-  const [showPoStatusDropdown, setShowPoStatusDropdown] = useState(false);
+  const [_showPoStatusDropdown, setShowPoStatusDropdown] = useState(false);
   const poStatusDropdownRef = useRef(null);
 
   // Receiving tab
@@ -118,7 +119,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [showReceiveHourDropdown, setShowReceiveHourDropdown] = useState(false);
   const [showReceiveMinuteDropdown, setShowReceiveMinuteDropdown] = useState(false);
   const [showReceivePeriodDropdown, setShowReceivePeriodDropdown] = useState(false);
-  const [showReceiveStatusDropdown, setShowReceiveStatusDropdown] = useState(false);
+  const [_showReceiveStatusDropdown, setShowReceiveStatusDropdown] = useState(false);
   const receiveHourDropdownRef = useRef(null);
   const receiveMinuteDropdownRef = useRef(null);
   const receivePeriodDropdownRef = useRef(null);
@@ -405,6 +406,32 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setShowCreatePOModal(true);
     handledCreatePORequestRef.current = request.requestKey;
   }, [location.state, products]);
+
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    const purchaseOrderId = query.get('purchaseOrder');
+    const productId = query.get('createForProduct');
+    const routeKey = purchaseOrderId ? `po:${purchaseOrderId}` : productId ? `product:${productId}` : '';
+    if (!routeKey || handledNotificationRouteRef.current === routeKey) return;
+
+    if (purchaseOrderId) {
+      const purchaseOrder = purchaseOrders.find((item) => item._id === purchaseOrderId);
+      if (!purchaseOrder) return;
+      setActiveTab('purchase');
+      setSelectedPO(purchaseOrder);
+      setShowViewPOModal(true);
+      handledNotificationRouteRef.current = routeKey;
+      return;
+    }
+
+    const product = products.find((item) => item._id === productId);
+    if (!product) return;
+    setActiveTab('purchase');
+    setSelectedProducts([product]);
+    setProductQuantities({ [product._id]: 1 });
+    setShowCreatePOModal(true);
+    handledNotificationRouteRef.current = routeKey;
+  }, [location.search, products, purchaseOrders]);
 
   // Close all custom dropdowns on outside click
   useEffect(() => {
