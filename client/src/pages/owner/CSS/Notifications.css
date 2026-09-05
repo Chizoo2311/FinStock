@@ -23,7 +23,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 14px 24px;
+  padding: 14px 36px;
   border-bottom: 1px solid #dce8f4;
   background: #fff;
 }
@@ -111,7 +111,7 @@
 .notifications-workspace {
   display: grid;
   gap: 14px;
-  padding: 14px 22px 20px;
+  padding: 18px 36px 28px;
 }
 
 .notifications-filter-card,
@@ -126,7 +126,7 @@
 .notifications-filter-card {
   display: grid;
   gap: 13px;
-  padding: 11px 13px 13px;
+  padding: 16px;
 }
 
 .notifications-filter-top,
@@ -187,6 +187,13 @@
   color: #10213d;
 }
 
+.notification-tab:focus,
+.notification-tab:focus-visible,
+.notification-tab:active {
+  border-color: transparent !important;
+  outline: none !important;
+}
+
 .notification-tab.active {
   background: #fff !important;
   color: #071b39;
@@ -226,7 +233,7 @@
   align-items: center;
   gap: 10px;
   border: 1px solid #ccdced;
-  border-radius: 10px;
+  border-radius: 999px;
   background: #fff;
   color: #4a6893;
 }
@@ -275,7 +282,7 @@
   align-items: center;
   gap: 10px;
   border: 1px solid #ccdced !important;
-  border-radius: 12px !important;
+  border-radius: 999px !important;
   background: #fff !important;
   color: #0e2d5b;
   box-shadow: none !important;
