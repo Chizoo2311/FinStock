@@ -86,6 +86,13 @@ const getPresetRange = (preset = 'today', now = new Date(), timeZone = DEFAULT_T
       endKey: key
     };
   }
+  if (preset === 'last-7') {
+    return {
+      // Replacement eligibility is inclusive: Day 0 through Day 7.
+      startKey: addDaysToBusinessKey(todayKey, -7, timeZone),
+      endKey: todayKey
+    };
+  }
   if (preset === 'this-week') {
     const currentBounds = getBusinessDayBounds(now, timeZone);
     const weekday = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' }).format(now);

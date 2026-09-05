@@ -2,6 +2,7 @@ const CashAdjustment = require('../models/CashAdjustment');
 const CashBalance = require('../models/CashBalance');
 const CashOpeningBalance = require('../models/CashOpeningBalance');
 const CashReconciliation = require('../models/CashReconciliation');
+const ExchangeSettlement = require('../models/ExchangeSettlement');
 const Sale = require('../models/Sale');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
@@ -14,7 +15,7 @@ const {
 } = require('../utils/businessTime');
 const {
   calculateDrawerPosition,
-  isCompletedSale,
+  isCashSale,
   reconciliationStatus,
   roundCurrency
 } = require('../utils/cashAccounting');
@@ -39,14 +40,33 @@ const mapAdjustment = (adjustment) => ({
   amount: roundCurrency(adjustment?.amount || 0),
   remarks: adjustment?.notes || '',
   adjustedBy: adjustment?.adjustedBy || '',
+  referenceNo: adjustment?.referenceNo || '',
+  relatedModule: adjustment?.relatedModule || '',
+  linkedTransactionId: String(adjustment?.linkedTransaction || ''),
+  linkedTransactionCode: adjustment?.linkedTransactionCode || '',
   createdAt: adjustment?.createdAt || null
+});
+
+const mapSettlement = (settlement) => ({
+  id: String(settlement?._id || ''),
+  replacementId: String(settlement?.replacement || ''),
+  saleId: String(settlement?.sale || ''),
+  replacementCode: settlement?.replacementCode || `REP-${String(settlement?.replacement || '').slice(-8).toUpperCase()}`,
+  transactionCode: settlement?.transactionCode || `TXN-${String(settlement?.sale || '').slice(-8).toUpperCase()}`,
+  dateTime: settlement?.processedAt || settlement?.createdAt || null,
+  type: settlement?.activity || (settlement?.direction === 'refund' ? 'Exchange Refund' : 'Exchange Payment'),
+  typeKey: settlement?.direction === 'refund' ? 'remove' : 'add',
+  amount: roundCurrency(settlement?.amount || 0),
+  paymentMethod: settlement?.paymentMethod || 'Cash',
+  description: settlement?.description || '',
+  processedBy: settlement?.processedBy || ''
 });
 
 const buildSalesActivity = (sales, search = '') => {
   const searchValue = String(search || '').trim().toLowerCase();
 
   return sales
-    .filter((sale) => isCompletedSale(sale))
+    .filter((sale) => isCashSale(sale))
     .map((sale) => {
       const idText = String(sale?._id || '');
       const transactionNo = `TXN-${String(sale?.createdAt ? new Date(sale.createdAt).getFullYear() : new Date().getFullYear())}-${idText.slice(-4).toUpperCase() || '0000'}`;
@@ -60,6 +80,13 @@ const buildSalesActivity = (sales, search = '') => {
         amountTendered: roundCurrency(sale?.amountTendered || sale?.total || 0),
         changeGiven: roundCurrency(sale?.changeAmount || 0),
         netCashAdded: roundCurrency(sale?.total || 0),
+        itemCount: (sale?.items || []).reduce((sum, item) => sum + Number(item?.quantity || 0), 0),
+        items: (sale?.items || []).map((item) => ({
+          name: item?.name || 'Unnamed item',
+          quantity: Number(item?.quantity || 0),
+          total: roundCurrency(item?.total || 0)
+        })),
+        paymentMethod: sale?.paymentMethod || 'Cash',
         processedBy: sale?.processedBy || '',
         status: sale?.status || 'Completed'
       };
@@ -76,7 +103,53 @@ const buildSalesActivity = (sales, search = '') => {
     .sort((a, b) => new Date(b.dateTime || 0).getTime() - new Date(a.dateTime || 0).getTime());
 };
 
-const buildLedger = ({ sales, adjustments, openingEntries, search, activityType, timeZone }) => {
+const buildSalesAnalytics = (sales = [], timeZone = getBusinessTimeZone()) => {
+  const completed = sales.filter(isCashSale);
+  const totalCashSales = roundCurrency(completed.reduce((sum, sale) => sum + Number(sale?.total || 0), 0));
+  const walkIn = completed.filter((sale) => !String(sale?.customerName || '').trim());
+  const customer = completed.filter((sale) => String(sale?.customerName || '').trim());
+  const totalItems = completed.reduce((sum, sale) => (
+    sum + (sale?.items || []).reduce((lineSum, item) => lineSum + Number(item?.quantity || 0), 0)
+  ), 0);
+  const hourGroups = new Map();
+  const itemGroups = new Map();
+  completed.forEach((sale) => {
+    const date = new Date(sale?.createdAt || 0);
+    const hourText = Number.isNaN(date.getTime()) ? '00' : new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: '2-digit',
+      hour12: false
+    }).format(date);
+    const hour = Number(hourText) % 24;
+    hourGroups.set(hour, roundCurrency((hourGroups.get(hour) || 0) + Number(sale?.total || 0)));
+    (sale?.items || []).forEach((item) => {
+      const key = String(item?.name || 'Unnamed item').trim();
+      itemGroups.set(key, (itemGroups.get(key) || 0) + Number(item?.quantity || 0));
+    });
+  });
+  return {
+    totalCashSales,
+    transactionCount: completed.length,
+    averageTransaction: completed.length ? roundCurrency(totalCashSales / completed.length) : 0,
+    totalItems,
+    walkInSales: roundCurrency(walkIn.reduce((sum, sale) => sum + Number(sale?.total || 0), 0)),
+    walkInTransactions: walkIn.length,
+    customerSales: roundCurrency(customer.reduce((sum, sale) => sum + Number(sale?.total || 0), 0)),
+    customerTransactions: customer.length,
+    salesByHour: Array.from(hourGroups.entries()).sort((a, b) => a[0] - b[0]).map(([hour, amount]) => ({
+      hour,
+      label: `${hour % 12 || 12}${hour < 12 ? 'AM' : 'PM'}`,
+      amount
+    })),
+    topItems: Array.from(itemGroups.entries())
+      .map(([name, quantity]) => ({ name, quantity }))
+      .sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name))
+      .slice(0, 5),
+    paymentBreakdown: completed.length ? [{ method: 'Cash', amount: totalCashSales, percentage: 100 }] : []
+  };
+};
+
+const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, activityType, timeZone }) => {
   const rows = [];
   openingEntries.forEach((openingEntry) => {
     rows.push({
@@ -88,21 +161,27 @@ const buildLedger = ({ sales, adjustments, openingEntries, search, activityType,
       cashOut: 0,
       openingAmount: roundCurrency(openingEntry.amount || 0),
       businessDate: openingEntry.effectiveDate,
+      recordedBy: openingEntry.enteredBy || '',
+      sourceId: String(openingEntry._id || ''),
+      sourceType: 'opening',
       stableId: String(openingEntry._id || openingEntry.enteredAt || openingEntry.effectiveDate)
     });
   });
 
   sales
-    .filter((sale) => isCompletedSale(sale))
+    .filter((sale) => isCashSale(sale))
     .forEach((sale) => {
       rows.push({
         dateTime: sale.createdAt,
-        reference: `TXN-${String(sale._id || '').slice(-4).toUpperCase() || '0000'}`,
+        reference: `TXN-${new Date(sale.createdAt || Date.now()).getFullYear()}-${String(sale._id || '').slice(-4).toUpperCase() || '0000'}`,
         type: 'Cash Sale',
         description: String(sale.customerName || '').trim() || 'Walk-in Customer',
         cashIn: roundCurrency(sale.total || 0),
         cashOut: 0,
         businessDate: getBusinessDateKey(sale.createdAt, timeZone),
+        recordedBy: sale.processedBy || '',
+        sourceId: String(sale._id || ''),
+        sourceType: 'sale',
         stableId: String(sale._id || '')
       });
     });
@@ -111,14 +190,36 @@ const buildLedger = ({ sales, adjustments, openingEntries, search, activityType,
     rows.push({
       dateTime: adjustment.createdAt,
       reference: `ADJ-${String(adjustment._id || '').slice(-4).toUpperCase() || '0000'}`,
-      type: adjustment.type === 'remove' ? 'Cash Adjustment Out' : 'Cash Adjustment In',
-      description: adjustment.reason || 'Cash adjustment',
+      type: adjustment.type === 'remove' ? 'Manual Cash Out' : 'Manual Cash In',
+      description: `${adjustment.reason || 'Cash adjustment'}${adjustment.referenceNo ? ` · Ref ${adjustment.referenceNo}` : ''}${adjustment.linkedTransactionCode ? ` · ${adjustment.linkedTransactionCode}` : ''}`,
       cashIn: adjustment.type === 'remove' ? 0 : roundCurrency(adjustment.amount || 0),
       cashOut: adjustment.type === 'remove' ? roundCurrency(adjustment.amount || 0) : 0,
       businessDate: getBusinessDateKey(adjustment.createdAt, timeZone),
+      recordedBy: adjustment.adjustedBy || '',
+      sourceId: String(adjustment._id || ''),
+      sourceType: 'adjustment',
       stableId: String(adjustment._id || '')
     });
   });
+
+  settlements
+    .filter((settlement) => settlement.paymentMethod === 'Cash')
+    .forEach((settlement) => {
+      const isRefund = settlement.direction === 'refund';
+      rows.push({
+        dateTime: settlement.processedAt || settlement.createdAt,
+        reference: settlement.replacementCode || `REP-${String(settlement.replacement || '').slice(-8).toUpperCase() || '00000000'}`,
+        type: settlement.activity || (isRefund ? 'Exchange Refund' : 'Exchange Payment'),
+        description: `${settlement.description || (isRefund ? 'Cash returned for item exchange' : 'Additional payment for item exchange')}${settlement.transactionCode ? ` · Original ${settlement.transactionCode}` : ''}`,
+        cashIn: isRefund ? 0 : roundCurrency(settlement.amount || 0),
+        cashOut: isRefund ? roundCurrency(settlement.amount || 0) : 0,
+        businessDate: getBusinessDateKey(settlement.processedAt || settlement.createdAt, timeZone),
+        recordedBy: settlement.processedBy || '',
+        sourceId: String(settlement.replacement || ''),
+        sourceType: 'replacement',
+        stableId: String(settlement._id || '')
+      });
+    });
 
   const searchValue = String(search || '').trim().toLowerCase();
   const ordered = rows
@@ -150,19 +251,26 @@ const buildLedger = ({ sales, adjustments, openingEntries, search, activityType,
     if (type === 'out' && !row.cashOut) return false;
     if (type === 'opening' && row.type !== 'Opening Balance') return false;
     if (type === 'sales' && row.type !== 'Cash Sale') return false;
-    if (type === 'adjustments' && !row.type.startsWith('Cash Adjustment')) return false;
+    if (type === 'adjustments' && !row.type.startsWith('Manual Cash')) return false;
+    if (type === 'exchanges' && !row.type.startsWith('Exchange')) return false;
     if (!searchValue) return true;
-    return [row.reference, row.type, row.description].some((value) => String(value || '').toLowerCase().includes(searchValue));
+    return [row.reference, row.type, row.description, row.sourceId, row.recordedBy]
+      .some((value) => String(value || '').toLowerCase().includes(searchValue));
   });
 };
 
-const buildCashChart = ({ sales, adjustments, range, timeZone }) => {
+const buildCashChart = ({ sales, adjustments, settlements, range, timeZone }) => {
   const activity = [
-    ...sales.filter(isCompletedSale).map((sale) => ({ dateTime: sale.createdAt, cashIn: Number(sale.total || 0), cashOut: 0 })),
+    ...sales.filter(isCashSale).map((sale) => ({ dateTime: sale.createdAt, cashIn: Number(sale.total || 0), cashOut: 0 })),
     ...adjustments.map((adjustment) => ({
       dateTime: adjustment.createdAt,
       cashIn: adjustment.type === 'remove' ? 0 : Number(adjustment.amount || 0),
       cashOut: adjustment.type === 'remove' ? Number(adjustment.amount || 0) : 0
+    })),
+    ...settlements.filter((settlement) => settlement.paymentMethod === 'Cash').map((settlement) => ({
+      dateTime: settlement.processedAt || settlement.createdAt,
+      cashIn: settlement.direction === 'payment' ? Number(settlement.amount || 0) : 0,
+      cashOut: settlement.direction === 'refund' ? Number(settlement.amount || 0) : 0
     }))
   ];
   if (!activity.length) return { resolution: range.startKey === range.endKey ? 'hourly' : 'daily', points: [] };
@@ -195,16 +303,18 @@ const getBusinessDayPosition = async ({ userId, businessDate, timeZone, through 
   const bounds = getBusinessDayBoundsFromKey(businessDate, timeZone);
   if (!bounds) return null;
   const end = through && through < bounds.end ? through : bounds.end;
-  const [opening, sales, adjustments] = await Promise.all([
+  const [opening, sales, adjustments, settlements] = await Promise.all([
     CashOpeningBalance.findOne({ userId, effectiveDate: businessDate }).sort({ enteredAt: -1 }).lean(),
     Sale.find({ userId, createdAt: { $gte: bounds.start, $lt: end } }).lean(),
-    CashAdjustment.find({ userId, createdAt: { $gte: bounds.start, $lt: end } }).lean()
+    CashAdjustment.find({ userId, createdAt: { $gte: bounds.start, $lt: end } }).lean(),
+    ExchangeSettlement.find({ userId, processedAt: { $gte: bounds.start, $lt: end } }).lean()
   ]);
   return {
     opening,
     sales,
     adjustments,
-    position: calculateDrawerPosition({ openingAmount: opening?.amount || 0, sales, adjustments })
+    settlements,
+    position: calculateDrawerPosition({ openingAmount: opening?.amount || 0, sales, adjustments, settlements })
   };
 };
 
@@ -326,7 +436,7 @@ const getCashSummary = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid date range' });
     }
 
-    const [sales, adjustments, periodOpeningRecords, todayOpening, legacyBalance] = await Promise.all([
+    const [sales, adjustments, settlements, periodOpeningRecords, todayOpening, legacyBalance] = await Promise.all([
       Sale.find({
         userId: req.user.effectiveUserId,
         createdAt: { $gte: range.start, $lt: range.end }
@@ -336,6 +446,12 @@ const getCashSummary = async (req, res, next) => {
         createdAt: { $gte: range.start, $lt: range.end }
       })
         .sort({ createdAt: -1 })
+        .lean(),
+      ExchangeSettlement.find({
+        userId: req.user.effectiveUserId,
+        processedAt: { $gte: range.start, $lt: range.end }
+      })
+        .sort({ processedAt: -1 })
         .lean(),
       CashOpeningBalance.find({
         userId: req.user.effectiveUserId,
@@ -365,20 +481,38 @@ const getCashSummary = async (req, res, next) => {
       userId: req.user.effectiveUserId,
       createdAt: { $gte: todayBounds.start, $lt: now }
     }).lean();
-    const currentAdjustments = await CashAdjustment.find({
-      userId: req.user.effectiveUserId,
-      createdAt: { $gte: todayBounds.start, $lt: now }
-    }).lean();
+    const [currentAdjustments, currentSettlements] = await Promise.all([
+      CashAdjustment.find({
+        userId: req.user.effectiveUserId,
+        createdAt: { $gte: todayBounds.start, $lt: now }
+      }).lean(),
+      ExchangeSettlement.find({
+        userId: req.user.effectiveUserId,
+        processedAt: { $gte: todayBounds.start, $lt: now }
+      }).lean()
+    ]);
 
-    const periodPosition = calculateDrawerPosition({ sales, adjustments });
+    const periodPosition = calculateDrawerPosition({ sales, adjustments, settlements });
     const currentPosition = calculateDrawerPosition({
       openingAmount: currentOpening?.amount || 0,
       sales: currentSales,
-      adjustments: currentAdjustments
+      adjustments: currentAdjustments,
+      settlements: currentSettlements
     });
 
-    const salesActivity = buildSalesActivity(sales, req.query?.search);
     const searchValue = String(req.query?.search || '').trim().toLowerCase();
+    const cashierValue = String(req.query?.cashier || '').trim().toLowerCase();
+    const matchingSales = sales.filter((sale) => {
+      if (cashierValue && String(sale?.processedBy || '').trim().toLowerCase() !== cashierValue) return false;
+      if (!searchValue) return true;
+      const idText = String(sale?._id || '');
+      const transactionNo = `TXN-${String(sale?.createdAt ? new Date(sale.createdAt).getFullYear() : new Date().getFullYear())}-${idText.slice(-4).toUpperCase() || '0000'}`;
+      return [transactionNo, sale?.customerName, sale?.processedBy, sale?.status]
+        .some((value) => String(value || '').toLowerCase().includes(searchValue));
+    });
+    const salesActivity = buildSalesActivity(matchingSales);
+    const salesAnalytics = buildSalesAnalytics(matchingSales, timeZone);
+    const adjustedByValue = String(req.query?.adjustedBy || '').trim().toLowerCase();
     const adjustmentHistory = adjustments
       .map(mapAdjustment)
       .filter((row) => {
@@ -387,7 +521,12 @@ const getCashSummary = async (req, res, next) => {
         if (type === 'remove') return row.typeKey === 'remove';
         return true;
       })
-      .filter((row) => !searchValue || [row.id, row.type, row.reason, row.remarks, row.adjustedBy]
+      .filter((row) => !adjustedByValue || String(row.adjustedBy || '').trim().toLowerCase() === adjustedByValue)
+      .filter((row) => !searchValue || [row.id, row.type, row.reason, row.remarks, row.adjustedBy, row.referenceNo, row.relatedModule, row.linkedTransactionCode]
+        .some((value) => String(value || '').toLowerCase().includes(searchValue)));
+    const settlementHistory = settlements
+      .map(mapSettlement)
+      .filter((row) => !searchValue || [row.replacementId, row.saleId, row.replacementCode, row.transactionCode, row.type, row.description, row.processedBy]
         .some((value) => String(value || '').toLowerCase().includes(searchValue)));
     const seenOpeningDates = new Set();
     const periodOpenings = periodOpeningRecords
@@ -406,12 +545,13 @@ const getCashSummary = async (req, res, next) => {
     const ledger = buildLedger({
       sales,
       adjustments,
+      settlements,
       openingEntries: periodOpenings,
       search: req.query?.search,
       activityType: req.query?.activityType,
       timeZone
     });
-    const chart = buildCashChart({ sales, adjustments, range, timeZone });
+    const chart = buildCashChart({ sales, adjustments, settlements, range, timeZone });
 
     return res.json({
       success: true,
@@ -428,6 +568,8 @@ const getCashSummary = async (req, res, next) => {
           : null,
         hasOpeningCash: Boolean(currentOpening),
         cashSalesReceived: currentPosition.cashSales,
+        exchangeCashPayments: currentPosition.exchangePayments,
+        exchangeCashRefunds: currentPosition.exchangeRefunds,
         cashAdjustmentsIn: currentPosition.adjustmentsIn,
         cashAdjustmentsOut: currentPosition.adjustmentsOut,
         totalCashIn: currentPosition.totalCashIn,
@@ -440,7 +582,20 @@ const getCashSummary = async (req, res, next) => {
         endDate: range.endKey
       },
       periodSummary: periodPosition,
+      salesAnalytics,
+      adjustmentAnalytics: {
+        totalIn: roundCurrency(adjustmentHistory.filter((row) => row.typeKey === 'add').reduce((sum, row) => sum + row.amount, 0)),
+        totalOut: roundCurrency(adjustmentHistory.filter((row) => row.typeKey === 'remove').reduce((sum, row) => sum + row.amount, 0)),
+        net: roundCurrency(adjustmentHistory.reduce((sum, row) => sum + (row.typeKey === 'remove' ? -row.amount : row.amount), 0)),
+        count: adjustmentHistory.length,
+        lastAdjustment: adjustmentHistory[0] || null
+      },
+      filterOptions: {
+        cashiers: [...new Set(sales.map((sale) => String(sale?.processedBy || '').trim()).filter(Boolean))].sort(),
+        adjusters: [...new Set(adjustments.map((adjustment) => String(adjustment?.adjustedBy || '').trim()).filter(Boolean))].sort()
+      },
       salesActivity,
+      settlementHistory,
       adjustmentHistory,
       cashLedger: ledger,
       chart: chart.points,
@@ -476,10 +631,43 @@ const getCashAdjustments = async (req, res, next) => {
   }
 };
 
+// Optional transaction links provide context only. They never convert a manual
+// adjustment into a sale, refund, or exchange movement.
+const getLinkableTransactions = async (req, res, next) => {
+  try {
+    const limit = Math.min(50, Math.max(1, Number(req.query?.limit || 20)));
+    const search = String(req.query?.search || '').trim().toLowerCase();
+    const candidates = await Sale.find({ userId: req.user.effectiveUserId })
+      .sort({ createdAt: -1 })
+      .limit(search ? 100 : limit)
+      .select('_id createdAt customerName total status processedBy paymentMethod')
+      .lean();
+    const transactions = candidates.map((sale) => {
+      const id = String(sale?._id || '');
+      const year = sale?.createdAt ? new Date(sale.createdAt).getFullYear() : new Date().getFullYear();
+      return {
+        id,
+        transactionCode: `TXN-${year}-${id.slice(-4).toUpperCase() || '0000'}`,
+        dateTime: sale?.createdAt || null,
+        customer: String(sale?.customerName || '').trim() || 'Walk-in Customer',
+        total: roundCurrency(sale?.total || 0),
+        status: sale?.status || 'Completed',
+        processedBy: sale?.processedBy || '',
+        paymentMethod: sale?.paymentMethod || 'Cash'
+      };
+    }).filter((sale) => !search || [sale.transactionCode, sale.customer, sale.processedBy]
+      .some((value) => String(value || '').toLowerCase().includes(search)))
+      .slice(0, limit);
+    res.json({ success: true, transactions });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ===== CREATE CASH ADJUSTMENT =====
 const createCashAdjustment = async (req, res, next) => {
   try {
-    const { type, amount, reason, notes } = req.body || {};
+    const { type, amount, reason, notes, linkedTransactionId, referenceNo, relatedModule, clientRequestId } = req.body || {};
     const normalizedType = type === 'remove' ? 'remove' : 'add';
     const normalizedAmount = Number(amount);
 
@@ -497,12 +685,38 @@ const createCashAdjustment = async (req, res, next) => {
       return res.status(400).json({ message: 'Notes must be 500 characters or less' });
     }
 
+    const normalizedRequestId = String(clientRequestId || '').trim();
+    if (normalizedRequestId) {
+      const existing = await CashAdjustment.findOne({
+        userId: req.user.effectiveUserId,
+        clientRequestId: normalizedRequestId
+      }).lean();
+      if (existing) return res.json({ success: true, adjustment: existing, duplicate: true });
+    }
+
+    let linkedTransaction = null;
+    let linkedTransactionCode = '';
+    if (linkedTransactionId) {
+      linkedTransaction = await Sale.findOne({
+        _id: linkedTransactionId,
+        userId: req.user.effectiveUserId
+      }).select('_id createdAt').lean();
+      if (!linkedTransaction) return res.status(400).json({ message: 'Linked transaction was not found' });
+      const year = linkedTransaction.createdAt ? new Date(linkedTransaction.createdAt).getFullYear() : new Date().getFullYear();
+      linkedTransactionCode = `TXN-${year}-${String(linkedTransaction._id).slice(-4).toUpperCase() || '0000'}`;
+    }
+
     const created = await CashAdjustment.create({
       type: normalizedType,
       amount: normalizedAmount,
       reason: String(reason).trim(),
       notes: String(notes || '').trim(),
       adjustedBy: getActorLabel(req),
+      linkedTransaction: linkedTransaction?._id || null,
+      linkedTransactionCode,
+      referenceNo: String(referenceNo || '').trim(),
+      relatedModule: String(relatedModule || '').trim(),
+      ...(normalizedRequestId ? { clientRequestId: normalizedRequestId } : {}),
       userId: req.user.effectiveUserId
     });
 
@@ -523,6 +737,13 @@ const createCashAdjustment = async (req, res, next) => {
       adjustment: created
     });
   } catch (error) {
+    if (error?.code === 11000 && req.body?.clientRequestId) {
+      const existing = await CashAdjustment.findOne({
+        userId: req.user.effectiveUserId,
+        clientRequestId: String(req.body.clientRequestId).trim()
+      }).lean();
+      if (existing) return res.json({ success: true, adjustment: existing, duplicate: true });
+    }
     next(error);
   }
 };
@@ -608,6 +829,7 @@ module.exports = {
   updateCashBalance,
   getCashSummary,
   getCashAdjustments,
+  getLinkableTransactions,
   createCashAdjustment,
   getCashReconciliations,
   createCashReconciliation

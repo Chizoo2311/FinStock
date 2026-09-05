@@ -5,8 +5,10 @@ const { authenticateToken, requireAnyPermission } = require('../middleware/auth'
 const { validateBody, validateQuery, validateParams } = require('../middleware/validation');
 const { validateInternalServiceToken } = require('../middleware/internalServiceAuth');
 const salesController = require('../controllers/salesController');
+const replacementController = require('../controllers/replacementController');
 const router = express.Router();
 router.use(authenticateToken);
+router.use('/replacements', require('./replacements'));
 
 
 const objectIdParam = z.object({
@@ -97,6 +99,7 @@ const saleCreateSchema = z.object({
     },
     z.number().optional()
   ),
+  paymentMethod: z.enum(['Cash', 'GCash', 'Card', 'Bank Transfer', 'Other']).optional(),
   discountType: z.enum(['amount', 'percent']).optional(),
   discountValue: z.preprocess(
     (value) => {
@@ -187,14 +190,14 @@ router.post('/complete', requireAnyPermission(['pointOfSale', 'transactions']), 
 router.get('/', requireAnyPermission(['salesReports', 'transactions']), validateQuery(salesQuerySchema), salesController.getAllSales);
 router.get('/:id', requireAnyPermission(['salesReports', 'transactions']), validateParams(objectIdParam), salesController.getSale);
 router.post('/:id/email-receipt', requireAnyPermission(['transactions', 'pointOfSale']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleEmailReceiptSchema), salesController.emailSaleReceipt);
-// Return workflow: request -> approve -> complete
-router.post('/:id/return-request', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleReturnSchema), salesController.requestSaleReturn);
-router.post('/:id/return-assess', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleReturnSchema), salesController.assessSaleReturn);
-router.post('/:id/return-approve', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleReturnSchema), salesController.approveSaleReturn);
-router.post('/:id/return-reject', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleReturnSchema), salesController.rejectSaleReturn);
-router.post('/:id/return-cancel', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleReturnSchema), salesController.cancelSaleReturn);
-router.post('/:id/return-complete', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleReturnSchema), salesController.processSaleReturn);
-// Legacy single-step return endpoint (maps to complete)
-router.post('/:id/return', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, validateParams(objectIdParam), validateBody(saleReturnSchema), salesController.processSaleReturn);
+// Stale clients are explicitly directed to the line-level replacement resource.
+// Keeping these guards avoids two writable replacement systems.
+router.post('/:id/return-request', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, replacementController.retired);
+router.post('/:id/return-assess', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, replacementController.retired);
+router.post('/:id/return-approve', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, replacementController.retired);
+router.post('/:id/return-reject', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, replacementController.retired);
+router.post('/:id/return-cancel', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, replacementController.retired);
+router.post('/:id/return-complete', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, replacementController.retired);
+router.post('/:id/return', requireAnyPermission(['returnsRefunds']), transactionWriteLimiter, replacementController.retired);
 
 module.exports = router;

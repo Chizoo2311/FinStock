@@ -208,6 +208,16 @@ export const stockAPI = {
 };
 
 // Sales API
+export const replacementAPI = {
+  findTransactions: async params => (await api.get('/sales/replacements/transactions', { params })).data,
+  transactionItems: async id => (await api.get(`/sales/replacements/transactions/${id}`)).data,
+  products: async search => (await api.get('/sales/replacements/products', { params: { search } })).data.products,
+  list: async params => (await api.get('/sales/replacements', { params })).data,
+  get: async id => (await api.get(`/sales/replacements/${id}`)).data.replacement,
+  preview: async payload => (await api.post('/sales/replacements/preview', payload)).data.replacement,
+  create: async payload => (await api.post('/sales/replacements', payload)).data.replacement,
+  action: async (id, action, payload = {}) => (await api.post(`/sales/replacements/${id}/${action}`, payload)).data.replacement
+};
 export const salesAPI = {
   getAll: async (params) => {
     const response = await api.get('/sales', { params });
@@ -225,37 +235,9 @@ export const salesAPI = {
     const response = await api.post('/sales/complete', salePayload);
     return response.data.sale;
   },
-    emailReceipt: async (saleId, payload = {}) => {
-      const response = await api.post(`/sales/${saleId}/email-receipt`, payload);
-      return response.data;
-    },
-    returnSale: async (saleId, payload) => {
-      const response = await api.post(`/sales/${saleId}/return`, payload);
-      return response.data.sale;
-  },
-  requestReturn: async (saleId, payload) => {
-    const response = await api.post(`/sales/${saleId}/return-request`, payload);
-    return response.data.sale;
-  },
-  assessReturn: async (saleId, payload) => {
-    const response = await api.post(`/sales/${saleId}/return-assess`, payload);
-    return response.data.sale;
-  },
-  approveReturn: async (saleId, payload = {}) => {
-    const response = await api.post(`/sales/${saleId}/return-approve`, payload);
-    return response.data.sale;
-  },
-  rejectReturn: async (saleId, payload = {}) => {
-    const response = await api.post(`/sales/${saleId}/return-reject`, payload);
-    return response.data.sale;
-  },
-  cancelReturn: async (saleId, payload = {}) => {
-    const response = await api.post(`/sales/${saleId}/return-cancel`, payload);
-    return response.data.sale;
-  },
-  completeReturn: async (saleId, payload) => {
-    const response = await api.post(`/sales/${saleId}/return-complete`, payload);
-    return response.data.sale;
+  emailReceipt: async (saleId, payload = {}) => {
+    const response = await api.post(`/sales/${saleId}/email-receipt`, payload);
+    return response.data;
   }
 };
 
@@ -299,6 +281,10 @@ export const cashAPI = {
   createAdjustment: async (payload) => {
     const response = await api.post('/cash/adjustments', payload);
     return response.data.adjustment;
+  },
+  getLinkableTransactions: async (params) => {
+    const response = await api.get('/cash/transactions', { params });
+    return response.data.transactions || [];
   },
   getReconciliations: async (params) => {
     const response = await api.get('/cash/reconciliations', { params });

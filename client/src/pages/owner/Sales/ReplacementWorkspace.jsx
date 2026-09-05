@@ -1,0 +1,617 @@
+import { createElement, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Calculator,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
+  ClipboardCheck,
+  FileCheck2,
+  Info,
+  Minus,
+  Package,
+  Paperclip,
+  Plus,
+  ReceiptText,
+  RefreshCcw,
+  Search,
+  Send,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
+  Upload,
+  UserRound,
+  X
+} from 'lucide-react';
+import { replacementAPI } from '../../../services/api';
+import { notify } from '../../../services/notify';
+import '../CSS/ReplacementWorkspace.css';
+
+const STEPS = [
+  ['Original Transaction', 'Find and select'],
+  ['Affected Items', 'Select products'],
+  ['Replacement Details', 'Reason and resolution'],
+  ['Verification', 'Proof of purchase'],
+  ['Review & Submit', 'Confirm and create']
+];
+const REASONS = [
+  'Defective Item',
+  'Damaged Item',
+  'Broken Item',
+  'Incorrect Item Issued',
+  'Incorrect Variant / Specification',
+  'Quantity Shortage',
+  'Visible Damage Upon Delivery',
+  'Concealed / Later-Discovered Damage',
+  'Other'
+];
+const RETURN_HANDLING = [
+  'Return to Sellable Stock',
+  'Defective — Do Not Return to Sellable Stock',
+  'Damaged — Do Not Return to Sellable Stock',
+  'Broken — Do Not Return to Sellable Stock',
+  'For Supplier Return',
+  'Other'
+];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const QUICK_FILTERS = [
+  ['', 'All dates'],
+  ['today', 'Today'],
+  ['yesterday', 'Yesterday'],
+  ['last-7', 'Last 7 Days'],
+  ['this-month', 'This Month'],
+  ['last-month', 'Last Month']
+];
+const RESOLUTION_LABELS = {
+  same: 'Replace with Same Product',
+  exchange: 'Exchange for Different Product',
+  shortage: 'Fulfill Missing Quantity'
+};
+
+const businessDate = (value = new Date()) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(value);
+const shiftedBusinessDate = (days) => businessDate(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+const quickFilterFields = (quick) => {
+  const today = businessDate();
+  const [year, month] = today.split('-');
+  if (quick === 'today') return { startDate: today, endDate: today, month, year };
+  if (quick === 'yesterday') {
+    const yesterday = shiftedBusinessDate(-1);
+    return { startDate: yesterday, endDate: yesterday, month: yesterday.slice(5, 7), year: yesterday.slice(0, 4) };
+  }
+  if (quick === 'last-7') return { startDate: shiftedBusinessDate(-7), endDate: today, month, year };
+  if (quick === 'this-month') return { startDate: `${year}-${month}-01`, endDate: today, month, year };
+  if (quick === 'last-month') {
+    const firstThisMonth = new Date(`${year}-${month}-01T12:00:00+08:00`);
+    const lastPreviousMonth = new Date(firstThisMonth.getTime() - 24 * 60 * 60 * 1000);
+    const lastKey = businessDate(lastPreviousMonth);
+    return { startDate: `${lastKey.slice(0, 7)}-01`, endDate: lastKey, month: lastKey.slice(5, 7), year: lastKey.slice(0, 4) };
+  }
+  return { startDate: '', endDate: '', month: '', year: '' };
+};
+const DEFAULT_FILTERS = { search: '', ...quickFilterFields('last-7'), quick: 'last-7', sort: 'newest', page: 1 };
+const currency = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const dateLabel = (value, fallback = 'Not available') => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+    : fallback;
+};
+const dateTimeLabel = (value) => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : 'Not recorded';
+};
+const fileSizeLabel = (bytes = 0) => bytes >= 1024 * 1024
+  ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+const productName = (item) => item?.name || item?.productName || 'Unknown Product';
+const itemCount = (sale) => Array.isArray(sale?.items) ? sale.items.length : 0;
+const isEligible = (sale) => Boolean(sale?.policy?.eligible);
+
+const ProductThumb = ({ item, exchange = false }) => {
+  const source = exchange ? item?.exchangeImage : item?.image;
+  if (source) return <img className="ir-product-thumb" src={source} alt="" />;
+  return <span className="ir-product-thumb ir-product-placeholder"><Package size={20} /></span>;
+};
+
+const StatusBadge = ({ status }) => (
+  <span className={`ir-status-badge ${String(status || '').toLowerCase().replaceAll(' ', '-')}`}>{status}</span>
+);
+
+const PolicyPanel = ({ policy, compact = false }) => (
+  <section className={`ir-policy-panel ${policy?.eligible ? 'eligible' : 'blocked'} ${compact ? 'compact' : ''}`}>
+    <div className="ir-policy-heading">
+      <span>{policy?.eligible ? <Check size={20} /> : <AlertCircle size={20} />}</span>
+      <div><strong>{policy?.status || 'Eligibility will be checked'}</strong><p>{policy?.eligible ? 'This transaction is within the 7-day replacement period.' : 'This transaction cannot proceed through the normal replacement workflow.'}</p></div>
+    </div>
+    <div className="ir-policy-facts">
+      <div><span>Replacement Period</span><strong>{policy?.replacementWindowDays || 7} calendar days</strong></div>
+      <div><span>Based On</span><strong>{policy?.basedOn || 'Delivery Date'}</strong>{policy?.replacementStartDate && <small>{dateLabel(policy.replacementStartDate)}</small>}</div>
+      <div><span>Days Elapsed</span><strong>{policy?.daysElapsed == null ? 'Not available' : `${policy.daysElapsed} day${policy.daysElapsed === 1 ? '' : 's'}`}</strong></div>
+    </div>
+  </section>
+);
+
+const FinancialSummary = ({ items = [], difference = 0, compact = false, title = '' }) => {
+  const original = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
+  const exchange = items.reduce((sum, item) => sum + (item.resolution === 'exchange' ? Number(item.exchangePrice || 0) * Number(item.exchangeQuantity || item.quantity || 0) : 0), 0);
+  const label = difference > 0 ? 'Customer Pays' : difference < 0 ? 'Amount Due to Customer' : 'No Price Difference';
+  return <section className={`ir-financial-card ${compact ? 'compact' : ''}`}>
+    <h3><Calculator size={18} />{title || `Financial ${compact ? 'Impact' : 'Summary'}`}</h3>
+    <div className="ir-money-row"><span>Total Original Value</span><strong>{currency(original)}</strong></div>
+    <div className="ir-money-row"><span>Total Exchange Value</span><strong>{currency(exchange)}</strong></div>
+    <div className={`ir-money-result ${difference > 0 ? 'pay' : difference < 0 ? 'refund' : 'equal'}`}><span><i />{label}</span><strong>{difference ? `${difference < 0 ? '-' : ''}${currency(Math.abs(difference))}` : '—'}</strong></div>
+    {difference !== 0 && <div className="ir-auto-note"><Info size={17} /><span>This amount will be processed automatically during completion and reflected in Payments &amp; Cash.</span></div>}
+  </section>;
+};
+
+const SelectedTransaction = ({ sale, items, onChange, selectedLines, difference, step = 1 }) => {
+  if (!sale) return <aside className="ir-side-panel ir-empty-side"><ShoppingBag size={28} /><strong>No transaction selected</strong><p>Select an eligible transaction to review its details here.</p></aside>;
+  const lines = items || sale.items || [];
+  return <aside className="ir-side-panel">
+    <div className="ir-side-heading"><h3>Selected Transaction</h3>{onChange && <button type="button" onClick={onChange}>Change</button>}</div>
+    <div className="ir-transaction-code-row"><strong>{sale.transactionNumber}</strong><StatusBadge status={isEligible(sale) ? 'Eligible' : 'Outside Period'} /></div>
+    <dl className="ir-summary-list">
+      <div><dt>Transaction Date</dt><dd>{dateLabel(sale.createdAt)}</dd></div>
+      <div><dt>Delivery Date</dt><dd>{dateLabel(sale.deliveryDate, '—')}</dd></div>
+      <div><dt>Customer</dt><dd>{sale.customerLabel || sale.customerName || 'Walk-in Customer'}</dd></div>
+      <div><dt>Total Amount</dt><dd>{currency(sale.total)}</dd></div>
+      <div><dt>Total Items</dt><dd>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</dd></div>
+      <div><dt>Payment Method</dt><dd>{sale.paymentMethod || 'Cash'}</dd></div>
+      <div><dt>Cashier</dt><dd>{sale.processedBy || 'Not recorded'}</dd></div>
+    </dl>
+    <div className="ir-side-divider" />
+    <div className="ir-side-subheading">{selectedLines ? `${step === 4 ? 'Replacement' : 'Selected'} Items (${selectedLines.length})` : `${step === 2 ? 'Transaction' : 'Purchased'} Items (${lines.length})`}</div>
+    <div className="ir-side-items">
+      {(selectedLines || lines).map((item, index) => <div className={`ir-side-item ${selectedLines ? 'selected-line' : ''}`} key={`${item.originalLineIndex ?? index}-${item.sku}`}>
+        <ProductThumb item={item} />
+        <div className="ir-side-item-copy"><strong>{productName(item)}</strong><span>{currency(item.price)}</span>{step === 4 && selectedLines && <><small>{item.reason}</small><small>{RESOLUTION_LABELS[item.resolution]}</small>{item.priceDifference !== 0 && <em className={item.priceDifference < 0 ? 'refund' : 'pay'}>{item.priceDifference < 0 ? 'Amount due to customer' : 'Customer pays'}: {currency(Math.abs(item.priceDifference))}</em>}</>}</div>
+        <span className="ir-side-qty">Qty: {item.quantity || item.quantityPurchased || 1}</span>
+      </div>)}
+    </div>
+    {!selectedLines && <div className="ir-side-info"><Info size={18} /><span>{step === 2 ? 'You can only select items from this transaction. Other products cannot be added here.' : 'Only items from this transaction can be selected for replacement.'}</span></div>}
+    {selectedLines && <FinancialSummary items={selectedLines} difference={difference} compact title={step === 3 ? 'Replacement Summary' : 'Financial Impact'} />}
+  </aside>;
+};
+
+const Stepper = ({ step }) => <div className="ir-stepper">{STEPS.map(([title, subtitle], index) => {
+  const number = index + 1;
+  const done = number < step;
+  const active = number === step;
+  return <div className={`ir-step ${done ? 'done' : ''} ${active ? 'active' : ''}`} key={title}>
+    <div className="ir-step-track"><span>{done ? <Check size={17} /> : number}</span>{index < STEPS.length - 1 && <i />}</div>
+    <strong>{title}</strong><small>{subtitle}</small>
+  </div>;
+})}</div>;
+
+const SectionHeading = ({ icon, title, subtitle, trailing }) => <div className="ir-section-heading"><span>{createElement(icon, { size: 20 })}</span><div><h2>{title}</h2><p>{subtitle}</p></div>{trailing}</div>;
+
+export const ReplacementWorkflow = ({ onClose, onCreated }) => {
+  const [step, setStep] = useState(1);
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [transactions, setTransactions] = useState([]);
+  const [transactionTotal, setTransactionTotal] = useState(0);
+  const [loadingTransactions, setLoadingTransactions] = useState(false);
+  const [selectedSale, setSelectedSale] = useState(null);
+  const [saleItems, setSaleItems] = useState([]);
+  const [selectedQuantities, setSelectedQuantities] = useState({});
+  const [details, setDetails] = useState({});
+  const [catalog, setCatalog] = useState([]);
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [issueReportedDate] = useState(businessDate());
+  const [verificationMethod, setVerificationMethod] = useState('Original Receipt Presented');
+  const [proofAttachment, setProofAttachment] = useState(null);
+  const [customerNotes, setCustomerNotes] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const selectedItems = useMemo(() => saleItems.filter((item) => Number(selectedQuantities[item.originalLineIndex] || 0) > 0).map((item) => ({
+    ...item,
+    quantity: Number(selectedQuantities[item.originalLineIndex])
+  })), [saleItems, selectedQuantities]);
+  const detailedItems = useMemo(() => selectedItems.map((item) => {
+    const detail = details[item.originalLineIndex] || {};
+    const exchange = catalog.find((product) => product._id === detail.exchangeProduct);
+    return {
+      ...item,
+      ...detail,
+      exchangeName: exchange?.name,
+      exchangeSku: exchange?.sku,
+      exchangePrice: Number(exchange?.price || 0),
+      exchangeStock: Number(exchange?.stock || 0),
+      exchangeImage: exchange?.productImages?.[0] || '',
+      exchangeQuantity: item.quantity,
+      priceDifference: detail.resolution === 'exchange' && exchange
+        ? Number(exchange.price || 0) * item.quantity - Number(item.price || 0) * item.quantity
+        : 0
+    };
+  }), [catalog, details, selectedItems]);
+  const difference = detailedItems.reduce((sum, item) => sum + Number(item.priceDifference || 0), 0);
+
+  const searchTransactions = async (next = filters) => {
+    try {
+      setLoadingTransactions(true);
+      const query = { ...next };
+      if (query.quick) {
+        delete query.startDate;
+        delete query.endDate;
+        delete query.month;
+        delete query.year;
+      }
+      const params = Object.fromEntries(Object.entries({ ...query, reportedDate: issueReportedDate, limit: 5 }).filter(([, value]) => value !== '' && value != null));
+      const response = await replacementAPI.findTransactions(params);
+      const rows = response.sales || [];
+      setTransactions(rows);
+      setTransactionTotal(Number(response.total || 0));
+      setSelectedSale((current) => rows.find((sale) => String(sale._id) === String(current?._id)) || rows.find(isEligible) || null);
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Unable to load transactions.');
+    } finally {
+      setLoadingTransactions(false);
+    }
+  };
+
+  useEffect(() => { searchTransactions(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    if (proofAttachment?.previewUrl) URL.revokeObjectURL(proofAttachment.previewUrl);
+  }, [proofAttachment]);
+  useEffect(() => {
+    if (step !== 3 || !catalogSearch.trim()) return undefined;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const matches = (await replacementAPI.products(catalogSearch.trim())) || [];
+        if (!active) return;
+        setCatalog((current) => {
+          const merged = new Map([...current, ...matches].map((product) => [String(product._id), product]));
+          return Array.from(merged.values());
+        });
+      } catch {
+        // The existing catalog remains usable if a background search fails.
+      }
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [catalogSearch, step]);
+
+  const updateFilters = (updates) => setFilters((current) => ({ ...current, ...updates }));
+  const chooseQuick = (quick) => updateFilters({ quick, ...quickFilterFields(quick), page: 1 });
+  const clearFilters = () => {
+    const next = { search: '', startDate: '', endDate: '', month: '', year: '', quick: '', sort: 'newest', page: 1 };
+    setFilters(next);
+    searchTransactions(next);
+  };
+  const changePage = (page) => {
+    const next = { ...filters, page };
+    setFilters(next);
+    searchTransactions(next);
+  };
+
+  const selectTransaction = (sale) => {
+    if (!isEligible(sale)) return;
+    if (String(selectedSale?._id || '') !== String(sale._id)) {
+      setSaleItems([]);
+      setSelectedQuantities({});
+      setDetails({});
+      setPreview(null);
+      setCatalogSearch('');
+      setCustomerNotes('');
+      setVerificationMethod('Original Receipt Presented');
+      setProofAttachment(null);
+    }
+    setSelectedSale(sale);
+  };
+
+  const enterAffectedItems = async () => {
+    if (!selectedSale || !isEligible(selectedSale)) return;
+    try {
+      setBusy(true);
+      const response = await replacementAPI.transactionItems(selectedSale._id);
+      setSelectedSale({ ...response.sale, policy: selectedSale.policy });
+      setSaleItems(response.items || []);
+      setSelectedQuantities({});
+      setStep(2);
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Unable to load transaction items.');
+    } finally { setBusy(false); }
+  };
+
+  const toggleItem = (item) => {
+    if (!item.remainingReplaceableQuantity) return;
+    setSelectedQuantities((current) => ({ ...current, [item.originalLineIndex]: current[item.originalLineIndex] ? 0 : 1 }));
+  };
+  const setQuantity = (item, value) => {
+    const parsed = value === '' ? '' : Math.max(0, Math.min(item.remainingReplaceableQuantity, Number.parseInt(value, 10) || 0));
+    setSelectedQuantities((current) => ({ ...current, [item.originalLineIndex]: parsed }));
+  };
+
+  const enterDetails = async () => {
+    if (!selectedItems.length) return notify.warning('Select at least one affected item.');
+    const initial = { ...details };
+    selectedItems.forEach((item) => {
+      initial[item.originalLineIndex] ||= { reason: '', resolution: 'same', remarks: '', exchangeProduct: '' };
+    });
+    setDetails(initial);
+    try {
+      setBusy(true);
+      if (!catalog.length) setCatalog((await replacementAPI.products('')) || []);
+      setStep(3);
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Unable to load the product catalog.');
+    } finally { setBusy(false); }
+  };
+
+  const updateDetail = (index, updates) => setDetails((current) => ({ ...current, [index]: { ...current[index], ...updates } }));
+  const selectProofFile = (file) => {
+    if (!file) return;
+    const allowed = ['image/png', 'image/jpeg', 'application/pdf'];
+    if (!allowed.includes(file.type)) return notify.warning('Upload a PNG, JPG, or PDF receipt.');
+    if (file.size > 5 * 1024 * 1024) return notify.warning('Receipt files must be 5 MB or smaller.');
+    setProofAttachment({
+      name: file.name,
+      size: file.size,
+      type: file.type,
+      isImage: file.type.startsWith('image/'),
+      previewUrl: URL.createObjectURL(file)
+    });
+  };
+  const validateDetails = () => {
+    for (const item of selectedItems) {
+      const detail = details[item.originalLineIndex] || {};
+      if (!detail.reason) return `Choose a replacement reason for ${productName(item)}.`;
+      if (!detail.resolution) return `Choose a requested resolution for ${productName(item)}.`;
+      if (detail.reason === 'Other' && !detail.remarks?.trim()) return `Add issue remarks for ${productName(item)}.`;
+      if (detail.resolution === 'exchange' && !detail.exchangeProduct) return `Choose an exchange product for ${productName(item)}.`;
+    }
+    return '';
+  };
+  const payload = () => ({
+    saleId: selectedSale._id,
+    issueReportedDate,
+    verificationMethod,
+    customerNotes: customerNotes.trim(),
+    items: selectedItems.map((item) => {
+      const detail = details[item.originalLineIndex];
+      return {
+        originalLineIndex: item.originalLineIndex,
+        quantity: item.quantity,
+        reason: detail.reason,
+        remarks: detail.remarks?.trim() || '',
+        resolution: detail.resolution,
+        ...(detail.resolution === 'exchange' ? { exchangeProduct: detail.exchangeProduct, exchangeQuantity: item.quantity } : {})
+      };
+    })
+  });
+
+  const enterVerification = async () => {
+    const message = validateDetails();
+    if (message) return notify.warning(message);
+    try {
+      setBusy(true);
+      const quote = await replacementAPI.preview(payload());
+      setPreview(quote);
+      setStep(4);
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'These replacement details do not satisfy the current policy.');
+    } finally { setBusy(false); }
+  };
+
+  const enterReview = async () => {
+    if (!verificationMethod) return notify.warning('Choose a purchase verification method.');
+    try {
+      setBusy(true);
+      const quote = await replacementAPI.preview(payload());
+      setPreview(quote);
+      setStep(5);
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Unable to verify the replacement request.');
+    } finally { setBusy(false); }
+  };
+
+  const submit = async () => {
+    try {
+      setBusy(true);
+      const created = await replacementAPI.create(payload());
+      notify.success(`${created.code} was submitted and is pending approval.`);
+      onCreated(created);
+    } catch (error) {
+      notify.error(error.response?.data?.message || 'Unable to submit the replacement request.');
+    } finally { setBusy(false); }
+  };
+
+  const goBack = () => setStep((current) => Math.max(1, current - 1));
+  const goNext = () => {
+    if (step === 1) return enterAffectedItems();
+    if (step === 2) return enterDetails();
+    if (step === 3) return enterVerification();
+    if (step === 4) return enterReview();
+    return submit();
+  };
+
+  const workingItems = preview?.items || detailedItems;
+  const workingPolicy = preview?.policy || selectedSale?.policy;
+  const totalPages = Math.max(1, Math.ceil(transactionTotal / 5));
+
+  return <div className="ir-workflow-backdrop" onMouseDown={onClose}>
+    <section className="ir-workflow-modal" role="dialog" aria-modal="true" aria-labelledby="ir-workflow-title" onMouseDown={(event) => event.stopPropagation()}>
+      <header className="ir-workflow-header">
+        <div><h1 id="ir-workflow-title">New Item Replacement Request</h1><p>{step === 5 ? 'Review all details before submitting the request.' : 'Create a replacement request for items purchased from an existing transaction.'}</p></div>
+        <button className="ir-icon-button" type="button" onClick={onClose} aria-label="Close"><X size={23} /></button>
+      </header>
+      <Stepper step={step} />
+
+      <div className={`ir-workflow-body step-${step}`}>
+        <main className="ir-work-area">
+          {step === 1 && <>
+            <section className="ir-work-card">
+              <SectionHeading icon={Search} title="1. Find Original Transaction" subtitle={<>Search for the transaction where the item(s) were purchased.<br />Only transactions within 7 days are eligible.</>} trailing={<div className="ir-policy-chip"><Info size={17} /><div><span>Replacement period: 7 calendar days</span><u>Learn more</u></div></div>} />
+              <form className="ir-transaction-filters" onSubmit={(event) => { event.preventDefault(); const next = { ...filters, page: 1 }; setFilters(next); searchTransactions(next); }}>
+                <label className="ir-field wide"><span>Search</span><div className="ir-input-icon"><Search size={17} /><input value={filters.search} onChange={(event) => updateFilters({ search: event.target.value })} placeholder="Transaction ID or customer name..." /></div></label>
+                <label className="ir-field"><span>Date From</span><input type="date" value={filters.startDate} onChange={(event) => updateFilters({ startDate: event.target.value, quick: '', month: '', year: '', page: 1 })} /></label>
+                <label className="ir-field"><span>Date To</span><input type="date" min={filters.startDate || undefined} value={filters.endDate} onChange={(event) => updateFilters({ endDate: event.target.value, quick: '', month: '', year: '', page: 1 })} /></label>
+                <label className="ir-field"><span>Quick Filters</span><select value={filters.quick} onChange={(event) => chooseQuick(event.target.value)}>{QUICK_FILTERS.map(([value, label]) => <option value={value} key={label}>{label}</option>)}</select></label>
+                <label className="ir-field ir-filter-month"><span>Month</span><select value={filters.month} onChange={(event) => updateFilters({ month: event.target.value, quick: '', startDate: '', endDate: '', page: 1 })}><option value="">All months</option>{MONTHS.map((month, index) => <option value={String(index + 1).padStart(2, '0')} key={month}>{month}</option>)}</select></label>
+                <label className="ir-field ir-filter-year"><span>Year</span><select value={filters.year} onChange={(event) => updateFilters({ year: event.target.value, quick: '', startDate: '', endDate: '', page: 1 })}><option value="">All years</option>{Array.from({ length: 8 }, (_, index) => new Date().getFullYear() - index).map((year) => <option value={String(year)} key={year}>{year}</option>)}</select></label>
+                <div className="ir-filter-actions"><button type="button" className="ir-secondary-button" onClick={clearFilters}>Clear Filters</button><button className="ir-primary-button" type="submit"><Search size={17} />Search</button></div>
+              </form>
+            </section>
+            <section className="ir-work-card ir-results-card">
+              <div className="ir-card-title"><div><h3>Select a Transaction</h3><p>{filters.startDate || filters.endDate ? <>Showing transactions from {dateLabel(`${filters.startDate || filters.endDate}T00:00:00`)} to {dateLabel(`${filters.endDate || filters.startDate}T00:00:00`)} ({filters.quick === 'last-7' ? '7-day period' : 'selected period'})</> : 'Showing all completed transactions.'}</p></div></div>
+              <div className="ir-table-scroll"><table className="ir-data-table"><thead><tr><th aria-label="Select" /><th>Date</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Delivery Date</th><th>Status</th></tr></thead><tbody>
+                {loadingTransactions ? <tr><td colSpan="8" className="ir-table-empty">Loading transactions...</td></tr> : transactions.length ? transactions.map((sale) => <tr key={sale._id} className={`${selectedSale?._id === sale._id ? 'selected' : ''} ${!isEligible(sale) ? 'disabled' : ''}`} onClick={() => selectTransaction(sale)}>
+                  <td><input type="radio" checked={selectedSale?._id === sale._id} disabled={!isEligible(sale)} onChange={() => selectTransaction(sale)} aria-label={`Select ${sale.transactionNumber}`} /></td><td>{dateLabel(sale.createdAt)}</td><td><strong>{sale.transactionNumber}</strong></td><td>{sale.customerLabel}</td><td>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</td><td>{currency(sale.total)}</td><td>{dateLabel(sale.deliveryDate, '—')}</td><td><StatusBadge status={isEligible(sale) ? 'Eligible' : 'Outside Period'} /></td>
+                </tr>) : <tr><td colSpan="8" className="ir-table-empty">No transactions match these filters.</td></tr>}
+              </tbody></table></div>
+              <div className="ir-pagination"><span>Showing {transactions.length ? (filters.page - 1) * 5 + 1 : 0} to {Math.min(filters.page * 5, transactionTotal)} of {transactionTotal} transactions</span><div><button type="button" disabled={filters.page <= 1} onClick={() => changePage(filters.page - 1)}><ChevronLeft size={16} /></button>{Array.from({ length: Math.min(totalPages, 3) }, (_, index) => index + 1).map((pageNumber) => <button type="button" className={filters.page === pageNumber ? 'active' : ''} onClick={() => changePage(pageNumber)} key={pageNumber}>{pageNumber}</button>)}<button type="button" disabled={filters.page >= totalPages} onClick={() => changePage(filters.page + 1)}><ChevronRight size={16} /></button></div></div>
+              <div className="ir-warning-note"><AlertCircle size={20} /><div><strong>Outside 7-Day Replacement Period</strong><span>Transactions older than 7 days are shown for reference only and cannot be selected for a new replacement request.</span></div></div>
+            </section>
+          </>}
+
+          {step === 2 && <>
+            <section className="ir-work-card"><SectionHeading icon={ShoppingBag} title="2. Select Affected Items" subtitle="Choose the item(s) from this transaction that need to be replaced. You can select one or more items." /></section>
+            <div className="ir-info-note"><Info size={19} /><span>Only items from the selected transaction are shown. Maximum quantity is based on the purchased quantity minus any previously replaced or currently reserved quantity.</span></div>
+            <section className="ir-work-card ir-items-table-card"><div className="ir-table-scroll"><table className="ir-data-table ir-items-table"><thead><tr><th /><th>Product</th><th>Price (₱)</th><th>Purchased Qty</th><th>Previously Replaced</th><th>Available Qty</th><th>Replacement Qty</th></tr></thead><tbody>{saleItems.map((item) => {
+              const quantity = selectedQuantities[item.originalLineIndex] || 0;
+              return <tr key={item.originalLineIndex} className={quantity ? 'selected' : ''}><td><input type="checkbox" checked={Boolean(quantity)} disabled={!item.remainingReplaceableQuantity} onChange={() => toggleItem(item)} /></td><td><div className="ir-table-product"><ProductThumb item={item} /><div><strong>{productName(item)}</strong><span>SKU: {item.sku || '—'}</span></div></div></td><td>{Number(item.price || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td><td>{item.quantityPurchased}</td><td>{item.quantityPreviouslyReplaced}</td><td><strong>{item.remainingReplaceableQuantity}</strong></td><td><div className="ir-quantity-control"><button type="button" disabled={!quantity} onClick={() => setQuantity(item, Number(quantity) - 1)}><Minus size={13} /></button><input inputMode="numeric" value={quantity} onChange={(event) => setQuantity(item, event.target.value.replace(/\D/g, ''))} /><button type="button" disabled={quantity >= item.remainingReplaceableQuantity} onClick={() => setQuantity(item, Number(quantity) + 1)}><Plus size={13} /></button><span>/ {item.remainingReplaceableQuantity}</span></div></td></tr>;
+            })}</tbody></table></div><div className="ir-items-total"><span>{selectedItems.length} item{selectedItems.length === 1 ? '' : 's'} selected</span><strong>Total Units to Replace: <b>{selectedItems.reduce((sum, item) => sum + item.quantity, 0)}</b></strong></div></section>
+            <div className="ir-next-hint"><span className="ir-hint-icon"><RefreshCcw size={22} /></span><div><strong>Need to replace a different product?</strong><span>If the customer wants to exchange to a different product, you can select the option in the next step after choosing the affected item(s) here.</span></div><button type="button" onClick={enterDetails}>Next: Set Reason<br />and Resolution <ArrowRight size={18} /></button></div>
+          </>}
+
+          {step === 3 && <>
+            <section className="ir-work-card"><SectionHeading icon={ClipboardCheck} title="3. Replacement Details" subtitle="Set the reason for replacement and the requested resolution for each selected item." /></section>
+            <div className="ir-info-note"><Info size={19} /><span>Provide accurate details for each item. The available resolution options may vary depending on the reason selected.</span></div>
+            <div className="ir-detail-cards">{selectedItems.map((item) => {
+              const detail = details[item.originalLineIndex] || {};
+              const exchange = catalog.find((product) => product._id === detail.exchangeProduct);
+              const lineDifference = detail.resolution === 'exchange' && exchange ? (Number(exchange.price) - Number(item.price)) * item.quantity : 0;
+              const options = detail.reason === 'Quantity Shortage' ? [['shortage', 'Fulfill Missing Quantity']] : [['same', 'Replace with Same Product'], ['exchange', 'Exchange for Different Product']];
+              return <section className="ir-item-detail-card" key={item.originalLineIndex}>
+                <div className="ir-item-card-header"><div className="ir-table-product"><ProductThumb item={item} /><div><strong>{productName(item)}</strong><span>SKU: {item.sku || '—'} · Price: {currency(item.price)}</span></div></div><div><strong>Requested Qty: {item.quantity}</strong><span>Available for Replacement: {item.remainingReplaceableQuantity}</span></div></div>
+                <div className="ir-detail-grid"><label className="ir-field"><span>Replacement Reason <b>*</b></span><select value={detail.reason || ''} onChange={(event) => { const reason = event.target.value; updateDetail(item.originalLineIndex, { reason, resolution: reason === 'Quantity Shortage' ? 'shortage' : detail.resolution === 'shortage' ? 'same' : (detail.resolution || 'same'), exchangeProduct: reason === 'Quantity Shortage' ? '' : detail.exchangeProduct }); }}><option value="">Select reason</option>{REASONS.map((reason) => <option key={reason}>{reason}</option>)}</select></label><label className="ir-field"><span>Requested Resolution <b>*</b></span><select value={detail.resolution || ''} onChange={(event) => updateDetail(item.originalLineIndex, { resolution: event.target.value, exchangeProduct: event.target.value === 'exchange' ? detail.exchangeProduct : '' })}>{options.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label></div>
+                {detail.resolution === 'exchange' && <div className="ir-exchange-box">
+                  <div className="ir-exchange-heading"><span><RefreshCcw size={18} /></span><strong>Select Exchange Product</strong></div>
+                  <div className="ir-exchange-controls"><label className="ir-field ir-exchange-select"><span>Exchange Product</span><select value={detail.exchangeProduct || ''} onChange={(event) => updateDetail(item.originalLineIndex, { exchangeProduct: event.target.value })}><option value="">Choose an active product</option>{catalog.filter((product) => String(product._id) !== String(item.product) && Number(product.stock) >= item.quantity).filter((product) => String(product._id) === String(detail.exchangeProduct) || !catalogSearch || `${product.name} ${product.sku}`.toLowerCase().includes(catalogSearch.toLowerCase())).map((product) => <option value={product._id} key={product._id}>{product.name} ({product.sku}) · {currency(product.price)} · Stock: {product.stock}</option>)}</select></label><label className="ir-field ir-catalog-search"><span>Search Catalog</span><div className="ir-input-icon"><Search size={16} /><input value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Name or SKU" /></div></label></div>
+                  {exchange && <div className="ir-comparison-grid"><div><span>Original Product Value</span><strong>{currency(item.price * item.quantity)}</strong><small>{item.quantity} pc × {currency(item.price)}</small></div><div><span>Exchange Product Value</span><strong>{currency(exchange.price * item.quantity)}</strong><small>{item.quantity} pc × {currency(exchange.price)}</small></div><div><span>Price Difference</span><strong className={lineDifference < 0 ? 'negative' : lineDifference > 0 ? 'positive' : ''}>{lineDifference > 0 ? '+' : lineDifference < 0 ? '-' : ''}{currency(Math.abs(lineDifference))}</strong><small className={lineDifference < 0 ? 'refund' : lineDifference > 0 ? 'pay' : ''}>{lineDifference > 0 ? 'Customer Pays' : lineDifference < 0 ? 'Amount Due to Customer' : 'No Price Difference'}</small></div><div className="ir-comparison-explainer">{lineDifference > 0 ? `This means the customer will pay ${currency(lineDifference)} to the business.` : lineDifference < 0 ? `This means the business will return ${currency(Math.abs(lineDifference))} to the customer.` : 'No settlement will be created for this line.'}</div></div>}
+                </div>}
+                <label className="ir-field"><span>Item Remarks {detail.reason === 'Other' ? <b>*</b> : ''}</span><textarea className="owner-notes-field" rows="2" maxLength="300" value={detail.remarks || ''} onChange={(event) => updateDetail(item.originalLineIndex, { remarks: event.target.value })} placeholder="Enter specific details about the issue (e.g. cracked tile, chipped edges, etc.)" /><small className="ir-char-count">{(detail.remarks || '').length}/300</small></label>
+              </section>;
+            })}</div>
+          </>}
+
+          {step === 4 && <>
+            <section className="ir-work-card"><SectionHeading icon={FileCheck2} title="4. Verification" subtitle="Confirm the proof of purchase and review important policy details." /></section>
+            <section className="ir-work-card ir-verification-card">
+              <div className="ir-card-title"><div><h3>Proof of Purchase <b>*</b></h3><p>Select how the customer verified their purchase.</p></div></div>
+              <div className="ir-verification-options">{[['Original Receipt Presented', ReceiptText, 'Customer provided the official receipt.'], ['Verified Through System Record', FileCheck2, 'Verified using transaction record in the system.']].map(([value, icon, helper]) => <label className={verificationMethod === value ? 'selected' : ''} key={value}><input type="radio" checked={verificationMethod === value} onChange={() => setVerificationMethod(value)} /><span>{createElement(icon, { size: 27 })}</span><div><strong>{value}</strong><small>{helper}</small></div></label>)}</div>
+              <div className="ir-upload-section"><div className="ir-upload-title"><strong>Receipt / Document (Optional)</strong><span>Upload a photo or scan of the receipt for reference.</span></div><div className={`ir-upload-zone ${proofAttachment ? 'has-file' : ''}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); selectProofFile(event.dataTransfer.files?.[0]); }}>
+                <input id="ir-proof-upload" type="file" accept=".png,.jpg,.jpeg,.pdf" onChange={(event) => { selectProofFile(event.target.files?.[0]); event.target.value = ''; }} />
+                {proofAttachment && (proofAttachment.isImage ? <img src={proofAttachment.previewUrl} alt="Receipt preview" /> : <span className="ir-file-preview"><ReceiptText size={29} /></span>)}
+                <div className="ir-upload-copy"><Upload size={25} /><span><label htmlFor="ir-proof-upload">Click to upload</label> or drag and drop</span><small>PNG, JPG, or PDF (Max 5MB)</small></div>
+                {proofAttachment && <div className="ir-upload-file"><strong>{proofAttachment.name}</strong><span>{fileSizeLabel(proofAttachment.size)}</span><button type="button" onClick={() => setProofAttachment(null)} aria-label="Remove receipt"><X size={17} /></button></div>}
+              </div></div>
+            </section>
+            <section className="ir-policy-check"><div className="ir-card-title"><div><h3>Replacement Policy Check</h3><p>The system will automatically check if the request is within the allowed replacement period.</p></div></div><PolicyPanel policy={workingPolicy} /></section>
+            <div className="ir-info-note ir-reminders"><Info size={19} /><div><strong>Important Reminders</strong><ul><li>Standard replacement period is 7 calendar days from the delivery date (when available), otherwise from the transaction date.</li><li>For tile products, visible delivery issues must be reported on the delivery date.</li><li>Make sure all details are correct before proceeding.</li></ul></div></div>
+          </>}
+
+          {step === 5 && <>
+            <section className="ir-work-card"><SectionHeading icon={ReceiptText} title="5. Review & Submit" subtitle="Review all information below. Once submitted, the request will be sent for approval." /></section>
+            <section className="ir-review-section"><div className="ir-review-title"><ShoppingBag size={18} /><h3>Original Transaction</h3><button type="button" onClick={() => setStep(1)}>Change</button></div><div className="ir-review-facts"><div><span>Transaction ID</span><strong>{selectedSale.transactionNumber}</strong></div><div><span>Transaction Date</span><strong>{dateLabel(selectedSale.createdAt)}</strong></div><div><span>Delivery Date</span><strong>{dateLabel(selectedSale.deliveryDate, '—')}</strong></div><div><span>Customer</span><strong>{selectedSale.customerLabel}</strong></div><div><span>Total Amount</span><strong>{currency(selectedSale.total)}</strong></div><div><span>Total Items</span><strong>{itemCount(selectedSale)} items</strong></div><div><span>Payment Method</span><strong>{selectedSale.paymentMethod || 'Cash'}</strong></div><div><span>Cashier</span><strong>{selectedSale.processedBy || 'Not recorded'}</strong></div></div></section>
+            <section className="ir-review-section"><div className="ir-review-title"><Package size={18} /><h3>Replacement Items ({workingItems.length})</h3><button type="button" onClick={() => setStep(3)}>Change</button></div><div className="ir-table-scroll"><table className="ir-data-table ir-review-table"><thead><tr><th>Product</th><th>Original Qty</th><th>Replacement Qty</th><th>Reason</th><th>Resolution</th><th>Details</th></tr></thead><tbody>{workingItems.map((item) => <tr key={item.originalLineIndex}><td><div className="ir-table-product"><ProductThumb item={item} /><div><strong>{productName(item)}</strong><span>SKU: {item.sku}</span></div></div></td><td>{item.quantityPurchased}</td><td>{item.quantity}</td><td>{item.reason}</td><td>{RESOLUTION_LABELS[item.resolution]}</td><td>{item.resolution === 'exchange' ? <><strong>Exchange: {item.exchangeName}</strong><span className={`ir-inline-money ${item.priceDifference < 0 ? 'refund' : item.priceDifference > 0 ? 'pay' : ''}`}>{item.priceDifference > 0 ? 'Customer Pays' : item.priceDifference < 0 ? 'Due to Customer' : 'Equal Value'}: {currency(Math.abs(item.priceDifference))}</span></> : item.remarks || '—'}</td></tr>)}</tbody></table></div></section>
+            <section className="ir-review-section"><div className="ir-review-title"><FileCheck2 size={18} /><h3>Purchase Verification</h3><button type="button" onClick={() => setStep(4)}>Change</button></div><div className="ir-review-facts ir-verification-review"><div><span>Verification Method</span><strong>{verificationMethod}</strong></div><div><span>Receipt / Document</span>{proofAttachment ? <a href={proofAttachment.previewUrl} target="_blank" rel="noreferrer"><Paperclip size={16} /><span><strong>{proofAttachment.name}</strong><small>{fileSizeLabel(proofAttachment.size)}</small></span></a> : <strong>—</strong>}</div></div></section>
+            <section className="ir-review-section"><div className="ir-review-title"><ShieldCheck size={18} /><h3>Policy Status</h3></div><PolicyPanel policy={workingPolicy} compact /></section>
+            <section className="ir-review-section"><div className="ir-review-title"><UserRound size={18} /><h3>Customer Notes</h3><button type="button" onClick={() => document.querySelector('.ir-customer-notes')?.focus()}>Edit</button></div><textarea className="ir-customer-notes owner-notes-field" rows="2" maxLength="500" value={customerNotes} onChange={(event) => setCustomerNotes(event.target.value)} placeholder="Add customer notes (optional)..." /></section>
+          </>}
+        </main>
+
+        {step < 5 ? <SelectedTransaction sale={selectedSale} items={saleItems.length ? saleItems : undefined} selectedLines={step >= 3 ? detailedItems : undefined} difference={difference} step={step} onChange={step > 1 ? () => setStep(1) : selectedSale ? () => setSelectedSale(null) : undefined} /> : <aside className="ir-review-sidebar"><FinancialSummary items={workingItems} difference={preview?.priceDifference ?? difference} /><section className="ir-guidelines"><h3><ReceiptText size={18} />Replacement Guidelines</h3><ul><li>Standard replacement period is 7 calendar days from delivery date (when available), otherwise from the transaction date.</li><li>For tile products, visible delivery issues must be reported on the delivery date.</li><li>This request will be reviewed by an authorized personnel before approval.</li><li>You will be notified once the request has been processed.</li></ul></section></aside>}
+      </div>
+
+      <footer className="ir-workflow-footer"><button type="button" className="ir-secondary-button" onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancel' : 'Back'}</button>{step === 5 && <button type="button" className="ir-text-button" onClick={onClose}>Cancel</button>}<button type="button" className="ir-primary-button" disabled={busy || (step === 1 && (!selectedSale || !isEligible(selectedSale)))} onClick={goNext}>{busy ? 'Please wait...' : step === 5 ? <><Send size={17} />Submit Replacement Request</> : <>Next<ArrowRight size={17} /></>}</button></footer>
+    </section>
+  </div>;
+};
+
+const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
+  const [remarks, setRemarks] = useState('');
+  const [fulfillmentMethod, setFulfillmentMethod] = useState(replacement.fulfillmentMethod || 'Release Now');
+  const [scheduledDeliveryDate, setScheduledDeliveryDate] = useState(replacement.scheduledDeliveryDate ? businessDate(new Date(replacement.scheduledDeliveryDate)) : businessDate());
+  const [deliveryNotes, setDeliveryNotes] = useState(replacement.deliveryNotes || '');
+  const [returns, setReturns] = useState(() => Object.fromEntries(replacement.items.filter((item) => item.resolution !== 'shortage').map((item) => [item.originalLineIndex, { physicalReturn: false, handling: '', remarks: '' }])));
+  const [busy, setBusy] = useState(false);
+  const title = action === 'approve' ? 'Approve Replacement Request' : action === 'reject' ? 'Reject Replacement Request' : 'Complete Replacement / Exchange';
+
+  const save = async () => {
+    try {
+      setBusy(true);
+      if (action === 'approve') {
+        const result = await replacementAPI.action(replacement._id, 'approve', { approvalRemarks: remarks.trim() });
+        notify.success(`${replacement.code} was approved.`);
+        return onSaved(result);
+      }
+      if (action === 'reject') {
+        if (!remarks.trim()) return notify.warning('Enter a rejection reason.');
+        const result = await replacementAPI.action(replacement._id, 'reject', { rejectionReason: remarks.trim() });
+        notify.success(`${replacement.code} was rejected.`);
+        return onSaved(result);
+      }
+      if (fulfillmentMethod === 'Delivery' && scheduledDeliveryDate > businessDate()) {
+        const result = await replacementAPI.action(replacement._id, 'schedule', { fulfillmentMethod, scheduledDeliveryDate, deliveryNotes: deliveryNotes.trim() });
+        notify.success(`Delivery for ${replacement.code} was scheduled.`);
+        return onSaved(result);
+      }
+      for (const item of replacement.items.filter((line) => line.resolution !== 'shortage')) {
+        const entry = returns[item.originalLineIndex];
+        if (!entry) return notify.warning(`Confirm returned-item handling for ${productName(item)}.`);
+        if (entry.physicalReturn && !entry.handling) return notify.warning(`Choose returned-item handling for ${productName(item)}.`);
+        if (entry.physicalReturn && entry.handling === 'Other' && !entry.remarks.trim()) return notify.warning(`Explain the returned-item handling for ${productName(item)}.`);
+      }
+      const result = await replacementAPI.action(replacement._id, 'complete', {
+        fulfillmentMethod,
+        ...(fulfillmentMethod === 'Delivery' ? { scheduledDeliveryDate } : {}),
+        deliveryNotes: deliveryNotes.trim(),
+        ...(replacement.priceDifference ? { settlementMethod: 'Cash' } : {}),
+        returns: Object.entries(returns).map(([originalLineIndex, entry]) => ({ originalLineIndex: Number(originalLineIndex), physicalReturn: entry.physicalReturn, ...(entry.physicalReturn ? { handling: entry.handling, remarks: entry.remarks.trim() } : {}) }))
+      });
+      notify.success(result.code ? `${result.code} was completed. Inventory${replacement.priceDifference ? ' and Payments & Cash were' : ' was'} updated automatically.` : 'Replacement completed.');
+      return onSaved(result);
+    } catch (error) {
+      notify.error(error.response?.data?.message || `Unable to ${action} this replacement.`);
+    } finally { setBusy(false); }
+  };
+
+  return <div className="ir-action-backdrop" onMouseDown={onClose}><section className="ir-action-dialog" onMouseDown={(event) => event.stopPropagation()}><header><div><h2>{title}</h2><p>{replacement.code} · {replacement.originalSale?.transactionNumber}</p></div><button type="button" onClick={onClose}><X size={19} /></button></header><div className="ir-action-body">
+    {action === 'approve' && <><div className="ir-decision-summary">{replacement.items.map((item) => <div key={item.originalLineIndex}><ProductThumb item={item} /><div><strong>{productName(item)} · Qty {item.quantity}</strong><span>{item.reason} · {RESOLUTION_LABELS[item.resolution]}</span><small>{replacement.verificationMethod} · {replacement.policy?.status}{replacement.policy?.tileSameDayRuleApplicable ? ' · Same-Day Reporting Requirement Met' : ''}</small></div></div>)}</div>{replacement.priceDifference !== 0 && <FinancialSummary items={replacement.items} difference={replacement.priceDifference} compact />}<label className="ir-field"><span>Approval Remarks <small>(optional)</small></span><textarea className="owner-notes-field" rows="3" maxLength="500" value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Add remarks for the approval record..." /></label></>}
+    {action === 'reject' && <label className="ir-field"><span>Rejection Reason <b>*</b></span><textarea rows="4" maxLength="500" value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Explain why this request is being rejected..." /></label>}
+    {action === 'complete' && <><div className="ir-completion-lines">{replacement.items.map((item) => <section key={item.originalLineIndex}>
+      <div className="ir-table-product"><ProductThumb item={item} /><div><strong>{productName(item)}</strong><span>{RESOLUTION_LABELS[item.resolution]} · Qty {item.quantity}</span></div></div>
+      {item.resolution === 'same' && <div className="ir-exchange-release"><span>Replacement Product</span><strong>{productName(item)} · Qty {item.quantity}</strong><small>Stock available: {item.currentStock}</small></div>}
+      {item.resolution === 'exchange' && <div className="ir-exchange-release"><span>Exchange Product</span><strong>{item.exchangeName} · Qty {item.exchangeQuantity}</strong><small>Stock available: {item.exchangeStock} · Settlement: {replacement.settlementStatus}</small></div>}
+      {item.resolution === 'shortage' ? <div className="ir-shortage-release"><span>Missing Quantity</span><strong>{item.quantity}</strong><span>Quantity Released</span><strong>{item.quantity}</strong></div> : <div className="ir-return-question"><label><input type="checkbox" checked={returns[item.originalLineIndex]?.physicalReturn || false} onChange={(event) => setReturns((current) => ({ ...current, [item.originalLineIndex]: { ...current[item.originalLineIndex], physicalReturn: event.target.checked, handling: '', remarks: '' } }))} />A physical item is being returned</label>{returns[item.originalLineIndex]?.physicalReturn && <><label className="ir-field"><span>What should happen to the returned item?</span><select value={returns[item.originalLineIndex]?.handling || ''} onChange={(event) => setReturns((current) => ({ ...current, [item.originalLineIndex]: { ...current[item.originalLineIndex], handling: event.target.value } }))}><option value="">Select handling</option>{RETURN_HANDLING.map((option) => <option key={option}>{option}</option>)}</select></label>{returns[item.originalLineIndex]?.handling === 'Other' && <label className="ir-field"><span>Handling Remarks <b>*</b></span><textarea className="owner-notes-field" rows="2" value={returns[item.originalLineIndex]?.remarks || ''} onChange={(event) => setReturns((current) => ({ ...current, [item.originalLineIndex]: { ...current[item.originalLineIndex], remarks: event.target.value } }))} /></label>}</>}</div>}
+    </section>)}</div>
+      <div className="ir-fulfillment-block"><h3><Truck size={18} />Fulfillment</h3><div className="ir-segmented">{['Release Now', 'Customer Pickup', 'Delivery'].map((method) => <button type="button" className={fulfillmentMethod === method ? 'active' : ''} onClick={() => setFulfillmentMethod(method)} key={method}>{method}</button>)}</div>{fulfillmentMethod === 'Delivery' && <div className="ir-detail-grid"><label className="ir-field"><span>Scheduled Replacement Delivery Date</span><input type="date" min={businessDate()} value={scheduledDeliveryDate} onChange={(event) => setScheduledDeliveryDate(event.target.value)} /></label><label className="ir-field"><span>Delivery Notes</span><textarea className="owner-notes-field" rows="3" value={deliveryNotes} maxLength="500" onChange={(event) => setDeliveryNotes(event.target.value)} placeholder="Optional delivery instructions" /></label></div>}</div>
+      {replacement.priceDifference !== 0 && <div className="ir-settlement-confirm"><CircleDollarSign size={20} /><div><strong>{replacement.priceDifference > 0 ? `Collect ${currency(replacement.priceDifference)} from the customer` : `Return ${currency(Math.abs(replacement.priceDifference))} to the customer`}</strong><span>Method: Cash. Completion automatically creates one {replacement.priceDifference > 0 ? 'Exchange Payment' : 'Exchange Refund'} in Payments &amp; Cash. Do not use Adjust Cash.</span></div></div>}</>}
+  </div><footer><button type="button" className="ir-secondary-button" onClick={onClose}>Cancel</button><button type="button" className={`ir-primary-button ${action === 'reject' ? 'danger' : ''}`} disabled={busy} onClick={save}>{busy ? 'Please wait...' : action === 'approve' ? 'Approve Request' : action === 'reject' ? 'Reject Request' : fulfillmentMethod === 'Delivery' && scheduledDeliveryDate > businessDate() ? 'Schedule Delivery' : 'Complete Replacement'}</button></footer></section></div>;
+};
+
+export const ReplacementDetails = ({ replacement, onClose, onChanged }) => {
+  const [action, setAction] = useState('');
+  const sale = replacement.originalSale || {};
+  return <div className="ir-workflow-backdrop" onMouseDown={onClose}><section className="ir-details-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+    <header className="ir-details-header"><div><div className="ir-details-title-row"><h1>{replacement.code}</h1><StatusBadge status={replacement.status === 'Pending' ? 'Pending Approval' : replacement.status} /></div><p>Item replacement for {sale.transactionNumber}</p></div><button type="button" className="ir-icon-button" onClick={onClose}><X size={22} /></button></header>
+    <div className="ir-details-body"><main>
+      <section className="ir-review-section"><div className="ir-review-title"><ShoppingBag size={18} /><h3>Original Transaction</h3></div><div className="ir-review-facts"><div><span>Transaction ID</span><strong>{sale.transactionNumber}</strong></div><div><span>Transaction Date</span><strong>{dateLabel(sale.createdAt)}</strong></div><div><span>Delivery Date</span><strong>{dateLabel(sale.deliveryDate, '—')}</strong></div><div><span>Customer</span><strong>{sale.customerLabel || 'Walk-in Customer'}</strong></div><div><span>Total Amount</span><strong>{currency(sale.total)}</strong></div><div><span>Payment Method</span><strong>{sale.paymentMethod || 'Cash'}</strong></div></div></section>
+      <section className="ir-review-section"><div className="ir-review-title"><Package size={18} /><h3>Affected Items ({replacement.items.length})</h3></div><div className="ir-pending-items">{replacement.items.map((item) => <article key={item.originalLineIndex}><div className="ir-table-product"><ProductThumb item={item} /><div><strong>{productName(item)}</strong><span>SKU: {item.sku} · Qty: {item.quantity}</span></div></div><div className="ir-pending-grid"><div><span>Reason</span><strong>{item.reason}</strong></div><div><span>Resolution</span><strong>{RESOLUTION_LABELS[item.resolution]}</strong></div>{item.resolution === 'exchange' && <div><span>Exchange Product</span><strong>{item.exchangeName} · {currency(item.exchangePrice)}</strong></div>}<div><span>Eligibility</span><strong className="ir-success-text">{replacement.policy?.status}</strong></div>{replacement.policy?.tileSameDayRuleApplicable && <div><span>Tile Reporting Status</span><strong>{replacement.policy?.lateTileDamageReport ? 'Requirement Not Met' : 'Same-Day Reporting Requirement Met'}</strong></div>}{item.remarks && <div className="wide"><span>Item Remarks</span><strong>{item.remarks}</strong></div>}</div></article>)}</div></section>
+      {replacement.customerNotes && <section className="ir-review-section"><div className="ir-review-title"><UserRound size={18} /><h3>Customer Notes</h3></div><p className="ir-note-copy">{replacement.customerNotes}</p></section>}
+      {replacement.status === 'Rejected' && <section className="ir-review-section"><div className="ir-review-title"><AlertCircle size={18} /><h3>Rejection Reason</h3></div><p className="ir-note-copy">{replacement.rejectionReason}</p></section>}
+    </main><aside className="ir-details-side"><section className="ir-side-panel"><h3><FileCheck2 size={18} />Purchase Verification</h3><div className="ir-verification-result"><CheckCircle2 size={22} /><div><strong>Verified</strong><span>{replacement.verificationMethod}</span></div></div><dl className="ir-summary-list"><div><dt>Reported</dt><dd>{dateLabel(replacement.issueReportedDate)}</dd></div><div><dt>Requested</dt><dd>{dateTimeLabel(replacement.createdAt)}</dd></div></dl></section><PolicyPanel policy={replacement.policy} compact />{replacement.priceDifference !== 0 && <FinancialSummary items={replacement.items} difference={replacement.priceDifference} compact />}{replacement.status === 'Completed' && replacement.settlementRecord && <section className="ir-side-panel"><h3><CircleDollarSign size={18} />Settlement Recorded</h3><dl className="ir-summary-list"><div><dt>Activity</dt><dd>{replacement.settlementRecord.activity}</dd></div><div><dt>Amount</dt><dd>{currency(replacement.settlementRecord.amount)}</dd></div><div><dt>Method</dt><dd>{replacement.settlementRecord.paymentMethod}</dd></div><div><dt>Processed</dt><dd>{dateTimeLabel(replacement.settlementRecord.processedAt)}</dd></div></dl></section>}</aside></div>
+    <footer className="ir-details-footer"><button type="button" className="ir-secondary-button" onClick={onClose}>Close</button>{replacement.status === 'Pending' && <><button type="button" className="ir-secondary-button danger-text" onClick={() => setAction('reject')}>Reject</button><button type="button" className="ir-primary-button" onClick={() => setAction('approve')}><CheckCircle2 size={17} />Approve</button></>}{replacement.status === 'Approved' && <button type="button" className="ir-primary-button" onClick={() => setAction('complete')}><RefreshCcw size={17} />Complete Replacement</button>}</footer>
+    {action && <ActionDialog action={action} replacement={replacement} onClose={() => setAction('')} onSaved={(updated) => { setAction(''); onChanged(updated); }} />}
+  </section></div>;
+};

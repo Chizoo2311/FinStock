@@ -449,7 +449,7 @@ const SettingsHub = ({
       const matchesModule = archiveType === 'all' || module === archiveType;
       return matchesQuery && matchesModule;
     });
-  }, [archiveCategory, archiveItems, archiveSearch, archiveType]);
+  }, [archiveItems, archiveSearch, archiveType]);
   const visibleActivityEntries = activityEntries.slice(0, visibleActivityCount);
   const visibleArchiveItems = filteredArchiveItems.slice(0, visibleArchiveCount);
 
@@ -459,7 +459,7 @@ const SettingsHub = ({
 
   useEffect(() => {
     setVisibleArchiveCount(10);
-  }, [archiveSearch, archiveType, archiveCategory]);
+  }, [archiveSearch, archiveType]);
 
   const saveProfile = async () => {
     const name = profileName.trim();

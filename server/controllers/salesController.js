@@ -355,6 +355,7 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
     customerPhone: String(payload.customerPhone || '').trim(),
     customerAddress: String(payload.customerAddress || '').trim(),
     processedBy,
+    paymentMethod: payload.paymentMethod || 'Cash',
     status: 'Completed',
     subtotal,
     discountType,

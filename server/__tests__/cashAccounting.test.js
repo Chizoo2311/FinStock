@@ -17,6 +17,10 @@ describe('cash accounting', () => {
       adjustments: [
         { type: 'add', amount: 500 },
         { type: 'remove', amount: 200 }
+      ],
+      settlements: [
+        { paymentMethod: 'Cash', direction: 'payment', amount: 150 },
+        { paymentMethod: 'Cash', direction: 'refund', amount: 110 }
       ]
     });
 
@@ -24,20 +28,23 @@ describe('cash accounting', () => {
       openingCash: 5000,
       cashSalesTransactions: 1,
       cashSales: 1000,
+      exchangePayments: 150,
+      exchangeRefunds: 110,
       adjustmentsIn: 500,
       adjustmentsOut: 200,
-      totalCashIn: 1500,
-      totalCashOut: 200,
-      netCashMovement: 1300,
-      expectedCash: 6300
+      totalCashIn: 1650,
+      totalCashOut: 310,
+      netCashMovement: 1340,
+      expectedCash: 6340
     });
   });
 
-  test('treats every completed POS sale as cash', () => {
+  test('includes completed cash sales and excludes non-cash or invalid sales', () => {
     const result = summarizeSales([
-      { status: 'Completed', total: 1000 },
+      { status: 'Completed', paymentMethod: 'Cash', total: 1000 },
       { status: 'Completed', total: 250 },
-      { status: 'Cancelled', total: 500 }
+      { status: 'Completed', paymentMethod: 'GCash', total: 800 },
+      { status: 'Cancelled', paymentMethod: 'Cash', total: 500 }
     ]);
 
     expect(result).toEqual({ cashSalesTransactions: 2, cashSales: 1250 });
@@ -47,6 +54,19 @@ describe('cash accounting', () => {
     const result = calculateDrawerPosition({ openingAmount: 5000, sales: [], adjustments: [] });
     expect(result.netCashMovement).toBe(0);
     expect(result.expectedCash).toBe(5000);
+  });
+
+  test('keeps non-cash exchange settlements out of the physical drawer', () => {
+    const result = calculateDrawerPosition({
+      openingAmount: 1000,
+      settlements: [
+        { paymentMethod: 'GCash', direction: 'payment', amount: 250 },
+        { paymentMethod: 'Card', direction: 'refund', amount: 100 }
+      ]
+    });
+    expect(result.exchangePayments).toBe(0);
+    expect(result.exchangeRefunds).toBe(0);
+    expect(result.expectedCash).toBe(1000);
   });
 
   test.each([

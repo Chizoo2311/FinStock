@@ -1,0 +1,680 @@
+const mongoose = require('mongoose');
+const Sale = require('../models/Sale');
+const Product = require('../models/Product');
+const Replacement = require('../models/Replacement');
+const ExchangeSettlement = require('../models/ExchangeSettlement');
+const StockMovement = require('../models/StockMovement');
+const AuditLog = require('../models/AuditLog');
+const { safeAuditLog } = require('../utils/auditLog');
+const { createForAuthorizedUsers } = require('../utils/notifications');
+const {
+  getBusinessDateKey,
+  getBusinessDayBoundsFromKey,
+  resolveDateRange,
+  getBusinessTimeZone
+} = require('../utils/businessTime');
+const { roundCurrency } = require('../utils/cashAccounting');
+const {
+  REPLACEMENT_REASON_OPTIONS,
+  normalizeVerificationMethod,
+  buildReplacementPolicySnapshot
+} = require('../utils/replacementPolicy');
+
+const RETURN_HANDLING_OPTIONS = [
+  'Return to Sellable Stock',
+  'Defective — Do Not Return to Sellable Stock',
+  'Damaged — Do Not Return to Sellable Stock',
+  'Broken — Do Not Return to Sellable Stock',
+  'For Supplier Return',
+  'Other'
+];
+
+const fail = (message, status = 400) => {
+  const error = new Error(message);
+  error.status = status;
+  throw error;
+};
+const actor = (req) => req.user.fullName || req.user.name || req.user.email || 'Employee';
+const transactionCode = (sale) => `TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()}`;
+const replacementCode = (replacement) => `REP-${new Date(replacement.createdAt || Date.now()).getFullYear()}-${String(replacement._id || '').slice(-4).toUpperCase()}`;
+const activity = (req, action, remarks = '') => ({ action, actor: actor(req), at: new Date(), remarks });
+const pageOptions = (query) => ({
+  page: Math.max(1, Number(query.page) || 1),
+  limit: Math.min(100, Math.max(1, Number(query.limit) || 12))
+});
+const escapeRegex = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const availableReplacementQuantity = (purchased, completed = 0, reserved = 0) => (
+  Math.max(0, Number(purchased || 0) - Number(completed || 0) - Number(reserved || 0))
+);
+const settlementForDifference = (difference) => {
+  const amount = Math.abs(roundCurrency(difference));
+  if (!amount) return null;
+  const direction = Number(difference) > 0 ? 'payment' : 'refund';
+  return {
+    direction,
+    amount,
+    activity: direction === 'payment' ? 'Exchange Payment' : 'Exchange Refund',
+    description: direction === 'payment'
+      ? 'Additional customer payment for item exchange'
+      : 'Cash returned to customer for lower-value item exchange'
+  };
+};
+const buildInventoryPlan = (items = []) => ({
+  outgoing: items.map((line) => ({
+    product: line.resolution === 'exchange' ? line.exchangeProduct : line.product,
+    quantity: Number(line.resolution === 'exchange' ? line.exchangeQuantity : line.quantity),
+    line
+  })),
+  incoming: items.filter((line) => line.resolution !== 'shortage' && line.physicalReturn && line.returnHandling === 'Return to Sellable Stock')
+    .map((line) => ({ product: line.product, quantity: Number(line.quantity || 0), line })),
+  nonSellableReturns: items.filter((line) => line.resolution !== 'shortage' && line.physicalReturn && line.returnHandling !== 'Return to Sellable Stock')
+    .map((line) => ({ product: line.product, quantity: Number(line.quantity || 0), line }))
+});
+const notifyReplacementStatus = (req, item, status, description, severity = 'success') => createForAuthorizedUsers({
+  ownerId: req.user.effectiveUserId,
+  permissionKey: 'returnsRefunds',
+  category: 'sales',
+  severity,
+  title: `${replacementCode(item)} ${status}`,
+  description: String(description || '').slice(0, 280),
+  route: '/owner/sales/returns-refunds',
+  actionRoute: '/owner/sales/returns-refunds',
+  actionLabel: 'View replacement',
+  entityType: 'Replacement',
+  entityId: String(item._id),
+  dedupeKey: `replacement-status:${item._id}:${status.toLowerCase().replace(/\s+/g, '-')}`
+});
+
+const handle = (fn) => async (req, res, next) => {
+  try {
+    await fn(req, res);
+  } catch (error) {
+    if (/Transaction numbers are only allowed|replica set/i.test(error.message)) {
+      return res.status(503).json({ message: 'Replacement changes require a MongoDB replica set so inventory, settlement, and status can be saved together. No changes were committed.' });
+    }
+    if (error.name === 'VersionError' || error.code === 11000) {
+      return res.status(409).json({ message: 'This replacement was already processed or changed. Refresh to view its current status.' });
+    }
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    return next(error);
+  }
+};
+
+const inTransaction = async (fn) => {
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    await session.withTransaction(async () => { result = await fn(session); });
+    return result;
+  } finally {
+    await session.endSession();
+  }
+};
+
+const record = async (req, id, session) => {
+  const replacement = await Replacement.findOne({ _id: id, userId: req.user.effectiveUserId }).session(session || null);
+  if (!replacement) fail('Replacement request not found', 404);
+  return replacement;
+};
+
+const present = async (input) => {
+  const result = input?.toObject ? input.toObject() : { ...input };
+  const sale = await Sale.findOne({ _id: result.sale, userId: result.userId }).lean();
+  const productIds = [
+    ...(result.items || []).flatMap((line) => [line.product, line.exchangeProduct]),
+    ...(sale?.items || []).map((line) => line.product)
+  ].filter(Boolean);
+  const products = productIds.length
+    ? await Product.find({ _id: { $in: productIds }, userId: result.userId }).select('name sku stock productImages archived').lean()
+    : [];
+  const productMap = new Map(products.map((product) => [String(product._id), product]));
+  const items = (result.items || []).map((line) => {
+    const original = productMap.get(String(line.product));
+    const exchange = productMap.get(String(line.exchangeProduct));
+    return {
+      ...line,
+      image: original?.productImages?.[0] || '',
+      currentStock: Number(original?.stock || 0),
+      exchangeImage: exchange?.productImages?.[0] || '',
+      exchangeStock: Number(exchange?.stock || 0)
+    };
+  });
+  const originalItems = (sale?.items || []).map((line) => ({
+    ...line,
+    image: productMap.get(String(line.product))?.productImages?.[0] || ''
+  }));
+  const settlement = result.settlement
+    ? await ExchangeSettlement.findOne({ _id: result.settlement, userId: result.userId }).lean()
+    : null;
+  return {
+    ...result,
+    items,
+    code: result._id ? replacementCode(result) : '',
+    settlementRecord: settlement,
+    originalSale: sale ? {
+      ...sale,
+      items: originalItems,
+      transactionNumber: transactionCode(sale),
+      customerLabel: String(sale.customerName || '').trim() || 'Walk-in Customer',
+      paymentMethod: sale.paymentMethod || 'Cash'
+    } : null
+  };
+};
+
+// Incrementing the sale revision serializes request writers so two requests
+// cannot reserve the same purchased quantity concurrently.
+const loadSale = async (req, session, lock = false) => {
+  const query = { _id: req.body.saleId, userId: req.user.effectiveUserId };
+  const sale = lock
+    ? await Sale.findOneAndUpdate(query, { $inc: { replacementRevision: 1 } }, { new: true, session })
+    : await Sale.findOne(query).session(session || null);
+  if (!sale) fail('Original transaction not found', 404);
+  if (!['Completed', 'Returned', 'Partial Return'].includes(sale.status)) {
+    fail('Only completed transactions can be used for an item replacement');
+  }
+  return sale;
+};
+
+const quantities = async (sale, session) => {
+  const requests = await Replacement.find({
+    sale: sale._id,
+    userId: sale.userId,
+    status: { $in: ['Pending', 'Approved', 'Completed'] }
+  }).session(session || null).lean();
+  const completed = {};
+  const reserved = {};
+  for (const request of requests) {
+    for (const line of request.items || []) {
+      const target = request.status === 'Completed' ? completed : reserved;
+      target[line.originalLineIndex] = (target[line.originalLineIndex] || 0) + Number(line.quantity || 0);
+    }
+  }
+  // Count legacy embedded replacements until those records are migrated.
+  if (!requests.some((request) => request.legacySale)
+    && (sale.returnStockAppliedAt || ['Returned', 'Partial Return'].includes(sale.status))) {
+    for (const line of sale.replacementItems || []) {
+      const index = line.originalLineIndex ?? sale.items.findIndex((item) => String(item.product) === String(line.product));
+      if (index >= 0) completed[index] = (completed[index] || 0) + Number(line.quantity || 0);
+    }
+  }
+  return { completed, reserved };
+};
+
+const quote = async (req, session, lock = false) => {
+  const sale = await loadSale(req, session, lock);
+  const verificationMethod = normalizeVerificationMethod(req.body.verificationMethod);
+  if (!verificationMethod) fail('Choose a purchase verification method');
+  const reported = getBusinessDayBoundsFromKey(req.body.issueReportedDate)?.start;
+  if (!reported || getBusinessDateKey(reported) !== req.body.issueReportedDate || reported > new Date()) {
+    fail('Enter a valid Issue Reported Date that is not in the future');
+  }
+
+  const { completed, reserved } = await quantities(sale, session);
+  const requestedItems = Array.isArray(req.body.items) ? req.body.items : [];
+  const ids = [
+    ...sale.items.map((item) => item.product),
+    ...requestedItems.filter((item) => item.exchangeProduct).map((item) => item.exchangeProduct)
+  ];
+  const products = await Product.find({ _id: { $in: ids }, userId: req.user.effectiveUserId }).session(session || null).lean();
+  const productMap = new Map(products.map((product) => [String(product._id), product]));
+  const seen = new Set();
+  const exchangeDemand = new Map();
+
+  const items = requestedItems.map((input) => {
+    const index = Number(input.originalLineIndex);
+    const original = sale.items[index];
+    if (!original || seen.has(index)) fail('Select each original transaction item only once');
+    seen.add(index);
+    const remaining = availableReplacementQuantity(original.quantity, completed[index], reserved[index]);
+    if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > remaining) {
+      fail(`Maximum replaceable quantity is ${Math.max(0, remaining)} pcs. (${original.name})`);
+    }
+    if (!REPLACEMENT_REASON_OPTIONS.includes(input.reason)) fail('Choose a replacement reason for each item');
+    if (input.reason === 'Other' && !input.remarks?.trim()) fail('Please describe the issue for Other');
+    if ((input.reason === 'Quantity Shortage') !== (input.resolution === 'shortage')) {
+      fail('Quantity Shortage must use Fulfill Missing Quantity, and that resolution is only valid for a shortage');
+    }
+    const originalProduct = productMap.get(String(original.product));
+    if (!originalProduct?.category) {
+      fail(`Product category is missing for ${original.name}; restore its catalog record before requesting replacement`);
+    }
+
+    let exchange = {};
+    if (input.resolution === 'exchange') {
+      const product = productMap.get(String(input.exchangeProduct));
+      if (!product || product.archived || String(product._id) === String(original.product)) {
+        fail('Choose a different active product from the catalog');
+      }
+      if (!Number.isInteger(input.exchangeQuantity) || input.exchangeQuantity !== input.quantity) {
+        fail('Exchange quantity must match the requested replacement quantity');
+      }
+      const exchangeKey = String(product._id);
+      const totalExchangeQuantity = (exchangeDemand.get(exchangeKey) || 0) + input.exchangeQuantity;
+      if (Number(product.stock || 0) < totalExchangeQuantity) {
+        fail(`${product.name} does not have enough available stock for this exchange`);
+      }
+      exchangeDemand.set(exchangeKey, totalExchangeQuantity);
+      exchange = {
+        exchangeProduct: product._id,
+        exchangeName: product.name,
+        exchangeSku: product.sku,
+        exchangePrice: Number(product.price || 0),
+        exchangeQuantity: input.exchangeQuantity,
+        priceDifference: roundCurrency(Number(product.price || 0) * input.exchangeQuantity - Number(original.price || 0) * input.quantity)
+      };
+    }
+
+    return {
+      product: original.product,
+      name: original.name,
+      sku: original.sku,
+      price: Number(original.price || 0),
+      quantity: input.quantity,
+      total: roundCurrency(Number(original.price || 0) * input.quantity),
+      originalLineIndex: index,
+      category: originalProduct.category,
+      quantityPurchased: Number(original.quantity || 0),
+      quantityPreviouslyReplaced: completed[index] || 0,
+      remainingReplaceableQuantity: remaining,
+      reason: input.reason,
+      remarks: input.remarks?.trim() || '',
+      resolution: input.resolution,
+      ...exchange
+    };
+  });
+
+  const policy = buildReplacementPolicySnapshot({ sale, requestDate: reported, selectedItems: items });
+  if (!policy.eligible) fail(policy.status);
+  const priceDifference = roundCurrency(items.reduce((sum, item) => sum + Number(item.priceDifference || 0), 0));
+  return {
+    sale: sale._id,
+    userId: req.user.effectiveUserId,
+    items,
+    issueReportedDate: reported,
+    verificationMethod,
+    purchaseVerified: true,
+    policy,
+    customerNotes: req.body.customerNotes?.trim() || '',
+    priceDifference,
+    settlementStatus: priceDifference ? 'Required' : 'Not Required'
+  };
+};
+
+exports.findTransactions = handle(async (req, res) => {
+  const { page, limit } = pageOptions(req.query);
+  const match = {
+    userId: new mongoose.Types.ObjectId(req.user.effectiveUserId),
+    status: { $in: ['Completed', 'Returned', 'Partial Return'] }
+  };
+  const and = [];
+  const addRange = (start, end) => {
+    const range = {};
+    if (start) range.$gte = getBusinessDayBoundsFromKey(start)?.start;
+    if (end) range.$lt = getBusinessDayBoundsFromKey(end)?.end;
+    if (Object.keys(range).length) and.push({ createdAt: range });
+  };
+  addRange(req.query.startDate, req.query.endDate);
+  // The default replacement view also shows recent out-of-period sales as
+  // disabled reference rows. Eligibility is still calculated and enforced
+  // from Delivery Date (or transaction date) for every returned sale.
+  if (req.query.quick && req.query.quick !== 'last-7') {
+    const range = resolveDateRange({ preset: req.query.quick });
+    addRange(range.startKey, range.endKey);
+  }
+  const timeZone = getBusinessTimeZone();
+  if (req.query.month) and.push({ $expr: { $eq: [{ $month: { date: '$createdAt', timezone: timeZone } }, Number(req.query.month)] } });
+  if (req.query.year) and.push({ $expr: { $eq: [{ $year: { date: '$createdAt', timezone: timeZone } }, Number(req.query.year)] } });
+  if (and.length) match.$and = and;
+  const search = escapeRegex(req.query.search || '');
+  const pipeline = [
+    { $match: match },
+    { $addFields: {
+      transactionNumber: { $concat: ['TXN-', { $dateToString: { date: '$createdAt', format: '%Y', timezone: timeZone } }, '-', { $toUpper: { $substrBytes: [{ $toString: '$_id' }, 20, 4] } }] },
+      customerLabel: { $cond: [{ $eq: [{ $ifNull: ['$customerName', ''] }, ''] }, 'Walk-in Customer', '$customerName'] }
+    } }
+  ];
+  if (search) {
+    pipeline.push({ $match: { $or: [
+      { transactionNumber: { $regex: search, $options: 'i' } },
+      { customerLabel: { $regex: search, $options: 'i' } },
+      ...(mongoose.Types.ObjectId.isValid(req.query.search) ? [{ _id: new mongoose.Types.ObjectId(req.query.search) }] : [])
+    ] } });
+  }
+  pipeline.push(
+    { $sort: { createdAt: req.query.sort === 'oldest' ? 1 : -1, _id: req.query.sort === 'oldest' ? 1 : -1 } },
+    { $facet: { rows: [{ $skip: (page - 1) * limit }, { $limit: limit }], count: [{ $count: 'total' }] } }
+  );
+  const [result] = await Sale.aggregate(pipeline);
+  const reportDate = req.query.reportedDate ? getBusinessDayBoundsFromKey(req.query.reportedDate)?.start : new Date();
+  res.json({
+    sales: result.rows.map((sale) => ({
+      ...sale,
+      paymentMethod: sale.paymentMethod || 'Cash',
+      policy: buildReplacementPolicySnapshot({ sale, requestDate: reportDate })
+    })),
+    total: result.count[0]?.total || 0,
+    page,
+    limit
+  });
+});
+
+exports.transactionItems = handle(async (req, res) => {
+  const sale = await Sale.findOne({ _id: req.params.id, userId: req.user.effectiveUserId }).lean();
+  if (!sale) fail('Original transaction not found', 404);
+  if (!['Completed', 'Returned', 'Partial Return'].includes(sale.status)) fail('Only completed transactions can be used for an item replacement');
+  const { completed, reserved } = await quantities(sale);
+  const products = await Product.find({ _id: { $in: sale.items.map((item) => item.product) }, userId: req.user.effectiveUserId })
+    .select('category productImages stock archived').lean();
+  const productMap = new Map(products.map((product) => [String(product._id), product]));
+  res.json({
+    sale: {
+      ...sale,
+      transactionNumber: transactionCode(sale),
+      customerLabel: String(sale.customerName || '').trim() || 'Walk-in Customer',
+      paymentMethod: sale.paymentMethod || 'Cash'
+    },
+    items: sale.items.map((item, index) => {
+      const product = productMap.get(String(item.product));
+      return {
+        ...item,
+        image: product?.productImages?.[0] || '',
+        originalLineIndex: index,
+        category: product?.category || '',
+        currentStock: Number(product?.stock || 0),
+        quantityPurchased: Number(item.quantity || 0),
+        quantityPreviouslyReplaced: completed[index] || 0,
+        reservedQuantity: reserved[index] || 0,
+        remainingReplaceableQuantity: availableReplacementQuantity(item.quantity, completed[index], reserved[index])
+      };
+    })
+  });
+});
+
+exports.products = handle(async (req, res) => {
+  const search = escapeRegex(req.query.search || '');
+  const products = await Product.find({
+    userId: req.user.effectiveUserId,
+    archived: false,
+    ...(search ? { $or: [{ name: { $regex: search, $options: 'i' } }, { sku: { $regex: search, $options: 'i' } }] } : {})
+  }).select('name sku price stock category productImages archived').sort({ name: 1 }).limit(50).lean();
+  res.json({ products });
+});
+
+exports.preview = handle(async (req, res) => res.json({ replacement: await present(await quote(req)) }));
+
+exports.create = handle(async (req, res) => {
+  const created = await inTransaction(async (session) => {
+    const data = await quote(req, session, true);
+    const [replacement] = await Replacement.create([{
+      ...data,
+      activity: [activity(req, 'Request submitted'), activity(req, 'Purchase verified', data.verificationMethod)]
+    }], { session });
+    await AuditLog.create([{
+      ownerId: String(req.user.effectiveUserId),
+      actorId: String(req.user.email || req.user.id || ''),
+      actor: actor(req),
+      entity: 'Replacement',
+      action: 'RequestSubmitted',
+      details: JSON.stringify({ replacementId: replacement._id, saleId: replacement.sale })
+    }], { session });
+    return replacement;
+  });
+  createForAuthorizedUsers({
+    ownerId: req.user.effectiveUserId,
+    permissionKey: 'returnsRefunds',
+    category: 'sales',
+    severity: 'info',
+    title: `${replacementCode(created)} is pending approval`,
+    description: `${created.items.length} replacement item${created.items.length === 1 ? '' : 's'} require review.`,
+    route: '/owner/sales/returns-refunds',
+    actionRoute: '/owner/sales/returns-refunds',
+    actionLabel: 'Review replacement',
+    entityType: 'Replacement',
+    entityId: String(created._id),
+    dedupeKey: `replacement-pending:${created._id}`
+  }).catch(() => null);
+  res.status(201).json({ replacement: await present(created) });
+});
+
+exports.list = handle(async (req, res) => {
+  const { page, limit } = pageOptions(req.query);
+  const filter = {
+    userId: req.user.effectiveUserId,
+    ...(req.query.status ? { status: req.query.status } : {})
+  };
+  const [rows, total, statusCounts] = await Promise.all([
+    Replacement.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Replacement.countDocuments(filter),
+    Replacement.aggregate([
+      { $match: { userId: new mongoose.Types.ObjectId(req.user.effectiveUserId) } },
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ])
+  ]);
+  const stats = statusCounts.reduce((result, entry) => ({ ...result, [entry._id]: entry.count }), {});
+  res.json({ replacements: await Promise.all(rows.map(present)), total, page, limit, stats });
+});
+
+exports.get = handle(async (req, res) => res.json({ replacement: await present(await record(req, req.params.id)) }));
+
+exports.approve = handle(async (req, res) => {
+  const item = await record(req, req.params.id);
+  if (item.status !== 'Pending') fail('Only pending requests can be approved');
+  if (!item.purchaseVerified || !normalizeVerificationMethod(item.verificationMethod)) fail('Purchase verification is required');
+  if (!item.policy?.eligible) fail(item.policy?.status || 'Replacement policy must be satisfied');
+  item.status = 'Approved';
+  item.approvedAt = new Date();
+  item.approvalRemarks = req.body.approvalRemarks || '';
+  item.activity.push(activity(req, 'Approved', item.approvalRemarks));
+  await item.save();
+  await safeAuditLog({ req, entity: 'Replacement', action: 'Approved', details: { replacementId: item._id, remarks: item.approvalRemarks } });
+  notifyReplacementStatus(req, item, 'approved', 'The replacement request passed business review and is ready for fulfillment.').catch(() => null);
+  res.json({ replacement: await present(item) });
+});
+
+exports.reject = handle(async (req, res) => {
+  const item = await record(req, req.params.id);
+  if (item.status !== 'Pending') fail('Only pending requests can be rejected');
+  item.status = 'Rejected';
+  item.rejectionReason = req.body.rejectionReason;
+  item.activity.push(activity(req, 'Rejected', item.rejectionReason));
+  await item.save();
+  await safeAuditLog({ req, entity: 'Replacement', action: 'Rejected', details: { replacementId: item._id, reason: item.rejectionReason } });
+  notifyReplacementStatus(req, item, 'rejected', item.rejectionReason, 'warning').catch(() => null);
+  res.json({ replacement: await present(item) });
+});
+
+exports.schedule = handle(async (req, res) => {
+  const item = await record(req, req.params.id);
+  if (item.status !== 'Approved') fail('Only approved requests can be scheduled');
+  item.fulfillmentMethod = req.body.fulfillmentMethod;
+  item.scheduledDeliveryDate = req.body.fulfillmentMethod === 'Delivery'
+    ? getBusinessDayBoundsFromKey(req.body.scheduledDeliveryDate)?.start
+    : undefined;
+  if (item.fulfillmentMethod === 'Delivery'
+    && (!item.scheduledDeliveryDate || getBusinessDateKey(item.scheduledDeliveryDate) < getBusinessDateKey(new Date()))) {
+    fail('Choose today or a future replacement delivery date');
+  }
+  item.deliveryNotes = req.body.deliveryNotes || '';
+  item.activity.push(activity(req, 'Fulfillment scheduled', item.fulfillmentMethod));
+  await item.save();
+  await safeAuditLog({ req, entity: 'Replacement', action: 'FulfillmentScheduled', details: { replacementId: item._id, method: item.fulfillmentMethod, scheduledDeliveryDate: item.scheduledDeliveryDate } });
+  notifyReplacementStatus(req, item, 'scheduled', `Fulfillment method: ${item.fulfillmentMethod}.`, 'info').catch(() => null);
+  res.json({ replacement: await present(item) });
+});
+
+exports.complete = handle(async (req, res) => {
+  const outcome = await inTransaction(async (session) => {
+    const item = await record(req, req.params.id, session);
+    if (item.status === 'Completed') return { item, alreadyCompleted: true };
+    if (item.status !== 'Approved') fail('Only approved requests can be completed');
+
+    const fulfillmentMethod = req.body.fulfillmentMethod || item.fulfillmentMethod || 'Release Now';
+    const scheduledKey = req.body.scheduledDeliveryDate
+      || (item.scheduledDeliveryDate ? getBusinessDateKey(item.scheduledDeliveryDate) : '');
+    const scheduledDeliveryDate = fulfillmentMethod === 'Delivery'
+      ? getBusinessDayBoundsFromKey(scheduledKey)?.start
+      : undefined;
+    if (fulfillmentMethod === 'Delivery') {
+      if (!scheduledDeliveryDate) fail('Choose a replacement delivery date');
+      if (getBusinessDateKey(scheduledDeliveryDate) > getBusinessDateKey(new Date())) {
+        fail('Schedule the delivery now, then complete the replacement after the delivery is released');
+      }
+    }
+
+    const returns = Array.isArray(req.body.returns) ? req.body.returns : [];
+    const movements = [];
+    const repCode = replacementCode(item);
+    const originalSale = await Sale.findOne({ _id: item.sale, userId: item.userId })
+      .session(session)
+      .select('createdAt');
+    if (!originalSale) fail('Original transaction not found', 404);
+    const saleCode = transactionCode(originalSale);
+    const movement = (product, quantity, type, reason, line, notes = '') => ({
+      product,
+      quantity,
+      type,
+      reason,
+      notes: [notes, `Original transaction: ${saleCode}`, `Original line: ${line.originalLineIndex}`].filter(Boolean).join(' | '),
+      reference: repCode,
+      performedBy: req.user.email || actor(req),
+      performedByName: actor(req),
+      userId: req.user.effectiveUserId,
+      date: new Date()
+    });
+
+    for (const line of item.items) {
+      if (line.resolution === 'shortage') {
+        line.physicalReturn = false;
+      } else {
+        const returned = returns.find((entry) => Number(entry.originalLineIndex) === Number(line.originalLineIndex));
+        if (!returned) fail(`Confirm whether ${line.name} was physically returned`);
+        line.physicalReturn = Boolean(returned.physicalReturn);
+        if (line.physicalReturn) {
+          if (!RETURN_HANDLING_OPTIONS.includes(returned.handling)) fail('Choose what should happen to the returned item');
+          if (returned.handling === 'Other' && !returned.remarks?.trim()) fail('Explain the returned item handling');
+          line.returnHandling = returned.handling;
+          line.returnRemarks = returned.remarks || '';
+        }
+      }
+    }
+    const inventoryPlan = buildInventoryPlan(item.items);
+    for (const entry of inventoryPlan.nonSellableReturns) {
+      movements.push(movement(entry.product, entry.quantity, 'Adjustment', `Replacement Return - ${entry.line.returnHandling}`, entry.line, entry.line.returnRemarks));
+    }
+
+    // Issue replacement stock before restocking a return. An unsellable returned
+    // item can never fund the outgoing fulfillment.
+    for (const entry of inventoryPlan.outgoing) {
+      const updated = await Product.findOneAndUpdate({
+        _id: entry.product,
+        userId: req.user.effectiveUserId,
+        archived: false,
+        stock: { $gte: entry.quantity }
+      }, { $inc: { stock: -entry.quantity } }, { new: true, session });
+      if (!updated) fail('Insufficient available stock or an inactive product. Try again when stock is available');
+      movements.push({ ...movement(entry.product, entry.quantity, 'Stock Out', 'Replacement Out', entry.line), currentStock: updated.stock });
+    }
+
+    for (const entry of inventoryPlan.incoming) {
+      const updated = await Product.findOneAndUpdate({
+        _id: entry.product,
+        userId: req.user.effectiveUserId,
+        archived: false
+      }, { $inc: { stock: entry.quantity } }, { new: true, session });
+      if (!updated) fail('Restore the returned product in the catalog before returning it to sellable stock');
+      movements.push({ ...movement(entry.product, entry.quantity, 'Stock In', 'Replacement Return', entry.line), currentStock: updated.stock });
+    }
+
+    for (const entry of movements.filter((movementEntry) => movementEntry.currentStock === undefined)) {
+      const product = await Product.findById(entry.product).session(session).select('stock');
+      entry.currentStock = Number(product?.stock || 0);
+    }
+    if (movements.length) await StockMovement.insertMany(movements, { session });
+
+    const finalDifference = roundCurrency(item.items.reduce((sum, line) => sum + Number(line.priceDifference || 0), 0));
+    item.priceDifference = finalDifference;
+    const settlementPlan = settlementForDifference(finalDifference);
+    if (settlementPlan) {
+      const method = req.body.settlementMethod || 'Cash';
+      if (method !== 'Cash') fail('Cash is the only payment method currently supported by Payments & Cash');
+      const [settlement] = await ExchangeSettlement.create([{
+        replacement: item._id,
+        sale: item.sale,
+        replacementCode: repCode,
+        transactionCode: saleCode,
+        userId: item.userId,
+        direction: settlementPlan.direction,
+        amount: settlementPlan.amount,
+        paymentMethod: method,
+        activity: settlementPlan.activity,
+        description: settlementPlan.description,
+        lines: item.items.filter((line) => line.resolution === 'exchange').map((line) => ({
+          originalLineIndex: line.originalLineIndex,
+          originalProduct: line.product,
+          exchangeProduct: line.exchangeProduct,
+          amount: line.priceDifference
+        })),
+        processedBy: actor(req),
+        processedAt: new Date()
+      }], { session });
+      item.settlement = settlement._id;
+      item.settlementStatus = 'Settled';
+      item.settlementMethod = method;
+      item.settlementProcessedAt = settlement.processedAt;
+      item.activity.push(activity(req, settlementPlan.direction === 'payment' ? 'Exchange payment recorded' : 'Exchange refund recorded', `${method} ${settlementPlan.amount.toFixed(2)}`));
+    } else {
+      item.settlementStatus = 'Not Required';
+    }
+
+    item.fulfillmentMethod = fulfillmentMethod;
+    item.scheduledDeliveryDate = scheduledDeliveryDate;
+    item.deliveryNotes = req.body.deliveryNotes || item.deliveryNotes || '';
+    item.status = 'Completed';
+    item.completedAt = new Date();
+    item.activity.push(activity(req, 'Replacement completed', fulfillmentMethod));
+    await item.save({ session });
+    await AuditLog.create([{
+      ownerId: String(req.user.effectiveUserId),
+      actorId: String(req.user.email || req.user.id || ''),
+      actor: actor(req),
+      entity: 'Replacement',
+      action: 'Completed',
+      details: JSON.stringify({
+        replacementId: item._id,
+        saleId: item.sale,
+        settlementId: item.settlement || null,
+        stockMovementCount: movements.length
+      })
+    }], { session });
+    return { item, alreadyCompleted: false };
+  });
+
+  if (!outcome.alreadyCompleted) {
+    notifyReplacementStatus(req, outcome.item, 'completed', 'Inventory and any required exchange settlement were recorded automatically.').catch(() => null);
+  }
+
+  res.json({
+    replacement: await present(outcome.item),
+    alreadyCompleted: outcome.alreadyCompleted,
+    message: outcome.alreadyCompleted ? 'Replacement was already completed' : 'Replacement completed successfully'
+  });
+});
+
+exports.retiredSettlement = (req, res) => res.status(409).json({
+  message: 'Exchange settlements are created automatically when the replacement is completed. Do not use Adjust Cash.'
+});
+
+exports.retired = (req, res) => res.status(409).json({
+  message: 'Use the Item Replacement workflow to create and fulfill a linked request. The old sale-changing return workflow is no longer available.'
+});
+
+exports._test = {
+  quote,
+  quantities,
+  escapeRegex,
+  replacementCode,
+  availableReplacementQuantity,
+  settlementForDifference,
+  buildInventoryPlan,
+  RETURN_HANDLING_OPTIONS
+};

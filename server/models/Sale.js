@@ -87,6 +87,7 @@ const replacementItemSchema = new mongoose.Schema({
 
 
 const saleSchema = new mongoose.Schema({
+  replacementRevision: { type: Number, default: 0 },
   items: {
     type: [saleItemSchema],
     required: true,
@@ -118,6 +119,12 @@ const saleSchema = new mongoose.Schema({
   processedBy: {
     type: String,
     default: '',
+    trim: true
+  },
+  paymentMethod: {
+    type: String,
+    enum: ['Cash', 'GCash', 'Card', 'Bank Transfer', 'Other'],
+    default: 'Cash',
     trim: true
   },
   status: {

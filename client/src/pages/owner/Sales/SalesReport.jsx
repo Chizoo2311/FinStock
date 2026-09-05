@@ -38,7 +38,7 @@ import {
   X
 } from 'lucide-react';
 import '../CSS/SalesReport.css';
-import { cashAPI, productAPI, salesAPI, insightsAPI } from '../../../services/api';
+import { cashAPI, productAPI, replacementAPI, salesAPI, insightsAPI } from '../../../services/api';
 
 const toDateInputValue = (date) => date.toISOString().slice(0, 10);
 const toBusinessDateValue = (date) => new Intl.DateTimeFormat('en-CA', {
@@ -78,6 +78,7 @@ const SalesReport = ({ setHeaderActions }) => {
   });
   const [isCustomRangeModalOpen, setIsCustomRangeModalOpen] = useState(false);
   const [sales, setSales] = useState([]);
+  const [replacementRequests, setReplacementRequests] = useState([]);
   const [products, setProducts] = useState([]);
   const [cashBalance, setCashBalance] = useState(null);
   const [cashAdjustments, setCashAdjustments] = useState([]);
@@ -102,17 +103,19 @@ const SalesReport = ({ setHeaderActions }) => {
       try {
         setIsLoading(true);
         setLoadError('');
-        const [salesData, productData, balanceData, adjustmentsData] = await Promise.all([
+        const [salesData, productData, balanceData, adjustmentsData, replacementData] = await Promise.all([
           salesAPI.getAll(),
           productAPI.getAll(),
           cashAPI.getBalance(),
-          cashAPI.getAdjustments()
+          cashAPI.getAdjustments(),
+          replacementAPI.list({ limit: 100 })
         ]);
         if (!mounted) return;
         setSales(salesData || []);
         setProducts(productData || []);
         setCashBalance(balanceData || null);
         setCashAdjustments(adjustmentsData || []);
+        setReplacementRequests(replacementData?.replacements || []);
       } catch (err) {
         console.error('Failed to load sales report data', err);
         if (!mounted) return;
@@ -120,6 +123,7 @@ const SalesReport = ({ setHeaderActions }) => {
         setProducts([]);
         setCashBalance(null);
         setCashAdjustments([]);
+        setReplacementRequests([]);
         setCashSummary(null);
         setLoadError('Failed to load sales report data.');
       } finally {
@@ -782,14 +786,36 @@ const SalesReport = ({ setHeaderActions }) => {
       return !soldProductKeys.has(skuKey) && !soldProductKeys.has(nameKey);
     }).length;
 
-    const replacements = inRange.filter((sale) => isReplacementSale(sale));
+    const currentReplacementRequests = (replacementRequests || []).filter((replacement) => {
+      const createdAt = replacement.createdAt ? new Date(replacement.createdAt) : null;
+      return createdAt && !Number.isNaN(createdAt.getTime()) && createdAt >= start && createdAt <= end;
+    });
+    const legacyReplacementSales = inRange.filter((sale) => isReplacementSale(sale));
+    // New line-level Replacement records are the reporting source of truth. The
+    // embedded Sale fallback keeps historical deployments visible without
+    // counting the same request twice.
+    const newReplacementSaleIds = new Set(currentReplacementRequests.map((replacement) => String(replacement.originalSale?._id || replacement.sale || '')));
+    const replacements = [
+      ...currentReplacementRequests,
+      ...legacyReplacementSales.filter((sale) => !newReplacementSaleIds.has(String(sale._id || '')))
+    ];
     const replacementsByReasonMap = new Map();
-    replacements.forEach((sale) => {
-      const reason = sale.returnReason ? String(sale.returnReason) : 'Replacement issued';
-      const entry = replacementsByReasonMap.get(reason) || { reason, count: 0, amount: 0 };
-      entry.count += 1;
-      entry.amount += Number(sale.total) || 0;
-      replacementsByReasonMap.set(reason, entry);
+    replacements.forEach((replacement) => {
+      if (replacement.originalSale) {
+        (replacement.items || []).forEach((line) => {
+          const reason = String(line.reason || 'Replacement issued');
+          const entry = replacementsByReasonMap.get(reason) || { reason, count: 0, amount: 0 };
+          entry.count += 1;
+          entry.amount += Number(line.total || Number(line.price || 0) * Number(line.quantity || 0));
+          replacementsByReasonMap.set(reason, entry);
+        });
+      } else {
+        const reason = String(replacement.returnReason || 'Replacement issued');
+        const entry = replacementsByReasonMap.get(reason) || { reason, count: 0, amount: 0 };
+        entry.count += 1;
+        entry.amount += Number(replacement.total || 0);
+        replacementsByReasonMap.set(reason, entry);
+      }
     });
     const normalizeReplacementStatus = (status) => {
       const normalized = String(status || '').trim().toLowerCase();
@@ -802,6 +828,42 @@ const SalesReport = ({ setHeaderActions }) => {
     };
     const replacementRecords = replacements
       .map((sale) => {
+        if (sale.originalSale) {
+          const rawId = String(sale._id || '');
+          const dateObj = sale.createdAt ? new Date(sale.createdAt) : null;
+          const requestedItems = Array.isArray(sale.items) ? sale.items : [];
+          return {
+            id: rawId,
+            code: sale.code || `REP-${rawId.slice(-4).toUpperCase() || '0000'}`,
+            transactionCode: sale.originalSale.transactionNumber,
+            dateObj,
+            dateLabel: dateObj && !Number.isNaN(dateObj.getTime()) ? dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-',
+            status: normalizeReplacementStatus(sale.status),
+            reason: requestedItems.map((item) => item.reason).filter(Boolean).join(', ') || 'Replacement processed',
+            notes: sale.customerNotes || '',
+            requestedItems,
+            issuedItems: requestedItems.map((item) => ({
+              name: item.resolution === 'exchange' ? item.exchangeName : item.name,
+              sku: item.resolution === 'exchange' ? item.exchangeSku : item.sku,
+              price: item.resolution === 'exchange' ? item.exchangePrice : item.price,
+              quantity: item.resolution === 'exchange' ? item.exchangeQuantity : item.quantity
+            })),
+            productLabel: requestedItems[0]?.name || 'Replacement item',
+            productSku: requestedItems[0]?.sku || '-',
+            extraItemCount: Math.max(0, requestedItems.length - 1),
+            assessmentStatus: sale.status === 'Pending' ? 'Pending' : 'Completed',
+            assessmentCondition: '',
+            assessmentFindings: sale.approvalRemarks || '',
+            disposition: requestedItems.map((item) => item.returnHandling).filter(Boolean).join(', ') || 'Not yet required',
+            eligibilityStatus: sale.policy?.status || '',
+            ruleApplied: sale.policy?.applicableReplacementRule || '',
+            withinPeriod: sale.policy?.withinReplacementPeriod,
+            proofStatus: sale.purchaseVerified ? 'Verified' : '',
+            proofVerifiedBy: '',
+            processedBy: sale.activity?.at(-1)?.actor || '',
+            auditTrail: (sale.activity || []).map((entry) => ({ ...entry, createdAt: entry.at }))
+          };
+        }
         const rawId = sale._id?.toString?.() || String(sale._id || '');
         const dateValue = sale.returnedAt || sale.replacementStartDate || sale.createdAt;
         const dateObj = dateValue ? new Date(dateValue) : null;
@@ -992,7 +1054,11 @@ const SalesReport = ({ setHeaderActions }) => {
       replacementStatusCounts,
       replacementMetrics: {
         count: replacements.length,
-        amount: replacements.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0),
+        amount: replacements.reduce((sum, replacement) => sum + (
+          replacement.originalSale
+            ? (replacement.items || []).reduce((lineSum, line) => lineSum + Number(line.total || Number(line.price || 0) * Number(line.quantity || 0)), 0)
+            : Number(replacement.total || 0)
+        ), 0),
         rate: completedTransactions ? (replacements.length / completedTransactions) * 100 : 0,
         completedTransactions,
         salesChange: prevTotalSales ? ((totalSales - prevTotalSales) / prevTotalSales) * 100 : 0
@@ -1010,7 +1076,7 @@ const SalesReport = ({ setHeaderActions }) => {
       recentTransactions,
       recentAdjustments: cashAdjustmentRecords.slice(0, 5)
     };
-  }, [cashAdjustments, cashBalance, cashSummary, customDateRange.end, customDateRange.start, dateFilter, products, resolveRange, sales]);
+  }, [cashAdjustments, cashBalance, cashSummary, customDateRange.end, customDateRange.start, dateFilter, products, replacementRequests, resolveRange, sales]);
 
   const summaryTrendSeries = reportData.summaryTrendData[summaryTrendView] || [];
   const visibleRecentTransactions = showAllRecentTransactions

@@ -2431,7 +2431,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <div className="sa-form-group">
                   <textarea
                     name="notes"
-                    className="sa-form-textarea supplier-notes-field"
+                    className="sa-form-textarea supplier-notes-field owner-notes-field"
                     placeholder="Additional notes about this supplier..."
                     rows={3}
                     value={formData.notes}
@@ -2702,7 +2702,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <div className="sa-form-group">
                   <textarea
                     name="notes"
-                    className="sa-form-textarea supplier-notes-field"
+                    className="sa-form-textarea supplier-notes-field owner-notes-field"
                     placeholder="Additional notes about this supplier..."
                     rows={3}
                     value={formData.notes}
@@ -3476,7 +3476,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 </div>
                 <div className="sa-form-group">
                   <textarea
-                    className="sa-form-textarea receiving-notes-field"
+                    className="sa-form-textarea receiving-notes-field owner-notes-field"
                     rows="3"
                     placeholder="Additional notes about this receiving..."
                     value={receiveForm.notes}

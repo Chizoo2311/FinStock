@@ -28,6 +28,34 @@ const cashAdjustmentSchema = new mongoose.Schema({
     default: '',
     trim: true
   },
+  linkedTransaction: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Sale',
+    default: null
+  },
+  linkedTransactionCode: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 40
+  },
+  referenceNo: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 80
+  },
+  relatedModule: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 80
+  },
+  clientRequestId: {
+    type: String,
+    trim: true,
+    maxlength: 100
+  },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -40,5 +68,6 @@ const cashAdjustmentSchema = new mongoose.Schema({
 });
 
 cashAdjustmentSchema.index({ userId: 1, createdAt: -1 });
+cashAdjustmentSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('CashAdjustment', cashAdjustmentSchema);

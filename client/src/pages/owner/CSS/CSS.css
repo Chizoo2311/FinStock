@@ -2974,7 +2974,6 @@
 .dashboard-container :is(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
-  textarea,
   .search-input,
   .search-input1,
   .search-wrapper input,
@@ -2990,14 +2989,12 @@
   .settings-search-control input,
   .responsive-form-input,
   .responsive-form-select,
-  .responsive-form-textarea,
   .pos-search-input,
   .return-search-input,
   .search-input-transactions,
   .opening-balance-input,
   .cash-input,
   .cash-adjustment-field,
-  .notes-textarea,
   .pos-select,
   .pos-input,
   .transactions-container .filter-dropdown,
@@ -3015,22 +3012,30 @@
 
 /* Shared Notes fields use the same soft, rounded treatment across owner modules. */
 .dashboard-container :is(
+  .owner-notes-field,
   .notes-textarea,
   .receiving-notes-field,
   .supplier-notes-field,
   .stock-notes-field,
   .um-form-textarea
 ) {
+  width: 100% !important;
+  height: 104px !important;
   min-height: 104px !important;
   padding: 14px 18px !important;
   border: 1px solid #d7e3f2 !important;
   border-radius: 22px !important;
   background: #f8fbff !important;
   color: #405372 !important;
+  box-sizing: border-box !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
   line-height: 1.5 !important;
+  resize: vertical;
 }
 
 .dashboard-container :is(
+  .owner-notes-field,
   .notes-textarea,
   .receiving-notes-field,
   .supplier-notes-field,

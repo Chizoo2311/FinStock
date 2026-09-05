@@ -1,41 +1,124 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, CalendarDays, CheckCircle2, CircleDollarSign, Download, Landmark, RefreshCcw, Scale, Search, SlidersHorizontal, Wallet, X } from 'lucide-react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle, ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, BarChart3,
+  CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
+  CircleDollarSign, Download, Info, Landmark,
+  MoreVertical, ReceiptText, Scale, Search, ShoppingCart, SlidersHorizontal,
+  UserRound, UsersRound, WalletCards, X
+} from 'lucide-react';
+import {
+  Area, AreaChart, Bar, BarChart, CartesianGrid,
+  ResponsiveContainer, Tooltip, XAxis, YAxis
+} from 'recharts';
+import { useNavigate } from 'react-router-dom';
 import '../CSS/PaymentsCash.css';
 import { cashAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 
 const LIMIT = 99999999;
-const PRESETS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['this-week', 'This week'], ['this-month', 'This month'], ['last-month', 'Last month']];
-const ADD_REASONS = ['Additional Cash Float', 'Cash Added', 'Other'];
-const REMOVE_REASONS = ['Petty Cash', 'Store Expense', 'Cash Withdrawal', 'Correction', 'Other'];
-const currency = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const formatDate = (value) => {
+const PAGE_SIZE = 10;
+const PRESETS = [
+  ['today', 'Today'],
+  ['yesterday', 'Yesterday'],
+  ['last-7', 'Last 7 Days'],
+  ['this-month', 'This Month'],
+  ['last-month', 'Last Month']
+];
+const IN_REASONS = ['Additional cash for change', 'Additional float', 'Shortage correction', 'Other'];
+const OUT_REASONS = ['Petty cash', 'Cash withdrawal', 'Bank deposit', 'Store expense', 'Overage correction', 'Other'];
+const peso = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const signedPeso = (value, showPlus = false) => {
+  const amount = Number(value || 0);
+  return `${amount < 0 ? '-' : showPlus && amount > 0 ? '+' : ''}${peso(Math.abs(amount))}`;
+};
+const dateTime = (value, timeZone = 'Asia/Manila') => {
   const date = value ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime())
-    ? date.toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+    ? date.toLocaleString('en-PH', { timeZone, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
     : 'Not recorded';
 };
-const formatChartDate = (value) => {
-  const date = value ? new Date(`${value}T00:00:00`) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : value;
+const dateLabel = (value) => {
+  const date = value ? new Date(`${value}T12:00:00`) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
+    : 'Selected period';
 };
-const formatChartLabel = (value, resolution) => {
-  if (resolution !== 'hourly') return formatChartDate(value);
-  const hour = Number(String(value).split(':')[0]);
-  if (!Number.isFinite(hour)) return value;
-  return `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
+const adjustmentCode = (id) => `ADJ-${String(id || '').slice(-8).toUpperCase() || '00000000'}`;
+const newRequestId = () => globalThis.crypto?.randomUUID?.() || `cash-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const runOnActivationKey = (event, action) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    action();
+  }
 };
+
 const reconciliationCopy = (record) => {
   if (!record) return { label: 'Not reconciled', detail: 'No physical cash count recorded today.', tone: 'pending' };
-  if (record.status === 'balanced') return { label: 'Balanced', detail: 'The counted cash matches the expected drawer amount.', tone: 'balanced' };
-  const amount = currency(Math.abs(record.difference));
+  if (record.status === 'balanced') return { label: 'Balanced', detail: 'The physical count matches the expected drawer cash.', tone: 'balanced' };
+  const amount = peso(Math.abs(record.difference));
   return record.status === 'short'
     ? { label: `Short by ${amount}`, detail: 'The physical count is below the expected amount.', tone: 'short' }
     : { label: `Over by ${amount}`, detail: 'The physical count is above the expected amount.', tone: 'over' };
 };
 
+const SectionTitle = ({ icon, title, subtitle }) => (
+  <div className="pc-section-title">
+    <span>{createElement(icon, { size: 18 })}</span>
+    <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
+  </div>
+);
+
+const QuickFilters = ({ value, onChange }) => (
+  <div className="pc-quick-filters" aria-label="Quick period filters">
+    <span>Quick filter:</span>
+    <div className="pc-quick-options">
+      {PRESETS.map(([key, label]) => (
+        <span key={key} className={`pc-quick-option${value === key ? ' active' : ''}`} role="button" tabIndex={0} aria-pressed={value === key} onClick={() => onChange(key)} onKeyDown={(event) => runOnActivationKey(event, () => onChange(key))}>{label}</span>
+      ))}
+    </div>
+  </div>
+);
+
+const Pager = ({ count, page, onChange, pageSize = PAGE_SIZE }) => {
+  const total = Math.max(1, Math.ceil(count / pageSize));
+  if (!count) return null;
+  const first = Math.min(Math.max(1, page - 1), Math.max(1, total - 3));
+  const visible = Array.from({ length: Math.min(total, 4) }, (_, index) => first + index);
+  return (
+    <div className="pc-pager" aria-label="Table pagination">
+      <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => onChange(page - 1)}><ChevronLeft size={16} /></button>
+      {visible.map((number) => <button type="button" key={number} className={page === number ? 'active' : ''} onClick={() => onChange(number)}>{number}</button>)}
+      <button type="button" aria-label="Next page" disabled={page >= total} onClick={() => onChange(page + 1)}><ChevronRight size={16} /></button>
+    </div>
+  );
+};
+
+const StatCard = ({ icon, label, value, helper, tone = 'blue', accent = false, action }) => (
+  <article className={`pc-stat-card ${accent ? 'accent' : ''}`}>
+    <span className={`pc-stat-icon ${tone}`}>{createElement(icon, { size: 20 })}</span>
+    <div className="pc-stat-copy"><span>{label}</span><strong>{value}</strong><small>{helper}</small></div>
+    {action}
+  </article>
+);
+
+const DrawerBreakdown = ({ current, compact = false }) => (
+  <section className={`pcm-drawer-card ${compact ? 'compact' : ''}`}>
+    <SectionTitle icon={WalletCards} title="Current Drawer Position" />
+    <strong className="pcm-drawer-total">{peso(current?.currentCashBalance)}</strong>
+    <p>System-calculated cash based on the latest opening amount and recorded drawer activity.</p>
+    <dl>
+      <div><dt>Opening cash</dt><dd>{peso(current?.openingBalance?.amount)}</dd></div>
+      <div><dt>Completed cash sales</dt><dd className="pc-positive">+{peso(current?.cashSalesReceived)}</dd></div>
+      <div><dt>Exchange payments</dt><dd className="pc-positive">+{peso(current?.exchangeCashPayments)}</dd></div>
+      <div><dt>Manual cash in</dt><dd className="pc-positive">+{peso(current?.cashAdjustmentsIn)}</dd></div>
+      <div><dt>Exchange refunds</dt><dd className="pc-negative">-{peso(current?.exchangeCashRefunds)}</dd></div>
+      <div><dt>Manual cash out</dt><dd className="pc-negative">-{peso(current?.cashAdjustmentsOut)}</dd></div>
+    </dl>
+  </section>
+);
+
 const Payments = ({ setHeaderActions }) => {
+  const navigate = useNavigate();
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -44,242 +127,352 @@ const Payments = ({ setHeaderActions }) => {
   const [preset, setPreset] = useState('today');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [movementFilter, setMovementFilter] = useState('all');
-  const [activityFilter, setActivityFilter] = useState('all');
+  const [activityType, setActivityType] = useState('all');
+  const [adjustmentType, setAdjustmentType] = useState('all');
+  const [pages, setPages] = useState({ ledger: 1, sales: 1, adjustments: 1 });
   const [reconciliations, setReconciliations] = useState([]);
   const [todayReconciliation, setTodayReconciliation] = useState(null);
-  const [modal, setModal] = useState(null);
-  const [movement, setMovement] = useState('add');
-  const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState('');
-  const [notes, setNotes] = useState('');
+  const [dialog, setDialog] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [openingAmount, setOpeningAmount] = useState('0');
   const [openingReason, setOpeningReason] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [movementStep, setMovementStep] = useState('form');
   const [actualCash, setActualCash] = useState('');
   const [reconciliationNotes, setReconciliationNotes] = useState('');
+  const [adjustmentStep, setAdjustmentStep] = useState(1);
+  const [adjustment, setAdjustment] = useState({
+    type: 'add', amount: '', reason: '', remarks: '', clientRequestId: ''
+  });
 
   const params = useMemo(() => ({
     preset,
     ...(startDate ? { startDate } : {}),
     ...(endDate ? { endDate } : {}),
-    ...(search.trim() ? { search: search.trim() } : {}),
-    ...(tab === 'adjustments' && movementFilter !== 'all' ? { adjustmentType: movementFilter } : {}),
-    ...(tab === 'ledger' && activityFilter !== 'all' ? { activityType: activityFilter } : {})
-  }), [activityFilter, endDate, movementFilter, preset, search, startDate, tab]);
+    ...(search ? { search } : {}),
+    ...(tab === 'ledger' && activityType !== 'all' ? { activityType } : {}),
+    ...(tab === 'adjustments' && adjustmentType !== 'all' ? { adjustmentType } : {})
+  }), [activityType, adjustmentType, endDate, preset, search, startDate, tab]);
 
   const periodParams = useMemo(() => ({ preset, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}) }), [endDate, preset, startDate]);
 
   const load = useCallback(async (mode = 'initial') => {
     try {
-      if (mode === 'refresh') setRefreshing(true);
       if (mode === 'initial') setLoading(true);
+      if (mode === 'refresh') setRefreshing(true);
       setError('');
-      const [result, history, todayHistory] = await Promise.all([
+      const [data, history, today] = await Promise.all([
         cashAPI.getSummary(params),
         cashAPI.getReconciliations(periodParams),
         cashAPI.getReconciliations({ preset: 'today' })
       ]);
-      setSummary(result);
+      setSummary(data);
       setReconciliations(history);
-      setTodayReconciliation(todayHistory[0] || null);
-      setOpeningAmount(String(result?.currentPosition?.openingBalance?.amount ?? 0));
+      setTodayReconciliation(today[0] || null);
+      setOpeningAmount(String(data?.currentPosition?.openingBalance?.amount ?? 0));
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Cash records could not be loaded. Please try again.');
+      setError(requestError.response?.data?.message || 'Payments & Cash records could not be loaded.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [params, periodParams]);
 
-  const exportLedger = useCallback(() => {
-    const rows = summary?.cashLedger || [];
-    if (!rows.length) return notify.warning('There are no cash ledger entries to export.');
+  useEffect(() => {
+    const timer = window.setTimeout(() => load(), 120);
+    return () => window.clearTimeout(timer);
+  }, [load]);
+
+  useEffect(() => {
+    setPages((state) => ({ ...state, [tab]: 1 }));
+  }, [activityType, adjustmentType, endDate, preset, startDate, tab]);
+
+  const exportRows = useCallback((kind = 'ledger') => {
+    const timeZone = summary?.timeZone;
+    let headers;
+    let rows;
+    if (kind === 'sales') {
+      headers = ['Date & Time', 'Transaction ID', 'Customer', 'Items', 'Total Amount', 'Cashier'];
+      rows = (summary?.salesActivity || []).map((row) => [dateTime(row.dateTime, timeZone), row.transactionNo, row.customer, row.itemCount, row.saleTotal, row.processedBy]);
+    } else if (kind === 'adjustments') {
+      headers = ['Date & Time', 'Reference', 'Adjustment Type', 'Amount', 'Reason', 'Remarks', 'Adjusted By'];
+      rows = (summary?.adjustmentHistory || []).map((row) => [dateTime(row.dateTime, timeZone), adjustmentCode(row.id), row.type, row.amount, row.reason, row.remarks, row.adjustedBy]);
+    } else {
+      headers = ['Date & Time', 'Reference', 'Activity', 'Description', 'Cash In', 'Cash Out', 'Running Balance', 'Recorded By'];
+      rows = (summary?.cashLedger || []).map((row) => [dateTime(row.dateTime, timeZone), row.reference, row.type, row.description, row.cashIn || 0, row.cashOut || 0, row.runningBalance ?? 'Unavailable', row.recordedBy || '']);
+    }
+    if (!rows.length) return notify.warning(`There are no ${kind === 'ledger' ? 'ledger entries' : kind} to export.`);
     const safe = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-    const csvRows = [
-      ['Date & Time', 'Reference', 'Activity', 'Description', 'Cash In', 'Cash Out', 'Running Balance'],
-      ...rows.map((row) => [formatDate(row.dateTime), row.reference, row.type, row.description, row.cashIn || 0, row.cashOut || 0, row.runningBalance ?? 'Unavailable'])
-    ];
-    const blob = new Blob([csvRows.map((row) => row.map(safe).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([[headers, ...rows].map((row) => row.map(safe).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `cash-ledger-${summary?.period?.startDate || 'records'}-${summary?.period?.endDate || 'records'}.csv`;
+    link.download = `cash-${kind}-${summary?.period?.startDate || 'records'}-${summary?.period?.endDate || 'records'}.csv`;
     link.click();
     URL.revokeObjectURL(link.href);
   }, [summary]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => load(), 200);
-    return () => clearTimeout(timer);
-  }, [load]);
-
-  useEffect(() => {
-    const refreshInBackground = () => load('background');
-    const interval = window.setInterval(refreshInBackground, 30000);
-    window.addEventListener('focus', refreshInBackground);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('focus', refreshInBackground);
-    };
-  }, [load]);
+  const beginAdjustment = useCallback(() => {
+    setAdjustmentStep(1);
+    setAdjustment({ type: 'add', amount: '', reason: '', remarks: '', clientRequestId: newRequestId() });
+    setDialog('adjustment');
+  }, []);
 
   useEffect(() => {
     if (!setHeaderActions) return undefined;
-    setHeaderActions(<div className="cash-header-actions"><button type="button" className="cash-refresh-action" onClick={() => load('refresh')} title="Refresh cash records" aria-label="Refresh cash records"><RefreshCcw size={19} className={refreshing ? 'cash-spin' : ''} /></button><button type="button" className="cash-export-action" onClick={exportLedger}><Download size={17} /><span>Export ledger</span></button><button type="button" className="cash-header-primary" onClick={() => { setMovementStep('form'); setModal('movement'); }}><Wallet size={18} /><span>Adjust cash</span></button></div>);
+    setHeaderActions(
+      <div className="pc-header-actions">
+        <button type="button" className="pc-header-secondary" onClick={() => exportRows('ledger')}><Download size={16} />Export ledger</button>
+        <button type="button" className="pc-header-primary" onClick={beginAdjustment}><WalletCards size={16} />Adjust cash</button>
+      </div>
+    );
     return () => setHeaderActions(null);
-  }, [exportLedger, load, refreshing, setHeaderActions]);
+  }, [beginAdjustment, exportRows, setHeaderActions]);
 
+  const applyQuickFilter = (value) => {
+    setPreset(value);
+    setStartDate('');
+    setEndDate('');
+    setPages({ ledger: 1, sales: 1, adjustments: 1 });
+  };
+  const clearFilters = () => {
+    setPreset('today');
+    setStartDate('');
+    setEndDate('');
+    setSearchInput('');
+    setSearch('');
+    setActivityType('all');
+    setAdjustmentType('all');
+    setPages({ ledger: 1, sales: 1, adjustments: 1 });
+  };
+  const submitFilters = (event) => {
+    event.preventDefault();
+    setSearch(searchInput.trim());
+    setPages({ ledger: 1, sales: 1, adjustments: 1 });
+  };
   const current = summary?.currentPosition;
   const period = summary?.periodSummary;
-  const reasons = movement === 'remove' ? REMOVE_REASONS : ADD_REASONS;
-  const hasActualCash = actualCash !== '' && Number.isFinite(Number(actualCash));
-  const countedDifference = hasActualCash ? Number(actualCash) - Number(current?.currentCashBalance || 0) : 0;
-  const reconciliationState = reconciliationCopy(todayReconciliation);
-  const closeModal = () => !saving && setModal(null);
+  const analytics = summary?.salesAnalytics || {};
+  const adjustmentAnalytics = summary?.adjustmentAnalytics || {};
+  const timeZone = summary?.timeZone || 'Asia/Manila';
+  const periodText = summary?.period ? `${dateLabel(summary.period.startDate)} - ${dateLabel(summary.period.endDate)}` : 'Selected period';
+  const currentPage = pages[tab] || 1;
+  const setPage = (value) => setPages((state) => ({ ...state, [tab]: value }));
+  const pageRows = (rows) => rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const reasons = adjustment.type === 'remove' ? OUT_REASONS : IN_REASONS;
+  const actualNumber = actualCash === '' ? null : Number(actualCash);
+  const difference = actualNumber === null || !Number.isFinite(actualNumber) ? null : actualNumber - Number(current?.currentCashBalance || 0);
+  const reconState = reconciliationCopy(todayReconciliation);
+
+  const nextAdjustmentStep = () => {
+    const amount = Number(adjustment.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > LIMIT) return notify.warning('Enter an amount between ₱0.01 and ₱99,999,999.');
+    if (!adjustment.reason) return notify.warning('Select a reason for this adjustment.');
+    if (adjustment.reason === 'Other' && !adjustment.remarks.trim()) return notify.warning('Remarks are required when the reason is Other.');
+    setAdjustmentStep(2);
+  };
+
+  const saveAdjustment = async () => {
+    if (saving) return;
+    try {
+      setSaving(true);
+      const created = await cashAPI.createAdjustment({
+        type: adjustment.type,
+        amount: Number(adjustment.amount),
+        reason: adjustment.reason,
+        notes: adjustment.remarks.trim(),
+        clientRequestId: adjustment.clientRequestId
+      });
+      setDialog(null);
+      notify.success(`${adjustmentCode(created?._id)} was recorded.`);
+      await load('refresh');
+    } catch (requestError) {
+      notify.error(requestError.response?.data?.message || 'Unable to record the cash adjustment.');
+    } finally { setSaving(false); }
+  };
 
   const saveOpening = async () => {
     const value = Number(openingAmount);
-    if (!Number.isFinite(value) || value < 0 || value > LIMIT) return notify.warning('Enter an opening cash amount between 0 and 99,999,999.');
-    if (current?.openingBalance && !openingReason.trim()) return notify.warning('Enter a reason for changing today\'s opening cash.');
+    if (!Number.isFinite(value) || value < 0 || value > LIMIT) return notify.warning('Enter a valid opening cash amount.');
+    if (current?.openingBalance && !openingReason.trim()) return notify.warning('Enter a reason for changing today’s opening cash.');
     try {
       setSaving(true);
       await cashAPI.updateBalance({ openingBalance: value, reason: openingReason.trim() });
+      setDialog(null);
       setOpeningReason('');
-      setModal(null);
-      notify.success('Today\'s opening cash was saved.');
+      notify.success('Opening cash was saved.');
       await load('refresh');
-    } catch (requestError) {
-      notify.error(requestError.response?.data?.message || 'Unable to save opening cash.');
-    } finally { setSaving(false); }
-  };
-
-  const saveMovement = async () => {
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0 || value > LIMIT) return notify.warning('Enter a cash movement amount between 0.01 and 99,999,999.');
-    if (!reason) return notify.warning('Select a reason for this cash movement.');
-    try {
-      setSaving(true);
-      await cashAPI.createAdjustment({ type: movement, amount: value, reason, notes: notes.trim() });
-      setAmount('');
-      setReason('');
-      setNotes('');
-      setModal(null);
-      notify.success('Cash movement recorded.');
-      await load('refresh');
-    } catch (requestError) {
-      notify.error(requestError.response?.data?.message || 'Unable to record the cash movement.');
-    } finally { setSaving(false); }
-  };
-
-  const reviewMovement = () => {
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0 || value > LIMIT) return notify.warning('Enter a cash movement amount between 0.01 and 99,999,999.');
-    if (!reason) return notify.warning('Select a reason for this cash movement.');
-    if (['Other', 'Correction'].includes(reason) && !notes.trim()) return notify.warning('Remarks are required for Other or Correction.');
-    setMovementStep('confirm');
+    } catch (requestError) { notify.error(requestError.response?.data?.message || 'Unable to save opening cash.'); }
+    finally { setSaving(false); }
   };
 
   const saveReconciliation = async () => {
-    const value = Number(actualCash);
-    if (!Number.isFinite(value) || value < 0 || value > LIMIT) return notify.warning('Enter the physical cash counted.');
-    if (Math.round(countedDifference * 100) !== 0 && !reconciliationNotes.trim()) return notify.warning('Explain the shortage or overage before confirming.');
+    if (difference === null || !Number.isFinite(actualNumber) || actualNumber < 0 || actualNumber > LIMIT) return notify.warning('Enter the physical cash counted.');
+    if (Math.round(difference * 100) !== 0 && !reconciliationNotes.trim()) return notify.warning('Explain the shortage or overage before confirming.');
     try {
       setSaving(true);
-      await cashAPI.createReconciliation({ businessDate: current?.openingBalance?.effectiveDate, actualCash: value, notes: reconciliationNotes.trim() });
-      setActualCash('');
-      setReconciliationNotes('');
-      setModal(null);
-      notify.success('Cash count confirmed.');
+      await cashAPI.createReconciliation({ businessDate: current?.openingBalance?.effectiveDate, actualCash: actualNumber, notes: reconciliationNotes.trim() });
+      setDialog(null);
+      notify.success('Cash reconciliation was confirmed.');
       await load('refresh');
-    } catch (requestError) {
-      notify.error(requestError.response?.data?.message || 'Unable to confirm the cash count.');
-    } finally { setSaving(false); }
+    } catch (requestError) { notify.error(requestError.response?.data?.message || 'Unable to reconcile cash.'); }
+    finally { setSaving(false); }
   };
 
-  const dateMode = startDate || endDate ? 'custom' : preset;
-  const changeDateMode = (event) => {
-    if (event.target.value === 'custom') return;
-    setPreset(event.target.value);
-    setStartDate('');
-    setEndDate('');
+  const closeDialog = () => { if (!saving) setDialog(null); };
+  const openLedgerSource = (row) => {
+    if (row.sourceType === 'sale') return navigate('/owner/sales/transactions', { state: { transactionId: row.sourceId } });
+    if (row.sourceType === 'replacement') return navigate('/owner/sales/returns-refunds', { state: { replacementId: row.sourceId } });
+    if (row.sourceType === 'adjustment') {
+      setTab('adjustments');
+      setSearchInput(row.sourceId);
+      setSearch(row.sourceId);
+      return;
+    }
+    setOpeningReason('');
+    setDialog('opening');
   };
-  const cards = [
-    ['Cash sales', currency(period?.cashSales), `${Number(period?.cashSalesTransactions || 0).toLocaleString('en-PH')} completed cash sales`, <CircleDollarSign size={20} />, 'blue'],
-    ['Manual cash in', currency(period?.cashAdjustmentsIn), 'Recorded drawer additions', <ArrowDownLeft size={20} />, 'green'],
-    ['Manual cash out', currency(period?.cashAdjustmentsOut), 'Recorded drawer removals', <ArrowUpRight size={20} />, 'orange'],
-    ['Net cash movement', currency(period?.netCashMovement), 'Cash sales + cash in - cash out', <Landmark size={20} />, Number(period?.netCashMovement || 0) < 0 ? 'red' : 'navy']
-  ];
-  const tabs = [['ledger', 'Cash ledger'], ['sales', 'Cash sales'], ['adjustments', 'Cash adjustments']];
 
-  return <div className="cash-page">
-    {error && <div className="cash-error" role="alert">{error}</div>}
-
-    <section className="cash-filter-card" aria-label="Cash record filters">
-      <div className="cash-filter-heading"><span className="cash-filter-icon"><SlidersHorizontal size={18} /></span><div><h2>Cash record filters</h2><p>Review drawer activity for a selected business period.</p></div></div>
-      <div className="cash-filter-grid">
-        <label className="cash-select-control"><CalendarDays size={17} /><select value={dateMode} onChange={changeDateMode} aria-label="Date period">{PRESETS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}<option value="custom">Custom range</option></select></label>
-        <label className="cash-date-control"><span>From</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
-        <label className="cash-date-control"><span>To</span><input type="date" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} /></label>
-        <label className="cash-search-control"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search reference, customer, or reason..." /></label>
-      </div>
-    </section>
-
-    <section className="cash-position-card">
-      <div className="cash-position-main"><span className="cash-position-kicker"><Wallet size={17} />Current drawer position</span><strong>{loading ? 'Loading...' : currency(current?.currentCashBalance)}</strong><p>System-calculated cash based on the latest opening amount and recorded drawer activity.</p></div>
-      <div className="cash-position-breakdown"><div><span>Opening cash</span><strong>{currency(current?.openingBalance?.amount)}</strong></div><div><span>Completed cash sales</span><strong className="cash-positive">+{currency(current?.cashSalesReceived)}</strong></div><div><span>Manual cash in</span><strong className="cash-positive">+{currency(current?.cashAdjustmentsIn)}</strong></div><div><span>Manual cash out</span><strong className="cash-negative">-{currency(current?.cashAdjustmentsOut)}</strong></div></div>
-      <div className="cash-position-footer"><span>{current?.openingBalance ? `Opening cash recorded for ${current.openingBalance.effectiveDate}` : 'No opening cash has been recorded for the current drawer period.'}</span><button type="button" onClick={() => setModal('opening')}>{current?.openingBalance ? 'Update opening cash' : 'Set opening cash'}</button></div>
-    </section>
-
-    <section className="cash-kpi-grid">{cards.map(([label, value, helper, icon, tone]) => <article className="cash-kpi-card" key={label}><div><span>{label}</span><strong>{value}</strong><p>{helper}</p></div><i className={tone}>{icon}</i></article>)}</section>
-
-    <section className="cash-panel cash-chart-panel">
-      <header className="cash-panel-header"><div><h2>Cash activity</h2><p>Completed cash sales and manual drawer movements for the selected period.</p></div><span>{summary?.period ? `${summary.period.startDate} to ${summary.period.endDate}` : 'Selected period'}</span></header>
-      <div className={`cash-chart-wrap ${summary?.chart?.length ? '' : 'empty'}`}>{summary?.chart?.length ? <ResponsiveContainer width="100%" height={300}><AreaChart data={summary.chart} margin={{ top: 12, right: 14, left: 4, bottom: 4 }}><defs><linearGradient id="cashInFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#2f80c9" stopOpacity="0.28" /><stop offset="100%" stopColor="#2f80c9" stopOpacity="0.02" /></linearGradient><linearGradient id="cashOutFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#e0922f" stopOpacity="0.2" /><stop offset="100%" stopColor="#e0922f" stopOpacity="0.01" /></linearGradient></defs><CartesianGrid stroke="#d8e0ea" strokeDasharray="4 5" vertical={false} /><XAxis dataKey="date" tickFormatter={(value) => formatChartLabel(value, summary.chartResolution)} tick={{ fill: '#66758c', fontSize: 12 }} tickLine={false} axisLine={false} /><YAxis tickFormatter={(value) => `₱${Number(value || 0).toLocaleString('en-PH', { notation: 'compact' })}`} tick={{ fill: '#66758c', fontSize: 12 }} tickLine={false} axisLine={false} /><Tooltip formatter={(value, name) => [currency(value), name === 'cashIn' ? 'Cash in' : 'Cash out']} labelFormatter={(value) => formatChartLabel(value, summary.chartResolution)} /><Area type="monotone" dataKey="cashIn" stroke="#2f80c9" strokeWidth={3} fill="url(#cashInFill)" /><Area type="monotone" dataKey="cashOut" stroke="#e0922f" strokeWidth={2.5} fill="url(#cashOutFill)" /></AreaChart></ResponsiveContainer> : <div className="cash-empty-state"><span><Wallet size={22} /></span><strong>No cash movements recorded for this period.</strong><p>Opening cash may still appear in the ledger when it exists.</p></div>}</div>
-      <div className="cash-chart-legend"><span><i className="in" />Cash in, including sales</span><span><i className="out" />Cash out</span></div>
-    </section>
-
-    <section className="cash-panel cash-records-panel">
-      <header className="cash-records-header"><div className="cash-tabs" role="tablist">{tabs.map(([value, label]) => <button type="button" role="tab" aria-selected={tab === value} className={tab === value ? 'active' : ''} key={value} onClick={() => setTab(value)}>{label}</button>)}</div>{tab === 'ledger' && <select className="cash-movement-filter" value={activityFilter} onChange={(event) => setActivityFilter(event.target.value)} aria-label="Filter cash ledger"><option value="all">All movements</option><option value="in">Cash in</option><option value="out">Cash out</option><option value="opening">Opening balances</option><option value="sales">Cash sales</option><option value="adjustments">Adjustments</option></select>}{tab === 'adjustments' && <select className="cash-movement-filter" value={movementFilter} onChange={(event) => setMovementFilter(event.target.value)} aria-label="Filter cash adjustments"><option value="all">All adjustments</option><option value="add">Cash adjustments in</option><option value="remove">Cash adjustments out</option></select>}</header>
-      <div className="cash-table-wrap">
-        {tab === 'ledger' && <table className="cash-table"><thead><tr><th>Date &amp; Time</th><th>Reference</th><th>Activity</th><th>Description</th><th>Cash In</th><th>Cash Out</th><th>Running Balance</th></tr></thead><tbody>{summary?.cashLedger?.length ? summary.cashLedger.map((row, index) => <tr key={`${row.reference}-${index}`}><td>{formatDate(row.dateTime)}</td><td><strong>{row.reference}</strong></td><td><span className="cash-type-pill">{row.type}</span></td><td>{row.description}</td><td className="cash-positive">{row.cashIn ? currency(row.cashIn) : '-'}</td><td className="cash-negative">{row.cashOut ? currency(row.cashOut) : '-'}</td><td><strong>{row.runningBalance == null ? 'Unavailable' : currency(row.runningBalance)}</strong></td></tr>) : <tr><td colSpan="7" className="cash-table-empty">No cash ledger entries match these filters.</td></tr>}</tbody></table>}
-        {tab === 'sales' && <table className="cash-table"><thead><tr><th>Transaction</th><th>Date &amp; Time</th><th>Customer</th><th>Sale Total</th><th>Cash Received</th><th>Change Given</th><th>Net Cash Added</th><th>Processed By</th><th>Status</th></tr></thead><tbody>{summary?.salesActivity?.length ? summary.salesActivity.map((row) => <tr key={row.id}><td><strong>{row.transactionNo}</strong></td><td>{formatDate(row.dateTime)}</td><td>{row.customer}</td><td>{currency(row.saleTotal)}</td><td>{currency(row.amountTendered)}</td><td>{currency(row.changeGiven)}</td><td className="cash-positive"><strong>+{currency(row.netCashAdded)}</strong></td><td>{row.processedBy || 'Not recorded'}</td><td><span className="cash-status-pill">{row.status}</span></td></tr>) : <tr><td colSpan="9" className="cash-table-empty">No completed cash sales match these filters.</td></tr>}</tbody></table>}
-        {tab === 'adjustments' && <table className="cash-table"><thead><tr><th>Date &amp; Time</th><th>Adjustment</th><th>Movement</th><th>Reason</th><th>Amount</th><th>Remarks</th><th>Recorded By</th></tr></thead><tbody>{summary?.adjustmentHistory?.length ? summary.adjustmentHistory.map((row) => <tr key={row.id}><td>{formatDate(row.dateTime)}</td><td><strong>ADJ-{row.id.slice(-6).toUpperCase()}</strong></td><td><span className={`cash-movement-pill ${row.typeKey}`}>{row.type}</span></td><td>{row.reason}</td><td className={row.typeKey === 'remove' ? 'cash-negative' : 'cash-positive'}><strong>{row.typeKey === 'remove' ? '-' : '+'}{currency(row.amount)}</strong></td><td>{row.remarks || '-'}</td><td>{row.adjustedBy || 'Not recorded'}</td></tr>) : <tr><td colSpan="7" className="cash-table-empty">No cash adjustments match these filters.</td></tr>}</tbody></table>}
-      </div>
-    </section>
-
-    <section className="cash-panel cash-reconciliation-panel">
-      <header className="cash-panel-header"><div><h2>End-of-day cash reconciliation</h2><p>Compare the physical cash count with today's system-calculated drawer position.</p></div><span className={`cash-reconciliation-pill ${reconciliationState.tone}`}>{reconciliationState.label}</span></header>
-      <div className="cash-reconciliation-content">
-        <div className="cash-reconciliation-status"><span className={`cash-reconciliation-icon ${reconciliationState.tone}`}>{todayReconciliation?.status === 'balanced' ? <CheckCircle2 size={24} /> : todayReconciliation ? <AlertTriangle size={24} /> : <Scale size={24} />}</span><div><strong>{reconciliationState.label}</strong><p>{reconciliationState.detail}</p></div></div>
-        <div className="cash-reconciliation-values"><div><span>Expected cash</span><strong>{currency(todayReconciliation?.expectedCash ?? current?.currentCashBalance)}</strong></div><div><span>Actual counted</span><strong>{todayReconciliation ? currency(todayReconciliation.actualCash) : 'Not counted'}</strong></div><div><span>Difference</span><strong className={todayReconciliation?.difference < 0 ? 'cash-negative' : todayReconciliation?.difference > 0 ? 'cash-positive' : ''}>{todayReconciliation ? `${todayReconciliation.difference > 0 ? '+' : ''}${currency(todayReconciliation.difference)}` : '-'}</strong></div></div>
-        <div className="cash-reconciliation-action">{todayReconciliation ? <div><span>Confirmed by {todayReconciliation.reconciledBy}</span><small>{formatDate(todayReconciliation.reconciledAt)}</small></div> : <><div><span>Ready to count the drawer?</span><small>A confirmed count is finalized and does not alter the drawer balance.</small></div><button type="button" disabled={!current?.hasOpeningCash} onClick={() => { setActualCash(''); setReconciliationNotes(''); setModal('reconcile'); }}>Reconcile cash</button></>}</div>
-      </div>
-      <div className="cash-reconciliation-history"><div className="cash-history-heading"><h3>Reconciliation history</h3><span>{reconciliations.length} record{reconciliations.length === 1 ? '' : 's'}</span></div>{reconciliations.length ? <div className="cash-table-wrap"><table className="cash-table cash-reconciliation-table"><thead><tr><th>Business Date</th><th>Expected Cash</th><th>Actual Counted</th><th>Difference</th><th>Status</th><th>Reconciled By</th><th>Reconciled At</th><th>Notes</th></tr></thead><tbody>{reconciliations.map((record) => { const state = reconciliationCopy(record); return <tr key={record._id}><td><strong>{record.businessDate}</strong></td><td>{currency(record.expectedCash)}</td><td>{currency(record.actualCash)}</td><td className={record.difference < 0 ? 'cash-negative' : record.difference > 0 ? 'cash-positive' : ''}>{record.difference > 0 ? '+' : ''}{currency(record.difference)}</td><td><span className={`cash-reconciliation-pill ${state.tone}`}>{state.label}</span></td><td>{record.reconciledBy}</td><td>{formatDate(record.reconciledAt)}</td><td>{record.notes || '-'}</td></tr>; })}</tbody></table></div> : <div className="cash-history-empty">No reconciliation records in the selected period.</div>}</div>
-    </section>
-
-    {modal && <div className="cash-modal-backdrop" onMouseDown={closeModal}>
-      <section className="cash-modal" role="dialog" aria-modal="true" aria-labelledby="cash-modal-title" onMouseDown={(event) => event.stopPropagation()}>
-        <header className="cash-modal-header">
-          <span className={`cash-modal-icon ${modal === 'reconcile' ? 'reconcile' : movement}`}><>{modal === 'opening' ? <Wallet size={22} /> : modal === 'reconcile' ? <Scale size={22} /> : movement === 'add' ? <ArrowDownLeft size={22} /> : <ArrowUpRight size={22} />}</></span>
-          <div><h2 id="cash-modal-title">{modal === 'opening' ? 'Set opening cash' : modal === 'reconcile' ? 'Reconcile cash' : movementStep === 'confirm' ? 'Review cash adjustment' : 'Adjust cash'}</h2><p>{modal === 'opening' ? 'Establish the starting amount for the current business day.' : modal === 'reconcile' ? 'Compare today\'s expected drawer with the physical count.' : movementStep === 'confirm' ? 'Confirm the details before recording this movement.' : 'Record physical cash added to or removed from the drawer.'}</p></div>
-          <button type="button" onClick={closeModal} aria-label="Close"><X size={18} /></button>
-        </header>
-        <div className="cash-modal-body">
-          {modal === 'opening' && <><div className="cash-form-section">Drawer details</div><label>Opening cash<input type="number" min="0" max={LIMIT} step="0.01" value={openingAmount} onChange={(event) => setOpeningAmount(event.target.value)} /></label><label>Reason <small>{current?.openingBalance ? '(required for changes)' : '(optional)'}</small><input value={openingReason} maxLength={200} onChange={(event) => setOpeningReason(event.target.value)} placeholder="Example: Corrected physical drawer count" /></label><div className="cash-modal-note">The previous amount, new amount, user, time, and reason remain available in System Activity.</div></>}
-          {modal === 'movement' && movementStep === 'form' && <><div className="cash-form-section">Adjustment details</div><div className="cash-direction-switch"><button type="button" className={movement === 'add' ? 'active add' : ''} onClick={() => { setMovement('add'); setReason(''); }}><ArrowDownLeft size={17} />Cash in</button><button type="button" className={movement === 'remove' ? 'active remove' : ''} onClick={() => { setMovement('remove'); setReason(''); }}><ArrowUpRight size={17} />Cash out</button></div><label>Amount<input type="number" min="0.01" max={LIMIT} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></label><label>Reason<select value={reason} onChange={(event) => setReason(event.target.value)}><option value="">Select reason</option>{reasons.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><label>Remarks <small>{['Other', 'Correction'].includes(reason) ? '(required)' : '(optional)'}</small><textarea value={notes} onChange={(event) => setNotes(event.target.value.slice(0, 500))} placeholder="Add context for this cash record" rows="3" /></label></>}
-          {modal === 'movement' && movementStep === 'confirm' && <div className="cash-confirmation-card"><span className={`cash-movement-pill ${movement}`}>{movement === 'add' ? 'Cash In' : 'Cash Out'}</span><strong>{movement === 'remove' ? '-' : '+'}{currency(amount)}</strong><div><span>Reason</span><b>{reason}</b></div><div><span>Remarks</span><b>{notes || 'No remarks'}</b></div><p>This creates a cash ledger entry and an auditable System Activity record.</p></div>}
-          {modal === 'reconcile' && <><div className="cash-reconcile-summary"><div><span>Business date</span><strong>{current?.openingBalance?.effectiveDate}</strong></div><div><span>Expected cash</span><strong>{currency(current?.currentCashBalance)}</strong></div></div><label>Actual counted cash<input type="number" min="0" max={LIMIT} step="0.01" value={actualCash} onChange={(event) => setActualCash(event.target.value)} placeholder="0.00" /></label><div className={`cash-live-difference ${!hasActualCash ? '' : countedDifference < 0 ? 'short' : countedDifference > 0 ? 'over' : 'balanced'}`}><span>Difference</span><strong>{hasActualCash ? `${countedDifference > 0 ? '+' : ''}${currency(countedDifference)}` : '-'}</strong><small>{!hasActualCash ? 'Enter the physical cash count' : countedDifference === 0 ? 'Balanced' : countedDifference < 0 ? `Short by ${currency(Math.abs(countedDifference))}` : `Over by ${currency(countedDifference)}`}</small></div><label>Reconciliation notes <small>{hasActualCash && Math.round(countedDifference * 100) !== 0 ? '(required)' : '(optional)'}</small><textarea value={reconciliationNotes} onChange={(event) => setReconciliationNotes(event.target.value.slice(0, 500))} placeholder="Explain any shortage or overage" rows="3" /></label><div className="cash-modal-note">Confirming records the discrepancy only. It will not create a cash adjustment or change the expected balance.</div></>}
+  const FilterCard = () => {
+    const title = tab === 'sales' ? 'Sales filters' : tab === 'adjustments' ? 'Manual adjustment filters' : 'Cash record filters';
+    const subtitle = tab === 'sales' ? 'View completed cash sales for the selected period.' : tab === 'adjustments' ? 'Filter and search manual cash adjustments.' : 'Review drawer activity for a selected business period.';
+    return (
+      <section className="pc-filter-card">
+        <div className="pc-filter-top">
+          <SectionTitle icon={SlidersHorizontal} title={title} subtitle={subtitle} />
+          <QuickFilters value={!startDate && !endDate ? preset : ''} onChange={applyQuickFilter} />
         </div>
-        <footer className="cash-modal-footer">
-          {modal === 'movement' && movementStep === 'confirm' && <button type="button" className="cash-modal-back" onClick={() => setMovementStep('form')}>Back</button>}
-          <button type="button" className="cash-modal-cancel" onClick={closeModal}>Cancel</button>
-          <button type="button" className="cash-modal-save" disabled={saving} onClick={modal === 'opening' ? saveOpening : modal === 'reconcile' ? saveReconciliation : movementStep === 'confirm' ? saveMovement : reviewMovement}>{saving ? 'Saving...' : modal === 'opening' ? 'Save opening cash' : modal === 'reconcile' ? 'Confirm cash count' : movementStep === 'confirm' ? 'Record adjustment' : 'Review adjustment'}</button>
-        </footer>
+        <form className={`pc-filter-form ${tab}`} onSubmit={submitFilters}>
+          <label className="pc-date-field"><span>Date From</span><input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
+          <label className="pc-date-field"><span>Date To</span><input type="date" min={startDate || undefined} value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
+          {tab === 'ledger' && <label className="pc-select-field"><span>Transaction type</span><select value={activityType} onChange={(event) => setActivityType(event.target.value)}><option value="all">All types</option><option value="in">Cash in</option><option value="out">Cash out</option><option value="opening">Opening balances</option><option value="sales">Cash sales</option><option value="exchanges">Exchange settlements</option><option value="adjustments">Manual adjustments</option></select><ChevronDown size={15} /></label>}
+          {tab === 'adjustments' && <label className="pc-select-field"><span>Adjustment type</span><select value={adjustmentType} onChange={(event) => setAdjustmentType(event.target.value)}><option value="all">All types</option><option value="add">Cash in</option><option value="remove">Cash out</option></select><ChevronDown size={15} /></label>}
+          <label className="pc-search-field"><Search size={16} /><input value={searchInput} maxLength={100} onChange={(event) => setSearchInput(event.target.value)} placeholder={tab === 'sales' ? 'Search transaction ID or customer...' : 'Search reference, customer, or reason...'} /></label>
+          <button type="submit" className="pc-search-button"><Search size={15} />Search</button>
+          <button type="button" className="pc-clear-button" onClick={clearFilters}>Clear filters</button>
+        </form>
       </section>
-    </div>}
-  </div>;
+    );
+  };
+
+  const LedgerView = () => {
+    const rows = summary?.cashLedger || [];
+    return <>
+      <section className="pc-stat-grid ledger-stats">
+        <StatCard accent icon={WalletCards} label="Current Drawer Position" value={signedPeso(current?.currentCashBalance)} helper={`Net cash movement ${signedPeso(period?.netCashMovement, true)}`} />
+        <StatCard icon={Landmark} label="Opening cash" value={peso(current?.openingBalance?.amount)} helper={current?.openingBalance ? `Set for ${dateLabel(current.openingBalance.effectiveDate)}` : 'Not set for today'} action={<button type="button" className="pc-inline-action" onClick={() => { setOpeningReason(''); setDialog('opening'); }}>{current?.openingBalance ? 'Update' : 'Set'}</button>} />
+        <StatCard icon={CircleDollarSign} label="Completed cash sales" value={peso(period?.cashSales)} helper={`${period?.cashSalesTransactions || 0} transactions`} tone="green" />
+        <StatCard icon={ArrowDownLeft} label="Manual cash in" value={peso(period?.adjustmentsIn)} helper={`Exchange payments ${peso(period?.exchangePayments)}`} tone="green" />
+        <StatCard icon={ArrowUpRight} label="Manual cash out" value={`-${peso(period?.adjustmentsOut)}`} helper={`Exchange refunds ${peso(period?.exchangeRefunds)}`} tone="red" />
+      </section>
+
+      <section className="pc-table-card">
+        <header className="pc-table-header">
+          <SectionTitle icon={ReceiptText} title="Cash ledger" subtitle="Every physical cash movement, with its originating source and running balance." />
+          <div className="pc-table-tools"><span>{rows.length} records</span></div>
+        </header>
+        <div className="pc-table-scroll">
+          <table className="pc-table ledger-table"><thead><tr><th>Date &amp; Time</th><th>Reference</th><th>Activity</th><th>Description</th><th>Cash In</th><th>Cash Out</th><th>Running Balance</th><th>Recorded By</th><th>Actions</th></tr></thead>
+            <tbody>{rows.length ? pageRows(rows).map((row, index) => <tr key={`${row.reference}-${index}`}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-reference">{row.reference}</td><td><span className={`pc-activity-pill ${row.cashOut ? 'out' : row.type === 'Opening Balance' ? 'opening' : row.type === 'Cash Sale' ? 'sale' : 'in'}`}>{row.type}</span></td><td>{row.description}</td><td className="pc-positive">{row.cashIn ? peso(row.cashIn) : '—'}</td><td className="pc-negative">{row.cashOut ? peso(row.cashOut) : '—'}</td><td><strong>{row.runningBalance == null ? 'Period-relative unavailable' : peso(row.runningBalance)}</strong></td><td>{row.recordedBy || 'Not recorded'}</td><td><button type="button" className="pc-row-action" title={`Open source for ${row.reference}`} onClick={() => openLedgerSource(row)}><MoreVertical size={17} /></button></td></tr>) : <tr><td colSpan="9"><div className="pc-empty-row"><ReceiptText size={22} /><strong>No cash ledger entries match these filters.</strong><span>Try another date range or clear the filters.</span></div></td></tr>}</tbody>
+          </table>
+        </div>
+        <footer className="pc-table-footer"><span>Showing {rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(currentPage * PAGE_SIZE, rows.length)} of {rows.length} records</span><Pager count={rows.length} page={currentPage} onChange={setPage} /></footer>
+      </section>
+
+      <section className="pc-activity-card">
+        <header><SectionTitle icon={BarChart3} title="Cash activity" subtitle="Physical cash in and out across the selected period." /><span>{periodText}</span></header>
+        {summary?.chart?.length ? <div className="pc-activity-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={summary.chart}><defs><linearGradient id="cashIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2784e6" stopOpacity=".28"/><stop offset="1" stopColor="#2784e6" stopOpacity=".02"/></linearGradient></defs><CartesianGrid stroke="#e2e9f1" vertical={false}/><XAxis dataKey="date" tick={{ fontSize: 10, fill: '#667a97' }} axisLine={false} tickLine={false}/><YAxis tick={{ fontSize: 10, fill: '#667a97' }} axisLine={false} tickLine={false}/><Tooltip formatter={(value) => peso(value)}/><Area dataKey="cashIn" name="Cash in" stroke="#2784e6" fill="url(#cashIn)" strokeWidth={2}/><Area dataKey="cashOut" name="Cash out" stroke="#ef555e" fill="transparent" strokeWidth={2}/></AreaChart></ResponsiveContainer></div> : <div className="pc-compact-empty"><WalletCards size={22}/><strong>No cash movements recorded for this period.</strong></div>}
+      </section>
+
+      <Reconciliation />
+    </>;
+  };
+
+  const SalesView = () => {
+    const rows = summary?.salesActivity || [];
+    const walkInShare = analytics.transactionCount ? Math.round((analytics.walkInTransactions / analytics.transactionCount) * 1000) / 10 : 0;
+    const customerShare = analytics.transactionCount ? Math.round((analytics.customerTransactions / analytics.transactionCount) * 1000) / 10 : 0;
+    return <>
+      <section className="pc-stat-grid sales-stats">
+        <StatCard icon={CircleDollarSign} label="Total Cash Sales" value={peso(analytics.totalCashSales)} helper={`${analytics.transactionCount || 0} transactions`} />
+        <StatCard icon={ReceiptText} label="Average Transaction" value={peso(analytics.averageTransaction)} helper="per transaction" tone="green" />
+        <StatCard icon={ShoppingCart} label="Total Items Sold" value={Number(analytics.totalItems || 0).toLocaleString('en-PH')} helper="items" tone="purple" />
+        <StatCard icon={UsersRound} label="Walk-in Sales" value={peso(analytics.walkInSales)} helper={`${analytics.walkInTransactions || 0} transactions (${walkInShare}%)`} tone="orange" />
+        <StatCard icon={UserRound} label="Customer Sales" value={peso(analytics.customerSales)} helper={`${analytics.customerTransactions || 0} transactions (${customerShare}%)`} />
+      </section>
+      <div className="pc-sales-layout">
+        <section className="pc-table-card">
+          <header className="pc-table-header"><SectionTitle icon={CircleDollarSign} title="Completed Cash Sales" subtitle="POS transactions completed with Cash for this period."/><div className="pc-table-tools"><button type="button" onClick={() => exportRows('sales')}><Download size={14}/>Export sales</button><span>{rows.length} records</span></div></header>
+          <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Date &amp; Time</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Cashier</th><th>Actions</th></tr></thead><tbody>{rows.length ? pageRows(rows).map((row) => <tr key={row.id}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-link-reference">{row.transactionNo}</td><td>{row.customer}</td><td>{row.itemCount}</td><td><strong>{peso(row.saleTotal)}</strong></td><td>{row.processedBy || 'Not recorded'}</td><td><button type="button" className="pc-row-action" title={`Open ${row.transactionNo}`} onClick={() => navigate('/owner/sales/transactions', { state: { transactionId: row.id } })}><MoreVertical size={17}/></button></td></tr>) : <tr><td colSpan="7"><div className="pc-empty-row"><CircleDollarSign size={22}/><strong>No completed cash sales for this period.</strong></div></td></tr>}</tbody></table></div>
+          <footer className="pc-table-footer"><span>Showing {rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(currentPage * PAGE_SIZE, rows.length)} of {rows.length} records</span><Pager count={rows.length} page={currentPage} onChange={setPage}/></footer>
+        </section>
+        <aside className="pc-sales-insights">
+          <section><h3>Sales by Hour</h3>{analytics.salesByHour?.length ? <div className="pc-hour-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={analytics.salesByHour}><CartesianGrid stroke="#e7edf4" vertical={false}/><XAxis dataKey="label" tick={{fontSize: 9}} axisLine={false} tickLine={false}/><YAxis hide/><Tooltip formatter={(value) => peso(value)}/><Bar dataKey="amount" fill="#478ee8" radius={[2,2,0,0]}/></BarChart></ResponsiveContainer></div> : <div className="pc-mini-empty">No hourly sales data.</div>}</section>
+          <section><h3>Top Selling Items (Cash Sales)</h3>{analytics.topItems?.length ? <ol className="pc-top-items">{analytics.topItems.map((item, index) => <li key={item.name}><span>{index + 1}</span><p>{item.name}</p><strong>{item.quantity}</strong></li>)}</ol> : <div className="pc-mini-empty">No item sales in this period.</div>}</section>
+        </aside>
+      </div>
+    </>;
+  };
+
+  const AdjustmentsView = () => {
+    const rows = summary?.adjustmentHistory || [];
+    const last = adjustmentAnalytics.lastAdjustment;
+    return <>
+      <section className="pc-stat-grid adjustment-stats">
+        <StatCard icon={ArrowDownLeft} label="Total Manual Cash In" value={peso(adjustmentAnalytics.totalIn)} helper={`${rows.filter((row) => row.typeKey === 'add').length} adjustments`} tone="green"/>
+        <StatCard icon={ArrowUpRight} label="Total Manual Cash Out" value={`-${peso(adjustmentAnalytics.totalOut)}`} helper={`${rows.filter((row) => row.typeKey === 'remove').length} adjustments`} tone="red"/>
+        <StatCard icon={WalletCards} label="Net Adjustments" value={signedPeso(adjustmentAnalytics.net, true)} helper="Manual cash in − manual cash out" />
+        <StatCard icon={CalendarDays} label="Last Adjustment" value={last ? dateTime(last.dateTime, timeZone) : 'No adjustment'} helper={last ? `By ${last.adjustedBy || 'Not recorded'}` : 'No manual records in this period'} />
+      </section>
+      <section className="pc-table-card">
+        <header className="pc-table-header"><SectionTitle icon={Banknote} title="Cash adjustments" subtitle="Manual cash in and cash out entries not generated by another workflow."/><div className="pc-table-tools"><button type="button" onClick={() => exportRows('adjustments')}><Download size={14}/>Export adjustments</button><span>{rows.length} records</span></div></header>
+        <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Date &amp; Time</th><th>Reference</th><th>Adjustment Type</th><th>Amount</th><th>Reason</th><th>Remarks</th><th>Adjusted By</th><th>Actions</th></tr></thead><tbody>{rows.length ? pageRows(rows).map((row) => <tr key={row.id}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-reference">{adjustmentCode(row.id)}</td><td><span className={`pc-activity-pill ${row.typeKey === 'remove' ? 'out' : 'in'}`}>{row.type === 'Cash Out' ? 'Manual Cash Out' : 'Manual Cash In'}</span></td><td className={row.typeKey === 'remove' ? 'pc-negative' : 'pc-positive'}><strong>{row.typeKey === 'remove' ? '-' : '+'}{peso(row.amount)}</strong></td><td>{row.reason}</td><td>{row.remarks || '—'}</td><td>{row.adjustedBy || 'Not recorded'}</td><td><button type="button" className="pc-row-action" title={`Locate ${adjustmentCode(row.id)} in the ledger`} onClick={() => { setTab('ledger'); setActivityType('adjustments'); setSearchInput(row.id); setSearch(row.id); }}><MoreVertical size={17}/></button></td></tr>) : <tr><td colSpan="8"><div className="pc-empty-row"><Banknote size={22}/><strong>No manual cash adjustments found.</strong></div></td></tr>}</tbody></table></div>
+        <footer className="pc-table-footer"><span>Showing {rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(currentPage * PAGE_SIZE, rows.length)} of {rows.length} records</span><Pager count={rows.length} page={currentPage} onChange={setPage}/></footer>
+      </section>
+      <section className="pc-about-adjustments"><Info size={20}/><div><strong>About cash adjustments</strong><p>Use manual entries only for independent physical drawer events such as change funds, petty cash, bank deposits, or authorized corrections. POS sales and item-exchange settlements flow into the ledger automatically.</p></div><button type="button" onClick={beginAdjustment}>+ &nbsp; Add cash adjustment</button></section>
+    </>;
+  };
+
+  const Reconciliation = () => (
+    <section className="pc-reconciliation-card">
+      <header><div><h2>End-of-day cash reconciliation</h2><p>Compare the physical cash count with today’s system-calculated drawer position.</p></div><span className={`pc-recon-pill ${reconState.tone}`}>{reconState.label}</span></header>
+      <div className="pc-reconciliation-body">
+        <div className="pc-recon-status"><span className={reconState.tone}>{todayReconciliation?.status === 'balanced' ? <CheckCircle2 size={24}/> : todayReconciliation ? <AlertTriangle size={24}/> : <Scale size={24}/>}</span><div><strong>{reconState.label}</strong><p>{reconState.detail}</p></div></div>
+        <div className="pc-recon-values"><div><span>Expected Cash</span><strong>{signedPeso(todayReconciliation?.expectedCash ?? current?.currentCashBalance)}</strong></div><div><span>Actual Counted</span><strong>{todayReconciliation ? peso(todayReconciliation.actualCash) : 'Not counted'}</strong></div><div><span>Difference</span><strong>{todayReconciliation ? signedPeso(todayReconciliation.difference, true) : '—'}</strong></div></div>
+        <div className="pc-recon-action">{todayReconciliation ? <div><strong>Confirmed by {todayReconciliation.reconciledBy}</strong><span>{dateTime(todayReconciliation.reconciledAt, timeZone)}</span></div> : <><div><strong>Ready to count the drawer?</strong><span>A confirmed count is finalized and does not alter the drawer balance.</span></div><button type="button" disabled={!current?.hasOpeningCash} onClick={() => { setActualCash(''); setReconciliationNotes(''); setDialog('reconcile'); }}>Reconcile cash</button></>}</div>
+      </div>
+      <details className="pc-recon-history"><summary>Reconciliation history <span>{reconciliations.length} records</span></summary>{reconciliations.length ? <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Business Date</th><th>Expected</th><th>Actual</th><th>Difference</th><th>Status</th><th>Reconciled By</th><th>Reconciled At</th><th>Notes</th></tr></thead><tbody>{reconciliations.map((record) => <tr key={record._id}><td>{dateLabel(record.businessDate)}</td><td>{signedPeso(record.expectedCash)}</td><td>{peso(record.actualCash)}</td><td>{signedPeso(record.difference, true)}</td><td><span className={`pc-recon-pill ${record.status}`}>{record.status}</span></td><td>{record.reconciledBy}</td><td>{dateTime(record.reconciledAt, timeZone)}</td><td>{record.notes || '—'}</td></tr>)}</tbody></table></div> : <div className="pc-mini-empty">No reconciliation records in the selected period.</div>}</details>
+    </section>
+  );
+
+  const AdjustmentModal = () => (
+    <div className="pc-modal-backdrop" onMouseDown={closeDialog}>
+      <section className={`pcm-modal step-${adjustmentStep}`} role="dialog" aria-modal="true" aria-labelledby="pcm-title" onMouseDown={(event) => event.stopPropagation()}>
+        <header className="pcm-header"><span><WalletCards size={23}/></span><div><h2 id="pcm-title">Adjust Cash Drawer</h2><p>Record physical cash added to or removed from the drawer.</p></div><button type="button" aria-label="Close" onClick={closeDialog}><X size={20}/></button></header>
+        <nav className="pcm-stepper" aria-label="Adjustment progress"><div className="pcm-stepper-track">{[['Adjustment Details', 1], ['Review & Submit', 2]].map(([label, number], index) => <div key={label} className={adjustmentStep >= number ? 'active' : ''}><span>{adjustmentStep > number ? <Check size={17}/> : number}</span><strong>{label}</strong>{index < 1 && <i/>}</div>)}</div></nav>
+        <div className="pcm-scroll">
+          {adjustmentStep === 1 && <div className="pcm-layout"><main className="pcm-main"><h3>1. Adjustment Details</h3><p>Specify the type, amount, and reason for this cash adjustment.</p><section className="pcm-form-card"><label className="pcm-label">Adjustment Type</label><div className="pcm-direction"><button type="button" className={adjustment.type === 'add' ? 'active in' : ''} onClick={() => setAdjustment((state) => ({...state, type: 'add', reason: ''}))}><span><ArrowDownLeft size={20}/></span><strong>Cash In</strong><i/></button><button type="button" className={adjustment.type === 'remove' ? 'active out' : ''} onClick={() => setAdjustment((state) => ({...state, type: 'remove', reason: ''}))}><span><ArrowUpRight size={20}/></span><strong>Cash Out</strong><i/></button></div><label className="pcm-field"><span>Amount <b>*</b></span><div className="pcm-money-input"><i>₱</i><input type="number" min="0.01" max={LIMIT} step="0.01" value={adjustment.amount} onChange={(event) => setAdjustment((state) => ({...state, amount: event.target.value}))} placeholder="0.00"/></div></label><div className="pcm-quick-amounts">{[100,500,1000,5000].map((value) => <button type="button" key={value} onClick={() => setAdjustment((state) => ({...state, amount: String(Number(state.amount || 0) + value)}))}>+₱{value.toLocaleString('en-PH')}</button>)}</div><label className="pcm-field"><span>Reason <b>*</b></span><select value={adjustment.reason} onChange={(event) => setAdjustment((state) => ({...state, reason: event.target.value}))}><option value="">Select reason...</option>{reasons.map((reason) => <option key={reason}>{reason}</option>)}</select><ChevronDown size={15}/></label><label className="pcm-field"><span>Remarks {adjustment.reason === 'Other' ? <b>*</b> : '(optional)'}</span><textarea className="pcm-remarks owner-notes-field" rows="4" maxLength={200} value={adjustment.remarks} onChange={(event) => setAdjustment((state) => ({...state, remarks: event.target.value}))} placeholder="Add context for this cash adjustment..."/><small>{adjustment.remarks.length}/200</small></label></section></main><aside><DrawerBreakdown current={current} compact/><section className="pcm-guidance"><Info size={18}/><div><strong>Before recording an adjustment</strong><ul><li>Count the physical cash in the drawer.</li><li>Use specific and clear reasons.</li><li>POS and exchange movements are automatic.</li><li>Reconcile the drawer at the end of the day.</li></ul></div></section></aside></div>}
+          {adjustmentStep === 2 && <div className="pcm-layout review"><main className="pcm-main"><h3>2. Review &amp; Submit</h3><p>Review all information before recording this cash adjustment.</p><section className="pcm-review-card"><header><SectionTitle icon={ReceiptText} title="Adjustment Information"/><button type="button" onClick={() => setAdjustmentStep(1)}>Edit</button></header><div className="pcm-review-grid"><div><span>Adjustment Type</span><strong className={adjustment.type === 'remove' ? 'pc-negative' : 'pc-positive'}>{adjustment.type === 'remove' ? 'Cash Out' : 'Cash In'}</strong></div><div><span>Amount</span><strong>{adjustment.type === 'remove' ? '-' : '+'}{peso(adjustment.amount)}</strong></div><div><span>Reason</span><strong>{adjustment.reason}</strong></div><div><span>Remarks</span><strong>{adjustment.remarks || '—'}</strong></div></div></section><div className="pcm-important"><Info size={20}/><div><strong>Important</strong><span>Once submitted, this adjustment will appear in the Cash Ledger and be included in drawer reconciliation.</span></div></div></main><aside><DrawerBreakdown current={current} compact/><section className="pcm-after-submit"><AlertTriangle size={19}/><div><strong>After Submission</strong><p>The adjustment will be recorded with the current date, time, and user. It remains classified as a manual movement.</p></div></section></aside></div>}
+        </div>
+        <footer className="pcm-footer"><div>{adjustmentStep > 1 && <button type="button" className="pcm-back" onClick={() => setAdjustmentStep(1)}>Back</button>}</div><div><button type="button" className="pcm-cancel" onClick={closeDialog}>Cancel</button>{adjustmentStep === 1 ? <button type="button" className="pcm-next" onClick={nextAdjustmentStep}>Next: Review &amp; Submit<ArrowRight size={17}/></button> : <button type="button" className="pcm-next" disabled={saving} onClick={saveAdjustment}><Check size={17}/>{saving ? 'Submitting...' : 'Submit Cash Adjustment'}</button>}</div></footer>
+      </section>
+    </div>
+  );
+
+  const SimpleModal = () => (
+    <div className="pc-modal-backdrop" onMouseDown={closeDialog}><section className="pc-simple-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}><header><span>{dialog === 'opening' ? <Landmark size={21}/> : <Scale size={21}/>}</span><div><h2>{dialog === 'opening' ? `${current?.openingBalance ? 'Update' : 'Set'} Opening Cash` : 'Reconcile Cash'}</h2><p>{dialog === 'opening' ? 'Record the starting physical cash for today.' : 'Compare expected cash with the physical count.'}</p></div><button type="button" onClick={closeDialog}><X size={19}/></button></header><main>{dialog === 'opening' ? <><label><span>Opening cash</span><div className="pcm-money-input"><i>₱</i><input type="number" min="0" max={LIMIT} value={openingAmount} onChange={(event) => setOpeningAmount(event.target.value)}/></div></label><label><span>Reason {current?.openingBalance ? '*' : '(optional)'}</span><textarea rows="3" maxLength={200} value={openingReason} onChange={(event) => setOpeningReason(event.target.value)} placeholder="Explain this opening balance or update"/></label><div className="pcm-info-line"><Info size={17}/>Opening cash is an audited starting balance, not a sale.</div></> : <><div className="pc-reconcile-readonly"><div><span>Business Date</span><strong>{dateLabel(current?.openingBalance?.effectiveDate)}</strong></div><div><span>Expected Cash</span><strong>{signedPeso(current?.currentCashBalance)}</strong></div></div><label><span>Actual Counted Cash</span><div className="pcm-money-input"><i>₱</i><input type="number" min="0" max={LIMIT} value={actualCash} onChange={(event) => setActualCash(event.target.value)} placeholder="0.00"/></div></label><div className={`pc-live-difference ${difference == null ? '' : difference < 0 ? 'short' : difference > 0 ? 'over' : 'balanced'}`}><span>Difference</span><strong>{difference == null ? '—' : signedPeso(difference, true)}</strong><small>{difference == null ? 'Enter the counted cash' : difference === 0 ? 'Balanced' : difference < 0 ? `Short by ${peso(Math.abs(difference))}` : `Over by ${peso(difference)}`}</small></div><label><span>Notes {difference !== null && Math.round(difference * 100) !== 0 ? '*' : '(optional)'}</span><textarea className="owner-notes-field" rows="3" maxLength={500} value={reconciliationNotes} onChange={(event) => setReconciliationNotes(event.target.value)} placeholder="Explain any shortage or overage"/></label><div className="pcm-info-line"><Info size={17}/>Reconciliation records an observation and never changes the drawer automatically.</div></>}</main><footer><button type="button" onClick={closeDialog}>Cancel</button><button type="button" className="primary" disabled={saving} onClick={dialog === 'opening' ? saveOpening : saveReconciliation}>{saving ? 'Saving...' : dialog === 'opening' ? 'Save Opening Cash' : 'Confirm Reconciliation'}</button></footer></section></div>
+  );
+
+  return (
+    <div className="pc-page">
+      {error && <div className="pc-error"><AlertTriangle size={18}/><span>{error}</span><button type="button" onClick={() => load('refresh')}>Try again</button></div>}
+      <div className="pc-tabs-row"><div className="pc-tabs" role="tablist">{[['ledger','Cash ledger'],['sales','Cash sales'],['adjustments','Cash adjustments']].map(([value,label]) => { const selectTab = () => { setTab(value); setPages((state) => ({...state, [value]: 1})); }; return <span role="tab" tabIndex={0} aria-selected={tab === value} className={`pc-tab${tab === value ? ' active' : ''}`} key={value} onClick={selectTab} onKeyDown={(event) => runOnActivationKey(event, selectTab)}>{label}</span>; })}</div><span className="pc-period-pill"><CalendarDays size={14}/>{periodText}</span></div>
+      <FilterCard />
+      {loading && !summary ? <div className="pc-loading"><span/><span/><span/><span/><span/><div/></div> : <>{tab === 'ledger' && <LedgerView/>}{tab === 'sales' && <SalesView/>}{tab === 'adjustments' && <AdjustmentsView/>}</>}
+      {refreshing && <div className="pc-refresh-indicator">Updating cash records…</div>}
+      {dialog === 'adjustment' && <AdjustmentModal/>}
+      {(dialog === 'opening' || dialog === 'reconcile') && <SimpleModal/>}
+    </div>
+  );
 };
 
 export default Payments;

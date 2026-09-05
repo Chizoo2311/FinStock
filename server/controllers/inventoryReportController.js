@@ -1,5 +1,6 @@
 const Product = require('../models/Product');
 const Sale = require('../models/Sale');
+const Replacement = require('../models/Replacement');
 const StockMovement = require('../models/StockMovement');
 const Supplier = require('../models/Supplier');
 const PurchaseOrder = require('../models/PurchaseOrder');
@@ -304,20 +305,29 @@ const getReport = async (req, res, next) => {
     }));
 
 
-    const replacementSales = await Sale.find({
-      userId,
-      createdAt: { $gte: range.start, $lte: range.end },
-      status: { $in: ['Pending', 'Approved', 'Completed', 'Returned', 'Partial Return', 'Rejected', 'Cancelled'] },
-      'replacementItems.0': { $exists: true }
-    })
-      .select('status replacementItems returnReason lateTileDamageReport withinReplacementPeriod')
-      .lean();
+    const [replacementSales, replacementRequests] = await Promise.all([
+      Sale.find({
+        userId,
+        createdAt: { $gte: range.start, $lte: range.end },
+        status: { $in: ['Pending', 'Approved', 'Completed', 'Returned', 'Partial Return', 'Rejected', 'Cancelled'] },
+        'replacementItems.0': { $exists: true }
+      }).select('status replacementItems returnReason lateTileDamageReport withinReplacementPeriod').lean(),
+      Replacement.find({
+        userId,
+        createdAt: { $gte: range.start, $lte: range.end }
+      }).select('sale status items policy').lean()
+    ]);
+    const newSaleIds = new Set(replacementRequests.map((request) => String(request.sale)));
+    const replacementRecords = [
+      ...replacementRequests,
+      ...replacementSales.filter((sale) => !newSaleIds.has(String(sale._id)))
+    ];
 
     // Stock Status Aggregations
     const categoryStatsMap = new Map();
-    let itemReplacedCount = replacementSales.length;
+    let itemReplacedCount = replacementRecords.length;
     const replacementStats = {
-      totalRequests: replacementSales.length,
+      totalRequests: replacementRecords.length,
       pending: 0,
       approved: 0,
       rejected: 0,
@@ -347,16 +357,17 @@ const getReport = async (req, res, next) => {
 
     });
 
-    replacementSales.forEach((sale) => {
-      const normalizedStatus = String(sale.status || '').trim().toLowerCase();
+    replacementRecords.forEach((record) => {
+      const normalizedStatus = String(record.status || '').trim().toLowerCase();
       if (normalizedStatus === 'pending') replacementStats.pending += 1;
       else if (normalizedStatus === 'approved') replacementStats.approved += 1;
       else if (normalizedStatus === 'rejected') replacementStats.rejected += 1;
       else if (normalizedStatus === 'completed' || normalizedStatus === 'returned' || normalizedStatus === 'partial return') replacementStats.completed += 1;
-      if (sale.withinReplacementPeriod === false) replacementStats.outsidePeriod += 1;
-      if (sale.lateTileDamageReport) replacementStats.lateTileDamageReports += 1;
+      const policy = record.policy || record;
+      if (policy.withinReplacementPeriod === false) replacementStats.outsidePeriod += 1;
+      if (policy.lateTileDamageReport) replacementStats.lateTileDamageReports += 1;
 
-      (sale.replacementItems || []).forEach((item) => {
+      (record.items || record.replacementItems || []).forEach((item) => {
         const category = item.category || 'Uncategorized';
         if (!categoryStatsMap.has(category)) {
           categoryStatsMap.set(category, { category, products: 0, sufficient: 0, low: 0, out: 0, replaced: 0 });

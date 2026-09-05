@@ -1,9 +1,11 @@
 const roundCurrency = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 
 const isCompletedSale = (sale) => String(sale?.status || '').trim().toLowerCase() === 'completed';
+const isCashSale = (sale) => isCompletedSale(sale)
+  && String(sale?.paymentMethod || 'Cash').trim().toLowerCase() === 'cash';
 
 const summarizeSales = (sales = []) => {
-  const completed = sales.filter(isCompletedSale);
+  const completed = sales.filter(isCashSale);
   return {
     cashSalesTransactions: completed.length,
     cashSales: roundCurrency(completed.reduce((sum, sale) => sum + Number(sale?.total || 0), 0))
@@ -19,13 +21,24 @@ const summarizeAdjustments = (adjustments = []) => ({
     .reduce((sum, adjustment) => sum + Number(adjustment.amount || 0), 0))
 });
 
-const calculateDrawerPosition = ({ openingAmount = 0, sales = [], adjustments = [] }) => {
+const summarizeSettlements = (settlements = []) => ({
+  exchangePayments: roundCurrency(settlements
+    .filter((settlement) => settlement.paymentMethod === 'Cash' && settlement.direction === 'payment')
+    .reduce((sum, settlement) => sum + Number(settlement.amount || 0), 0)),
+  exchangeRefunds: roundCurrency(settlements
+    .filter((settlement) => settlement.paymentMethod === 'Cash' && settlement.direction === 'refund')
+    .reduce((sum, settlement) => sum + Number(settlement.amount || 0), 0))
+});
+
+const calculateDrawerPosition = ({ openingAmount = 0, sales = [], adjustments = [], settlements = [] }) => {
   const saleSummary = summarizeSales(sales);
   const adjustmentSummary = summarizeAdjustments(adjustments);
-  const cashIn = roundCurrency(saleSummary.cashSales + adjustmentSummary.adjustmentsIn);
-  const cashOut = adjustmentSummary.adjustmentsOut;
+  const settlementSummary = summarizeSettlements(settlements);
+  const cashIn = roundCurrency(saleSummary.cashSales + settlementSummary.exchangePayments + adjustmentSummary.adjustmentsIn);
+  const cashOut = roundCurrency(settlementSummary.exchangeRefunds + adjustmentSummary.adjustmentsOut);
   return {
     ...saleSummary,
+    ...settlementSummary,
     ...adjustmentSummary,
     openingCash: roundCurrency(openingAmount),
     totalCashIn: cashIn,
@@ -43,9 +56,11 @@ const reconciliationStatus = (difference) => {
 
 module.exports = {
   calculateDrawerPosition,
+  isCashSale,
   isCompletedSale,
   reconciliationStatus,
   roundCurrency,
   summarizeAdjustments,
+  summarizeSettlements,
   summarizeSales
 };
