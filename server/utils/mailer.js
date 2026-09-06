@@ -46,6 +46,20 @@ const resolveSmtpHost = async (host) => {
   return { host, servername: host };
 };
 
+const hasResendConfig = () => Boolean(process.env.RESEND_API_KEY);
+
+const normalizeRecipients = (value) => (
+  Array.isArray(value)
+    ? value
+    : String(value || '').split(',').map((item) => item.trim()).filter(Boolean)
+);
+
+const getResendFrom = () => (
+  process.env.RESEND_FROM
+  || process.env.EMAIL_FROM
+  || 'FinStock <onboarding@resend.dev>'
+);
+
 const normalizeFrom = () => {
   const raw = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@localhost';
   const email = extractEmail(raw);
@@ -108,16 +122,71 @@ async function buildTransport() {
 }
 
 if (process.env.NODE_ENV !== 'test') {
-  buildTransport().catch((err) => {
-    console.error('[mailer] Failed to initialize transport:', err.message);
-  });
+  if (hasResendConfig()) {
+    console.log('[mailer] Resend API configured');
+  } else {
+    buildTransport().catch((err) => {
+      console.error('[mailer] Failed to initialize transport:', err.message);
+    });
+  }
 }
 
-async function sendOtpEmail(email, code) {
+async function sendWithResend({ to, subject, html, text }) {
+  const timeoutMs = Math.max(5000, Number(process.env.RESEND_TIMEOUT_MS) || 10000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: getResendFrom(),
+        to: normalizeRecipients(to),
+        subject,
+        html,
+        ...(text ? { text } : {})
+      }),
+      signal: controller.signal
+    });
+
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = payload?.message || payload?.error?.message || `Resend API failed with ${response.status}`;
+      throw new Error(message);
+    }
+
+    return payload?.id || payload?.data?.id || null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function sendWithSmtp({ to, subject, html, text }) {
   if (!transporter) {
     await buildTransport();
   }
+  const info = await transporter.sendMail({
+    from: normalizeFrom(),
+    to,
+    subject,
+    html,
+    text
+  });
+  return info?.messageId || null;
+}
 
+async function sendWithConfiguredProvider(payload) {
+  if (hasResendConfig()) {
+    return sendWithResend(payload);
+  }
+  return sendWithSmtp(payload);
+}
+
+async function sendOtpEmail(email, code) {
   const subject = 'Your FinStock OTP Code';
   const html = `
     <div style="font-family:system-ui,Segoe UI,Roboto,Arial">
@@ -128,18 +197,18 @@ async function sendOtpEmail(email, code) {
     </div>
   `;
 
-  const info = await transporter.sendMail({
-    from: normalizeFrom(),
+  return sendWithConfiguredProvider({
     to: email,
     subject,
     html
   });
-
-  return info?.messageId || null;
 }
 
 async function verifyMailer() {
   try {
+    if (hasResendConfig()) {
+      return true;
+    }
     if (!transporter) {
       await buildTransport();
     }
@@ -152,30 +221,20 @@ async function verifyMailer() {
 }
 
 async function sendUserCredentialsEmail(email, password, subject, html) {
-  if (!transporter) {
-    await buildTransport();
-  }
-  const info = await transporter.sendMail({
-    from: normalizeFrom(),
+  return sendWithConfiguredProvider({
     to: email,
     subject,
     html
   });
-  return info?.messageId || null;
 }
 
 async function sendEmail({ to, subject, html, text }) {
-  if (!transporter) {
-    await buildTransport();
-  }
-  const info = await transporter.sendMail({
-    from: normalizeFrom(),
+  return sendWithConfiguredProvider({
     to,
     subject,
     html,
     text
   });
-  return info?.messageId || null;
 }
 
 module.exports = {
