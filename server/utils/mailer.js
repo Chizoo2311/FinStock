@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
 const dns = require('node:dns');
+const dnsPromises = require('node:dns').promises;
 
 try {
   dns.setDefaultResultOrder('ipv4first');
@@ -28,6 +29,23 @@ const getSmtpTimeoutOptions = () => {
   };
 };
 
+const resolveSmtpHost = async (host) => {
+  if (process.env.SMTP_FORCE_IPV4 === 'false') {
+    return { host, servername: host };
+  }
+
+  try {
+    const addresses = await dnsPromises.resolve4(host);
+    if (addresses.length) {
+      return { host: addresses[0], servername: host };
+    }
+  } catch (error) {
+    console.warn(`[mailer] IPv4 lookup failed for ${host}: ${error.message}`);
+  }
+
+  return { host, servername: host };
+};
+
 const normalizeFrom = () => {
   const raw = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@localhost';
   const email = extractEmail(raw);
@@ -50,11 +68,14 @@ async function buildTransport() {
 
     if (SMTP_SERVICE === 'gmail' && SMTP_USER && SMTP_PASS) {
       const port = Number(SMTP_PORT) || 587;
+      const smtpHost = SMTP_HOST || 'smtp.gmail.com';
+      const resolved = await resolveSmtpHost(smtpHost);
       transporter = nodemailer.createTransport({
-        host: SMTP_HOST || 'smtp.gmail.com',
+        host: resolved.host,
         port,
         secure: port === 465,
         auth: { user: SMTP_USER, pass: SMTP_PASS },
+        tls: { servername: resolved.servername },
         ...getSmtpTimeoutOptions()
       });
       transportLabel = `gmail:${port}`;
@@ -64,11 +85,13 @@ async function buildTransport() {
     }
 
     if (SMTP_HOST && SMTP_PORT && SMTP_USER && SMTP_PASS) {
+      const resolved = await resolveSmtpHost(SMTP_HOST);
       transporter = nodemailer.createTransport({
-        host: SMTP_HOST,
+        host: resolved.host,
         port: Number(SMTP_PORT),
         secure: Number(SMTP_PORT) === 465,
         auth: { user: SMTP_USER, pass: SMTP_PASS },
+        tls: { servername: resolved.servername },
         ...getSmtpTimeoutOptions()
       });
       transportLabel = `${SMTP_HOST}:${SMTP_PORT}`;
