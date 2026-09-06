@@ -1,4 +1,4 @@
-const { app, connectToDatabase } = require('./server/server');
+const { app, connectToDatabase } = require('../server/server');
 
 let databaseConnection;
 
