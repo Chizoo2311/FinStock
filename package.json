@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "vercel-build": "npm --prefix client run build"
+  },
+  "engines": {
+    "node": "20.x"
+  }
+}
