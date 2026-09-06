@@ -1,4 +1,11 @@
 const nodemailer = require('nodemailer');
+const dns = require('node:dns');
+
+try {
+  dns.setDefaultResultOrder('ipv4first');
+} catch {
+  // Older Node versions may not support changing DNS result order.
+}
 
 let transporter = null;
 let transportLabel = '';
@@ -16,7 +23,8 @@ const getSmtpTimeoutOptions = () => {
   return {
     connectionTimeout: timeoutMs,
     greetingTimeout: timeoutMs,
-    socketTimeout: timeoutMs
+    socketTimeout: timeoutMs,
+    family: 4
   };
 };
 
@@ -41,12 +49,15 @@ async function buildTransport() {
     } = process.env;
 
     if (SMTP_SERVICE === 'gmail' && SMTP_USER && SMTP_PASS) {
+      const port = Number(SMTP_PORT) || 587;
       transporter = nodemailer.createTransport({
-        service: 'gmail',
+        host: SMTP_HOST || 'smtp.gmail.com',
+        port,
+        secure: port === 465,
         auth: { user: SMTP_USER, pass: SMTP_PASS },
         ...getSmtpTimeoutOptions()
       });
-      transportLabel = 'gmail';
+      transportLabel = `gmail:${port}`;
       await transporter.verify();
       console.log('[mailer] Gmail SMTP OK');
       return;
