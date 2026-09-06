@@ -2109,20 +2109,18 @@ const InventoryReports = ({ setHeaderActions }) => {
   return (
     <div className="inventory-reports-container">
       {/* Smart Insights */}
-      <div className="smart-insights-section">
+      <div className="smart-insights-section sales-insights-overview">
         <div className="insights-header">
-          <div>
-            <div className="insights-title-row">
-              <div className="insights-title">
-                <Lightbulb size={20} />
-                Inventory Insights
-              </div>
+          <div className="insights-title-row">
+            <div className="insights-title">
+              <Lightbulb size={20} />
+              Inventory Insights
             </div>
-            <p className="insights-subtitle">
-              Inventory analysis and recommendations for the selected horizon.
-            </p>
           </div>
-          <div className="insights-toolbar">
+          <p className="insights-subtitle">
+            Inventory analysis and recommendations for the selected horizon.
+          </p>
+          <div className="insights-toolbar insights-controls">
             <div className={`insights-dropdown ${isForecastMenuOpen ? 'open' : ''} ${insightHorizon !== '7' || isForecastMenuOpen ? 'active' : ''}`}>
               <button
                 type="button"
@@ -2178,56 +2176,63 @@ const InventoryReports = ({ setHeaderActions }) => {
             </div>
           </div>
         ) : forecastData?.items?.length ? (
-          <div className="insight-dashboard">
-            <div className="insight-executive-grid">
-              <div className="insight-kpi">
+          <div className="insight-dashboard sales-insight-dashboard">
+            <div className="insight-executive-grid sales-insight-kpis">
+              <div className="insight-kpi sales-insight-kpi">
                 <span>Products Analyzed</span>
                 <strong>{insightCounts.all.toLocaleString()}</strong>
               </div>
-              <div className="insight-kpi danger">
+              <div className="insight-kpi sales-insight-kpi danger">
                 <span>Critical Risks</span>
                 <strong>{insightCounts.critical.toLocaleString()}</strong>
               </div>
-              <div className="insight-kpi">
+              <div className="insight-kpi sales-insight-kpi">
                 <span>Top Opportunity</span>
                 <strong>{topInsightOpportunity?.productName || 'N/A'}</strong>
               </div>
-              <div className="insight-kpi">
+              <div className="insight-kpi sales-insight-kpi">
                 <span>Suggested Reorder</span>
                 <strong>{totalSuggestedReorder.toLocaleString()}</strong>
               </div>
             </div>
 
-            <div className="insight-visual-row">
-              <section className="insight-visual-panel">
-                <div className="insight-panel-head">
-                  <h4>Risk Distribution</h4>
-                  <span>{selectedForecastLabel}</span>
+            <div className="insight-visual-row sales-insight-visual-row">
+              <section className="insight-visual-panel sales-insight-panel">
+                <div className="insight-panel-head sales-insight-panel-head">
+                  <div>
+                    <span>Risk Distribution</span>
+                    <strong>{selectedForecastLabel}</strong>
+                  </div>
                 </div>
-                <div className="insight-risk-bars">
+                <div className="insight-risk-bars sales-demand-bars">
                   {insightRiskBuckets.map((bucket) => (
                     <button
                       key={bucket.key}
                       type="button"
-                      className={`insight-risk-bar ${bucket.tone} ${insightPriorityFilter === bucket.key ? 'active' : ''}`}
+                      className={`insight-risk-bar sales-demand-bar ${bucket.tone} ${insightPriorityFilter === bucket.key ? 'active' : ''}`}
                       onClick={() => setInsightPriorityFilter(bucket.key)}
                     >
-                      <span>{bucket.label}</span>
                       <div>
+                        <span>{bucket.label}</span>
+                        <strong>{bucket.count}</strong>
+                      </div>
+                      <div className="sales-demand-track">
                         <i style={{ width: `${Math.max(8, (bucket.count / maxRiskBucketCount) * 100)}%` }} />
                       </div>
-                      <strong>{bucket.count}</strong>
                     </button>
                   ))}
                 </div>
               </section>
 
-              <section className="insight-visual-panel">
-                <div className="insight-panel-head">
-                  <h4>Action Mix</h4>
-                  <span>{totalSuggestedReorder.toLocaleString()} units</span>
+              <section className="insight-visual-panel sales-insight-panel highlight">
+                <div className="insight-panel-head sales-insight-panel-head">
+                  <div>
+                    <span>Action Mix</span>
+                    <strong>{totalSuggestedReorder.toLocaleString()} units</strong>
+                  </div>
                 </div>
-                <div className="insight-action-meter">
+                <p>{forecastData.summary || 'Inventory risk has been analyzed for the selected horizon.'}</p>
+                <div className="insight-action-meter sales-insight-action-mix">
                   {insightRiskBuckets.map((bucket) => (
                     <span
                       key={bucket.key}
@@ -2237,7 +2242,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     />
                   ))}
                 </div>
-                <div className="insight-action-legend">
+                <div className="insight-action-legend sales-insight-action-legend">
                   {insightRiskBuckets.map((bucket) => (
                     <span key={bucket.key}><i className={bucket.tone} />{bucket.label}</span>
                   ))}
@@ -2245,13 +2250,13 @@ const InventoryReports = ({ setHeaderActions }) => {
               </section>
             </div>
 
-            <div className="insight-table-panel">
-              <div className="insight-table-toolbar">
+            <div className="insight-table-panel sales-insight-table-panel">
+              <div className="insight-table-toolbar sales-insight-table-head">
                 <div>
                   <h4>Prioritized Product Insights</h4>
-                  <span>{filteredInsightRows.length} of {insightCounts.all} products shown</span>
+                  <p>{filteredInsightRows.length} of {insightCounts.all} products shown</p>
                 </div>
-                <div className="insight-filter-pills">
+                <div className="insight-filter-pills sales-insight-filter-pills">
                   {insightFilterOptions.map((option) => (
                     <button
                       key={option.key}
@@ -2266,8 +2271,8 @@ const InventoryReports = ({ setHeaderActions }) => {
                 </div>
               </div>
 
-              <div className="insight-table-wrap">
-                <table className="reports-table insight-priority-table">
+              <div className="insight-table-wrap reports-table-wrapper">
+                <table className="reports-table insight-priority-table sales-insight-table">
                   <thead>
                     <tr>
                       <th>Product</th>
@@ -2296,13 +2301,13 @@ const InventoryReports = ({ setHeaderActions }) => {
                             </span>
                           </td>
                           <td>
-                            <div className="insight-key-metric">
+                            <div className="insight-key-metric sales-insight-confidence">
                               <strong>{item.probability}% risk</strong>
                               <span>{item.currentStock} on hand / reorder {item.reorderLevel}</span>
                             </div>
                           </td>
                           <td>
-                            <span className="insight-row-action">{item.recommendation}</span>
+                            <span className="insight-row-action sales-insight-row-action">{item.recommendation}</span>
                           </td>
                           <td className="text-center">
                             <span className={`insight-priority-badge ${item.priority.tone}`}>
@@ -2310,15 +2315,17 @@ const InventoryReports = ({ setHeaderActions }) => {
                             </span>
                           </td>
                           <td className="text-center">
-                            <button
-                              type="button"
-                              className="action-icon-btn view-btn"
-                              onClick={() => setSelectedInsight(item)}
-                              aria-label={`View ${item.productName}`}
-                              title={`View ${item.productName}`}
-                            >
-                              <Eye size={16} />
-                            </button>
+                            <div className="sales-insight-row-actions">
+                              <button
+                                type="button"
+                                className="action-icon-btn view-btn"
+                                onClick={() => setSelectedInsight(item)}
+                                aria-label={`View ${item.productName}`}
+                                title={`View ${item.productName}`}
+                              >
+                                <Eye size={16} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -2332,10 +2339,6 @@ const InventoryReports = ({ setHeaderActions }) => {
                   </tbody>
                 </table>
               </div>
-
-              {forecastData.summary && (
-                <div className="forecast-summary compact">{forecastData.summary}</div>
-              )}
             </div>
           </div>
         ) : (

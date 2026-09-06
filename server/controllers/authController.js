@@ -151,11 +151,6 @@ const generateAndSendEmailOtp = async (email) => {
 };
 
 const generateAndSendLoginOtp = async (email) => {
-  const existingRecord = await findActiveOtpRecord(LoginOtp, email);
-  if (existingRecord) {
-    return { delivered: true, reused: true };
-  }
-
   const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
   const otpHash = await bcrypt.hash(otpCode, 10);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
@@ -478,9 +473,6 @@ const requestLoginOtp = async (req, res, next) => {
     }
 
     const result = await generateAndSendLoginOtp(email);
-    if (result.reused) {
-      return res.json({ message: 'A login OTP is already active. Please check your email.' });
-    }
     if (!result.delivered) {
       return res.status(202).json({ message: 'OTP generated. Email delivery failed; check SMTP settings.' });
     }

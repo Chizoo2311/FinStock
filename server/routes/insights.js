@@ -8,7 +8,7 @@ const router = express.Router();
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 const GEMINI_RETRY_DELAYS_MS = [600, 1400, 2800];
-const GEMINI_REQUEST_TIMEOUT_MS = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS) || 10000;
+const GEMINI_REQUEST_TIMEOUT_MS = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS) || 45000;
 
 // --- NEW: Strict JSON Schema Definition ---
 const forecastSchema = {
