@@ -215,6 +215,11 @@ export default function LoginPage() {
         notify.error(data?.message || 'Too many login attempts. Please wait a few minutes before trying again.');
         return;
       }
+      if (err.code === 'ECONNABORTED') {
+        setError('Login request timed out. Please try again in a moment.');
+        notify.error('Login request timed out. Please try again in a moment.');
+        return;
+      }
       setError(data?.message || 'Login failed. Please check your credentials.');
       notify.error(data?.message || 'Login failed. Please check your credentials.');
     } finally {

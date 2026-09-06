@@ -17,12 +17,14 @@ const API_URL = buildApiUrl(import.meta.env.VITE_API_URL)
   || (typeof window !== 'undefined' && window.location?.origin
     ? `${window.location.origin}/api`
     : 'http://localhost:5000/api');
+const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS) || 30000;
 
 // Create axios instance
 const api = axios.create({
   baseURL: API_URL,
   headers: { 'Content-Type': 'application/json' },
-  withCredentials: true
+  withCredentials: true,
+  timeout: API_TIMEOUT_MS
 });
 
 let csrfToken = null;

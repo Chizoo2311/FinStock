@@ -11,6 +11,15 @@ const extractEmail = (value) => {
   return match ? match[1] : String(value);
 };
 
+const getSmtpTimeoutOptions = () => {
+  const timeoutMs = Math.max(5000, Number(process.env.SMTP_TIMEOUT_MS) || 10000);
+  return {
+    connectionTimeout: timeoutMs,
+    greetingTimeout: timeoutMs,
+    socketTimeout: timeoutMs
+  };
+};
+
 const normalizeFrom = () => {
   const raw = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@localhost';
   const email = extractEmail(raw);
@@ -34,7 +43,8 @@ async function buildTransport() {
     if (SMTP_SERVICE === 'gmail' && SMTP_USER && SMTP_PASS) {
       transporter = nodemailer.createTransport({
         service: 'gmail',
-        auth: { user: SMTP_USER, pass: SMTP_PASS }
+        auth: { user: SMTP_USER, pass: SMTP_PASS },
+        ...getSmtpTimeoutOptions()
       });
       transportLabel = 'gmail';
       await transporter.verify();
@@ -47,7 +57,8 @@ async function buildTransport() {
         host: SMTP_HOST,
         port: Number(SMTP_PORT),
         secure: Number(SMTP_PORT) === 465,
-        auth: { user: SMTP_USER, pass: SMTP_PASS }
+        auth: { user: SMTP_USER, pass: SMTP_PASS },
+        ...getSmtpTimeoutOptions()
       });
       transportLabel = `${SMTP_HOST}:${SMTP_PORT}`;
       await transporter.verify();
