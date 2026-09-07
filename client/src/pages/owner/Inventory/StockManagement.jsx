@@ -77,7 +77,7 @@ const StockManagement = ({ setHeaderActions }) => {
   const dropdownRef = useRef(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [filterType, setFilterType] = useState('all');
-  const [filterDateRange, setFilterDateRange] = useState('last7');
+  const [filterDateRange, setFilterDateRange] = useState('today');
   const [visibleMovementCount, setVisibleMovementCount] = useState(10);
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
@@ -973,31 +973,35 @@ const StockManagement = ({ setHeaderActions }) => {
             <div className="inline-filters">
               <div className="filter-dropdown-container">
                 <button
-                  className={`filter-dropdown-btn ${filterDateRange !== 'last7' ? 'active' : ''}`}
+                  className={`filter-dropdown-btn ${filterDateRange !== 'today' ? 'active' : ''}`}
                   onClick={() => {
                     setShowDateDropdown(!showDateDropdown);
                     setShowTypeDropdown(false);
                   }}
                 >
-                  <span>{filterDateRange === 'last7' ? 'Last 7 Days' : (
+                  <span>{filterDateRange === 'today' ? 'Today' : filterDateRange === 'last7' ? 'Last 7 Days' : (
                     filterDateRange === 'all' ? 'All Dates' : 'This Month')
                   }</span>
                   <ChevronDown size={16} className="chevron-icon" />
                 </button>
                 {showDateDropdown && (
                   <div className="filter-dropdown-menu">
-                    {['Last 7 Days', 'This Month', 'All Dates'].map((opt, i) => (
+                    {['Today', 'Last 7 Days', 'This Month', 'All Dates'].map((opt, i) => (
                       <button
                         key={i}
-                        className={`filter-dropdown-item ${((opt === 'All Dates' && filterDateRange === 'all') ||
+                        className={`filter-dropdown-item ${((opt === 'Today' && filterDateRange === 'today') ||
+                          (opt === 'Last 7 Days' && filterDateRange === 'last7') ||
+                          (opt === 'All Dates' && filterDateRange === 'all') ||
                           (opt === 'This Month' && filterDateRange === 'thisMonth')) ? 'active' : ''}`}
                         onClick={() => {
-                          const val = opt === 'Last 7 Days' ? 'last7' : opt === 'This Month' ? 'thisMonth' : 'all';
+                          const val = opt === 'Today' ? 'today' : opt === 'Last 7 Days' ? 'last7' : opt === 'This Month' ? 'thisMonth' : 'all';
                           setFilterDateRange(val);
                           setShowDateDropdown(false);
                         }}
                       >
-                        {((opt === 'All Dates' && filterDateRange === 'all') ||
+                        {((opt === 'Today' && filterDateRange === 'today') ||
+                          (opt === 'Last 7 Days' && filterDateRange === 'last7') ||
+                          (opt === 'All Dates' && filterDateRange === 'all') ||
                           (opt === 'This Month' && filterDateRange === 'thisMonth')) ? (
                           <span className="checkmark">✓</span>
                         ) : null}

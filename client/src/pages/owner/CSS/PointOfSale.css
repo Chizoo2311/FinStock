@@ -1950,3 +1950,66 @@
     gap: 16px;
   }
 }
+
+/* Compact Current Order header so actions stay on one line while selecting items. */
+.pos-right .cart-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.pos-right .cart-header-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pos-right .cart-header-title h2 {
+  flex: 0 1 auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.pos-right .cart-header-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.pos-right .cart-badge {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dashboard-container .pos-container .pos-right .clear-order-btn,
+.dashboard-container .pos-container .pos-right .full-view-btn {
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 0 7px !important;
+  border-width: 1px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+.dashboard-container .pos-container .pos-right .full-view-btn {
+  gap: 4px !important;
+}
+
+.dashboard-container .pos-container .pos-right .full-view-btn svg {
+  width: 13px !important;
+  height: 13px !important;
+}

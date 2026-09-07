@@ -1206,8 +1206,13 @@
 
 .inventory-reports-container .sales-demand-bar > div:first-child {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  height: auto;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
   color: #334155;
   font-size: 13px;
 }
@@ -1849,9 +1854,11 @@
   width: min(920px, 96vw);
   max-height: 92vh;
   padding: 0;
-  border-radius: 16px;
+  border-radius: 18px;
   overflow-y: auto;
   background: #ffffff;
+  clip-path: inset(0 round 18px);
+  scrollbar-gutter: stable;
 }
 
 .insight-showcase-hero {
@@ -2125,13 +2132,12 @@
 }
 
 .insight-modal-showcase .insight-modal-actions {
-  position: sticky;
-  bottom: 0;
+  position: static;
   margin-top: 0;
   padding: 16px 22px;
   border-top: 1px solid #e2e8f0;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(10px);
+  background: #ffffff;
+  box-shadow: none;
 }
 
 @media (max-width: 1100px) {
@@ -5863,4 +5869,56 @@
 .inventory-reports-container .ir-status-kpi-grid,
 .inventory-reports-container .ir-movement-kpi-grid {
   gap: 14px;
+}
+
+/* Align Inventory Insights header with Sales Insights. */
+.inventory-reports-container .sales-insights-overview .insights-header {
+  display: grid !important;
+  grid-template-columns: max-content minmax(260px, 1fr) max-content;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.inventory-reports-container .sales-insights-overview .insights-title-row {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.inventory-reports-container .sales-insights-overview .insights-title {
+  white-space: nowrap;
+}
+
+.inventory-reports-container .sales-insights-overview .insights-subtitle {
+  margin: 0 !important;
+}
+
+.inventory-reports-container .sales-insights-overview .insights-controls {
+  justify-self: end;
+  flex-wrap: nowrap;
+}
+
+.inventory-reports-container .sales-insights-overview .insights-generate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.inventory-reports-container .insight-modal-showcase {
+  border-radius: 18px !important;
+  clip-path: inset(0 round 18px);
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 980px) {
+  .inventory-reports-container .sales-insights-overview .insights-header {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .inventory-reports-container .sales-insights-overview .insights-controls {
+    justify-self: stretch;
+    flex-wrap: wrap;
+  }
 }

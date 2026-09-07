@@ -564,8 +564,10 @@ const PointOfSale = () => {
       {/* Right Section - Cart */}
       <div className="pos-right">
         <div className="cart-header">
-          <ShoppingCart size={20} />
-          <h2>Current Order</h2>
+          <div className="cart-header-title">
+            <ShoppingCart size={20} />
+            <h2>Current Order</h2>
+          </div>
           <div className="cart-header-actions">
             <span className="cart-badge">{cart.length} items</span>
             {cart.length > 0 && (

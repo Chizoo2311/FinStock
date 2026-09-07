@@ -42,10 +42,10 @@ const OwnerInventory = () => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [inventoryHeaderActions, setInventoryHeaderActions] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
-    sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
+    sessionStorage.getItem('sidebar.inventoryOpen') !== 'false'
   ));
   const [salesOpen, setSalesOpen] = useState(() => (
-    sessionStorage.getItem('sidebar.salesOpen') === 'true'
+    sessionStorage.getItem('sidebar.salesOpen') !== 'false'
   ));
 
   const navigate = useNavigate();
@@ -92,6 +92,12 @@ const OwnerInventory = () => {
     sessionStorage.setItem('sidebar.salesOpen', String(next));
   };
 
+  const navigateFromSidebar = (route) => {
+    const menu = document.querySelector('.sidebar .menu');
+    sessionStorage.setItem('sidebar.menuScrollTop', String(menu?.scrollTop || 0));
+    navigate(route);
+  };
+
   const handleLogout = async () => {
     const confirmLogout = await confirmAction({
       title: 'Logout?',
@@ -105,6 +111,12 @@ const OwnerInventory = () => {
   };
 
   useEffect(() => {
+    requestAnimationFrame(() => {
+      const savedMenuScroll = Number(sessionStorage.getItem('sidebar.menuScrollTop') || 0);
+      const menu = document.querySelector('.sidebar .menu');
+      if (menu) menu.scrollTop = savedMenuScroll;
+    });
+
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
@@ -253,8 +265,8 @@ const OwnerInventory = () => {
               ? hasActiveSubmenu
               : isRouteActive(item.route);
             const isOpen =
-              (item.id === 'inventory' && (inventoryOpen || hasActiveSubmenu)) ||
-              (item.id === 'sales' && (salesOpen || hasActiveSubmenu));
+              (item.id === 'inventory' && inventoryOpen) ||
+              (item.id === 'sales' && salesOpen);
             
             return (
               <div key={item.id}>
@@ -268,7 +280,7 @@ const OwnerInventory = () => {
                         setSalesOpenPersist(!salesOpen);
                       }
                     } else if (item.route) {
-                      navigate(item.route);
+                      navigateFromSidebar(item.route);
                       if (window.innerWidth < 768) setSidebarOpen(false);
                     }
                   }}
@@ -297,7 +309,7 @@ const OwnerInventory = () => {
                           className={`submenu-item ${isSubActive ? 'active' : ''}`}
                           onClick={() => {
                             if (subItem.route) {
-                              navigate(subItem.route);
+                              navigateFromSidebar(subItem.route);
                             }
                             if (window.innerWidth < 768) setSidebarOpen(false);
                           }}

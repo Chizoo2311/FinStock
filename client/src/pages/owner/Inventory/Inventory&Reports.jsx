@@ -38,6 +38,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
+  Sparkles,
   RefreshCw,
   Wallet,
   ClipboardList,
@@ -2159,6 +2160,7 @@ const InventoryReports = ({ setHeaderActions }) => {
               disabled={!hasSelectedForecast || forecastLoading}
               onClick={handleGenerateForecast}
             >
+              <Sparkles size={16} />
               {forecastLoading ? 'Generating...' : 'Generate Insights'}
             </button>
           </div>

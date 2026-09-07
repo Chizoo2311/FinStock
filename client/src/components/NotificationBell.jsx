@@ -59,6 +59,7 @@ export default function NotificationBell() {
   const rootRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('all');
+  const [visibleCount, setVisibleCount] = useState(4);
   const {
     notifications,
     unreadCount,
@@ -70,7 +71,7 @@ export default function NotificationBell() {
     category: ['inventory', 'sales', 'system'].includes(filter) ? filter : undefined,
     unread: filter === 'unread' ? 'true' : undefined,
     page: 1,
-    limit: 8
+    limit: 20
   });
 
   useEffect(() => {
@@ -92,6 +93,10 @@ export default function NotificationBell() {
     if (value === 'unread') return unreadCount;
     return counts[value] || 0;
   };
+
+  useEffect(() => {
+    setVisibleCount(4);
+  }, [filter, open]);
 
   return (
     <div className="live-notification-root" ref={rootRef}>
@@ -141,7 +146,7 @@ export default function NotificationBell() {
           </nav>
 
           <div className="live-notification-list">
-            {!loading && notifications.slice(0, 7).map((notification) => {
+            {!loading && notifications.slice(0, visibleCount).map((notification) => {
               const Icon = getIcon(notification);
               return (
                 <article
@@ -185,6 +190,16 @@ export default function NotificationBell() {
             )}
             {loading && <div className="live-notification-empty">Loading notifications…</div>}
           </div>
+
+          {!loading && notifications.length > visibleCount && (
+            <button
+              type="button"
+              className="live-notification-see-more"
+              onClick={() => setVisibleCount((count) => Math.min(count + 4, notifications.length))}
+            >
+              See More
+            </button>
+          )}
 
           <button
             type="button"

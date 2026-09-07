@@ -82,6 +82,17 @@ const isMfaRequired = (user) => {
   return user?.accountType === 'owner' || normalizeRole(user?.role) === 'admin';
 };
 
+const logOtpFallback = (purpose, email, otpCode, error) => {
+  if (process.env.OTP_LOG_FALLBACK !== 'true') return false;
+
+  logger.warn(`${purpose} email delivery failed; OTP log fallback enabled`, {
+    email,
+    otp: otpCode,
+    error: error.message
+  });
+  return true;
+};
+
 const validate = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -146,7 +157,8 @@ const generateAndSendEmailOtp = async (email) => {
     return { delivered: true };
   } catch (mailError) {
     logger.warn('Email verification send failed', { message: mailError.message });
-    return { delivered: false };
+    const fallbackLogged = logOtpFallback('Email verification OTP', email, otpCode, mailError);
+    return { delivered: fallbackLogged, fallbackLogged };
   }
 };
 
@@ -169,7 +181,8 @@ const generateAndSendLoginOtp = async (email) => {
     return { delivered: true };
   } catch (mailError) {
     logger.warn('Login OTP send failed', { message: mailError.message });
-    return { delivered: false };
+    const fallbackLogged = logOtpFallback('Login OTP', email, otpCode, mailError);
+    return { delivered: fallbackLogged, fallbackLogged };
   }
 };
 
@@ -409,7 +422,9 @@ const login = async (req, res, next) => {
       }
 
       return res.status(202).json({
-        message: 'MFA required. OTP sent to your email.',
+        message: result.fallbackLogged
+          ? 'MFA required. Email delivery failed, but the OTP was written to the server logs.'
+          : 'MFA required. OTP sent to your email.',
         requiresMfa: true,
         email: loginEmail
       });
@@ -476,7 +491,12 @@ const requestLoginOtp = async (req, res, next) => {
     if (!result.delivered) {
       return res.status(202).json({ message: 'OTP generated. Email delivery failed; check SMTP settings.' });
     }
-    return res.json({ message: 'OTP sent', previewUrl: result.previewUrl });
+    return res.json({
+      message: result.fallbackLogged
+        ? 'Email delivery failed, but the OTP was written to the server logs.'
+        : 'OTP sent',
+      previewUrl: result.previewUrl
+    });
   } catch (error) {
     next(error);
   }

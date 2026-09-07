@@ -26,7 +26,7 @@ const Transactions = ({ setHeaderActions }) => {
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [dateFilter, setDateFilter] = useState('last-7');
+  const [dateFilter, setDateFilter] = useState('today');
   const [visibleTransactionCount, setVisibleTransactionCount] = useState(10);
   const [showStatusDD, setShowStatusDD] = useState(false);
   const [showDateDD, setShowDateDD] = useState(false);
@@ -104,6 +104,7 @@ const Transactions = ({ setHeaderActions }) => {
   };
 
   const dateFilterOptions = [
+    { value: 'today', label: 'Today' },
     { value: 'last-7', label: 'Last 7 Days' },
     { value: 'last-30', label: 'Last 30 Days' },
     { value: 'this-month', label: 'This Month' },
@@ -133,6 +134,11 @@ const Transactions = ({ setHeaderActions }) => {
     const now = new Date();
     const end = new Date(now);
     end.setHours(23, 59, 59, 999);
+    if (filter === 'today') {
+      const start = new Date(now);
+      start.setHours(0, 0, 0, 0);
+      return { start, end };
+    }
     if (filter === 'last-7') {
       const start = new Date(now);
       start.setDate(start.getDate() - 6);
@@ -327,7 +333,7 @@ const Transactions = ({ setHeaderActions }) => {
   };
 
   const currentDateLabel =
-    dateFilterOptions.find((option) => option.value === dateFilter)?.label || 'Last 7 Days';
+    dateFilterOptions.find((option) => option.value === dateFilter)?.label || 'Today';
 
   const getStatusLabel = () => statusOptions.find(o => o.value === statusFilter)?.label || 'All Status';
 
@@ -450,34 +456,7 @@ const Transactions = ({ setHeaderActions }) => {
               <div className="filters-group">
               <div className="filter-dropdown-container">
                 <button
-                  className={`filter-dropdown-btn ${statusFilter !== 'all' || showStatusDD ? 'active' : ''}`}
-                  onClick={() => {
-                    setShowStatusDD(!showStatusDD);
-                    setShowDateDD(false);
-                  }}
-                >
-                  <span>{getStatusLabel()}</span>
-                  <ChevronDown size={16} className="chevron-icon" />
-                </button>
-                {showStatusDD && (
-                  <div className="filter-dropdown-menu">
-                    {statusOptions.map(opt => (
-                      <button
-                        key={opt.value}
-                        className={`filter-dropdown-item ${statusFilter === opt.value ? 'active' : ''}`}
-                        onClick={() => { setStatusFilter(opt.value); setShowStatusDD(false); }}
-                      >
-                        <span>{opt.label}</span>
-                        {statusFilter === opt.value && <span className="checkmark">✓</span>}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="filter-dropdown-container">
-                <button
-                  className={`filter-dropdown-btn ${dateFilter !== 'last-7' || showDateDD ? 'active' : ''}`}
+                  className={`filter-dropdown-btn ${dateFilter !== 'today' || showDateDD ? 'active' : ''}`}
                   onClick={() => {
                     setShowDateDD(!showDateDD);
                     setShowStatusDD(false);
@@ -500,6 +479,33 @@ const Transactions = ({ setHeaderActions }) => {
                       >
                         <span>{option.label}</span>
                         {dateFilter === option.value && <span className="checkmark">✓</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="filter-dropdown-container">
+                <button
+                  className={`filter-dropdown-btn ${statusFilter !== 'all' || showStatusDD ? 'active' : ''}`}
+                  onClick={() => {
+                    setShowStatusDD(!showStatusDD);
+                    setShowDateDD(false);
+                  }}
+                >
+                  <span>{getStatusLabel()}</span>
+                  <ChevronDown size={16} className="chevron-icon" />
+                </button>
+                {showStatusDD && (
+                  <div className="filter-dropdown-menu">
+                    {statusOptions.map(opt => (
+                      <button
+                        key={opt.value}
+                        className={`filter-dropdown-item ${statusFilter === opt.value ? 'active' : ''}`}
+                        onClick={() => { setStatusFilter(opt.value); setShowStatusDD(false); }}
+                      >
+                        <span>{opt.label}</span>
+                        {statusFilter === opt.value && <span className="checkmark">✓</span>}
                       </button>
                     ))}
                   </div>
@@ -572,13 +578,6 @@ const Transactions = ({ setHeaderActions }) => {
             </tbody>
           </table>
         </div>
-        {filteredTransactions.length > 0 && (
-          <div className="table-see-more" aria-live="polite">
-            <span>Showing <strong>{visibleTransactions.length}</strong> of <strong>{filteredTransactions.length}</strong> transactions</span>
-            {visibleTransactions.length < filteredTransactions.length && <button type="button" onClick={() => setVisibleTransactionCount((count) => count + 10)}>See more</button>}
-          </div>
-        )}
-
         {!isLoading && filteredTransactions.length > 0 && (
           <div className="st-pagination">
             <span className="st-pagination-info">

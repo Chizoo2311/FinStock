@@ -130,11 +130,11 @@ const createUser = async (req, res, next) => {
     // Send email with credentials
     const { sendUserCredentialsEmail } = require('../utils/mailer');
     const loginUrl = process.env.SYSTEM_LOGIN_URL || 'https://finstock-zjzh.onrender.com/login';
-    const subject = "Your Account Has Been Created – David's Home Finishing Center";
+    const subject = 'Your Account Has Been Created - David Home Finishing Center';
     const html = `
       <div style="font-family:system-ui,Segoe UI,Roboto,Arial">
         <h2>Hello ${fullName.split(' ')[0]},</h2>
-        <p>Your staff account for the David's Home Finishing Center System has been successfully created by the administrator.</p>
+        <p>Your staff account for the David Home Finishing Center System has been successfully created by the administrator.</p>
         <p>You can now log in using the credentials below:</p>
         <p><b>Email:</b> ${normalizedEmail}<br/>
         <b>Temporary Password:</b> ${temporaryPassword}</p>
@@ -142,7 +142,7 @@ const createUser = async (req, res, next) => {
         <p><a href="${loginUrl}" style="color:#2563eb;text-decoration:none;font-weight:600">Login here</a></p>
         <br/>
         <p>Welcome to the system.</p>
-        <p>Best regards,<br/>David's Home Finishing Center<br/>System Administration</p>
+        <p>Best regards,<br/>David Home Finishing Center<br/>System Administration</p>
       </div>
     `;
     try {

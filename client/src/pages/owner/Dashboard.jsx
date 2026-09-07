@@ -124,10 +124,10 @@ const Dashboard = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
-    sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
+    sessionStorage.getItem('sidebar.inventoryOpen') !== 'false'
   ));
   const [salesOpen, setSalesOpen] = useState(() => (
-    sessionStorage.getItem('sidebar.salesOpen') === 'true'
+    sessionStorage.getItem('sidebar.salesOpen') !== 'false'
   ));
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
@@ -144,6 +144,12 @@ const Dashboard = () => {
   const setSalesOpenPersist = (next) => {
     setSalesOpen(next);
     sessionStorage.setItem('sidebar.salesOpen', String(next));
+  };
+
+  const navigateFromSidebar = (route) => {
+    const menu = document.querySelector('.sidebar .menu');
+    sessionStorage.setItem('sidebar.menuScrollTop', String(menu?.scrollTop || 0));
+    navigate(route);
   };
 
   const handleLogout = async () => {
@@ -169,6 +175,12 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
+    requestAnimationFrame(() => {
+      const savedMenuScroll = Number(sessionStorage.getItem('sidebar.menuScrollTop') || 0);
+      const menu = document.querySelector('.sidebar .menu');
+      if (menu) menu.scrollTop = savedMenuScroll;
+    });
+
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
@@ -564,8 +576,8 @@ const Dashboard = () => {
               ? hasActiveSubmenu
               : isRouteActive(itemRoute);
             const isOpen = 
-              (item.id === 'inventory' && (inventoryOpen || hasActiveSubmenu)) ||
-              (item.id === 'sales' && (salesOpen || hasActiveSubmenu));
+              (item.id === 'inventory' && inventoryOpen) ||
+              (item.id === 'sales' && salesOpen);
             
             return (
               <div key={item.id}>
@@ -579,7 +591,7 @@ const Dashboard = () => {
                         setSalesOpenPersist(!salesOpen);
                       }
                     } else if (item.route) {
-                      navigate(item.route);
+                      navigateFromSidebar(item.route);
                       if (window.innerWidth < 768) setSidebarOpen(false);
                     }
                   }}
@@ -608,7 +620,7 @@ const Dashboard = () => {
                           className={`submenu-item ${isSubActive ? 'active' : ''}`}
                           onClick={() => {
                             if (subItem.route) {
-                              navigate(subItem.route);
+                              navigateFromSidebar(subItem.route);
                             }
                             if (window.innerWidth < 768) setSidebarOpen(false);
                           }}

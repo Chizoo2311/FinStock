@@ -40,10 +40,10 @@ const OwnerSales = () => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [headerActions, setHeaderActions] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
-    sessionStorage.getItem('sidebar.inventoryOpen') === 'true'
+    sessionStorage.getItem('sidebar.inventoryOpen') !== 'false'
   ));
   const [salesOpen, setSalesOpen] = useState(() => (
-    sessionStorage.getItem('sidebar.salesOpen') === 'true'
+    sessionStorage.getItem('sidebar.salesOpen') !== 'false'
   ));
 
   const navigate = useNavigate();
@@ -61,6 +61,12 @@ const OwnerSales = () => {
   const setSalesOpenPersist = (next) => {
     setSalesOpen(next);
     sessionStorage.setItem('sidebar.salesOpen', String(next));
+  };
+
+  const navigateFromSidebar = (route) => {
+    const menu = document.querySelector('.sidebar .menu');
+    sessionStorage.setItem('sidebar.menuScrollTop', String(menu?.scrollTop || 0));
+    navigate(route);
   };
 
   const handleLogout = async () => {
@@ -86,6 +92,12 @@ const OwnerSales = () => {
   };
 
   useEffect(() => {
+    requestAnimationFrame(() => {
+      const savedMenuScroll = Number(sessionStorage.getItem('sidebar.menuScrollTop') || 0);
+      const menu = document.querySelector('.sidebar .menu');
+      if (menu) menu.scrollTop = savedMenuScroll;
+    });
+
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
@@ -268,8 +280,8 @@ const OwnerSales = () => {
               ? hasActiveSubmenu
               : isRouteActive(itemRoute);
             const isOpen =
-              (item.id === 'inventory' && (inventoryOpen || hasActiveSubmenu)) ||
-              (item.id === 'sales' && (salesOpen || hasActiveSubmenu));
+              (item.id === 'inventory' && inventoryOpen) ||
+              (item.id === 'sales' && salesOpen);
 
             return (
               <div key={item.id}>
@@ -277,7 +289,7 @@ const OwnerSales = () => {
                   className={`menu-item ${isActiveItem ? 'active' : ''}`}
                   onClick={() => {
                     if (!item.hasSubmenu && item.route) {
-                      navigate(item.route);
+                      navigateFromSidebar(item.route);
                       if (window.innerWidth < 768) setSidebarOpen(false);
                       return;
                     }
@@ -314,7 +326,7 @@ const OwnerSales = () => {
                           className={`submenu-item ${isSubActive ? 'active' : ''}`}
                           onClick={() => {
                             if (sub.route) {
-                              navigate(sub.route);
+                              navigateFromSidebar(sub.route);
                             }
                             if (window.innerWidth < 768) setSidebarOpen(false);
                           }}

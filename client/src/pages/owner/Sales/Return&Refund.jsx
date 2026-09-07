@@ -1,6 +1,6 @@
 import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Calendar, CheckCircle, Clock, Download, Eye, Package, Plus, RotateCcw, Search } from 'lucide-react';
+import { Calendar, CheckCircle, ChevronDown, Clock, Download, Eye, Package, Plus, RotateCcw, Search } from 'lucide-react';
 import '../CSS/CSS.css';
 import '../CSS/ReturnRefund.css';
 import { replacementAPI } from '../../../services/api';
@@ -11,6 +11,7 @@ import {
 } from './ReplacementWorkspace';
 
 const DATE_FILTERS = [
+  ['today', 'Today'],
   ['last-7', 'Last 7 Days'],
   ['last-30', 'Last 30 Days'],
   ['last-90', 'Last 90 Days'],
@@ -42,10 +43,12 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
-  const [dateFilter, setDateFilter] = useState('last-30');
+  const [dateFilter, setDateFilter] = useState('today');
   const [activeTab, setActiveTab] = useState(location.state?.activeTab || 'all-replacements');
   const [showWorkflow, setShowWorkflow] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [showDateDropdown, setShowDateDropdown] = useState(false);
+  const [showStatusDropdown, setShowStatusDropdown] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -82,6 +85,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
     if (Number.isNaN(date.getTime())) return false;
     const now = new Date();
     const start = new Date(now);
+    if (dateFilter === 'today') start.setHours(0, 0, 0, 0);
     if (dateFilter === 'last-7') start.setDate(now.getDate() - 6);
     if (dateFilter === 'last-30') start.setDate(now.getDate() - 29);
     if (dateFilter === 'last-90') start.setDate(now.getDate() - 89);
@@ -130,12 +134,14 @@ const ItemReplacement = ({ setHeaderActions }) => {
     setActiveTab('pending');
     await load();
   };
+  const currentDateLabel = DATE_FILTERS.find(([value]) => value === dateFilter)?.[1] || 'Today';
+  const statusOptions = ['All Status', 'Pending', 'Approved', 'Completed', 'Rejected'];
 
   useEffect(() => {
     if (!setHeaderActions) return undefined;
-    setHeaderActions(<div className="sales-header-actions"><label className="filter-dropdown-container"><select className="filter-dropdown-btn sales-header-filter" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} aria-label="Replacement date filter">{DATE_FILTERS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><button type="button" className="export-report-btn sales-header-action owner-export-icon-btn" onClick={exportReport} aria-label="Export item replacements" title="Export item replacements"><Download size={18} /></button><button type="button" className="new-return-btn sales-header-action" onClick={() => setShowWorkflow(true)}><Plus size={18} />New Replacement</button></div>);
+    setHeaderActions(<div className="sales-header-actions"><button type="button" className="export-report-btn sales-header-action owner-export-icon-btn" onClick={exportReport} aria-label="Export item replacements" title="Export item replacements"><Download size={18} /></button><button type="button" className="new-return-btn sales-header-action" onClick={() => setShowWorkflow(true)}><Plus size={18} />New Replacement</button></div>);
     return () => setHeaderActions(null);
-  }, [dateFilter, exportReport, setHeaderActions]);
+  }, [exportReport, setHeaderActions]);
 
   return <div className="return-refund-container">
     <div className="return-refund-content">
@@ -146,7 +152,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
       </div>
 
       <div className="tab-content">
-        <div className="return-panel-header"><div className="return-panel-title-wrap"><RotateCcw size={20} /><h2 className="return-panel-title">Item Replacements</h2><span className="return-panel-count">{filtered.length}</span></div>{activeTab === 'all-replacements' && <div className="return-panel-actions"><div className="return-search-box"><Search size={19} className="return-search-icon" /><input className="return-search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search replacement, transaction, or customer..." /></div><select className="filter-dropdown-btn" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>All Status</option><option>Pending</option><option>Approved</option><option>Completed</option><option>Rejected</option></select></div>}</div>
+        <div className="return-panel-header"><div className="return-panel-title-wrap"><RotateCcw size={20} /><h2 className="return-panel-title">Item Replacements</h2><span className="return-panel-count">{filtered.length}</span></div>{activeTab === 'all-replacements' && <div className="return-panel-actions"><div className="return-search-box"><Search size={19} className="return-search-icon" /><input className="return-search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search replacement, transaction, or customer..." /></div><div className="filter-dropdown-container"><button type="button" className={`filter-dropdown-btn ${dateFilter !== 'today' || showDateDropdown ? 'active' : ''}`} onClick={() => { setShowDateDropdown((current) => !current); setShowStatusDropdown(false); }}><Calendar size={16} /><span>{currentDateLabel}</span><ChevronDown size={16} className="chevron-icon" /></button>{showDateDropdown && <div className="filter-dropdown-menu">{DATE_FILTERS.map(([value, label]) => <button type="button" key={value} className={`filter-dropdown-item ${dateFilter === value ? 'active' : ''}`} onClick={() => { setDateFilter(value); setShowDateDropdown(false); }}><span>{label}</span>{dateFilter === value && <span className="checkmark">✓</span>}</button>)}</div>}</div><div className="filter-dropdown-container"><button type="button" className={`filter-dropdown-btn ${statusFilter !== 'All Status' || showStatusDropdown ? 'active' : ''}`} onClick={() => { setShowStatusDropdown((current) => !current); setShowDateDropdown(false); }}><span>{statusFilter}</span><ChevronDown size={16} className="chevron-icon" /></button>{showStatusDropdown && <div className="filter-dropdown-menu">{statusOptions.map((status) => <button type="button" key={status} className={`filter-dropdown-item ${statusFilter === status ? 'active' : ''}`} onClick={() => { setStatusFilter(status); setShowStatusDropdown(false); }}><span>{status}</span>{statusFilter === status && <span className="checkmark">✓</span>}</button>)}</div>}</div></div>}</div>
         <div className="return-toolbar"><div className="return-toolbar-tabs">{STATUS_TABS.map(([value, label, icon]) => <button type="button" className={`toolbar-tab-btn ${activeTab === value ? 'active' : ''}`} onClick={() => setActiveTab(value)} key={value}>{createElement(icon, { size: 16 })}{label}</button>)}</div></div>
         <div className="returns-table-v2-wrapper-v2"><table className="returns-table-v2"><thead><tr><th>REPLACEMENT ID</th><th>ORIGINAL TRANSACTION</th><th>DATE</th><th>CUSTOMER</th><th>ITEMS</th><th>FINANCIAL IMPACT</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{loading ? <tr><td colSpan="8" className="empty-state">Loading replacements...</td></tr> : filtered.length ? filtered.map((record) => <tr key={record._id}><td><span className="return-id-v2">{record.code}</span></td><td>{record.originalSale?.transactionNumber}</td><td>{dateLabel(record.createdAt)}</td><td>{record.originalSale?.customerLabel || 'Walk-in Customer'}</td><td><span className="items-count">{record.items.length} item{record.items.length === 1 ? '' : 's'}</span></td><td>{record.priceDifference > 0 ? `Customer pays ₱${record.priceDifference.toFixed(2)}` : record.priceDifference < 0 ? `Due to customer ₱${Math.abs(record.priceDifference).toFixed(2)}` : 'No price difference'}</td><td><StatusBadge status={record.status} /></td><td><button className="action-icon-return-btn action-icon-return-view" type="button" onClick={() => openDetails(record)} aria-label={`View ${record.code}`}><Eye size={16} /></button></td></tr>) : <tr><td colSpan="8" className="empty-state">No replacement requests match the current view.</td></tr>}</tbody></table></div>
         {!loading && filtered.length > 0 && <div className="st-pagination"><span className="st-pagination-info">Showing {filtered.length} replacement{filtered.length === 1 ? '' : 's'}</span></div>}

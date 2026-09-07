@@ -57,6 +57,7 @@ const SalesReport = ({ setHeaderActions }) => {
   const [showAllPerformanceTransactions, setShowAllPerformanceTransactions] = useState(false);
   const [topProductLimit, setTopProductLimit] = useState('5');
   const [productRankingSort, setProductRankingSort] = useState('revenue');
+  const [productFilterMenu, setProductFilterMenu] = useState(null);
   const [showAllReplacementRecords, setShowAllReplacementRecords] = useState(false);
   const [selectedReplacement, setSelectedReplacement] = useState(null);
   const [showAllCashAdjustments, setShowAllCashAdjustments] = useState(false);
@@ -233,6 +234,17 @@ const SalesReport = ({ setHeaderActions }) => {
     'Last Year',
     'Custom Range'
   ];
+  const topProductLimitOptions = [
+    { value: '5', label: 'Top 5' },
+    { value: '10', label: 'Top 10' },
+    { value: 'all', label: 'All' }
+  ];
+  const productRankingSortOptions = [
+    { value: 'revenue', label: 'Sort by Revenue' },
+    { value: 'units', label: 'Sort by Units Sold' }
+  ];
+  const topProductLimitLabel = topProductLimitOptions.find((option) => option.value === topProductLimit)?.label || 'Top 5';
+  const productRankingSortLabel = productRankingSortOptions.find((option) => option.value === productRankingSort)?.label || 'Sort by Revenue';
 
   const selectedForecastLabel =
     forecastOptions.find((option) => option.value === forecastHorizon)?.label || '7 Day Horizon';
@@ -1670,11 +1682,35 @@ const SalesReport = ({ setHeaderActions }) => {
           <section className="ir-summary-panel product-revenue-chart-panel">
             <div className="sr-panel-header">
               <div><h3>Top Products by Revenue</h3><p>Ranked contribution for the selected period.</p></div>
-              <select className="sales-report-select" value={topProductLimit} onChange={(event) => setTopProductLimit(event.target.value)} aria-label="Top products horizon">
-                <option value="5">Top 5</option>
-                <option value="10">Top 10</option>
-                <option value="all">All</option>
-              </select>
+              <div className="filter-dropdown-container sales-report-filter-dropdown">
+                <button
+                  type="button"
+                  className={`filter-dropdown-btn ${productFilterMenu === 'limit' || topProductLimit !== '5' ? 'active' : ''}`}
+                  onClick={() => setProductFilterMenu((current) => (current === 'limit' ? null : 'limit'))}
+                  aria-label="Top products horizon"
+                >
+                  <span>{topProductLimitLabel}</span>
+                  <ChevronDown size={16} className="chevron-icon" />
+                </button>
+                {productFilterMenu === 'limit' && (
+                  <div className="filter-dropdown-menu">
+                    {topProductLimitOptions.map((option) => (
+                      <button
+                        type="button"
+                        key={option.value}
+                        className={`filter-dropdown-item ${topProductLimit === option.value ? 'active' : ''}`}
+                        onClick={() => {
+                          setTopProductLimit(option.value);
+                          setProductFilterMenu(null);
+                        }}
+                      >
+                        {topProductLimit === option.value && <Check size={14} className="checkmark" />}
+                        <span>{option.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             {topRevenueProducts.length ? (
               <div className="product-revenue-chart" style={{ height: `${Math.max(300, topRevenueProducts.length * 56)}px` }}>
@@ -1708,10 +1744,35 @@ const SalesReport = ({ setHeaderActions }) => {
           <section className="ir-summary-panel ir-attention-panel product-ranking-panel sales-report-table-panel">
             <div className="sr-panel-header">
               <div><h3>Product Ranking</h3><p>Sorted from synchronized transaction line items.</p></div>
-              <select className="sales-report-select" value={productRankingSort} onChange={(event) => setProductRankingSort(event.target.value)} aria-label="Product ranking sort">
-                <option value="revenue">Sort by Revenue</option>
-                <option value="units">Sort by Units Sold</option>
-              </select>
+              <div className="filter-dropdown-container sales-report-filter-dropdown">
+                <button
+                  type="button"
+                  className={`filter-dropdown-btn ${productFilterMenu === 'sort' || productRankingSort !== 'revenue' ? 'active' : ''}`}
+                  onClick={() => setProductFilterMenu((current) => (current === 'sort' ? null : 'sort'))}
+                  aria-label="Product ranking sort"
+                >
+                  <span>{productRankingSortLabel}</span>
+                  <ChevronDown size={16} className="chevron-icon" />
+                </button>
+                {productFilterMenu === 'sort' && (
+                  <div className="filter-dropdown-menu">
+                    {productRankingSortOptions.map((option) => (
+                      <button
+                        type="button"
+                        key={option.value}
+                        className={`filter-dropdown-item ${productRankingSort === option.value ? 'active' : ''}`}
+                        onClick={() => {
+                          setProductRankingSort(option.value);
+                          setProductFilterMenu(null);
+                        }}
+                      >
+                        {productRankingSort === option.value && <Check size={14} className="checkmark" />}
+                        <span>{option.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="reports-table-wrapper sales-report-table-wrapper">
               <table className="reports-table product-ranking-table sales-report-data-table">
