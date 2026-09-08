@@ -619,6 +619,30 @@
   margin: 0;
 }
 
+.notifications-state-action,
+.notifications-inline-error button {
+  padding: 8px 15px;
+  border: 0;
+  border-radius: 999px;
+  background: #07376d;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notifications-inline-error {
+  display: flex;
+  padding: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #f1c6c1;
+  background: #fff2f0;
+  color: #9b2c24;
+  font-size: 13px;
+}
+
 .notifications-pagination {
   display: flex;
   min-height: 61px;

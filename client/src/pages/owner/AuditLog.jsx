@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, Boxes, Building2, Calendar, ChevronRight, CircleDollarSign, LogIn, PackagePlus, Search, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { Activity, Archive, Boxes, Building2, Calendar, ChevronRight, CircleDollarSign, LogIn, PackagePlus, Search, UserPlus, X } from 'lucide-react';
 import './CSS/AuditLog.css';
 import { auditLogAPI } from '../../services/api';
+import SystemState, { LoadingSkeleton } from '../../components/SystemState';
+import { getErrorMessage } from '../../utils/errorMessages';
 
 const FETCH_LIMIT = 200;
 const EMPTY_FILTERS = { actor: '', entity: '', action: '', days: '0' };
@@ -81,7 +83,7 @@ const AuditLog = () => {
       const first = await auditLogAPI.getEntries(params); const all = [...(first.entries || [])]; const count = first.total || all.length;
       for (let page = 2; page <= Math.ceil(count / FETCH_LIMIT); page += 1) { const response = await auditLogAPI.getEntries({ ...params, page }); all.push(...(response.entries || [])); }
       setEntries(all); setTotal(count);
-    } catch (error) { console.error('Failed to load system activity', error); setLoadError('Failed to load system activity.'); setEntries([]); setTotal(0); }
+    } catch (error) { console.error('Failed to load system activity', error); setLoadError(getErrorMessage(error, 'System activity could not be loaded. Check your connection and try again.')); setEntries([]); setTotal(0); }
     finally { setLoading(false); }
   }, []);
 
@@ -90,8 +92,10 @@ const AuditLog = () => {
   const details = useMemo(() => viewEntry ? detailRows(viewEntry) : null, [viewEntry]);
   const updateFilter = (field, value) => setFilters((current) => ({ ...current, [field]: value }));
 
+  const filtersActive = Boolean(search.trim() || filters.actor || filters.entity || filters.action || filters.days !== '0');
+  const resetFilters = () => { setSearch(''); setFilters(EMPTY_FILTERS); };
+
   return <div className="audit-log-page">
-    {loadError && <div className="audit-error">{loadError}</div>}
     <section className="audit-history-card">
       <header className="audit-history-header">
         <div className="audit-history-title"><h2>Activity history</h2><span>{entries.length} of {total} records</span></div>
@@ -103,7 +107,7 @@ const AuditLog = () => {
           <label className="audit-time-filter"><Calendar size={16} /><select value={filters.days} onChange={(event) => updateFilter('days', event.target.value)} aria-label="Filter by time">{DAY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
       </header>
-      {loading ? <div className="audit-state">Loading activity history...</div> : entries.length === 0 ? <div className="audit-state"><ShieldCheck size={30} /><span>No matching activity records.</span></div> : <div className="audit-table-wrapper"><table className="audit-transactions-table"><thead><tr><th>Date &amp; Time</th><th>User</th><th>Activity</th><th>Module</th><th>Affected Record</th><th>Details</th></tr></thead><tbody>{entries.map((entry) => { const date = dateParts(entry.timestamp); const actor = entry.actor || entry.actorId || 'Unknown'; const secondary = entry.actorId && entry.actorId !== entry.actor ? entry.actorId : ''; return <tr key={entry.id}><td><div className="audit-date"><strong>{date.day}</strong><span>{date.time}</span></div></td><td><div className="audit-user"><span className="audit-avatar">{initials(actor)}</span><div><strong>{actor}</strong>{secondary && <span>{secondary}</span>}</div></div></td><td><span className={`audit-activity-pill ${activityTone(entry)}`}><ActivityIcon entry={entry} />{actionLabel(entry)}</span></td><td><span className={`audit-module-pill module-${String(entry.entity).toLowerCase()}`}>{entityLabel(entry.entity)}</span></td><td className="audit-record">{recordLabel(entry)}</td><td><button className="audit-view-btn" onClick={() => setViewEntry(entry)}>View <ChevronRight size={16} /></button></td></tr>; })}</tbody></table></div>}
+      {loading ? <LoadingSkeleton rows={7} label="Loading activity history" /> : loadError ? <SystemState state="error" compact title="Activity history could not be loaded" message={loadError} actionLabel="Retry" onAction={() => loadEntries(filters, search)} /> : entries.length === 0 ? <SystemState state="empty" compact icon={Activity} title={filtersActive ? 'No activity matches these filters' : 'No recorded activity yet'} message={filtersActive ? 'Reset the filters or choose a wider time period.' : 'Audited system actions will appear here after they occur.'} actionLabel={filtersActive ? 'Reset filters' : undefined} onAction={filtersActive ? resetFilters : undefined} actionIcon={X} /> : <div className="audit-table-wrapper"><table className="audit-transactions-table"><thead><tr><th>Date &amp; Time</th><th>User</th><th>Activity</th><th>Module</th><th>Affected Record</th><th>Details</th></tr></thead><tbody>{entries.map((entry) => { const date = dateParts(entry.timestamp); const actor = entry.actor || entry.actorId || 'Unknown'; const secondary = entry.actorId && entry.actorId !== entry.actor ? entry.actorId : ''; return <tr key={entry.id}><td><div className="audit-date"><strong>{date.day}</strong><span>{date.time}</span></div></td><td><div className="audit-user"><span className="audit-avatar">{initials(actor)}</span><div><strong>{actor}</strong>{secondary && <span>{secondary}</span>}</div></div></td><td><span className={`audit-activity-pill ${activityTone(entry)}`}><ActivityIcon entry={entry} />{actionLabel(entry)}</span></td><td><span className={`audit-module-pill module-${String(entry.entity).toLowerCase()}`}>{entityLabel(entry.entity)}</span></td><td className="audit-record">{recordLabel(entry)}</td><td><button className="audit-view-btn" onClick={() => setViewEntry(entry)}>View <ChevronRight size={16} /></button></td></tr>; })}</tbody></table></div>}
     </section>
     {viewEntry && <div className="audit-modal-backdrop" onClick={() => setViewEntry(null)}><div className="audit-modal" onClick={(event) => event.stopPropagation()}><div className="audit-modal-header"><div><h3>{actionLabel(viewEntry)}</h3><p>{entityLabel(viewEntry.entity)} · {dateParts(viewEntry.timestamp).day} at {dateParts(viewEntry.timestamp).time}</p></div><button className="audit-modal-close" onClick={() => setViewEntry(null)} title="Close"><X size={18} /></button></div><div className="audit-modal-body">{details.rows.map(([label, value]) => <div className="audit-modal-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div></div></div>}
   </div>;

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../hooks/useNotifications';
+import SystemState from './SystemState';
 import './NotificationBell.css';
 
 const FILTERS = [
@@ -64,6 +65,8 @@ export default function NotificationBell() {
     unreadCount,
     counts,
     loading,
+    error,
+    reload,
     markAllRead,
     openNotification
   } = useNotifications({
@@ -180,10 +183,13 @@ export default function NotificationBell() {
                 </article>
               );
             })}
-            {!loading && !notifications.length && (
-              <div className="live-notification-empty">No notifications in this view.</div>
+            {!loading && error && !notifications.length && (
+              <SystemState state="error" compact icon={TriangleAlert} title="Notifications could not be loaded" actionLabel="Retry" onAction={() => reload()} />
             )}
-            {loading && <div className="live-notification-empty">Loading notifications…</div>}
+            {!loading && !error && !notifications.length && (
+              <SystemState state="empty" compact icon={Bell} title="No notifications in this view" message="New inventory, sales, and system updates will appear here." />
+            )}
+            {loading && <SystemState state="processing" compact icon={Bell} title="Loading notifications" />}
           </div>
 
           <button

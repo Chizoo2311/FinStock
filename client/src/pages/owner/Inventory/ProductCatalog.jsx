@@ -23,6 +23,8 @@ import { confirmAction, notify } from '../../../services/notify';
 import '../CSS/ProductCatalog.css';
 import '../CSS/UserManagement.css';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
+import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import { getErrorMessage } from '../../../utils/errorMessages';
 
 const legacyCategories = ['Tiles', 'Fixtures', 'Lighting', 'Furniture', 'Adhesives'];
 const svgToDataUrl = (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -89,6 +91,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Fetch products on mount
@@ -127,7 +130,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      setError(null);
+      setLoadError('');
       const data = await productAPI.getAll();
       setProducts(
         (data || []).map((product) => ({
@@ -139,7 +142,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
       );
     } catch (err) {
       console.error('Failed to fetch products:', err);
-      setError(err.response?.data?.message || 'Failed to load products');
+      setLoadError(getErrorMessage(err, 'Products could not be loaded. Check your connection and try again.'));
     } finally {
       setLoading(false);
     }
@@ -1581,11 +1584,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
             ))}
           </div>
         ) : (
-          <div className="specs-empty">
-            <Info size={36} />
-            <h4>No specific fields for this category</h4>
-            <p>This category uses default fields. You can add custom attributes below.</p>
-          </div>
+          <SystemState state="empty" compact icon={Info} title="No category-specific fields" message="This category uses the default fields. Add custom attributes below when needed." />
         )}
 
         <div className="specs-divider" />
@@ -1733,10 +1732,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
               ))}
             </div>
           ) : (
-            <div className="empty-state dashed">
-              <Layers size={32} />
-              <p>No variants yet. Click "Add Variant" to start.</p>
-            </div>
+            <SystemState state="empty" compact icon={Layers} title="No variants yet" message="Add the first size, color, or other sellable option." actionLabel="Add variant" onAction={addVariant} actionIcon={Plus} />
           )}
         </div>
       )}
@@ -1796,10 +1792,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
               ))}
             </div>
           ) : (
-            <div className="empty-state dashed">
-              <Grid size={32} />
-              <p>No components yet. Add items that come with this product.</p>
-            </div>
+            <SystemState state="empty" compact icon={Grid} title="No bundle components yet" message="Add the items included with this product." actionLabel="Add component" onAction={addComponent} actionIcon={Plus} />
           )}
         </div>
       )}
@@ -2044,9 +2037,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
                     );
                   })
                 ) : (
-                  <div className="supplier-option-empty">
-                    No suppliers found.
-                  </div>
+                  <InlineEmptyState icon={Package} title={supplierOptions.length ? 'No suppliers match this search' : 'No suppliers available'} message={supplierOptions.length ? 'Try another supplier name.' : 'Add a supplier in Supply & Procurement.'} />
                 )}
               </div>
             </div>
@@ -2081,10 +2072,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
             ))}
           </div>
         ) : (
-          <div className="supplier-empty">
-            <Package size={28} />
-            <p>No suppliers assigned yet.</p>
-          </div>
+          <SystemState state="empty" compact icon={Package} title="No suppliers assigned yet" message="Search above to link an existing supplier, or add a new supplier." actionLabel="Add supplier" onAction={goToAddSupplier} actionIcon={Plus} />
         )}
       </div>
         );
@@ -2169,7 +2157,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
             ))}
           </div>
         ) : (
-          <div className="review-empty">No suppliers assigned.</div>
+          <SystemState state="empty" compact icon={Package} title="No suppliers assigned" message="You can still save the product and link a supplier later." />
         )}
       </div>
     </div>
@@ -2353,21 +2341,12 @@ return (
 
       {/* LOADING STATE */}
       {loading ? (
-        <div style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          minHeight: '400px',
-          fontSize: '16px',
-          color: '#666'
-        }}>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '24px', marginBottom: '12px' }}>⏳</div>
-            <p>Loading products...</p>
-          </div>
-        </div>
+        <LoadingSkeleton rows={7} label="Loading products" />
+      ) : loadError && products.length === 0 ? (
+        <SystemState state="error" title="Products could not be loaded" message={loadError} actionLabel="Retry" onAction={fetchProducts} />
       ) : (
         <>
+          {loadError && <SystemState state="error" compact title="Product data may be out of date" message={loadError} actionLabel="Retry" onAction={fetchProducts} />}
           <div className="products-table-wrapper desktop-view">
             <div className="catalog-table-header">
               <div className="catalog-table-title-wrap">
@@ -2491,7 +2470,7 @@ return (
                 </tr>
               </thead>
               <tbody>
-                {visibleProductList.map(product => (
+                {visibleProductList.length ? visibleProductList.map(product => (
                   <tr key={product._id} className="product-row">
                     <td className="product-col">
                       <div className="product-info">
@@ -2568,7 +2547,18 @@ return (
                       </div>
                     </td>
                   </tr>
-                ))}
+                )) : (
+                  <TableStateRow
+                    colSpan={6}
+                    state="empty"
+                    icon={Package}
+                    title={products.length ? 'No products match these filters' : 'No products yet'}
+                    message={products.length ? 'Clear the search and filters to see every product.' : 'Add the first product to start tracking inventory and sales.'}
+                    actionLabel={products.length ? 'Clear filters' : 'Add Product'}
+                    onAction={products.length ? () => { setSearchQuery(''); setCategoryFilter('all'); setStockFilter('all'); } : () => { resetForm(); setShowAddProductModal(true); }}
+                    actionIcon={products.length ? X : Plus}
+                  />
+                )}
               </tbody>
             </table>
           </div>
@@ -2684,6 +2674,18 @@ return (
               {visibleProductList.map(product => (
                 <ProductCard key={product._id} product={product} />
               ))}
+              {!visibleProductList.length && (
+                <SystemState
+                  state="empty"
+                  compact
+                  icon={Package}
+                  title={products.length ? 'No products match these filters' : 'No products yet'}
+                  message={products.length ? 'Clear the search and filters to see every product.' : 'Add the first product to begin.'}
+                  actionLabel={products.length ? 'Clear filters' : 'Add Product'}
+                  onAction={products.length ? () => { setSearchQuery(''); setCategoryFilter('all'); setStockFilter('all'); } : () => { resetForm(); setShowAddProductModal(true); }}
+                  actionIcon={products.length ? X : Plus}
+                />
+              )}
             </div>
 
           </div>

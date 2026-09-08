@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownAZ, ArrowRight, Banknote, CheckCircle, CreditCard, Eye, Mail, MapPin,
-  LoaderCircle, Minus, Phone, Plus, Printer, Receipt, Search, ShoppingCart, Tag,
+  LoaderCircle, Minus, Package, Phone, Plus, Printer, Receipt, Search, ShoppingCart, Tag,
   Trash2, User, WalletCards, X
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -14,6 +14,7 @@ import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchVal
 import {
   DEFAULT_TAX_RATE, calculateSalePricing, formatDiscountLabel, validateDiscount
 } from '../../../utils/salePricing';
+import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 
 const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#071c42"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/></svg>')}`;
 
@@ -70,6 +71,8 @@ const PointOfSale = () => {
   const posReceiptRef = useRef(null);
   const posContainerRef = useRef(null);
   const productRequestRef = useRef(0);
+  const saleRequestKeyRef = useRef(null);
+  const saleSubmissionInFlightRef = useRef(false);
   const navigate = useNavigate();
   const currentUser = useMemo(getStoredUser, []);
   const canApplyDiscount = currentUser?.role === 'admin'
@@ -294,6 +297,7 @@ const PointOfSale = () => {
     setDeliveryFee('');
     setQuantityDrafts({});
     setQuantityFeedback({});
+    saleRequestKeyRef.current = null;
   };
 
   const clearCart = async () => {
@@ -385,14 +389,18 @@ const PointOfSale = () => {
   };
 
   const completeSale = async () => {
+    if (saleSubmissionInFlightRef.current) return;
     if (!validateCustomerDetails()) return;
     if (!tenderedAmount || !Number.isFinite(tenderedValue) || tenderedValue < pricing.total) {
       notify.error(`Insufficient amount. Remaining: ${money(remainingAmount)}.`);
       return;
     }
     try {
+      saleSubmissionInFlightRef.current = true;
       setIsProcessingSale(true);
+      saleRequestKeyRef.current ||= createRequestKey('sale');
       const sale = await salesAPI.complete({
+        clientRequestId: saleRequestKeyRef.current,
         items: cart.map((item) => ({ productId: item._id, quantity: item.quantity })),
         customerName: customerName.trim() || undefined,
         customerEmail: customerEmail.trim().toLowerCase() || undefined,
@@ -417,15 +425,16 @@ const PointOfSale = () => {
       setIsPaymentModalOpen(false);
       setIsReceiptOpen(true);
       resetOrder();
-      notify.success('Sale completed successfully!');
+      notify.success(`Sale ${`TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()}`} was completed.`);
       const inventoryRefreshed = await loadProducts();
       if (!inventoryRefreshed) {
         notify.warning('The sale was saved, but current inventory could not be refreshed. Use Retry in the product panel before starting the next order.');
       }
     } catch (error) {
       console.error('Failed to complete sale', error);
-      notify.error(error.response?.data?.message || 'Failed to complete sale.');
+      notify.error(getErrorMessage(error, 'Payment could not be completed. No sale was recorded. Review the order and try again.'));
     } finally {
+      saleSubmissionInFlightRef.current = false;
       setIsProcessingSale(false);
     }
   };
@@ -500,14 +509,14 @@ const PointOfSale = () => {
 
         <div className="product-grid">
           {isLoading ? (
-            <SystemState state="processing" compact title="Loading products" message="Checking current inventory and availability…" />
+            <SystemState state="processing" compact icon={Package} title="Loading products" message="Checking current inventory and availability…" />
           ) : productLoadError ? (
             <SystemState state="error" compact title="Products could not be loaded" message={productLoadError} actionLabel="Retry" onAction={loadProducts} />
           ) : filteredProducts.length === 0 ? (
             products.length ? (
-              <SystemState state="empty" compact title="No products match these filters" message="Try a different search or category, or clear the filters to see every available product." actionLabel="Clear filters" onAction={() => { setSearchQuery(''); setSelectedCategory('All'); }} />
+              <SystemState state="empty" compact icon={Package} title="No products match these filters" message="Try a different search or category, or clear the filters to see every available product." actionLabel="Clear filters" onAction={() => { setSearchQuery(''); setSelectedCategory('All'); }} actionIcon={X} />
             ) : (
-              <SystemState state="empty" compact title="No products are available for sale" message="Add an active product in Product Catalog before starting an order." actionLabel="Go to Product Catalog" onAction={() => navigate('/owner/inventory/product-catalog')} />
+              <SystemState state="empty" compact icon={Package} title="No products are available for sale" message="Add an active product in Product Catalog before starting an order." actionLabel="Go to Product Catalog" onAction={() => navigate('/owner/inventory/product-catalog')} actionIcon={Package} />
             )
           ) : filteredProducts.map((product) => {
             const outOfStock = Number(product.stock || 0) <= 0;
@@ -540,7 +549,7 @@ const PointOfSale = () => {
 
         <div className="cart-items-container">
           {cart.length === 0 ? (
-            <div className="empty-cart"><ShoppingCart size={46} /><p className="empty-cart-title">Cart is empty</p><p className="empty-cart-subtitle">Add products to start a sale.</p></div>
+            <div className="empty-cart"><SystemState state="empty" compact icon={ShoppingCart} title="Your cart is empty" message="Choose an in-stock product to start this sale." /></div>
           ) : (
             <div className="cart-items">
               {cart.map((item) => {

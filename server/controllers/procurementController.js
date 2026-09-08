@@ -4,7 +4,7 @@ const Product = require('../models/Product');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const Supplier = require('../models/Supplier');
 const StockMovement = require('../models/StockMovement');
-const { safeAuditLog } = require('../utils/auditLog');
+const { logAudit, safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { actorFromRequest, createForAuthorizedUsers, formatMoney, notifyInventoryStateChange } = require('../utils/notifications');
 
@@ -41,12 +41,20 @@ const getAllPurchaseOrders = async (req, res, next) => {
 
 // ===== CREATE PURCHASE ORDER =====
 const createPurchaseOrder = async (req, res, next) => {
+  let session;
   try {
     const userId = req.user?.effectiveUserId;
     if (!userId) {
       return res.status(401).json({ message: 'Invalid user token' });
     }
     const { supplier, supplierId, itemDetails, expectedDelivery, notes } = req.body;
+    const clientRequestId = String(req.body?.clientRequestId || '').trim();
+    if (clientRequestId) {
+      const existingPurchaseOrder = await PurchaseOrder.findOne({ userId, clientRequestId }).lean();
+      if (existingPurchaseOrder) {
+        return res.status(200).json({ duplicate: true, purchaseOrder: existingPurchaseOrder });
+      }
+    }
     if (!supplier || !supplierId || !Array.isArray(itemDetails) || itemDetails.length === 0) {
       return res.status(400).json({ message: 'Missing required fields' });
     }
@@ -136,7 +144,8 @@ const createPurchaseOrder = async (req, res, next) => {
     if (!poNumber) {
       poNumber = generatePoNumber();
     }
-    const purchaseOrder = new PurchaseOrder({
+    const purchaseOrderPayload = {
+      clientRequestId: clientRequestId || undefined,
       userId,
       poNumber,
       supplier,
@@ -148,13 +157,18 @@ const createPurchaseOrder = async (req, res, next) => {
       notes: String(notes || '').trim(),
       actualReceivedDate: null,
       status: 'Pending'
-    });
-    await purchaseOrder.save();
-    await safeAuditLog({
-      req,
-      entity: 'PurchaseOrder',
-      action: 'Create',
-      details: { purchaseOrder }
+    };
+    let purchaseOrder;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      [purchaseOrder] = await PurchaseOrder.create([purchaseOrderPayload], { session });
+      await logAudit({
+        req,
+        session,
+        entity: 'PurchaseOrder',
+        action: 'Create',
+        details: { purchaseOrder }
+      });
     });
     logSuspicious(req, 'sensitive_action', 'purchase_order_create', {
       entityId: purchaseOrder._id?.toString?.() || null,
@@ -189,7 +203,23 @@ const createPurchaseOrder = async (req, res, next) => {
     }).catch(() => null);
     res.status(201).json({ purchaseOrder });
   } catch (error) {
+    if (error?.code === 11000 && req.body?.clientRequestId) {
+      const existingPurchaseOrder = await PurchaseOrder.findOne({
+        userId: req.user?.effectiveUserId,
+        clientRequestId: req.body.clientRequestId
+      }).lean();
+      if (existingPurchaseOrder) {
+        return res.status(200).json({ duplicate: true, purchaseOrder: existingPurchaseOrder });
+      }
+    }
+    if (/Transaction numbers are only allowed|replica set/i.test(error.message || '')) {
+      return res.status(503).json({
+        message: 'Purchase order creation is temporarily unavailable because safe transaction processing is not ready. No purchase order was created. Try again later.'
+      });
+    }
     next(error);
+  } finally {
+    if (session) session.endSession();
   }
 };
 
@@ -254,6 +284,7 @@ const getAllReceivings = async (req, res, next) => {
 
 // ===== CREATE RECEIVING =====
 const createReceiving = async (req, res, next) => {
+  let session;
   try {
     const userId = req.user?.effectiveUserId;
     if (!userId) {
@@ -284,8 +315,24 @@ const createReceiving = async (req, res, next) => {
     }
     let receiving;
     let purchaseOrder;
-    const inventoryStateChanges = [];
-        purchaseOrder = await PurchaseOrder.findOne({ poNumber, userId });
+    let inventoryStateChanges = [];
+    const clientRequestId = String(req.body?.clientRequestId || '').trim();
+    if (clientRequestId) {
+      const existingReceiving = await Receiving.findOne({ userId, clientRequestId }).lean();
+      if (existingReceiving) {
+        const existingPurchaseOrder = await PurchaseOrder.findOne({ _id: existingReceiving.purchaseOrderId, userId }).lean();
+        return res.status(200).json({
+          duplicate: true,
+          receiving: existingReceiving,
+          purchaseOrder: existingPurchaseOrder
+        });
+      }
+    }
+
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+        inventoryStateChanges = [];
+        purchaseOrder = await PurchaseOrder.findOne({ poNumber, userId }).session(session);
         if (!purchaseOrder) throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
         if (purchaseOrder.status === 'Cancelled') throw Object.assign(new Error('Cancelled purchase orders cannot receive items'), { statusCode: 400 });
         if (purchaseOrder.status === 'Received') throw Object.assign(new Error('This purchase order is already fully received'), { statusCode: 400 });
@@ -295,7 +342,7 @@ const createReceiving = async (req, res, next) => {
           { $match: { userId: new mongoose.Types.ObjectId(userId), $or: [{ purchaseOrderId: purchaseOrder._id }, { poNumber: purchaseOrder.poNumber }] } },
           { $unwind: '$receivedItems' },
           { $group: { _id: '$receivedItems.productId', quantity: { $sum: '$receivedItems.receivedQty' } } }
-        ]);
+        ]).session(session);
         const previouslyReceived = new Map(priorReceipts.map((item) => [String(item._id), item.quantity]));
         const submittedProductIds = new Set();
         const normalizedItems = receivedItems.map((item) => {
@@ -316,11 +363,11 @@ const createReceiving = async (req, res, next) => {
         const actorName = req.user?.fullName || req.user?.name || trimmedReceivedBy;
         const movements = [];
         for (const item of normalizedItems) {
-          const product = await Product.findOne({ _id: item.productId, userId, archived: { $ne: true } });
+          const product = await Product.findOne({ _id: item.productId, userId, archived: { $ne: true } }).session(session);
           if (!product) throw Object.assign(new Error(`${item.productName} is no longer available`), { statusCode: 400 });
           const previousStatus = product.status;
           product.stock += item.receivedQty;
-          await product.save();
+          await product.save({ session });
           inventoryStateChanges.push({ product, previousStatus });
           movements.push({ product: product._id, type: 'Stock In', quantity: item.receivedQty, reason: 'Purchase Order Receiving', supplier: purchaseOrder.supplier, reference: purchaseOrder.poNumber, notes: `Receiving for ${purchaseOrder.poNumber}`, performedBy: req.user?.email || '', performedByName: actorName, date: parsedReceivedDate, currentStock: product.stock, userId });
         }
@@ -330,15 +377,17 @@ const createReceiving = async (req, res, next) => {
         const isComplete = purchaseOrder.itemDetails.every((item) => (cumulativeReceived.get(String(item.productId)) || 0) >= item.quantity);
         purchaseOrder.status = isComplete ? 'Received' : 'Partial';
         purchaseOrder.actualReceivedDate = isComplete ? parsedReceivedDate : null;
-        await purchaseOrder.save();
+        await purchaseOrder.save({ session });
 
-        receiving = await Receiving.create({ userId, poNumber: purchaseOrder.poNumber, purchaseOrderId: purchaseOrder._id, supplier: purchaseOrder.supplier, receivedDate: parsedReceivedDate, receivedBy: actorName, items: normalizedItems.reduce((sum, item) => sum + item.receivedQty, 0), receivedItems: normalizedItems, supplierDocumentReference: String(supplierDocumentReference || '').trim(), notes: (notes || '').trim() });
-        await StockMovement.insertMany(movements);
-    await safeAuditLog({
-      req,
-      entity: 'Receiving',
-      action: 'Create',
-      details: { receiving }
+        [receiving] = await Receiving.create([{ clientRequestId: clientRequestId || undefined, userId, poNumber: purchaseOrder.poNumber, purchaseOrderId: purchaseOrder._id, supplier: purchaseOrder.supplier, receivedDate: parsedReceivedDate, receivedBy: actorName, items: normalizedItems.reduce((sum, item) => sum + item.receivedQty, 0), receivedItems: normalizedItems, supplierDocumentReference: String(supplierDocumentReference || '').trim(), notes: (notes || '').trim() }], { session });
+        await StockMovement.insertMany(movements, { session });
+        await logAudit({
+          req,
+          session,
+          entity: 'Receiving',
+          action: 'Create',
+          details: { receiving }
+        });
     });
     logSuspicious(req, 'sensitive_action', 'receiving_create', {
       entityId: receiving._id?.toString?.() || null,
@@ -380,7 +429,27 @@ const createReceiving = async (req, res, next) => {
     res.status(201).json({ receiving, purchaseOrder });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    if (error?.code === 11000 && req.body?.clientRequestId) {
+      const existingReceiving = await Receiving.findOne({
+        userId: req.user?.effectiveUserId,
+        clientRequestId: req.body.clientRequestId
+      }).lean();
+      if (existingReceiving) {
+        const existingPurchaseOrder = await PurchaseOrder.findOne({
+          _id: existingReceiving.purchaseOrderId,
+          userId: req.user?.effectiveUserId
+        }).lean();
+        return res.status(200).json({ duplicate: true, receiving: existingReceiving, purchaseOrder: existingPurchaseOrder });
+      }
+    }
+    if (/Transaction numbers are only allowed|replica set/i.test(error.message || '')) {
+      return res.status(503).json({
+        message: 'Receiving is temporarily unavailable because safe transaction processing is not ready. Inventory was not changed. Try again later.'
+      });
+    }
     next(error);
+  } finally {
+    if (session) session.endSession();
   }
 };
 

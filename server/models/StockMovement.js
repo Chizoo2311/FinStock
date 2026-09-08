@@ -1,6 +1,12 @@
 const mongoose = require('mongoose');
 
 const stockMovementSchema = new mongoose.Schema({
+  clientRequestId: {
+    type: String,
+    trim: true,
+    maxlength: 128,
+    default: undefined
+  },
   product: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Product',
@@ -10,6 +16,11 @@ const stockMovementSchema = new mongoose.Schema({
     type: String,
     enum: ['Stock In', 'Stock Out', 'Adjustment'],
     required: true
+  },
+  direction: {
+    type: String,
+    enum: ['increase', 'decrease', ''],
+    default: ''
   },
   quantity: {
     type: Number,
@@ -58,5 +69,10 @@ const stockMovementSchema = new mongoose.Schema({
     required: true
   }
 });
+
+stockMovementSchema.index(
+  { userId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('StockMovement', stockMovementSchema);

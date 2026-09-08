@@ -9,6 +9,8 @@ import {
   ReplacementDetails,
   ReplacementWorkflow
 } from './ReplacementWorkspace';
+import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import { getErrorMessage } from '../../../utils/errorMessages';
 
 const DATE_FILTERS = [
   ['today', 'Today'],
@@ -41,6 +43,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const [records, setRecords] = useState([]);
   const [stats, setStats] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
   const [dateFilter, setDateFilter] = useState('today');
@@ -53,12 +56,12 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const load = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const response = await replacementAPI.list({ limit: 100 });
       setRecords(response.replacements || []);
       setStats(response.stats || {});
     } catch (error) {
-      setRecords([]);
-      notify.error(error.response?.data?.message || 'Unable to load item replacements.');
+      setLoadError(getErrorMessage(error, 'Item replacements could not be loaded. Check your connection and try again.'));
     } finally { setLoading(false); }
   }, []);
 
@@ -143,8 +146,14 @@ const ItemReplacement = ({ setHeaderActions }) => {
     return () => setHeaderActions(null);
   }, [exportReport, setHeaderActions]);
 
+  if (loading) return <div className="return-refund-container"><LoadingSkeleton rows={7} label="Loading item replacements" /></div>;
+  if (loadError && records.length === 0) {
+    return <div className="return-refund-container"><SystemState state="error" title="Item replacements could not be loaded" message={loadError} actionLabel="Retry" onAction={load} /></div>;
+  }
+
   return <div className="return-refund-container">
     <div className="return-refund-content">
+      {loadError && <SystemState state="error" compact title="Replacement records may be out of date" message={loadError} actionLabel="Retry" onAction={load} />}
       <div className="summary-stats-grid">
         <div className="dashboard-card secondary"><div className="stat-content-wrapper"><div className="stat-content"><div className="stat-label">Pending Replacements</div><div className="stat-value">{stats.Pending || 0}</div><div className="stat-description">Awaiting approval</div></div><div className="stat-icon icon-secondary"><Clock size={24} /></div></div></div>
         <div className="dashboard-card tertiary"><div className="stat-content-wrapper"><div className="stat-content"><div className="stat-label">Approved</div><div className="stat-value">{stats.Approved || 0}</div><div className="stat-description">Ready to fulfill</div></div><div className="stat-icon icon-tertiary"><CheckCircle size={24} /></div></div></div>
@@ -154,8 +163,8 @@ const ItemReplacement = ({ setHeaderActions }) => {
       <div className="tab-content">
         <div className="return-panel-header"><div className="return-panel-title-wrap"><RotateCcw size={20} /><h2 className="return-panel-title">Item Replacements</h2><span className="return-panel-count">{filtered.length}</span></div>{activeTab === 'all-replacements' && <div className="return-panel-actions"><div className="return-search-box"><Search size={19} className="return-search-icon" /><input className="return-search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search replacement, transaction, or customer..." /></div><div className="filter-dropdown-container"><button type="button" className={`filter-dropdown-btn ${dateFilter !== 'today' || showDateDropdown ? 'active' : ''}`} onClick={() => { setShowDateDropdown((current) => !current); setShowStatusDropdown(false); }}><Calendar size={16} /><span>{currentDateLabel}</span><ChevronDown size={16} className="chevron-icon" /></button>{showDateDropdown && <div className="filter-dropdown-menu">{DATE_FILTERS.map(([value, label]) => <button type="button" key={value} className={`filter-dropdown-item ${dateFilter === value ? 'active' : ''}`} onClick={() => { setDateFilter(value); setShowDateDropdown(false); }}><span>{label}</span>{dateFilter === value && <span className="checkmark">✓</span>}</button>)}</div>}</div><div className="filter-dropdown-container"><button type="button" className={`filter-dropdown-btn ${statusFilter !== 'All Status' || showStatusDropdown ? 'active' : ''}`} onClick={() => { setShowStatusDropdown((current) => !current); setShowDateDropdown(false); }}><span>{statusFilter}</span><ChevronDown size={16} className="chevron-icon" /></button>{showStatusDropdown && <div className="filter-dropdown-menu">{statusOptions.map((status) => <button type="button" key={status} className={`filter-dropdown-item ${statusFilter === status ? 'active' : ''}`} onClick={() => { setStatusFilter(status); setShowStatusDropdown(false); }}><span>{status}</span>{statusFilter === status && <span className="checkmark">✓</span>}</button>)}</div>}</div></div>}</div>
         <div className="return-toolbar"><div className="return-toolbar-tabs">{STATUS_TABS.map(([value, label, icon]) => <button type="button" className={`toolbar-tab-btn ${activeTab === value ? 'active' : ''}`} onClick={() => setActiveTab(value)} key={value}>{createElement(icon, { size: 16 })}{label}</button>)}</div></div>
-        <div className="returns-table-v2-wrapper-v2"><table className="returns-table-v2"><thead><tr><th>REPLACEMENT ID</th><th>ORIGINAL TRANSACTION</th><th>DATE</th><th>CUSTOMER</th><th>ITEMS</th><th>FINANCIAL IMPACT</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{loading ? <tr><td colSpan="8" className="empty-state">Loading replacements...</td></tr> : filtered.length ? filtered.map((record) => <tr key={record._id}><td><span className="return-id-v2">{record.code}</span></td><td>{record.originalSale?.transactionNumber}</td><td>{dateLabel(record.createdAt)}</td><td>{record.originalSale?.customerLabel || 'Walk-in Customer'}</td><td><span className="items-count">{record.items.length} item{record.items.length === 1 ? '' : 's'}</span></td><td>{record.priceDifference > 0 ? `Customer pays ₱${record.priceDifference.toFixed(2)}` : record.priceDifference < 0 ? `Due to customer ₱${Math.abs(record.priceDifference).toFixed(2)}` : 'No price difference'}</td><td><StatusBadge status={record.status} /></td><td><button className="action-icon-return-btn action-icon-return-view" type="button" onClick={() => openDetails(record)} aria-label={`View ${record.code}`}><Eye size={16} /></button></td></tr>) : <tr><td colSpan="8" className="empty-state">No replacement requests match the current view.</td></tr>}</tbody></table></div>
-        {!loading && filtered.length > 0 && <div className="st-pagination"><span className="st-pagination-info">Showing {filtered.length} replacement{filtered.length === 1 ? '' : 's'}</span></div>}
+        <div className="returns-table-v2-wrapper-v2"><table className="returns-table-v2"><thead><tr><th>REPLACEMENT ID</th><th>ORIGINAL TRANSACTION</th><th>DATE</th><th>CUSTOMER</th><th>ITEMS</th><th>FINANCIAL IMPACT</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{filtered.length ? filtered.map((record) => <tr key={record._id}><td><span className="return-id-v2">{record.code}</span></td><td>{record.originalSale?.transactionNumber}</td><td>{dateLabel(record.createdAt)}</td><td>{record.originalSale?.customerLabel || 'Walk-in Customer'}</td><td><span className="items-count">{record.items.length} item{record.items.length === 1 ? '' : 's'}</span></td><td>{record.priceDifference > 0 ? `Customer pays ₱${record.priceDifference.toFixed(2)}` : record.priceDifference < 0 ? `Due to customer ₱${Math.abs(record.priceDifference).toFixed(2)}` : 'No price difference'}</td><td><StatusBadge status={record.status} /></td><td><button className="action-icon-return-btn action-icon-return-view" type="button" onClick={() => openDetails(record)} aria-label={`View ${record.code}`}><Eye size={16} /></button></td></tr>) : <TableStateRow colSpan={8} state="empty" icon={RotateCcw} title={records.length ? 'No replacements match this view' : 'No replacement requests yet'} message={records.length ? 'Clear the search, date, and status filters to see all requests.' : 'Start a replacement when a customer presents an eligible original transaction.'} actionLabel={records.length ? 'Clear filters' : 'New replacement'} onAction={records.length ? () => { setSearch(''); setStatusFilter('All Status'); setDateFilter('all'); setActiveTab('all-replacements'); } : () => setShowWorkflow(true)} actionIcon={records.length ? RotateCcw : Plus} />}</tbody></table></div>
+        {filtered.length > 0 && <div className="st-pagination"><span className="st-pagination-info">Showing {filtered.length} replacement{filtered.length === 1 ? '' : 's'}</span></div>}
       </div>
     </div>
     {showWorkflow && <ReplacementWorkflow onClose={() => setShowWorkflow(false)} onCreated={handleCreated} />}

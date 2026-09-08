@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  AlertTriangle, CheckCircle2, LoaderCircle, PackageOpen
+  AlertTriangle, ArrowRight, CheckCircle2, Lightbulb, LoaderCircle, LockKeyhole, PackageOpen
 } from 'lucide-react';
 import './SystemState.css';
 
@@ -20,6 +20,10 @@ const STATE_CONFIG = {
   processing: {
     icon: LoaderCircle,
     fallbackTitle: 'Please wait'
+  },
+  restricted: {
+    icon: LockKeyhole,
+    fallbackTitle: 'Access restricted'
   }
 };
 
@@ -31,12 +35,21 @@ const SystemState = ({
   onAction,
   secondaryActionLabel,
   onSecondaryAction,
+  icon: IconOverride,
+  actionIcon: ActionIcon,
+  secondaryActionIcon: SecondaryActionIcon,
+  supportingTitle,
+  supportingMessage,
+  supportingActionLabel,
+  onSupportingAction,
+  supportingIcon: SupportingIcon = Lightbulb,
   compact = false,
   className = ''
 }) => {
   const config = STATE_CONFIG[state] || STATE_CONFIG.empty;
-  const Icon = config.icon;
-  const isError = state === 'error';
+  const Icon = IconOverride || config.icon;
+  const isError = state === 'error' || state === 'restricted';
+  const hasSupportingContent = Boolean(supportingTitle || supportingMessage || (supportingActionLabel && onSupportingAction));
 
   return (
     <section
@@ -55,19 +68,115 @@ const SystemState = ({
           <div className="system-state__actions">
             {actionLabel && onAction && (
               <button type="button" className="system-state__action" onClick={onAction}>
+                {ActionIcon && <ActionIcon size={16} aria-hidden="true" />}
                 {actionLabel}
               </button>
             )}
             {secondaryActionLabel && onSecondaryAction && (
               <button type="button" className="system-state__action system-state__action--secondary" onClick={onSecondaryAction}>
+                {SecondaryActionIcon && <SecondaryActionIcon size={16} aria-hidden="true" />}
                 {secondaryActionLabel}
               </button>
             )}
           </div>
         )}
       </div>
+      {hasSupportingContent && (
+        <div className="system-state__supporting">
+          <span className="system-state__supporting-icon" aria-hidden="true">
+            {React.createElement(SupportingIcon, { size: 20 })}
+          </span>
+          <div className="system-state__supporting-copy">
+            {supportingTitle && <strong>{supportingTitle}</strong>}
+            {supportingMessage && <span>{supportingMessage}</span>}
+          </div>
+          {supportingActionLabel && onSupportingAction && (
+            <button type="button" className="system-state__supporting-action" onClick={onSupportingAction}>
+              {supportingActionLabel}
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 };
+
+export const LoadingSkeleton = ({ rows = 5, compact = false, label = 'Loading content' }) => (
+  <div
+    className={`loading-skeleton${compact ? ' loading-skeleton--compact' : ''}`}
+    role="status"
+    aria-live="polite"
+    aria-label={label}
+    aria-busy="true"
+  >
+    <span className="sr-only">{label}…</span>
+    {Array.from({ length: Math.max(1, rows) }, (_, index) => (
+      <span className="loading-skeleton__row" key={index} />
+    ))}
+  </div>
+);
+
+export const InlineLoader = ({ label = 'Loading' }) => (
+  <span className="inline-loader" role="status" aria-live="polite">
+    <LoaderCircle className="inline-loader__spinner" size={16} aria-hidden="true" />
+    <span>{label}</span>
+  </span>
+);
+
+export const InlineEmptyState = ({
+  icon: Icon = PackageOpen,
+  title = 'Nothing here yet',
+  message,
+  className = ''
+}) => (
+  <div className={`inline-empty-state${className ? ` ${className}` : ''}`} role="status" aria-live="polite">
+    <span className="inline-empty-state__icon" aria-hidden="true">{React.createElement(Icon, { size: 18 })}</span>
+    <span className="inline-empty-state__copy">
+      <strong>{title}</strong>
+      {message && <small>{message}</small>}
+    </span>
+  </div>
+);
+
+export const ProcessingButton = ({
+  processing = false,
+  processingLabel = 'Processing…',
+  children,
+  disabled,
+  type = 'button',
+  className = '',
+  ...buttonProps
+}) => (
+  <button
+    {...buttonProps}
+    type={type}
+    className={className}
+    disabled={disabled || processing}
+    aria-busy={processing}
+  >
+    {processing ? <InlineLoader label={processingLabel} /> : children}
+  </button>
+);
+
+export const TableStateRow = ({ colSpan, ...stateProps }) => (
+  <tr className="table-state-row">
+    <td colSpan={colSpan}>
+      <SystemState compact {...stateProps} />
+    </td>
+  </tr>
+);
+
+export const PermissionDeniedState = ({ onBack, onHome }) => (
+  <SystemState
+    state="restricted"
+    title="You don’t have access to this area"
+    message="Your account is signed in, but its current permissions do not allow this screen. Ask the owner to update your access if you need it."
+    actionLabel={onHome ? 'Go to an available page' : undefined}
+    onAction={onHome}
+    secondaryActionLabel={onBack ? 'Go back' : undefined}
+    onSecondaryAction={onBack}
+  />
+);
 
 export default SystemState;

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { replacementAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
+import SystemState, { TableStateRow } from '../../../components/SystemState';
 import '../CSS/ReplacementWorkspace.css';
 
 const STEPS = [
@@ -160,7 +161,7 @@ const FinancialSummary = ({ items = [], difference = 0, compact = false, title =
 };
 
 const SelectedTransaction = ({ sale, items, onChange, selectedLines, difference, step = 1 }) => {
-  if (!sale) return <aside className="ir-side-panel ir-empty-side"><ShoppingBag size={28} /><strong>No transaction selected</strong><p>Select an eligible transaction to review its details here.</p></aside>;
+  if (!sale) return <aside className="ir-side-panel ir-empty-side"><SystemState state="empty" compact icon={ShoppingBag} title="No transaction selected" message="Select an eligible transaction to review its details here." /></aside>;
   const lines = items || sale.items || [];
   if (step === 1) return <aside className="ir-side-panel ir-transaction-details">
     <div className="ir-transaction-details-heading"><span><FileSearch size={21} /></span><h3>Transaction Details</h3></div>
@@ -503,9 +504,9 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
             <section className="ir-work-card ir-results-card">
               <div className="ir-card-title"><div><h3>Select a Transaction</h3><p>{filters.startDate || filters.endDate ? <>Showing transactions from {dateLabel(`${filters.startDate || filters.endDate}T00:00:00`)} to {dateLabel(`${filters.endDate || filters.startDate}T00:00:00`)} ({filters.quick === 'last-7' ? '7-day period' : 'selected period'})</> : 'Showing all completed transactions.'}</p></div></div>
               <div className="ir-table-scroll"><table className="ir-data-table"><thead><tr><th aria-label="Select" /><th>Date</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Status</th></tr></thead><tbody>
-                {loadingTransactions ? <tr><td colSpan="7" className="ir-table-empty">Loading transactions...</td></tr> : transactions.length ? transactions.map((sale) => <tr key={sale._id} className={`${selectedSale?._id === sale._id ? 'selected' : ''} ${!isEligible(sale) ? 'disabled' : ''}`} onClick={() => selectTransaction(sale)}>
+                {loadingTransactions ? <TableStateRow colSpan={7} state="processing" title="Loading eligible transactions" message="Checking current sale and replacement status…" /> : transactions.length ? transactions.map((sale) => <tr key={sale._id} className={`${selectedSale?._id === sale._id ? 'selected' : ''} ${!isEligible(sale) ? 'disabled' : ''}`} onClick={() => selectTransaction(sale)}>
                   <td><input type="radio" checked={selectedSale?._id === sale._id} disabled={!isEligible(sale)} onChange={() => selectTransaction(sale)} aria-label={`Select ${sale.transactionNumber}`} /></td><td>{dateLabel(sale.createdAt)}</td><td><strong>{sale.transactionNumber}</strong></td><td>{sale.customerLabel}</td><td>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</td><td>{currency(sale.total)}</td><td><StatusBadge status={sale.status || 'Completed'} /></td>
-                </tr>) : <tr><td colSpan="7" className="ir-table-empty">No transactions match these filters.</td></tr>}
+                </tr>) : <TableStateRow colSpan={7} state="empty" icon={FileSearch} title="No eligible transactions match these filters" message="Clear the filters or search for another transaction reference or customer." actionLabel="Clear filters" onAction={clearFilters} actionIcon={RefreshCcw} />}
               </tbody></table></div>
               <div className="ir-pagination"><span>Showing {transactions.length ? (filters.page - 1) * 5 + 1 : 0} to {Math.min(filters.page * 5, transactionTotal)} of {transactionTotal} transactions</span><div><button type="button" disabled={filters.page <= 1} onClick={() => changePage(filters.page - 1)}><ChevronLeft size={16} /></button>{Array.from({ length: Math.min(totalPages, 3) }, (_, index) => index + 1).map((pageNumber) => <button type="button" className={filters.page === pageNumber ? 'active' : ''} onClick={() => changePage(pageNumber)} key={pageNumber}>{pageNumber}</button>)}<button type="button" disabled={filters.page >= totalPages} onClick={() => changePage(filters.page + 1)}><ChevronRight size={16} /></button></div></div>
               {transactions.some((sale) => !isEligible(sale)) && <div className="ir-warning-note"><AlertCircle size={20} /><div><strong>Outside 7-Day Replacement Period</strong><span>Transactions older than 7 days are shown for reference only and cannot be selected for a new replacement request.</span></div></div>}

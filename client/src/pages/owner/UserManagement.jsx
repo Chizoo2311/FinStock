@@ -46,6 +46,8 @@ import './CSS/UserManagement.css';
 import './CSS/ProductCatalog.css';
 import './CSS/StockManagement.css';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../utils/searchValidation';
+import SystemState, { InlineLoader, TableStateRow } from '../../components/SystemState';
+import { getErrorMessage } from '../../utils/errorMessages';
 
 const REQUIRED_ACCOUNT_PERMISSION = 'settingsAccountsSecurity';
 
@@ -245,6 +247,10 @@ const UserManagement = () => {
   });
 
   const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersLoadError, setUsersLoadError] = useState('');
+  const [savingUser, setSavingUser] = useState('');
+  const userSubmissionInFlightRef = useRef(false);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -450,6 +456,7 @@ const UserManagement = () => {
   // CREATE - Add new user
   const handleCreateUser = async (e) => {
     e.preventDefault();
+    if (userSubmissionInFlightRef.current) return;
     
     // Validate required fields
     if (!newUser.firstName || !newUser.email || !newUser.role) {
@@ -546,6 +553,8 @@ const UserManagement = () => {
     };
 
     try {
+      userSubmissionInFlightRef.current = true;
+      setSavingUser('create');
       const created = await userAPI.create(payload);
       const mapped = mapApiUser({
         ...created,
@@ -559,7 +568,10 @@ const UserManagement = () => {
       setNewUser(buildDefaultNewUser());
     } catch (err) {
       console.error('Failed to create user', err);
-      notify.error(err.response?.data?.message || 'Failed to create user');
+      notify.error(getErrorMessage(err, 'The user account could not be created. Your entries are still here; correct them or try again.'));
+    } finally {
+      userSubmissionInFlightRef.current = false;
+      setSavingUser('');
     }
   };
 
@@ -599,6 +611,7 @@ const UserManagement = () => {
 
   const handleUpdateUser = async (e) => {
     e.preventDefault();
+    if (userSubmissionInFlightRef.current) return;
     
     // Validate required fields
     if (!editUser.firstName || !editUser.email || !editUser.role) {
@@ -679,6 +692,8 @@ const UserManagement = () => {
     };
 
     try {
+      userSubmissionInFlightRef.current = true;
+      setSavingUser('update');
       const updated = await userAPI.update(editUser.id, payload);
       const mapped = mapApiUser({
         ...updated,
@@ -702,7 +717,10 @@ const UserManagement = () => {
       });
     } catch (err) {
       console.error('Failed to update user', err);
-      notify.error(err.response?.data?.message || 'Failed to update user');
+      notify.error(getErrorMessage(err, 'The user could not be updated. Your entries are still here; refresh the user and try again.'));
+    } finally {
+      userSubmissionInFlightRef.current = false;
+      setSavingUser('');
     }
   };
 
@@ -759,22 +777,23 @@ const UserManagement = () => {
     setActiveUserMenu(null);
   };
 
-  useEffect(() => {
-    let mounted = true;
-    const loadUsers = async () => {
-      try {
-        const data = await userAPI.getAll();
-        if (!mounted) return;
-        setUsers((data || []).map(mapApiUser));
-      } catch (err) {
-        console.error('Failed to load users', err);
-      }
-    };
-    loadUsers();
-    return () => {
-      mounted = false;
-    };
+  const loadUsers = useCallback(async () => {
+    setUsersLoading(true);
+    setUsersLoadError('');
+    try {
+      const data = await userAPI.getAll();
+      setUsers((data || []).map(mapApiUser));
+    } catch (err) {
+      console.error('Failed to load users', err);
+      setUsersLoadError(getErrorMessage(err, 'User accounts could not be loaded. Check your connection and try again.'));
+    } finally {
+      setUsersLoading(false);
+    }
   }, [mapApiUser]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -1359,6 +1378,9 @@ const UserManagement = () => {
             </div>
 
             <div className="um-table-container">
+              {usersLoadError && users.length > 0 && (
+                <SystemState state="error" compact title="User list may be out of date" message={usersLoadError} actionLabel="Retry" onAction={loadUsers} />
+              )}
               <table className="um-table">
                 <thead>
                   <tr>
@@ -1372,7 +1394,11 @@ const UserManagement = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleUsers.map((user) => (
+                  {usersLoading ? (
+                    <TableStateRow colSpan={7} state="processing" title="Loading user accounts" message="Checking current roles, permissions, and account status…" />
+                  ) : usersLoadError && users.length === 0 ? (
+                    <TableStateRow colSpan={7} state="error" title="User accounts could not be loaded" message={usersLoadError} actionLabel="Retry" onAction={loadUsers} />
+                  ) : visibleUsers.length ? visibleUsers.map((user) => (
                     <tr key={user.id}>
                       <td>
                         <div className="um-user-cell">
@@ -1457,7 +1483,18 @@ const UserManagement = () => {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  )) : (
+                    <TableStateRow
+                      colSpan={7}
+                      state="empty"
+                      icon={Users}
+                      title={users.length ? 'No users match these filters' : 'No staff accounts yet'}
+                      message={users.length ? 'Clear the search and filters to see every user.' : 'Create a staff account and assign only the permissions that person needs.'}
+                      actionLabel={users.length ? 'Clear filters' : 'Add User'}
+                      onAction={users.length ? () => { setSearchInput(''); setSearchQuery(''); setRoleFilter('all'); setStatusFilter('all'); } : () => { setNewUser(buildDefaultNewUser()); setShowAddUserModal(true); }}
+                      actionIcon={users.length ? X : UserPlus}
+                    />
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1535,6 +1572,7 @@ const UserManagement = () => {
               <button 
                 className="um-modal-close"
                 onClick={() => setShowAddUserModal(false)}
+                disabled={savingUser === 'create'}
               >
                 <X size={20} />
               </button>
@@ -1714,11 +1752,12 @@ const UserManagement = () => {
                   type="button"
                   className="um-btn-secondary"
                   onClick={() => setShowAddUserModal(false)}
+                  disabled={savingUser === 'create'}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="um-btn-primary">
-                  Create Account
+                <button type="submit" className="um-btn-primary" disabled={savingUser === 'create'} aria-busy={savingUser === 'create'}>
+                  {savingUser === 'create' ? <InlineLoader label="Creating account…" /> : 'Create Account'}
                 </button>
               </div>
             </form>
@@ -1738,6 +1777,7 @@ const UserManagement = () => {
               <button 
                 className="um-modal-close"
                 onClick={() => setShowEditUserModal(false)}
+                disabled={savingUser === 'update'}
               >
                 <X size={20} />
               </button>
@@ -1924,11 +1964,12 @@ const UserManagement = () => {
                   type="button"
                   className="um-btn-secondary"
                   onClick={() => setShowEditUserModal(false)}
+                  disabled={savingUser === 'update'}
                 >
                   Cancel
                 </button>
-                <button type="submit" className="um-btn-primary">
-                  Update User
+                <button type="submit" className="um-btn-primary" disabled={savingUser === 'update'} aria-busy={savingUser === 'update'}>
+                  {savingUser === 'update' ? <InlineLoader label="Updating user…" /> : 'Update User'}
                 </button>
               </div>
             </form>

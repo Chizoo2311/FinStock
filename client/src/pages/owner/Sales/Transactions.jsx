@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { 
   Search, 
   Calendar, 
@@ -18,6 +18,8 @@ import '../CSS/Transactions.css';
 import { salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
+import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import { getErrorMessage } from '../../../utils/errorMessages';
 
 const Transactions = ({ setHeaderActions }) => {
   const location = useLocation();
@@ -26,6 +28,7 @@ const Transactions = ({ setHeaderActions }) => {
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [dateFilter, setDateFilter] = useState('today');
   const [visibleTransactionCount, setVisibleTransactionCount] = useState(10);
   const [showStatusDD, setShowStatusDD] = useState(false);
@@ -111,24 +114,23 @@ const Transactions = ({ setHeaderActions }) => {
     { value: 'all', label: 'All Time' }
   ];
 
-  useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        setIsLoading(true);
-        const data = await salesAPI.getAll();
-        if (!mounted) return;
-        setTransactions(data || []);
-      } catch (error) {
-        console.error('Failed to load transactions', error);
-        if (mounted) setTransactions([]);
-      } finally {
-        if (mounted) setIsLoading(false);
-      }
-    };
-    load();
-    return () => { mounted = false; };
+  const loadTransactions = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const data = await salesAPI.getAll();
+      setTransactions(data || []);
+    } catch (error) {
+      console.error('Failed to load transactions', error);
+      setLoadError(getErrorMessage(error, 'Transactions could not be loaded. Check your connection and try again.'));
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadTransactions();
+  }, [loadTransactions]);
 
   const getDateRange = (filter) => {
     const now = new Date();
@@ -380,8 +382,21 @@ const Transactions = ({ setHeaderActions }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  if (isLoading) {
+    return <div className="transactions-container"><LoadingSkeleton rows={8} label="Loading transactions" /></div>;
+  }
+
+  if (loadError && transactions.length === 0) {
+    return (
+      <div className="transactions-container">
+        <SystemState state="error" title="Transactions could not be loaded" message={loadError} actionLabel="Retry" onAction={loadTransactions} />
+      </div>
+    );
+  }
+
   return (
     <div className="transactions-container">
+      {loadError && <SystemState state="error" compact title="Transactions may be out of date" message={loadError} actionLabel="Retry" onAction={loadTransactions} />}
       {/* Stats Cards */}
       <div className="transactions-stats-grid">
         <div className="transactions-stat-card primary">
@@ -538,11 +553,7 @@ const Transactions = ({ setHeaderActions }) => {
               </tr>
             </thead>
             <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan="7" className="empty-state">Loading transactions...</td>
-                </tr>
-              ) : filteredTransactions.length > 0 ? (
+              {filteredTransactions.length > 0 ? (
                 visibleTransactions.map((transaction) => (
                   <tr key={transaction.id}>
                     <td>
@@ -580,9 +591,16 @@ const Transactions = ({ setHeaderActions }) => {
                   </tr>
                 ))
               ) : (
-                <tr>
-                  <td colSpan="7" className="empty-state">No transactions found</td>
-                </tr>
+                <TableStateRow
+                  colSpan={7}
+                  state="empty"
+                  icon={Receipt}
+                  title={transactions.length ? 'No transactions match these filters' : 'No transactions yet'}
+                  message={transactions.length ? 'Clear the search and filters or select a different date range.' : 'Completed sales will appear here with their saved payment totals.'}
+                  actionLabel={transactions.length ? 'Clear filters' : undefined}
+                  onAction={transactions.length ? () => { setSearchQuery(''); setStatusFilter('all'); setDateFilter('all'); } : undefined}
+                  actionIcon={X}
+                />
               )}
             </tbody>
           </table>
@@ -665,12 +683,7 @@ const Transactions = ({ setHeaderActions }) => {
                     </div>
                   ))
                 ) : (
-                  <div className="receipt-item">
-                    <div className="receipt-item-name">No items found</div>
-                    <div className="receipt-item-right">
-                      <strong>₱0.00</strong>
-                    </div>
-                  </div>
+                  <SystemState state="empty" compact icon={ShoppingBag} title="No line items recorded" message="This saved transaction does not contain item details." />
                 )}
               </div>
 

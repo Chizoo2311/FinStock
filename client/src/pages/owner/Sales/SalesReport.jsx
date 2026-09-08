@@ -39,6 +39,8 @@ import {
 } from 'lucide-react';
 import '../CSS/SalesReport.css';
 import { cashAPI, productAPI, replacementAPI, salesAPI, insightsAPI } from '../../../services/api';
+import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import { getErrorMessage } from '../../../utils/errorMessages';
 
 const toDateInputValue = (date) => date.toISOString().slice(0, 10);
 const toBusinessDateValue = (date) => new Intl.DateTimeFormat('en-CA', {
@@ -49,6 +51,23 @@ const toBusinessDateValue = (date) => new Intl.DateTimeFormat('en-CA', {
 }).format(date);
 const formatCount = (value) => Number(value || 0).toLocaleString('en-US');
 const normalizeLookupValue = (value) => String(value || '').trim().toLowerCase();
+const DATE_FILTER_OPTIONS = [
+  'Last 7 Day Horizon',
+  'Last 30 Day Horizon',
+  'Last 3 Months',
+  'Last 6 Months',
+  'Last Year',
+  'Custom Range'
+];
+const isReplacementSale = (sale) => (
+  (Array.isArray(sale?.replacementItems) && sale.replacementItems.length > 0)
+  || (Array.isArray(sale?.issuedReplacementItems) && sale.issuedReplacementItems.length > 0)
+);
+const isCompletedSale = (sale) => {
+  const status = String(sale?.status || '').trim().toLowerCase();
+  return ['completed', 'complete', 'paid', 'success', 'successful', 'done'].includes(status)
+    || (isReplacementSale(sale) && ['approved', 'returned', 'partial return', 'partial-return', 'pending', 'rejected', 'cancelled'].includes(status));
+};
 
 const SalesReport = ({ setHeaderActions }) => {
   const [activeTab, setActiveTab] = useState('summary');
@@ -86,6 +105,7 @@ const SalesReport = ({ setHeaderActions }) => {
   const [cashSummary, setCashSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [reportReloadToken, setReportReloadToken] = useState(0);
   const [forecastHorizon, setForecastHorizon] = useState('7');
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
@@ -126,14 +146,14 @@ const SalesReport = ({ setHeaderActions }) => {
         setCashAdjustments([]);
         setReplacementRequests([]);
         setCashSummary(null);
-        setLoadError('Failed to load sales report data.');
+        setLoadError(getErrorMessage(err, 'Sales report data could not be loaded. Check your connection and try again.'));
       } finally {
         if (mounted) setIsLoading(false);
       }
     };
     load();
     return () => { mounted = false; };
-  }, []);
+  }, [reportReloadToken]);
 
   useEffect(() => {
     if (!selectedInsight || !modalRef.current) return;
@@ -226,14 +246,6 @@ const SalesReport = ({ setHeaderActions }) => {
     { value: '30', label: '30 Day Horizon' }
   ];
 
-  const dateFilterOptions = [
-    'Last 7 Day Horizon',
-    'Last 30 Day Horizon',
-    'Last 3 Months',
-    'Last 6 Months',
-    'Last Year',
-    'Custom Range'
-  ];
   const topProductLimitOptions = [
     { value: '5', label: 'Top 5' },
     { value: '10', label: 'Top 10' },
@@ -327,10 +339,10 @@ const SalesReport = ({ setHeaderActions }) => {
     { key: 'low', label: 'Low', count: salesInsightCounts.low }
   ];
 
-  const openCustomRangeModal = () => {
+  const openCustomRangeModal = useCallback(() => {
     setCustomDateDraft(customDateRange);
     setIsCustomRangeModalOpen(true);
-  };
+  }, [customDateRange]);
 
   const applyCustomRange = () => {
     if (!customDateDraft.start || !customDateDraft.end) return;
@@ -340,17 +352,6 @@ const SalesReport = ({ setHeaderActions }) => {
     setCustomDateRange(customDateDraft);
     setDateFilter('Custom Range');
     setIsCustomRangeModalOpen(false);
-  };
-
-  const isReplacementSale = (sale) => (
-    (Array.isArray(sale?.replacementItems) && sale.replacementItems.length > 0)
-    || (Array.isArray(sale?.issuedReplacementItems) && sale.issuedReplacementItems.length > 0)
-  );
-
-  const isCompletedSale = (sale) => {
-    const status = String(sale?.status || '').trim().toLowerCase();
-    return ['completed', 'complete', 'paid', 'success', 'successful', 'done'].includes(status)
-      || (isReplacementSale(sale) && ['approved', 'returned', 'partial return', 'partial-return', 'pending', 'rejected', 'cancelled'].includes(status));
   };
 
   const hasSaleCashImpact = (sale) => {
@@ -1104,7 +1105,7 @@ const SalesReport = ({ setHeaderActions }) => {
       recentTransactions,
       recentAdjustments: cashAdjustmentRecords.slice(0, 5)
     };
-  }, [cashAdjustments, cashBalance, cashSummary, customDateRange.end, customDateRange.start, dateFilter, products, replacementRequests, resolveRange, sales]);
+  }, [cashAdjustments, cashBalance, cashSummary, dateFilter, products, replacementRequests, resolveRange, sales]);
 
   const summaryTrendSeries = reportData.summaryTrendData[summaryTrendView] || [];
   const visibleRecentTransactions = showAllRecentTransactions
@@ -1129,7 +1130,7 @@ const SalesReport = ({ setHeaderActions }) => {
     ? reportData.reconciliationData.cashAdjustmentRecords
     : reportData.reconciliationData.cashAdjustmentRecords.slice(0, 5);
 
-  const handleExportReport = () => {
+  const handleExportReport = useCallback(() => {
     const rows = reportData.recentTransactions.map((transaction) => ([
       transaction.code,
       transaction.dateLabel,
@@ -1149,7 +1150,7 @@ const SalesReport = ({ setHeaderActions }) => {
       .map((row) => row.map((cell) => toCsvSafe(cell)).join(','))
       .join('\n');
     downloadTextFile(`sales-report-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8;');
-  };
+  }, [reportData]);
 
   const renderSalesInsights = () => (
     <div className="smart-insights-section sales-insights-overview">
@@ -1349,11 +1350,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       </tr>
                     ))
                   ) : (
-                    <tr>
-                      <td colSpan="7" className="reports-empty-cell">
-                        No insights match this demand filter.
-                      </td>
-                    </tr>
+                    <TableStateRow colSpan={7} state="empty" icon={Lightbulb} title="No insights match this demand filter" message="View all demand levels to return to the complete insight list." actionLabel="View all demand" onAction={() => setSalesInsightFilter('all')} actionIcon={X} />
                   )}
                 </tbody>
               </table>
@@ -1361,10 +1358,18 @@ const SalesReport = ({ setHeaderActions }) => {
           </div>
         </div>
       ) : (
-        <div className="insights-empty">
-          <div className="insights-empty-icon"><Activity size={22} /></div>
-          <p>Select a forecast horizon and click <strong>Generate Insights</strong> to see sales insights for your store.</p>
-        </div>
+        <SystemState
+          state="empty"
+          icon={Lightbulb}
+          title="No sales insights generated yet"
+          message="Select a forecast horizon, then generate insights to see demand expectations and recommended actions."
+          actionLabel={forecastLoading ? undefined : 'Generate insights'}
+          onAction={forecastLoading ? undefined : handleGenerateInsights}
+          actionIcon={Sparkles}
+          supportingTitle="Insights use completed transaction history"
+          supportingMessage="Products without enough history are identified clearly instead of showing placeholder forecasts."
+          supportingIcon={Activity}
+        />
       )}
     </div>
   );
@@ -1385,7 +1390,7 @@ const SalesReport = ({ setHeaderActions }) => {
           </button>
           {isDateMenuOpen && (
             <div className="filter-dropdown-menu">
-              {dateFilterOptions.map((option) => (
+              {DATE_FILTER_OPTIONS.map((option) => (
                 <button
                   type="button"
                   key={option}
@@ -1418,13 +1423,18 @@ const SalesReport = ({ setHeaderActions }) => {
       </div>
     );
     return () => setHeaderActions(null);
-  }, [dateFilter, isDateMenuOpen, setHeaderActions]);
+  }, [dateFilter, handleExportReport, isDateMenuOpen, openCustomRangeModal, setHeaderActions]);
+
+  if (isLoading) {
+    return <div className="sales-report-container"><LoadingSkeleton rows={8} label="Loading sales report" /></div>;
+  }
+
+  if (loadError) {
+    return <div className="sales-report-container"><SystemState state="error" title="Sales report could not be loaded" message={loadError} actionLabel="Retry report" onAction={() => setReportReloadToken((token) => token + 1)} /></div>;
+  }
 
   return (
     <div className="sales-report-container">
-      {isLoading && !loadError && <div className="report-empty">Loading report...</div>}
-      {loadError && <div className="report-empty">{loadError}</div>}
-
       {renderSalesInsights()}
       <div className="report-tabs">
         <button type="button" className={`tab-btn ${activeTab === 'summary' ? 'active' : ''}`} onClick={() => setActiveTab('summary')}><Clock size={16} />Summary</button>
@@ -1529,9 +1539,7 @@ const SalesReport = ({ setHeaderActions }) => {
                 </thead>
                 <tbody>
                   {visibleRecentTransactions.length === 0 ? (
-                    <tr>
-                      <td colSpan="9" className="report-empty">No recent transactions in this range.</td>
-                    </tr>
+                    <TableStateRow colSpan={9} state="empty" icon={ShoppingCart} title="No recent transactions in this range" message="Choose another report period or complete a sale to populate this table." />
                   ) : visibleRecentTransactions.map((transaction) => (
                     <tr key={transaction.id}>
                       <td><strong>{transaction.code}</strong></td>
@@ -1653,7 +1661,7 @@ const SalesReport = ({ setHeaderActions }) => {
                 </thead>
                 <tbody>
                   {visiblePerformanceTransactions.length === 0 ? (
-                    <tr><td colSpan="9" className="report-empty">No transactions in this range.</td></tr>
+                    <TableStateRow colSpan={9} state="empty" icon={Activity} title="No transactions in this range" message="Choose another report period to review sales performance." />
                   ) : visiblePerformanceTransactions.map((transaction) => (
                     <tr key={`performance-${transaction.id}`}>
                       <td><strong>{transaction.code}</strong></td>
@@ -1764,7 +1772,7 @@ const SalesReport = ({ setHeaderActions }) => {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            ) : <div className="report-empty">No product sales in this range.</div>}
+            ) : <SystemState state="empty" compact icon={BarChart3} title="No product sales in this range" message="Choose another report period or complete a product sale." />}
           </section>
 
           <section className="ir-summary-panel product-category-contribution">
@@ -1775,7 +1783,7 @@ const SalesReport = ({ setHeaderActions }) => {
                   <div><strong>{category.name}</strong><span>{formatCurrency(category.amount)} · {category.percentage}%</span></div>
                   <div className="product-category-track"><span style={{ width: `${category.percentage}%` }} /></div>
                 </div>
-              )) : <div className="report-empty">No category revenue in this range.</div>}
+              )) : <SystemState state="empty" compact icon={Package} title="No category revenue in this range" message="Category contribution appears after categorized products are sold." />}
             </div>
           </section>
 
@@ -1825,7 +1833,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       <td>{formatCurrency(product.revenue)}</td>
                       <td>{product.salesShare.toFixed(1)}%</td>
                     </tr>
-                  )) : <tr><td colSpan="6" className="report-empty">No product sales in this range.</td></tr>}
+                  )) : <TableStateRow colSpan={6} state="empty" icon={ShoppingCart} title="No product sales in this range" message="Choose another report period to build the product ranking." />}
                 </tbody>
               </table>
             </div>
@@ -1877,7 +1885,7 @@ const SalesReport = ({ setHeaderActions }) => {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            ) : <div className="report-empty">No replacement activity in this range.</div>}
+            ) : <SystemState state="empty" compact icon={RotateCcw} title="No replacement activity in this range" message="Replacement cases will appear here after they are created." />}
           </section>
 
           <section className="ir-summary-panel replacement-reasons-panel">
@@ -1885,7 +1893,7 @@ const SalesReport = ({ setHeaderActions }) => {
             <div className="replacement-reason-list">
               {reportData.replacementsByReason.length ? reportData.replacementsByReason.map((item) => (
                 <div key={item.reason}><span>{item.reason}</span><strong>{item.count} {item.count === 1 ? 'case' : 'cases'}</strong></div>
-              )) : <div className="report-empty">No replacement reasons in this range.</div>}
+              )) : <SystemState state="empty" compact icon={ClipboardList} title="No replacement reasons in this range" message="Recorded case reasons will appear here." />}
             </div>
           </section>
 
@@ -1905,7 +1913,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       <td>{record.reason}</td>
                       <td><button type="button" className="sr-icon-btn" title="View replacement" aria-label={`View ${record.code}`} onClick={() => setSelectedReplacement(record)}><Eye size={17} color="#0f2748" strokeWidth={2.25} /></button></td>
                     </tr>
-                  )) : <tr><td colSpan="7" className="report-empty">No replacement records in this range.</td></tr>}
+                  )) : <TableStateRow colSpan={7} state="empty" icon={RotateCcw} title="No replacement records in this range" message="Choose another period or create a replacement request." />}
                 </tbody>
               </table>
             </div>
@@ -1936,7 +1944,7 @@ const SalesReport = ({ setHeaderActions }) => {
                 <Area type="monotone" dataKey="sales" name="Cash Sales" stroke="#10a760" strokeWidth={2.5} fill="url(#cashSalesFill)" /><Line type="monotone" dataKey="added" name="Cash Added" stroke="#347de0" strokeWidth={2.5} dot={{ r: 3 }} /><Line type="monotone" dataKey="removed" name="Cash Removed" stroke="#e65b19" strokeWidth={2.5} dot={{ r: 3 }} />
               </AreaChart></ResponsiveContainer>
               <div className="cash-chart-legend"><span className="sales">Cash Sales</span><span className="added">Cash Added</span><span className="removed">Cash Removed</span></div>
-            </div> : <div className="report-empty">No cash activity in this range.</div>}
+            </div> : <SystemState state="empty" compact icon={Wallet} title="No cash activity in this range" message="Choose another period or record cash activity in Payments & Cash." />}
           </section>
 
           <section className="ir-summary-panel cash-reconciliation-panel">
@@ -1950,7 +1958,7 @@ const SalesReport = ({ setHeaderActions }) => {
           <section className="ir-summary-panel ir-attention-panel sales-report-table-panel cash-adjustments-panel">
             <div className="sr-panel-header"><div><h3>Cash Adjustment Records</h3><p>Manual additions and removals synchronized with Payments &amp; Cash.</p></div></div>
             <div className="reports-table-wrapper sales-report-table-wrapper"><table className="reports-table sales-report-data-table cash-adjustments-table"><thead><tr><th>ADJUSTMENT ID</th><th>TYPE</th><th>AMOUNT</th><th>REASON</th><th>DATE &amp; TIME</th><th>ACTION</th></tr></thead><tbody>
-              {visibleCashAdjustments.length ? visibleCashAdjustments.map((adjustment) => <tr key={adjustment.id}><td><strong>{adjustment.code}</strong></td><td><span className={`cash-adjustment-type ${adjustment.type}`}>{adjustment.typeLabel}</span></td><td className={adjustment.type === 'remove' ? 'cash-amount-remove' : 'cash-amount-add'}>{adjustment.type === 'remove' ? '-' : '+'}{formatCurrency(adjustment.amount)}</td><td>{adjustment.reason || 'Not specified'}</td><td>{adjustment.dateLabel}</td><td><button type="button" className="sr-icon-btn" title="View adjustment" aria-label={`View ${adjustment.code}`} onClick={() => setSelectedCashAdjustment(adjustment)}><Eye size={17} color="#0f2748" strokeWidth={2.25} /></button></td></tr>) : <tr><td colSpan="6" className="report-empty">No cash adjustments in this range.</td></tr>}
+              {visibleCashAdjustments.length ? visibleCashAdjustments.map((adjustment) => <tr key={adjustment.id}><td><strong>{adjustment.code}</strong></td><td><span className={`cash-adjustment-type ${adjustment.type}`}>{adjustment.typeLabel}</span></td><td className={adjustment.type === 'remove' ? 'cash-amount-remove' : 'cash-amount-add'}>{adjustment.type === 'remove' ? '-' : '+'}{formatCurrency(adjustment.amount)}</td><td>{adjustment.reason || 'Not specified'}</td><td>{adjustment.dateLabel}</td><td><button type="button" className="sr-icon-btn" title="View adjustment" aria-label={`View ${adjustment.code}`} onClick={() => setSelectedCashAdjustment(adjustment)}><Eye size={17} color="#0f2748" strokeWidth={2.25} /></button></td></tr>) : <TableStateRow colSpan={6} state="empty" icon={Wallet} title="No cash adjustments in this range" message="Choose another period or record an adjustment in Payments & Cash." />}
             </tbody></table></div>
             <div className="ir-attention-footer recent-transactions-footer"><span>Showing {visibleCashAdjustments.length} of {reportData.reconciliationData.cashAdjustmentRecords.length} cash adjustments</span>{reportData.reconciliationData.cashAdjustmentRecords.length > 5 && <button type="button" onClick={() => setShowAllCashAdjustments((current) => !current)}>{showAllCashAdjustments ? 'Show Less' : 'See More'}</button>}</div>
           </section>
@@ -2030,7 +2038,7 @@ const SalesReport = ({ setHeaderActions }) => {
                         </div>
                       ))}
                     </div>
-                  ) : <p className="replacement-detail-empty">No replacement items have been released yet.</p>}
+                  ) : <SystemState state="empty" compact icon={Package} title="No replacement items released yet" message="Issued items will appear after this replacement is completed." />}
                 </div>
               </div>
 
@@ -2109,7 +2117,7 @@ const SalesReport = ({ setHeaderActions }) => {
                     <strong>{formatCurrency(lineTotal)}</strong>
                   </div>
                 );
-              }) : <div className="sr-receipt-empty">No items found.</div>}
+              }) : <SystemState state="empty" compact icon={ShoppingCart} title="No line items recorded" message="This transaction does not contain item details." />}
             </div>
 
             <div className="sr-receipt-divider dashed" />
@@ -2274,7 +2282,7 @@ const SalesReport = ({ setHeaderActions }) => {
                         )}
                       </div>
                       {!hasRecentSalesData && (
-                        <div className="insight-chart-empty">No recent sales data</div>
+                        <InlineEmptyState className="insight-chart-empty" icon={Activity} title="No recent sales data" />
                       )}
                     </div>
                   </section>

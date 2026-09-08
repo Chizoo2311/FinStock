@@ -71,12 +71,23 @@ api.interceptors.response.use(
       }
       return api(originalRequest);
     }
-    if (error.response?.status === 401) {
+    const status = error.response?.status;
+    const responseMessage = String(error.response?.data?.message || '');
+    const sessionIsInvalid = status === 401
+      || (status === 403 && /invalid or expired token|token is no longer valid/i.test(responseMessage));
+    if (sessionIsInvalid) {
       const requestUrl = error.config?.url || '';
-      const isAuthLogin = requestUrl.includes('/auth/login');
-      if (!isAuthLogin) {
+      const isPublicAuthRequest = /\/auth\/(login|register|forgot-password|reset-password|request-|verify-)/.test(requestUrl);
+      if (!isPublicAuthRequest) {
         localStorage.removeItem('user');
-        window.location.href = '/login';
+        sessionStorage.removeItem('user');
+        const currentPath = `${window.location.pathname}${window.location.search}`;
+        if (currentPath.startsWith('/owner/')) {
+          sessionStorage.setItem('finstock:return-to', currentPath);
+        }
+        if (!window.location.pathname.startsWith('/login')) {
+          window.location.assign('/login?reason=session-expired');
+        }
       }
     }
     return Promise.reject(error);

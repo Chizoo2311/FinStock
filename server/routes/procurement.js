@@ -12,6 +12,7 @@ const objectIdParam = z.object({
 });
 
 const poCreateSchema = z.object({
+  clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
   supplier: z.string().min(1),
   supplierId: z.string().regex(/^[0-9a-fA-F]{24}$/),
   items: z.number().int().positive().optional(),
@@ -48,6 +49,7 @@ const poUpdateSchema = z.object({
 });
 
 const receivingSchema = z.object({
+  clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
   poNumber: z.string().min(1),
   receivedDate: z.string().min(1),
   receivedBy: z.string().min(1).max(64).regex(/^[A-Za-z\s]+$/),

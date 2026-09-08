@@ -36,13 +36,14 @@ const logAudit = async ({
   actor,
   entity,
   action,
-  details
+  details,
+  session
 }) => {
   const resolvedOwnerId = resolveOwnerId(req, ownerId);
   if (!resolvedOwnerId) return null;
   const resolvedActorId = actorId || req?.user?.email || req?.user?.ownerEmailAddress || req?.user?.businessEmail || req?.user?.id || req?.user?._id || '';
   const resolvedActor = actor || getActorLabel(req) || resolvedActorId || 'unknown';
-  const entry = await AuditLog.create({
+  const entry = new AuditLog({
     ownerId: String(resolvedOwnerId),
     actorId: resolvedActorId ? String(resolvedActorId) : '',
     actor: resolvedActor ? String(resolvedActor) : '',
@@ -50,6 +51,8 @@ const logAudit = async ({
     action,
     details: normalizeDetails(details)
   });
+  if (session) await entry.save({ session });
+  else await entry.save();
   return entry;
 };
 
@@ -63,6 +66,7 @@ const safeAuditLog = async (payload) => {
 };
 
 module.exports = {
+  logAudit,
   safeAuditLog,
   serializeDoc,
   getActorLabel

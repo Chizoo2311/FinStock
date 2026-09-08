@@ -5,7 +5,6 @@ const Replacement = require('../models/Replacement');
 const ExchangeSettlement = require('../models/ExchangeSettlement');
 const StockMovement = require('../models/StockMovement');
 const AuditLog = require('../models/AuditLog');
-const { safeAuditLog } = require('../utils/auditLog');
 const {
   actorFromRequest,
   createForAuthorizedUsers,
@@ -514,47 +513,77 @@ exports.list = handle(async (req, res) => {
 exports.get = handle(async (req, res) => res.json({ replacement: await present(await record(req, req.params.id)) }));
 
 exports.approve = handle(async (req, res) => {
-  const item = await record(req, req.params.id);
-  if (item.status !== 'Pending') fail('Only pending requests can be approved');
-  if (!item.purchaseVerified || !normalizeVerificationMethod(item.verificationMethod)) fail('Purchase verification is required');
-  if (!item.policy?.eligible) fail(item.policy?.status || 'Replacement policy must be satisfied');
-  item.status = 'Approved';
-  item.approvedAt = new Date();
-  item.approvalRemarks = req.body.approvalRemarks || '';
-  item.activity.push(activity(req, 'Approved', item.approvalRemarks));
-  await item.save();
-  await safeAuditLog({ req, entity: 'Replacement', action: 'Approved', details: { replacementId: item._id, remarks: item.approvalRemarks } });
+  const item = await inTransaction(async (session) => {
+    const replacement = await record(req, req.params.id, session);
+    if (replacement.status !== 'Pending') fail('Only pending requests can be approved');
+    if (!replacement.purchaseVerified || !normalizeVerificationMethod(replacement.verificationMethod)) fail('Purchase verification is required');
+    if (!replacement.policy?.eligible) fail(replacement.policy?.status || 'Replacement policy must be satisfied');
+    replacement.status = 'Approved';
+    replacement.approvedAt = new Date();
+    replacement.approvalRemarks = req.body.approvalRemarks || '';
+    replacement.activity.push(activity(req, 'Approved', replacement.approvalRemarks));
+    await replacement.save({ session });
+    await AuditLog.create([{
+      ownerId: String(req.user.effectiveUserId),
+      actorId: String(req.user.email || req.user.id || ''),
+      actor: actor(req),
+      entity: 'Replacement',
+      action: 'Approved',
+      details: JSON.stringify({ replacementId: replacement._id, remarks: replacement.approvalRemarks })
+    }], { session });
+    return replacement;
+  });
   await notifyReplacementStatus(req, item, 'approved', 'The replacement request passed business review and is ready for fulfillment.').catch(() => null);
   res.json({ replacement: await present(item) });
 });
 
 exports.reject = handle(async (req, res) => {
-  const item = await record(req, req.params.id);
-  if (item.status !== 'Pending') fail('Only pending requests can be rejected');
-  item.status = 'Rejected';
-  item.rejectionReason = req.body.rejectionReason;
-  item.activity.push(activity(req, 'Rejected', item.rejectionReason));
-  await item.save();
-  await safeAuditLog({ req, entity: 'Replacement', action: 'Rejected', details: { replacementId: item._id, reason: item.rejectionReason } });
+  const item = await inTransaction(async (session) => {
+    const replacement = await record(req, req.params.id, session);
+    if (replacement.status !== 'Pending') fail('Only pending requests can be rejected');
+    replacement.status = 'Rejected';
+    replacement.rejectionReason = req.body.rejectionReason;
+    replacement.activity.push(activity(req, 'Rejected', replacement.rejectionReason));
+    await replacement.save({ session });
+    await AuditLog.create([{
+      ownerId: String(req.user.effectiveUserId),
+      actorId: String(req.user.email || req.user.id || ''),
+      actor: actor(req),
+      entity: 'Replacement',
+      action: 'Rejected',
+      details: JSON.stringify({ replacementId: replacement._id, reason: replacement.rejectionReason })
+    }], { session });
+    return replacement;
+  });
   await notifyReplacementStatus(req, item, 'rejected', item.rejectionReason, 'warning').catch(() => null);
   res.json({ replacement: await present(item) });
 });
 
 exports.schedule = handle(async (req, res) => {
-  const item = await record(req, req.params.id);
-  if (item.status !== 'Approved') fail('Only approved requests can be scheduled');
-  item.fulfillmentMethod = req.body.fulfillmentMethod;
-  item.scheduledDeliveryDate = req.body.fulfillmentMethod === 'Delivery'
-    ? getBusinessDayBoundsFromKey(req.body.scheduledDeliveryDate)?.start
-    : undefined;
-  if (item.fulfillmentMethod === 'Delivery'
-    && (!item.scheduledDeliveryDate || getBusinessDateKey(item.scheduledDeliveryDate) < getBusinessDateKey(new Date()))) {
-    fail('Choose today or a future replacement delivery date');
-  }
-  item.deliveryNotes = req.body.deliveryNotes || '';
-  item.activity.push(activity(req, 'Fulfillment scheduled', item.fulfillmentMethod));
-  await item.save();
-  await safeAuditLog({ req, entity: 'Replacement', action: 'FulfillmentScheduled', details: { replacementId: item._id, method: item.fulfillmentMethod, scheduledDeliveryDate: item.scheduledDeliveryDate } });
+  const item = await inTransaction(async (session) => {
+    const replacement = await record(req, req.params.id, session);
+    if (replacement.status !== 'Approved') fail('Only approved requests can be scheduled');
+    replacement.fulfillmentMethod = req.body.fulfillmentMethod;
+    replacement.scheduledDeliveryDate = req.body.fulfillmentMethod === 'Delivery'
+      ? getBusinessDayBoundsFromKey(req.body.scheduledDeliveryDate)?.start
+      : undefined;
+    if (replacement.fulfillmentMethod === 'Delivery'
+      && (!replacement.scheduledDeliveryDate || getBusinessDateKey(replacement.scheduledDeliveryDate) < getBusinessDateKey(new Date()))) {
+      fail('Choose today or a future replacement delivery date');
+    }
+    replacement.deliveryNotes = req.body.deliveryNotes || '';
+    replacement.activity.push(activity(req, 'Fulfillment scheduled', replacement.fulfillmentMethod));
+    await replacement.save({ session });
+    await AuditLog.create([{
+      ownerId: String(req.user.effectiveUserId),
+      actorId: String(req.user.email || req.user.id || ''),
+      actor: actor(req),
+      entity: 'Replacement',
+      action: 'FulfillmentScheduled',
+      details: JSON.stringify({ replacementId: replacement._id, method: replacement.fulfillmentMethod, scheduledDeliveryDate: replacement.scheduledDeliveryDate })
+    }], { session });
+    return replacement;
+  });
   await notifyReplacementStatus(req, item, 'scheduled', `Fulfillment method: ${item.fulfillmentMethod}.`, 'info').catch(() => null);
   res.json({ replacement: await present(item) });
 });

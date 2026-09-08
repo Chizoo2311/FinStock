@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   Search,
   Plus,
@@ -48,6 +48,8 @@ import { supplierAPI, procurementAPI, productAPI } from '../../../services/api';
 import { notify, confirmAction } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
 import { useLocation, useNavigate } from 'react-router-dom';
+import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton } from '../../../components/SystemState';
+import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 
 const formatPOMoney = (value) => Number(value || 0).toLocaleString('en-PH', {
   minimumFractionDigits: 2,
@@ -114,6 +116,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [successMessage, setSuccessMessage] = useState('');
   const [suppliers, setSuppliers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [isSavingPO, setIsSavingPO] = useState(false);
+  const [isSavingReceiving, setIsSavingReceiving] = useState(false);
   const [visibleSupplierCount, setVisibleSupplierCount] = useState(10);
 
   const [purchaseOrders, setPurchaseOrders] = useState([]);
@@ -141,6 +146,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const supplierDropdownRef = useRef(null);
   const handledCreatePORequestRef = useRef('');
   const handledNotificationRouteRef = useRef('');
+  const poRequestKeyRef = useRef(null);
+  const receivingRequestKeyRef = useRef(null);
+  const poSubmissionInFlightRef = useRef(false);
+  const receivingSubmissionInFlightRef = useRef(false);
 
   // PO tab filter dropdowns
   const [poStatusFilter, setPoStatusFilter] = useState('All');
@@ -404,57 +413,38 @@ const SupplierManagement = ({ setHeaderActions }) => {
     };
   }, [showAddUserModal, showEditModal]);
 
-  // Fetch suppliers from API
-  useEffect(() => {
-    const fetchSuppliers = async () => {
-      try {
-        setIsLoading(true);
-        const list = await supplierAPI.getAll();
-        setSuppliers(list);
-      } catch (error) {
-        console.error('Error fetching suppliers:', error);
-        setSuppliers([]);
-      } finally {
-        setIsLoading(false);
+  const loadWorkspace = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError('');
+    const results = await Promise.allSettled([
+      supplierAPI.getAll(),
+      procurementAPI.getPurchaseOrders(),
+      procurementAPI.getReceivings(),
+      productAPI.getAll()
+    ]);
+    const labels = ['suppliers', 'purchase orders', 'receiving history', 'products'];
+    const failed = [];
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        failed.push(labels[index]);
+        console.error(`Error fetching ${labels[index]}:`, result.reason);
+        return;
       }
-    };
-
-    fetchSuppliers();
+      if (index === 0) setSuppliers(result.value || []);
+      if (index === 1) setPurchaseOrders(result.value || []);
+      if (index === 2) setReceivingHistory(result.value || []);
+      if (index === 3) setProducts((result.value || []).filter((product) => !product.archived));
+    });
+    if (failed.length) {
+      const firstFailure = results.find((result) => result.status === 'rejected');
+      setLoadError(`${getErrorMessage(firstFailure?.reason, 'Some procurement data could not be loaded.')} Missing: ${failed.join(', ')}.`);
+    }
+    setIsLoading(false);
   }, []);
 
-  // Fetch purchase orders and receiving history
   useEffect(() => {
-    const fetchProcurement = async () => {
-      try {
-        const [poList, recList] = await Promise.all([
-          procurementAPI.getPurchaseOrders(),
-          procurementAPI.getReceivings()
-        ]);
-        setPurchaseOrders(poList);
-        setReceivingHistory(recList);
-      } catch (error) {
-        console.error('Error fetching procurement data:', error);
-        setPurchaseOrders([]);
-        setReceivingHistory([]);
-      }
-    };
-
-    fetchProcurement();
-  }, []);
-
-  // Fetch products for PO item selection
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const list = await productAPI.getAll();
-        setProducts(list.filter(p => !p.archived));
-      } catch (error) {
-        console.error('Error fetching products:', error);
-        setProducts([]);
-      }
-    };
-    fetchProducts();
-  }, []);
+    loadWorkspace();
+  }, [loadWorkspace]);
 
   useEffect(() => {
     const request = location.state?.createPurchaseOrder;
@@ -750,9 +740,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setSupplierSearchQuery('');
     setShowProductDropdown(false);
     setShowPoStatusDropdown(false);
+    poRequestKeyRef.current = null;
   };
 
-  function handleCloseCreatePOModal() {
+  async function handleCloseCreatePOModal() {
+    if (isSavingPO) return;
+    const hasUnsavedWork = Boolean(poForm.supplierId || poForm.expectedDelivery || poForm.notes.trim() || selectedProducts.length);
+    if (hasUnsavedWork) {
+      const discard = await confirmAction({
+        title: 'Discard purchase order draft?',
+        text: 'The supplier, selected products, quantities, and order details entered here will be lost.',
+        confirmText: 'Discard draft',
+        cancelText: 'Keep editing'
+      });
+      if (!discard) return;
+    }
     setShowCreatePOModal(false);
     resetCreatePOForm();
   }
@@ -771,9 +773,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setShowReceiveMinuteDropdown(false);
     setShowReceivePeriodDropdown(false);
     setShowReceiveStatusDropdown(false);
+    receivingRequestKeyRef.current = null;
   };
 
-  function handleCloseReceiveModal() {
+  async function handleCloseReceiveModal() {
+    if (isSavingReceiving) return;
+    const hasUnsavedWork = Boolean(receiveForm.poId || receiveForm.receivedDate || receiveForm.receivedBy.trim() || receiveForm.notes.trim());
+    if (hasUnsavedWork) {
+      const discard = await confirmAction({
+        title: 'Discard receiving details?',
+        text: 'The selected purchase order, quantities, and receiving details entered here will be lost.',
+        confirmText: 'Discard details',
+        cancelText: 'Keep editing'
+      });
+      if (!discard) return;
+    }
     setShowReceiveModal(false);
     resetReceiveForm();
   }
@@ -1111,6 +1125,15 @@ const SupplierManagement = ({ setHeaderActions }) => {
     return true;
   });
   const visiblePurchaseOrders = filteredPurchaseOrders.slice(0, visiblePurchaseOrderCount);
+  const purchaseOrderFiltersActive = purchaseOrders.length > 0 && Boolean(
+    poSearchQuery || poStatusFilter !== 'All' || poSupplierFilter !== 'All'
+  );
+  const clearPurchaseOrderFilters = () => {
+    setPoSearchInput('');
+    setPoSearchQuery('');
+    setPoStatusFilter('All');
+    setPoSupplierFilter('All');
+  };
 
   // Receive modal - filter POs
   const filteredReceiveModalPOs = purchaseOrders.filter((po) => {
@@ -1129,6 +1152,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
     );
   });
   const visibleReceivingHistory = filteredReceivingHistory.slice(0, visibleReceivingCount);
+  const receivingFiltersActive = receivingHistory.length > 0 && Boolean(receiveSearchQuery);
+  const clearReceivingFilters = () => {
+    setReceiveSearchInput('');
+    setReceiveSearchQuery('');
+  };
   const escapeCsvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
   useEffect(() => {
@@ -1414,6 +1442,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const handleCreatePO = async (e) => {
     e.preventDefault();
+    if (poSubmissionInFlightRef.current) return;
     if (!poForm.supplier) {
       notify.warning('Please select a supplier.');
       return;
@@ -1455,7 +1484,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
     if (!confirmed) return;
 
     try {
+      poSubmissionInFlightRef.current = true;
+      setIsSavingPO(true);
+      poRequestKeyRef.current ||= createRequestKey('po');
       const created = await procurementAPI.createPurchaseOrder({
+        clientRequestId: poRequestKeyRef.current,
         supplier: poForm.supplier,
         supplierId: poForm.supplierId,
         items: totalItems,
@@ -1465,6 +1498,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         notes: poForm.notes || undefined,
         status: 'Pending'
       });
+      poRequestKeyRef.current = null;
       setPurchaseOrders((prev) => [created, ...prev]);
       const [nextGroup, ...remainingGroups] = pendingPOGroups;
       if (nextGroup) {
@@ -1486,12 +1520,16 @@ const SupplierManagement = ({ setHeaderActions }) => {
       }
     } catch (error) {
       console.error('Error creating purchase order:', error);
-      notify.error(error?.response?.data?.message || 'Failed to create purchase order.');
+      notify.error(getErrorMessage(error, 'The purchase order could not be created. Your draft is still here; review it and try again.'));
+    } finally {
+      poSubmissionInFlightRef.current = false;
+      setIsSavingPO(false);
     }
   };
 
   const handleReceive = async (e) => {
     e.preventDefault();
+    if (receivingSubmissionInFlightRef.current) return;
     const receivedDateTime = buildReceiveDateTime();
 
     if (!receiveForm.poId) {
@@ -1558,7 +1596,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
     if (!confirmed) return;
 
     try {
+      receivingSubmissionInFlightRef.current = true;
+      setIsSavingReceiving(true);
+      receivingRequestKeyRef.current ||= createRequestKey('receiving');
       const receivingResult = await procurementAPI.createReceiving({
+        clientRequestId: receivingRequestKeyRef.current,
         poNumber: receiveForm.poNumber,
         receivedDate: receivedDateTime,
         receivedBy: trimmedReceivedBy,
@@ -1582,16 +1624,15 @@ const SupplierManagement = ({ setHeaderActions }) => {
       }
 
       setShowReceiveModal(false);
-      setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', supplierDocumentReference: '', items: '', notes: '', receiveStatus: 'Received' });
-      setReceiveHour('');
-      setReceiveMinute('');
-      setReceivePeriod('AM');
-      setReceiveChecked({});
-      setReceiveQuantities({});
-      notify.success(`${receivedItems.length} product(s) received and stock updated for ${created.poNumber || receiveForm.poNumber}!`);
+      resetReceiveForm();
+      notify.success(`${created.poNumber || receiveForm.poNumber} received ${totalReceivedItems} unit${totalReceivedItems === 1 ? '' : 's'}; inventory and PO status were updated.`);
     } catch (error) {
       console.error('Error receiving items:', error);
-      notify.error(error.response?.data?.message || 'Failed to receive items.');
+      notify.error(getErrorMessage(error, 'Receiving could not be recorded. Inventory was not changed; refresh the PO and try again.'));
+      if ([404, 409].includes(error.response?.status)) loadWorkspace();
+    } finally {
+      receivingSubmissionInFlightRef.current = false;
+      setIsSavingReceiving(false);
     }
   };
 
@@ -1690,6 +1731,17 @@ const SupplierManagement = ({ setHeaderActions }) => {
         </button>
       </div>
 
+      {loadError && (
+        <SystemState
+          state="error"
+          compact
+          title="Some procurement data could not be loaded"
+          message={loadError}
+          actionLabel="Retry loading"
+          onAction={loadWorkspace}
+        />
+      )}
+
       {activeTab === 'suppliers' && (
         <>
           {/* Stats Cards */}
@@ -1752,21 +1804,17 @@ const SupplierManagement = ({ setHeaderActions }) => {
             </div>
 
             {isLoading ? (
-              <div className="st-empty">
-                <div className="st-empty-icon">
-                  <Building2 size={32} />
-                </div>
-                <p className="st-empty-title">Loading suppliers...</p>
-                <p className="st-empty-desc">Please wait while we fetch the data</p>
-              </div>
+              <LoadingSkeleton rows={6} label="Loading suppliers" />
             ) : filteredSuppliers.length === 0 ? (
-              <div className="st-empty">
-                <div className="st-empty-icon">
-                  <Building2 size={32} />
-                </div>
-                <p className="st-empty-title">No suppliers found</p>
-                <p className="st-empty-desc">{searchQuery ? 'Try adjusting your search query' : 'Add your first supplier to get started'}</p>
-              </div>
+              <SystemState
+                state="empty"
+                icon={Building2}
+                title={suppliers.length ? 'No suppliers match this search' : 'No suppliers yet'}
+                message={suppliers.length ? 'Clear the search to see every supplier.' : 'Add the first supplier to start purchase orders and receiving.'}
+                actionLabel={suppliers.length ? 'Clear search' : 'Add supplier'}
+                onAction={suppliers.length ? () => { setSearchInput(''); setSearchQuery(''); } : handleOpenModal}
+                actionIcon={suppliers.length ? X : Plus}
+              />
             ) : (
               <div>
                 <table className="st-table">
@@ -1913,7 +1961,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
         </>
       )}
 
-      {activeTab === 'purchase' && (
+      {activeTab === 'purchase' && (isLoading ? (
+        <LoadingSkeleton rows={8} label="Loading purchase orders" />
+      ) : (
         <>
           {/* PO Stats Cards */}
           <div className="st-stats-row">
@@ -2040,13 +2090,20 @@ const SupplierManagement = ({ setHeaderActions }) => {
             </div>
 
             {filteredPurchaseOrders.length === 0 ? (
-              <div className="st-empty">
-                <div className="st-empty-icon">
-                  <ClipboardList size={32} />
-                </div>
-                <p className="st-empty-title">No purchase orders found</p>
-                <p className="st-empty-desc">{poSearchQuery || poStatusFilter !== 'All' || poSupplierFilter !== 'All' ? 'Try adjusting your filters' : 'Create your first purchase order to get started'}</p>
-              </div>
+              <SystemState
+                state="empty"
+                icon={ClipboardList}
+                title={purchaseOrderFiltersActive ? 'No purchase orders match these filters' : 'No purchase orders yet'}
+                message={purchaseOrderFiltersActive ? 'Clear the search and filters to see all purchase orders.' : 'Create the first purchase order when stock needs replenishing.'}
+                actionLabel={purchaseOrderFiltersActive ? 'Clear filters' : 'Create purchase order'}
+                onAction={purchaseOrderFiltersActive ? clearPurchaseOrderFilters : () => setShowCreatePOModal(true)}
+                actionIcon={purchaseOrderFiltersActive ? X : Plus}
+                supportingTitle="Need a supplier first?"
+                supportingMessage="A purchase order can only be created for an active supplier."
+                supportingActionLabel="Manage suppliers"
+                onSupportingAction={() => setActiveTab('suppliers')}
+                supportingIcon={Building2}
+              />
               ) : (
               <div>
                 <table className="st-table">
@@ -2227,9 +2284,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
           </div>
 
         </>
-      )}
+      ))}
 
-      {activeTab === 'receiving' && (
+      {activeTab === 'receiving' && (isLoading ? (
+        <LoadingSkeleton rows={8} label="Loading receiving history" />
+      ) : (
         <>
           {/* Receiving Table Card */}
           <div className="st-table-card">
@@ -2257,6 +2316,17 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 </div>
               </div>
             </div>
+            {filteredReceivingHistory.length === 0 ? (
+              <SystemState
+                state="empty"
+                icon={Truck}
+                title={receivingFiltersActive ? 'No receiving records match this search' : 'No receiving history yet'}
+                message={receivingFiltersActive ? 'Clear the search to see all receiving history.' : 'Receipts will appear here after items are received against a purchase order.'}
+                actionLabel={receivingFiltersActive ? 'Clear search' : 'View purchase orders'}
+                onAction={receivingFiltersActive ? clearReceivingFilters : () => setActiveTab('purchase')}
+                actionIcon={receivingFiltersActive ? X : ClipboardList}
+              />
+            ) : (
             <div>
               <table className="st-table">
                 <thead>
@@ -2312,9 +2382,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 )}
               </div>
             </div>
+            )}
           </div>
         </>
-      )}
+      ))}
 
       {selectedReceivingReport && (() => {
         const reportPO = purchaseOrders.find((po) => po._id === selectedReceivingReport.purchaseOrderId || po.poNumber === selectedReceivingReport.poNumber);
@@ -3232,6 +3303,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 className="modal-close-btn5"
                 onClick={handleCloseCreatePOModal}
                 aria-label="Close modal"
+                disabled={isSavingPO}
               >
                 <X size={20} />
               </button>
@@ -3290,7 +3362,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                     {poForm.supplierId === supplier._id && <Check size={16} />}
                                   </button>
                                 )) : (
-                                  <div className="po-dropdown-empty">No active suppliers found.</div>
+                                  <InlineEmptyState icon={Building2} title="No active suppliers found" message="Add or reactivate a supplier first." />
                                 )}
                               </div>
                             </div>
@@ -3349,11 +3421,16 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                 </div>
                               );
                             }) : (
-                              <div className="po-reference-empty">
-                                <PackageOpen size={76} strokeWidth={1.25} />
-                                <strong>{selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? 'No matching products found' : selectedSupplierObj ? 'No products linked to this supplier' : 'No products to show yet'}</strong>
-                                <p>{selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? 'Try changing your search or category filter.' : selectedSupplierObj ? 'Add this supplier to products in the Product Catalog.' : 'Select a supplier to view the list of products they supply.'}</p>
-                              </div>
+                              <SystemState
+                                state="empty"
+                                compact
+                                icon={PackageOpen}
+                                title={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? 'No products match these filters' : selectedSupplierObj ? 'No products linked to this supplier' : 'Select a supplier to view products'}
+                                message={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? 'Clear the product search and category filter to see all linked products.' : selectedSupplierObj ? 'Link this supplier to products in Product Catalog first.' : 'Only products associated with the selected supplier will appear here.'}
+                                actionLabel={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? 'Clear filters' : selectedSupplierObj ? 'Product Catalog' : undefined}
+                                onAction={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? () => { setProductSearchQuery(''); setPoCategoryFilter('All categories'); } : selectedSupplierObj ? () => { handleCloseCreatePOModal(); navigate('/owner/inventory/product-catalog'); } : undefined}
+                                actionIcon={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? X : Package}
+                              />
                             )}
                           </div>
                         </div>
@@ -3403,7 +3480,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                               </div>
                             );
                           }) : (
-                            <div className="po-reference-empty review-empty"><PackageOpen size={72} strokeWidth={1.25} /><strong>No products added yet</strong><p>Go back to the previous step to select products<br />from this supplier.</p><button type="button" onClick={() => setPoStep(1)}><ArrowLeft size={16} /> Back to Supplier &amp; Products</button></div>
+                            <SystemState state="empty" compact icon={PackageOpen} title="No products added yet" message="Return to the previous step and select products from this supplier." actionLabel="Back to products" onAction={() => setPoStep(1)} actionIcon={ArrowLeft} />
                           )}
                         </div>
                       </section>
@@ -3423,7 +3500,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       </div>
                     </aside>
                   </div>
-                  <div className="po-reference-footer"><button type="button" className="po-reference-secondary" onClick={handleCloseCreatePOModal}>Cancel</button><div><button type="button" className="po-reference-secondary" onClick={() => setPoStep(1)}><ArrowLeft size={16} /> Back</button><button type="submit" className="po-reference-primary" disabled={!selectedProducts.length || !poForm.expectedDelivery || calculatedPOTotal <= 0 || selectedProducts.some((product) => getPOUnitCost(product, selectedSupplierObj, productUnitCosts) <= 0)}><Check size={17} /> Create Purchase Order</button></div></div>
+                  <div className="po-reference-footer"><button type="button" className="po-reference-secondary" onClick={handleCloseCreatePOModal} disabled={isSavingPO}>Cancel</button><div><button type="button" className="po-reference-secondary" onClick={() => setPoStep(1)} disabled={isSavingPO}><ArrowLeft size={16} /> Back</button><button type="submit" className="po-reference-primary" disabled={isSavingPO || !selectedProducts.length || !poForm.expectedDelivery || calculatedPOTotal <= 0 || selectedProducts.some((product) => getPOUnitCost(product, selectedSupplierObj, productUnitCosts) <= 0)}>{isSavingPO ? <InlineLoader label="Creating purchase order…" /> : <><Check size={17} /> Create Purchase Order</>}</button></div></div>
                 </>
               )}
             </form>
@@ -3446,7 +3523,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   <p className="sa-modal-subtitle">Record receiving details for a purchase order</p>
                 </div>
               </div>
-              <button className="modal-close-btn5" onClick={handleCloseReceiveModal} aria-label="Close modal">
+              <button className="modal-close-btn5" onClick={handleCloseReceiveModal} aria-label="Close modal" disabled={isSavingReceiving}>
                 <X size={20} />
               </button>
             </div>
@@ -3485,7 +3562,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         </div>
                         <div className="po-product-list">
                           {filteredReceiveModalPOs.filter(po => ['Pending', 'Partial'].includes(po.status)).length === 0 ? (
-                            <div className="po-product-empty">No purchase orders found</div>
+                            <InlineEmptyState icon={ClipboardList} title="No purchase orders match this search" />
                           ) : (
                             filteredReceiveModalPOs.filter(po => ['Pending', 'Partial'].includes(po.status)).map((po) => (
                               <button
@@ -3718,7 +3795,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           </label>
                         </div>
                         {receivableItems.length === 0 ? (
-                          <div className="receive-item-row empty">All items already received.</div>
+                          <SystemState state="empty" compact icon={CircleCheck} title="All items already received" message="This purchase order has no remaining quantities to receive." />
                         ) : (
                           receivableItems.map((item) => (
                             <div key={item.productId} className={`receive-item-row ${receiveChecked[item.productId] ? 'checked' : ''}`}>
@@ -3780,12 +3857,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 </div>
               </div>
               <div className="sa-modal-footer">
-                <button type="button" className="sa-btn-cancel" onClick={handleCloseReceiveModal}>
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseReceiveModal} disabled={isSavingReceiving}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-btn-submit">
-                  <Plus size={16} />
-                  Save Receiving
+                <button type="submit" className="sa-btn-submit" disabled={isSavingReceiving} aria-busy={isSavingReceiving}>
+                  {isSavingReceiving ? <InlineLoader label="Recording receipt…" /> : <><Plus size={16} /> Save Receiving</>}
                 </button>
               </div>
             </form>

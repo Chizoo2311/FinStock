@@ -28,6 +28,8 @@ import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../../hooks/useNotifications';
 import { confirmAction, notify } from '../../services/notify';
 import AccountProfile from '../../components/AccountProfile';
+import SystemState from '../../components/SystemState';
+import { getErrorMessage } from '../../utils/errorMessages';
 import './CSS/Notifications.css';
 
 const PAGE_SIZE = 6;
@@ -254,6 +256,7 @@ export default function Notifications() {
     total,
     loading,
     error,
+    reload,
     markRead,
     markAllRead,
     archive,
@@ -356,6 +359,15 @@ export default function Notifications() {
 
   const firstVisible = total ? ((currentPage - 1) * PAGE_SIZE) + 1 : 0;
   const lastVisible = Math.min(currentPage * PAGE_SIZE, total);
+  const filtersActive = category !== 'all' || Boolean(search.trim()) || timeRange !== 'all' || status !== 'all';
+  const clearFilters = () => {
+    setCategory('all');
+    setSearch('');
+    setTimeRange('all');
+    setStatus('all');
+    setPage(1);
+    setSelectedId(null);
+  };
 
   return (
     <main className="notifications-page">
@@ -451,17 +463,17 @@ export default function Notifications() {
         <div className="notifications-content-grid">
           <section className="notifications-list-card" aria-live="polite">
             {loading && !notifications.length && (
-              <div className="notifications-empty">
-                <span className="notifications-empty-icon"><Bell size={23} /></span>
-                <strong>Loading notifications…</strong>
-              </div>
+              <SystemState state="processing" compact icon={Bell} title="Loading notifications" message="Checking for current inventory, sales, and system updates…" />
             )}
 
             {!loading && error && !notifications.length && (
-              <div className="notifications-empty">
-                <span className="notifications-empty-icon"><TriangleAlert size={23} /></span>
-                <strong>Notifications could not be loaded</strong>
-                <p>Please check your connection and try again.</p>
+              <SystemState state="error" compact icon={TriangleAlert} title="Notifications could not be loaded" message={getErrorMessage(error, 'Please check your connection and try again.')} actionLabel="Retry" onAction={() => reload()} />
+            )}
+
+            {!loading && error && notifications.length > 0 && (
+              <div className="notifications-inline-error" role="status">
+                <span>{getErrorMessage(error, 'Notifications may be out of date.')}</span>
+                <button type="button" onClick={() => reload()}>Retry</button>
               </div>
             )}
 
@@ -503,11 +515,16 @@ export default function Notifications() {
             ))}
 
             {!loading && !error && !notifications.length && (
-              <div className="notifications-empty">
-                <span className="notifications-empty-icon"><Bell size={23} /></span>
-                <strong>No notifications found</strong>
-                <p>Try changing the category, date, status, or search term.</p>
-              </div>
+              <SystemState
+                state="empty"
+                compact
+                icon={Bell}
+                title={filtersActive ? 'No notifications match these filters' : 'No notifications yet'}
+                message={filtersActive ? 'Change the category, date, status, or search term to find another update.' : 'Important inventory, sales, and system activity will appear here.'}
+                actionLabel={filtersActive ? 'Clear filters' : undefined}
+                onAction={filtersActive ? clearFilters : undefined}
+                actionIcon={RotateCcw}
+              />
             )}
 
             {!loading && total > 0 && (
@@ -608,9 +625,7 @@ export default function Notifications() {
               </>
             ) : (
               <div className="notification-detail-empty">
-                <span><Bell size={24} /></span>
-                <strong>Select a notification</strong>
-                <p>Its record details and available actions will appear here.</p>
+                <SystemState state="empty" compact icon={Bell} title="Select a notification" message="Its record details and available actions will appear here." />
               </div>
             )}
           </aside>

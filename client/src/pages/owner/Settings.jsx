@@ -33,6 +33,8 @@ import { emitCompanyLogoUpdated, useCompanyLogo } from '../../hooks/useCompanyLo
 import { useSidebarCollapse } from '../../hooks/useSidebarCollapse';
 import logoImage from '../../assets/david.svg';
 import SettingsHub from './SettingsHub';
+import SystemState, { LoadingSkeleton } from '../../components/SystemState';
+import { getErrorMessage } from '../../utils/errorMessages';
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/svg+xml'];
@@ -63,7 +65,11 @@ const Settings = () => {
     logoUrl: ''
   });
   const [loading, setLoading] = useState(true);
+  const [settingsLoadError, setSettingsLoadError] = useState('');
+  const [settingsReloadToken, setSettingsReloadToken] = useState(0);
   const [saveMessage, setSaveMessage] = useState('');
+  const [saveTone, setSaveTone] = useState('success');
+  const [savingSection, setSavingSection] = useState('');
   const [companyErrors, setCompanyErrors] = useState({});
   const [isEditMode, setIsEditMode] = useState(false);
   const [settingsEditToken, setSettingsEditToken] = useState('');
@@ -72,6 +78,7 @@ const Settings = () => {
   const location = useLocation();
   const dropdownRef = useRef(null);
   const logoInputRef = useRef(null);
+  const saveInFlightRef = useRef(false);
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const toggleDropdown = () => setDropdownOpen(!dropdownOpen);
@@ -168,6 +175,7 @@ const Settings = () => {
     const load = async () => {
       try {
         setLoading(true);
+        setSettingsLoadError('');
         const data = await settingsAPI.get();
         if (!mounted) return;
         setCompanyForm({
@@ -184,13 +192,14 @@ const Settings = () => {
       } catch (error) {
         console.error('Failed to load settings', error);
         if (!mounted) return;
+        setSettingsLoadError(getErrorMessage(error, 'Settings could not be loaded.'));
       } finally {
         if (mounted) setLoading(false);
       }
     };
     load();
     return () => { mounted = false; };
-  }, []);
+  }, [settingsReloadToken]);
 
   const validateCompanyForm = (values) => {
     const errors = {};
@@ -250,11 +259,13 @@ const Settings = () => {
     setIsEditMode(false);
     setSettingsEditToken('');
     emitCompanyLogoUpdated(updated?.branding?.logoUrl || '');
+    setSaveTone('success');
     setSaveMessage('Settings saved successfully.');
     setTimeout(() => setSaveMessage(''), 2500);
   };
 
   const handleSave = async (section, values) => {
+    if (saveInFlightRef.current) return;
     if (section === 'company') {
       const validationErrors = validateCompanyForm(values);
       setCompanyErrors(validationErrors);
@@ -265,6 +276,8 @@ const Settings = () => {
     }
 
     try {
+      saveInFlightRef.current = true;
+      setSavingSection(section);
       const payload = section === 'company'
         ? {
             company: {
@@ -283,8 +296,12 @@ const Settings = () => {
       handleSettingsSaved(updated);
     } catch (error) {
       console.error('Failed to save settings', error);
-      setSaveMessage(error.response?.data?.message || 'Failed to save settings.');
+      setSaveTone('error');
+      setSaveMessage(getErrorMessage(error, 'Settings could not be saved. Your changes are still available to retry.'));
       setTimeout(() => setSaveMessage(''), 2500);
+    } finally {
+      saveInFlightRef.current = false;
+      setSavingSection('');
     }
   };
 
@@ -412,7 +429,8 @@ const Settings = () => {
     });
   };
 
-  const flashMessage = (message) => {
+  const flashMessage = (message, tone = 'error') => {
+    setSaveTone(tone);
     setSaveMessage(message);
     setTimeout(() => setSaveMessage(''), 2500);
   };
@@ -474,6 +492,7 @@ const Settings = () => {
       emitCompanyLogoUpdated(data?.branding?.logoUrl || '');
     } catch (error) {
       console.error('Failed to restore saved settings', error);
+      notify.error(getErrorMessage(error, 'Saved settings could not be restored. Your current edits were not submitted.'));
     } finally {
       setCompanyErrors({});
       setIsEditMode(false);
@@ -503,7 +522,7 @@ const Settings = () => {
       notify.success('Settings unlocked for editing.');
     } catch (error) {
       console.error('Failed to verify settings edit MFA', error);
-      notify.error(error.response?.data?.message || 'Failed to verify owner/admin MFA.');
+      notify.error(getErrorMessage(error, 'Owner/admin verification could not be completed.'));
     }
   };
 
@@ -513,7 +532,7 @@ const Settings = () => {
     <div className={`dashboard-container ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       {sidebarOpen && <div className="overlay" onClick={toggleSidebar} />}
 
-      {saveMessage && <div className="success-message-banner">{saveMessage}</div>}
+      {saveMessage && <div className={`success-message-banner ${saveTone === 'error' ? 'error' : ''}`} role="status">{saveMessage}</div>}
 
       {/* SIDEBAR */}
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
@@ -613,7 +632,6 @@ const Settings = () => {
 
       {/* MAIN CONTENT */}
       <main className="main-content">
-        {loading && <div className="report-empty">Loading settings...</div>}
         {/* TOP HEADER */}
         <header className="header">
           <div className="header-left">
@@ -652,22 +670,35 @@ const Settings = () => {
         {/* SETTINGS CONTENT */}
         <div className="content">
           <div className="settings-container">
-            <SettingsHub
-              companyForm={companyForm}
-              brandingForm={brandingForm}
-              companyErrors={companyErrors}
-              isEditMode={isEditMode}
-              currentLogo={currentLogo}
-              storedUser={storedUser}
-              logoInputRef={logoInputRef}
-              onCompanyChange={handleCompanyChange}
-              onLogoUpload={handleLogoUpload}
-              onRemoveLogo={handleRemoveLogo}
-              onUnlockEdit={handleEnableEdit}
-              onCancelEdit={handleCancelEdit}
-              onSaveCompany={() => handleSave('company', companyForm)}
-              onSaveBranding={() => handleSave('branding', brandingForm)}
-            />
+            {loading ? (
+              <LoadingSkeleton rows={7} label="Loading settings" />
+            ) : settingsLoadError ? (
+              <SystemState
+                state="error"
+                title="Settings could not be loaded"
+                message={settingsLoadError}
+                actionLabel="Retry"
+                onAction={() => setSettingsReloadToken((value) => value + 1)}
+              />
+            ) : (
+              <SettingsHub
+                companyForm={companyForm}
+                brandingForm={brandingForm}
+                companyErrors={companyErrors}
+                isEditMode={isEditMode}
+                currentLogo={currentLogo}
+                storedUser={storedUser}
+                logoInputRef={logoInputRef}
+                savingSection={savingSection}
+                onCompanyChange={handleCompanyChange}
+                onLogoUpload={handleLogoUpload}
+                onRemoveLogo={handleRemoveLogo}
+                onUnlockEdit={handleEnableEdit}
+                onCancelEdit={handleCancelEdit}
+                onSaveCompany={() => handleSave('company', companyForm)}
+                onSaveBranding={() => handleSave('branding', brandingForm)}
+              />
+            )}
           </div>
         </div>
       </main>

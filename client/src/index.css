@@ -63,6 +63,63 @@ button:focus {
   outline: none;
 }
 
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed !important;
+  opacity: 0.62;
+}
+
+.global-status {
+  position: fixed;
+  z-index: 100000;
+  top: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: calc(100vw - 28px);
+  padding: 11px 14px;
+  border: 1px solid;
+  border-radius: 999px;
+  box-shadow: 0 12px 32px rgba(15, 35, 63, 0.2);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  transform: translateX(-50%);
+}
+
+.global-status--offline {
+  border-color: #9f1f29;
+  background: #ba2632;
+}
+
+.global-status--online {
+  border-color: #087443;
+  background: #0b8050;
+}
+
+.global-status button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+}
+
+/* Shared safety boundary for application dialogs. Existing dialog-specific sizes remain intact. */
+:where([role="dialog"], .modal-content, .sa-modal, .transaction-modal) {
+  max-height: min(88vh, 820px);
+}
+
+:where([role="dialog"], .modal-content, .sa-modal, .transaction-modal) :where(.modal-body, .sa-modal-body, .dialog-body) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 :where(a, button, input, select, textarea, summary, [tabindex]):focus:not(:focus-visible) {
   outline: none;
 }

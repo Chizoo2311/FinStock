@@ -24,6 +24,8 @@ import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
 import { useSidebarCollapse } from '../../hooks/useSidebarCollapse';
+import SystemState, { LoadingSkeleton } from '../../components/SystemState';
+import { getErrorMessage } from '../../utils/errorMessages';
 import './CSS/CSS.css';
 
 const WEEK_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -320,14 +322,24 @@ const Dashboard = () => {
       const sales = salesRes.status === 'fulfilled' ? (salesRes.value || []) : [];
       const purchaseOrders = purchaseOrdersRes.status === 'fulfilled' ? (purchaseOrdersRes.value || []) : [];
       const receivings = receivingsRes.status === 'fulfilled' ? (receivingsRes.value || []) : [];
+      const failedLabels = [
+        productsRes.status === 'rejected' ? 'inventory' : '',
+        salesRes.status === 'rejected' ? 'sales' : '',
+        purchaseOrdersRes.status === 'rejected' ? 'purchase orders' : '',
+        receivingsRes.status === 'rejected' ? 'receiving history' : ''
+      ].filter(Boolean);
 
       if (productsRes.status === 'rejected' && salesRes.status === 'rejected') {
-        throw new Error('Unable to load dashboard data. Please refresh and try again.');
+        throw productsRes.reason || salesRes.reason || new Error('Dashboard data is unavailable');
       }
 
       setDashboardPayload({ products, sales, purchaseOrders, receivings });
+      if (failedLabels.length) {
+        const firstFailure = [productsRes, salesRes, purchaseOrdersRes, receivingsRes].find((result) => result.status === 'rejected');
+        setDashboardError(`${getErrorMessage(firstFailure?.reason, 'Some dashboard data could not be loaded.')} Unavailable: ${failedLabels.join(', ')}.`);
+      }
     } catch (error) {
-      setDashboardError(error?.message || 'Failed to load dashboard data.');
+      setDashboardError(getErrorMessage(error, 'Dashboard data could not be loaded. Check your connection and try again.'));
     } finally {
       if (!silent) setDashboardLoading(false);
     }
@@ -522,6 +534,7 @@ const Dashboard = () => {
       statCards,
       weeklyData,
       weeklyYAxisMax,
+      weeklyHasSales: weeklyMaxValue > 0,
       totalProducts,
       inStockCount,
       lowStockCount,
@@ -677,10 +690,19 @@ const Dashboard = () => {
           </div>
         </header>
         <div className="content dashboard-content">
-          {(dashboardLoading || dashboardError) && (
-            <div className={`dashboard-data-status ${dashboardError ? 'error' : ''}`} role="status">
-              {dashboardError || 'Updating dashboard data...'}
-            </div>
+          {dashboardLoading ? (
+            <LoadingSkeleton rows={8} label="Loading dashboard widgets" />
+          ) : (
+            <>
+          {dashboardError && (
+            <SystemState
+              state="error"
+              compact
+              title="Some dashboard widgets could not be refreshed"
+              message={dashboardError}
+              actionLabel="Retry dashboard"
+              onAction={() => loadDashboardData()}
+            />
           )}
           <div className="stats-grid dashboard-stats-grid">
             {computed.statCards.map((card) => {
@@ -713,7 +735,7 @@ const Dashboard = () => {
               subtitle="Daily sales, this week"
               onAction={() => navigate('/owner/sales/sales-reports')}
             >
-              <ResponsiveContainer width="100%" height="100%">
+              {computed.weeklyHasSales ? <ResponsiveContainer width="100%" height="100%">
                 <RechartsAreaChart data={computed.weeklyData} margin={{ top: 16, right: 10, left: 4, bottom: 4 }}>
                   <defs>
                     <linearGradient id="dashboardSalesFill" x1="0" y1="0" x2="0" y2="1">
@@ -751,7 +773,7 @@ const Dashboard = () => {
                     activeDot={{ r: 6, fill: '#f5b51b', stroke: '#ffffff', strokeWidth: 2 }}
                   />
                 </RechartsAreaChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer> : <SystemState state="empty" compact icon={TrendingUp} title="No sales recorded this week" message="Completed sales will appear in the daily trend." />}
             </ChartCard>
               <div className="dashboard-chart dashboard-top-products">
                 <div className="chart-header">
@@ -771,7 +793,7 @@ const Dashboard = () => {
                       <strong>{product.quantity}</strong>
                     </div>
                   )) : (
-                    <div className="dashboard-empty-state">No product sales recorded this month.</div>
+                    <SystemState state="empty" compact icon={ShoppingCart} title="No product sales this month" message="Completed sales will build the product ranking." />
                   )}
                 </div>
               </div>
@@ -783,7 +805,9 @@ const Dashboard = () => {
             <div className="dashboard-inventory-grid">
               <div className="dashboard-panel dashboard-health-panel">
                 <h3>Inventory health</h3>
-                <div className="dashboard-health-content">
+                {computed.totalProducts === 0 ? (
+                  <SystemState state="empty" compact icon={Package} title="No products to evaluate" message="Add a product to start tracking inventory health." actionLabel="Product Catalog" onAction={() => navigate('/owner/inventory/product-catalog')} actionIcon={Package} />
+                ) : <div className="dashboard-health-content">
                   <div className={`dashboard-health-chart ${computed.totalProducts === 0 ? 'empty' : ''}`}>
                     {computed.totalProducts > 0 && (
                       <ResponsiveContainer width="100%" height="100%">
@@ -823,7 +847,7 @@ const Dashboard = () => {
                     <div><span className="health-dot low-stock" />Low stock <strong>{computed.lowStockCount}</strong></div>
                     <div><span className="health-dot out-stock" />Out of stock <strong>{computed.outOfStockCount}</strong></div>
                   </div>
-                </div>
+                </div>}
               </div>
 
               <div className="dashboard-panel dashboard-alerts-panel">
@@ -911,7 +935,7 @@ const Dashboard = () => {
                       <div><strong>{record.poNumber}</strong><small>Received by {record.receivedBy}</small></div>
                       <b>{record.items} units</b>
                     </div>
-                  )) : <div className="dashboard-empty-state">No receiving records yet.</div>}
+                  )) : <SystemState state="empty" compact icon={Truck} title="No receiving records yet" message="Received purchase orders will appear here." />}
                 </div>
                 {computed.approvedReplacementReleases > 0 && (
                   <button className="dashboard-release-notice" onClick={() => navigate('/owner/sales/returns-refunds')}>
@@ -921,6 +945,8 @@ const Dashboard = () => {
               </div>
             </div>
           </section>
+            </>
+          )}
         </div>
       </main>
     </div>

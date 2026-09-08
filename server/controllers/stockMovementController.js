@@ -2,8 +2,9 @@ const mongoose = require('mongoose');
 const StockMovement = require('../models/StockMovement');
 const Product = require('../models/Product');
 const User = require('../models/User');
-const { safeAuditLog } = require('../utils/auditLog');
+const { logAudit, safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
+const { notifyInventoryStateChange } = require('../utils/notifications');
 
 const MOVEMENT_REFERENCE_PREFIX = {
   'Stock In': 'SI',
@@ -96,17 +97,19 @@ const enrichPerformerNames = async (movements) => {
 
 // ===== CREATE STOCK MOVEMENT =====
 const createMovement = async (req, res, next) => {
+  let session;
   try {
     const {
+      clientRequestId,
       product,
       type,
+      direction,
       quantity,
       reason,
       batch,
       supplier,
       reference,
-      notes,
-      currentStock
+      notes
     } = req.body;
 
     // Validation
@@ -117,74 +120,123 @@ const createMovement = async (req, res, next) => {
     if (!['Stock In', 'Stock Out', 'Adjustment'].includes(type)) {
       return res.status(400).json({ message: 'Invalid movement type' });
     }
+    const parsedQuantity = Number(quantity);
+    if (!Number.isInteger(parsedQuantity) || parsedQuantity <= 0 || parsedQuantity > 99999) {
+      return res.status(400).json({ message: 'Quantity must be a whole number between 1 and 99,999' });
+    }
+    if (type === 'Adjustment' && !['increase', 'decrease'].includes(direction)) {
+      return res.status(400).json({ message: 'Choose whether the adjustment increases or decreases stock' });
+    }
 
-    // Verify product exists
-    const prod = await Product.findOne({
-      _id: product,
-      userId: req.user.effectiveUserId
-    });
-
-    if (!prod) {
-      return res.status(404).json({ message: 'Product not found' });
+    const requestKey = String(clientRequestId || '').trim();
+    if (requestKey) {
+      const existing = await StockMovement.findOne({ userId: req.user.effectiveUserId, clientRequestId: requestKey })
+        .populate('product', 'name sku');
+      if (existing) {
+        return res.status(200).json({ success: true, duplicate: true, message: 'Stock movement was already recorded', movement: existing });
+      }
     }
 
     const actorDisplayName = await getActorDisplayName(req);
+    let movement;
+    let productAfter;
+    let previousStatus;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      const prod = await Product.findOne({
+        _id: product,
+        userId: req.user.effectiveUserId,
+        archived: { $ne: true }
+      }).session(session);
+      if (!prod) {
+        throw Object.assign(new Error('This product is no longer available. Refresh the product list and select another item.'), { statusCode: 404 });
+      }
 
-    // Create movement
-    const movementDate = new Date();
-    const movement = new StockMovement({
-      product,
-      type,
-      quantity: parseInt(quantity),
-      reason: reason || '',
-      batch: batch || '',
-      supplier: supplier || '',
-      reference: String(reference || '').trim(),
-      notes: notes || '',
-      performedBy: req.user.email || 'User',
-      performedByName: actorDisplayName,
-      date: movementDate,
-      currentStock: parseInt(currentStock) || 0,
-      userId: req.user.effectiveUserId
-    });
+      const decreasesStock = type === 'Stock Out' || (type === 'Adjustment' && direction === 'decrease');
+      if (decreasesStock && Number(prod.stock || 0) < parsedQuantity) {
+        throw Object.assign(new Error(`Only ${Number(prod.stock || 0).toLocaleString()} units of ${prod.name} are available. Reduce the quantity or refresh the record.`), { statusCode: 409 });
+      }
 
-    if (!movement.reference) {
-      movement.reference = buildMovementReference({
+      previousStatus = prod.status;
+      prod.stock = Number(prod.stock || 0) + (decreasesStock ? -parsedQuantity : parsedQuantity);
+      if (type === 'Stock Out' && ['Damage', 'Return'].includes(reason)) {
+        prod.condition = reason === 'Damage' ? 'Damaged' : 'Returned';
+      }
+      await prod.save({ session });
+      productAfter = prod;
+
+      const movementDate = new Date();
+      movement = new StockMovement({
+        clientRequestId: requestKey || undefined,
+        product,
         type,
+        direction: type === 'Adjustment' ? direction : '',
+        quantity: parsedQuantity,
+        reason: reason || '',
+        batch: batch || '',
+        supplier: supplier || '',
+        reference: String(reference || '').trim(),
+        notes: notes || '',
+        performedBy: req.user.email || 'User',
+        performedByName: actorDisplayName,
         date: movementDate,
-        fallbackSeed: `${product}${req.user.effectiveUserId}${quantity}`
+        currentStock: prod.stock,
+        userId: req.user.effectiveUserId
       });
-    }
 
-    const saved = await movement.save();
-
-    if (type === 'Stock Out' && ['Damage', 'Return'].includes(reason)) {
-      prod.condition = reason === 'Damage' ? 'Damaged' : 'Returned';
-      await prod.save();
-    }
+      if (!movement.reference) {
+        movement.reference = buildMovementReference({
+          type,
+          date: movementDate,
+          fallbackSeed: `${product}${req.user.effectiveUserId}${parsedQuantity}${requestKey}`
+        });
+      }
+      await movement.save({ session });
+      await logAudit({
+        req,
+        session,
+        entity: 'StockMovement',
+        action: 'Create',
+        details: { movement }
+      });
+    });
 
     // Populate product details for response
-    await saved.populate('product', 'name sku');
-    saved.reference = resolveMovementReference(saved);
+    await movement.populate('product', 'name sku');
+    movement.reference = resolveMovementReference(movement);
 
-    await safeAuditLog({
-      req,
-      entity: 'StockMovement',
-      action: 'Create',
-      details: { movement: saved }
-    });
     logSuspicious(req, 'sensitive_action', 'stock_movement_create', {
-      entityId: saved._id?.toString?.() || null,
-      productId: saved.product?._id?.toString?.() || saved.product?.toString?.() || product
+      entityId: movement._id?.toString?.() || null,
+      productId: movement.product?._id?.toString?.() || movement.product?.toString?.() || product
     });
+    await notifyInventoryStateChange({
+      ownerId: req.user.effectiveUserId,
+      product: productAfter,
+      previousStatus
+    }).catch(() => null);
 
     res.status(201).json({
       success: true,
       message: 'Stock movement recorded',
-      movement: saved
+      movement
     });
   } catch (error) {
+    if (error?.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    if (error?.code === 11000 && req.body?.clientRequestId) {
+      const existing = await StockMovement.findOne({
+        userId: req.user.effectiveUserId,
+        clientRequestId: req.body.clientRequestId
+      }).populate('product', 'name sku');
+      if (existing) return res.status(200).json({ success: true, duplicate: true, message: 'Stock movement was already recorded', movement: existing });
+    }
+    if (/Transaction numbers are only allowed|replica set/i.test(error.message || '')) {
+      return res.status(503).json({
+        message: 'Stock updates are temporarily unavailable because safe transaction processing is not ready. Inventory was not changed. Try again later.'
+      });
+    }
     next(error);
+  } finally {
+    if (session) session.endSession();
   }
 };
 

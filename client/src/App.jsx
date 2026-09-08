@@ -14,7 +14,7 @@ import OwnerSales from './pages/owner/Sales/Sales';
 import OwnerUserManagement from './pages/owner/UserManagement';
 import OwnerSettings from './pages/owner/Settings';
 import Notifications from './pages/owner/Notifications';
-import SystemState from './components/SystemState';
+import SystemState, { PermissionDeniedState } from './components/SystemState';
 import { sanitizeFieldValue, isSanitizableTextField, stripEmoji } from './utils/emojiSanitizer';
 
 const getStoredUser = () => {
@@ -56,6 +56,7 @@ const getDefaultOwnerRoute = (user) => {
 };
 
 const PermissionRoute = ({ children, permissionKey }) => {
+  const navigate = useNavigate();
   const user = getStoredUser();
   if (!user) return <Navigate to="/login" replace />;
 
@@ -66,7 +67,14 @@ const PermissionRoute = ({ children, permissionKey }) => {
   if (!permissionKey) return children;
   if (user?.permissions?.[permissionKey]) return children;
 
-  return <Navigate to={getDefaultOwnerRoute(user)} replace />;
+  return (
+    <main className="system-state-page">
+      <PermissionDeniedState
+        onHome={() => navigate(getDefaultOwnerRoute(user), { replace: true })}
+        onBack={() => navigate(-1)}
+      />
+    </main>
+  );
 };
 
 const ScrollToTop = () => {

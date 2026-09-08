@@ -35,6 +35,7 @@ const discountEventSchema = z.object({
 });
 
 const saleCreateSchema = z.object({
+  clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
   items: z.array(saleItemSchema).min(1),
   customerName: z.string().optional(),
   customerEmail: z.preprocess(

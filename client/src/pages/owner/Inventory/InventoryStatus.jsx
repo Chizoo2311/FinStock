@@ -31,6 +31,8 @@ import { productAPI, salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import { useLocation, useNavigate } from 'react-router-dom';
+import SystemState, { LoadingSkeleton } from '../../../components/SystemState';
+import { getErrorMessage } from '../../../utils/errorMessages';
 
 
 const InventoryStatus = ({ setHeaderActions }) => {
@@ -39,6 +41,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const [products, setProducts] = useState([]);
   const [replacementHistory, setReplacementHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [activeTab, setActiveTab] = useState('All Stock');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
@@ -53,10 +56,18 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const fetchInventoryStatus = useCallback(async () => {
     try {
       setLoading(true);
-      const [productsData, salesData] = await Promise.all([
+      setLoadError('');
+      const [productsResult, salesResult] = await Promise.allSettled([
         productAPI.getAll(),
         salesAPI.getAll()
       ]);
+      const productsData = productsResult.status === 'fulfilled' ? productsResult.value : [];
+      const salesData = salesResult.status === 'fulfilled' ? salesResult.value : [];
+      const failures = [productsResult, salesResult].filter((result) => result.status === 'rejected');
+      if (failures.length) {
+        const unavailable = [productsResult.status === 'rejected' ? 'inventory' : '', salesResult.status === 'rejected' ? 'replacement history' : ''].filter(Boolean);
+        setLoadError(`${getErrorMessage(failures[0].reason, 'Some inventory status data could not be loaded.')} Unavailable: ${unavailable.join(' and ')}.`);
+      }
 
       // map backend product shape to UI-friendly fields
       const mapped = (productsData || []).map((p) => ({
@@ -121,9 +132,8 @@ const InventoryStatus = ({ setHeaderActions }) => {
       });
       setReplacementHistory(replacements);
     } catch (error) {
-      console.error('Error fetching inventory status:', error);
-      setProducts([]);
-      setReplacementHistory([]);
+      console.error('Error preparing inventory status:', error);
+      setLoadError(getErrorMessage(error, 'Inventory status could not be prepared. Try again.'));
     } finally {
       setLoading(false);
     }
@@ -314,6 +324,12 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
   const activeRecords = isReplacementTab ? filteredReplacementEntries : filteredProducts;
   const visibleRecords = activeRecords.slice(0, visibleRecordCount);
+  const filtersActive = Boolean(searchQuery.trim()) || selectedCategory !== 'All Categories' || activeTab !== 'All Stock';
+  const clearFilters = () => {
+    setSearchQuery('');
+    setSelectedCategory('All Categories');
+    setActiveTab('All Stock');
+  };
 
   useEffect(() => {
     setVisibleRecordCount(10);
@@ -557,15 +573,22 @@ const InventoryStatus = ({ setHeaderActions }) => {
   if (loading) {
     return (
       <div className="inventory-status-container">
-        <div style={{ padding: '60px 20px', textAlign: 'center' }}>
-          <div style={{ fontSize: '18px', color: '#64748b', fontWeight: 500 }}>Loading inventory status...</div>
-        </div>
+        <LoadingSkeleton rows={7} label="Loading inventory status" />
+      </div>
+    );
+  }
+
+  if (loadError && products.length === 0 && replacementHistory.length === 0) {
+    return (
+      <div className="inventory-status-container">
+        <SystemState state="error" title="Inventory status could not be loaded" message={loadError} actionLabel="Retry" onAction={fetchInventoryStatus} />
       </div>
     );
   }
 
   return (
     <div className="inventory-status-container">
+      {loadError && <SystemState state="error" compact title="Some inventory status data is unavailable" message={loadError} actionLabel="Retry" onAction={fetchInventoryStatus} />}
       {!isReplacementTab && criticalAlerts.length > 0 && (
         <section className="inventory-alert-spotlight" aria-labelledby="inventory-alert-spotlight-title">
           <div className="inventory-alert-spotlight-header">
@@ -800,9 +823,21 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
         {/* TABLE */}
         {activeRecords.length === 0 ? (
-          <div style={{ padding: '60px 20px', textAlign: 'center', color: '#94a3b8', fontSize: '14px', fontWeight: 500 }}>
-            {isReplacementTab ? 'No replacement records found matching your criteria' : 'No products found matching your criteria'}
-          </div>
+          <SystemState
+            state="empty"
+            icon={isReplacementTab ? Repeat : Package}
+            title={filtersActive ? 'No inventory records match this view' : 'No products yet'}
+            message={filtersActive ? 'Clear the search and filters to return to all inventory records.' : 'Add products in Product Catalog before evaluating inventory status.'}
+            actionLabel={filtersActive ? 'Clear filters' : 'Go to Product Catalog'}
+            onAction={filtersActive ? clearFilters : () => navigate('/owner/inventory/product-catalog')}
+            actionIcon={filtersActive ? X : Package}
+            secondaryActionLabel={filtersActive ? 'Product Catalog' : undefined}
+            onSecondaryAction={filtersActive ? () => navigate('/owner/inventory/product-catalog') : undefined}
+            supportingTitle="Need to add a new product?"
+            supportingMessage="Create it in Product Catalog, then it will appear in inventory status."
+            supportingActionLabel="Add product"
+            onSupportingAction={() => navigate('/owner/inventory/product-catalog')}
+          />
         ) : (
           <table className={`inventory-table ${isReplacementTab ? 'replacement-table' : 'inventory-stock-table'}`}>
             <thead>
@@ -980,9 +1015,16 @@ const InventoryStatus = ({ setHeaderActions }) => {
           </div>
 
           {activeRecords.length === 0 ? (
-            <div style={{ padding: '32px 16px', textAlign: 'center', color: '#94a3b8', fontSize: '14px', fontWeight: 500 }}>
-              {isReplacementTab ? 'No replacement records found matching your criteria' : 'No products found matching your criteria'}
-            </div>
+            <SystemState
+              state="empty"
+              compact
+              icon={isReplacementTab ? Repeat : Package}
+              title={filtersActive ? 'No inventory records match this view' : 'No products yet'}
+              message={filtersActive ? 'Clear the search and filters to see all records.' : 'Add products in Product Catalog to get started.'}
+              actionLabel={filtersActive ? 'Clear filters' : 'Go to Product Catalog'}
+              onAction={filtersActive ? clearFilters : () => navigate('/owner/inventory/product-catalog')}
+              actionIcon={filtersActive ? X : Package}
+            />
           ) : isReplacementTab ? (
             visibleRecords.map((entry) => (
               <div key={entry.id} className="mobile-inventory-card mobile-replacement-card">

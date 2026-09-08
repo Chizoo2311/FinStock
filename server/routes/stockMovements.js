@@ -11,9 +11,11 @@ const objectIdParam = z.object({
 });
 
 const movementSchema = z.object({
-  product: z.string().min(1),
+  clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
+  product: z.string().regex(/^[0-9a-fA-F]{24}$/),
   type: z.enum(['Stock In', 'Stock Out', 'Adjustment']),
-  quantity: z.number().int(),
+  direction: z.enum(['increase', 'decrease']).optional(),
+  quantity: z.number().int().positive().max(99999),
   reason: z.string().optional(),
   batch: z.string().optional(),
   supplier: z.string().optional(),

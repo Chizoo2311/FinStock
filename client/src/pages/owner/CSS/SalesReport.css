@@ -3449,6 +3449,48 @@
   box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
 }
 
+/* Let report insight states use the complete card body instead of rendering as an inset card. */
+.sales-report-container .sales-insights-overview {
+  overflow: hidden;
+}
+
+.sales-report-container .sales-insights-overview > :is(.system-state, .insights-loading) {
+  align-self: stretch;
+  width: calc(100% + 48px);
+  min-height: 360px;
+  margin-right: -24px;
+  margin-bottom: -24px;
+  margin-left: -24px;
+  box-sizing: border-box;
+}
+
+.sales-report-container .sales-insights-overview > .system-state {
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: 0 0 19px 19px;
+}
+
+.sales-report-container .sales-insights-overview > .system-state .system-state__supporting {
+  position: relative;
+  border-top: 0;
+}
+
+.sales-report-container .sales-insights-overview > .system-state .system-state__supporting::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100vw;
+  border-top: 1px solid var(--state-border);
+  content: '';
+  transform: translateX(-50%);
+}
+
+.sales-report-container .sales-insights-overview > .insights-loading {
+  border-top: 1px solid #d6e2f0;
+  background: #f8fbff;
+}
+
 .sales-report-summary-layout {
   display: grid;
   gap: 22px;

@@ -47,6 +47,8 @@ import {
 import '../CSS/Inventoryreports.css';
 import { inventoryReportAPI, insightsAPI } from '../../../services/api';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
+import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import { getErrorMessage } from '../../../utils/errorMessages';
 
 const InventoryInsightTooltip = ({ active, payload, label, valueFormatter }) => {
   if (!active || !payload || !payload.length) return null;
@@ -89,10 +91,10 @@ const MovementTrendTooltip = ({ active, payload, label }) => {
 
 const InventoryReports = ({ setHeaderActions }) => {
   const [activeTab, setActiveTab] = useState('summary');
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
+  const [selectedCategory, _setSelectedCategory] = useState('all');
+  const [_isCategoryMenuOpen, _setIsCategoryMenuOpen] = useState(false);
   const [isMovementTypeMenuOpen, setIsMovementTypeMenuOpen] = useState(false);
-  const [lowStockSearchTerm, setLowStockSearchTerm] = useState('');
+  const [lowStockSearchTerm, _setLowStockSearchTerm] = useState('');
   const [movementSearchTerm, setMovementSearchTerm] = useState('');
   const [movementTypeFilter, setMovementTypeFilter] = useState('all');
   const dateFilter = 'Last 30 Days';
@@ -134,6 +136,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   });
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [reportReloadToken, setReportReloadToken] = useState(0);
 
   useEffect(() => {
     const loadReport = async () => {
@@ -146,14 +149,14 @@ const InventoryReports = ({ setHeaderActions }) => {
         setReportData(data);
       } catch (error) {
         console.error('Failed to load inventory report', error);
-        setLoadError('Failed to load inventory report.');
+        setLoadError(getErrorMessage(error, 'Inventory report data could not be loaded. Check your connection and try again.'));
       } finally {
         setIsLoading(false);
       }
     };
 
     loadReport();
-  }, [dateFilter, insightRefreshToken]);
+  }, [dateFilter, insightRefreshToken, reportReloadToken]);
 
   useEffect(() => {
     if (!selectedInsight) return undefined;
@@ -242,13 +245,13 @@ const InventoryReports = ({ setHeaderActions }) => {
     });
   };
 
-  const getTrendBarClass = (value) => {
+  const _getTrendBarClass = (value) => {
     if (value >= 80) return 'critical';
     if (value >= 60) return 'elevated';
     return 'stable';
   };
 
-  const getTrendTooltipText = (value, index) => {
+  const _getTrendTooltipText = (value, index) => {
     const safeValue = Math.round(Number(value) || 0);
     const band = safeValue >= 80
       ? 'Critical risk'
@@ -471,7 +474,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     { value: 'adjustment', label: 'Adjustment' }
   ];
 
-  const filteredLowStockItems = reportData.lowStockItems.filter((item) => {
+  const _filteredLowStockItems = reportData.lowStockItems.filter((item) => {
     if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
     if (!lowStockSearchTerm) return true;
     const query = normalizeText(lowStockSearchTerm);
@@ -482,7 +485,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     );
   });
 
-  const categoryOptions = Array.from(
+  const _categoryOptions = Array.from(
     new Set(
       (reportData.lowStockItems || [])
         .map((item) => item.category)
@@ -1145,9 +1148,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     </tr>
                   ))
                 ) : (
-                  <tr>
-                    <td colSpan="6" className="empty-state">No products require attention.</td>
-                  </tr>
+                  <TableStateRow colSpan={6} state="empty" icon={CheckCircle2} title="No products require attention" message="All tracked products are currently above their minimum stock level." />
                 )}
               </tbody>
             </table>
@@ -1258,9 +1259,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     </tr>
                   ))
                 ) : (
-                  <tr>
-                    <td colSpan="6" className="empty-state">No category data available.</td>
-                  </tr>
+                  <TableStateRow colSpan={6} state="empty" icon={Package} title="No category stock data yet" message="Add categorized products to build this stock-status breakdown." />
                 )}
               </tbody>
             </table>
@@ -1477,9 +1476,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                       </tr>
                     ))
                   ) : (
-                    <tr>
-                      <td colSpan="5" className="empty-state">No movement data available for this filter.</td>
-                    </tr>
+                    <TableStateRow colSpan={5} state="empty" icon={Activity} title="No movement data in this report window" message="Choose another period or record stock activity to build this ranking." />
                   )}
                 </tbody>
               </table>
@@ -1555,9 +1552,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                       </tr>
                     ))
                   ) : (
-                    <tr>
-                      <td colSpan="4" className="empty-state">Every tracked product has movement in the current report window.</td>
-                    </tr>
+                    <TableStateRow colSpan={4} state="empty" icon={CheckCircle2} title="Every tracked product has movement" message="There are no inactive products in the current report window." />
                   )}
                 </tbody>
               </table>
@@ -1606,9 +1601,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     </tr>
                   ))
                 ) : (
-                  <tr>
-                    <td colSpan="5" className="empty-state">No low-movement products in the current report window.</td>
-                  </tr>
+                  <TableStateRow colSpan={5} state="empty" icon={CheckCircle2} title="No low-movement products" message="No products fall into the low-activity threshold for this report window." />
                 )}
               </tbody>
             </table>
@@ -1690,11 +1683,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     </tr>
                   ))
                 ) : (
-                  <tr>
-                    <td colSpan="5" className="reports-empty-cell">
-                      No stock movements match the current search and type filter.
-                    </td>
-                  </tr>
+                  <TableStateRow colSpan={5} state="empty" icon={Activity} title="No stock movements match these filters" message="Clear the search and movement type to see the full log." actionLabel="Clear filters" onAction={() => { setMovementSearchTerm(''); setMovementTypeFilter('all'); }} actionIcon={X} />
                 )}
               </tbody>
             </table>
@@ -1714,7 +1703,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     );
   };
 
-  const renderByCategoryTab = () => (
+  const _renderByCategoryTab = () => (
     <div className="category-content">
       <div className="category-chart-card">
         <h3>Inventory Value by Category</h3>
@@ -1868,9 +1857,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     </tr>
                   ))
                 ) : (
-                  <tr>
-                    <td colSpan="7" className="empty-state">No supplier data available.</td>
-                  </tr>
+                  <TableStateRow colSpan={7} state="empty" icon={Truck} title="No supplier performance data yet" message="Purchase orders and receiving records will build this supplier report." />
                 )}
               </tbody>
             </table>
@@ -1991,9 +1978,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     </tr>
                   ))
                 ) : (
-                  <tr>
-                    <td colSpan="4" className="empty-state">No category value data available.</td>
-                  </tr>
+                  <TableStateRow colSpan={4} state="empty" icon={Wallet} title="No category value data yet" message="Add products with categories, stock, and unit cost to calculate capital concentration." />
                 )}
               </tbody>
             </table>
@@ -2055,9 +2040,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                   </tr>
                 ))
               ) : (
-                <tr>
-                  <td colSpan="9" className="empty-state">No inventory value data available.</td>
-                </tr>
+                <TableStateRow colSpan={9} state="empty" icon={DollarSign} title="No inventory value data yet" message="Products need current stock and unit cost before their inventory value can be ranked." />
               )}
             </tbody>
           </table>
@@ -2077,7 +2060,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     </div>
   );
 
-  const renderBySupplierTab = () => (
+  const _renderBySupplierTab = () => (
     <div className="supplier-content">
       <div className="supplier-grid">
         {reportData.supplierData.map((supplier, index) => (
@@ -2332,11 +2315,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                         </tr>
                       ))
                     ) : (
-                      <tr>
-                        <td colSpan="7" className="reports-empty-cell">
-                          No insights match this priority filter.
-                        </td>
-                      </tr>
+                      <TableStateRow colSpan={7} state="empty" icon={Lightbulb} title="No insights match this priority" message="View all priorities to return to the complete insight list." actionLabel="View all priorities" onAction={() => setInsightPriorityFilter('all')} actionIcon={X} />
                     )}
                   </tbody>
                 </table>
@@ -2344,24 +2323,18 @@ const InventoryReports = ({ setHeaderActions }) => {
             </div>
           </div>
         ) : (
-          <div className="insights-empty">
-            <div className="insights-empty-icon">
-              <Lightbulb size={32} />
-            </div>
-            <p>
-              Select a forecast horizon and click <strong>Generate Insights</strong> to see
-              inventory insights for your store.
-            </p>
-            <div className="insights-empty-card">
-              <div className="insights-empty-card-title">
-                <Package size={18} />
-                All Products
-              </div>
-              <div className="insights-empty-card-text">
-                No insights have been generated yet. Select a horizon above and click Generate Insights.
-              </div>
-            </div>
-          </div>
+          <SystemState
+            state="empty"
+            icon={Lightbulb}
+            title="No inventory insights generated yet"
+            message="Select a forecast horizon, then generate insights to identify stockout risk and recommended actions."
+            actionLabel={forecastLoading ? undefined : 'Generate insights'}
+            onAction={forecastLoading ? undefined : handleGenerateForecast}
+            actionIcon={Sparkles}
+            supportingTitle="Insights use current inventory and movement history"
+            supportingMessage="Products without enough history are labeled clearly instead of receiving placeholder forecasts."
+            supportingIcon={Package}
+          />
         )}
       </div>
 
@@ -2564,7 +2537,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                       )}
                     </div>
                     {!hasRecentSalesData && (
-                      <div className="insight-chart-empty">No recent sales data</div>
+                      <InlineEmptyState className="insight-chart-empty" icon={Activity} title="No recent sales data" />
                     )}
                   </div>
                 </section>
@@ -2740,21 +2713,19 @@ const InventoryReports = ({ setHeaderActions }) => {
 
       {/* Tab Content */}
       <div className="tab-content">
-        {isLoading && (
-          <div style={{ padding: '12px 0', color: '#6b7280' }}>
-            Loading report...
-          </div>
-        )}
-        {loadError && (
-          <div style={{ padding: '12px 0', color: '#ef4444' }}>
-            {loadError}
-          </div>
-        )}
+        {isLoading ? (
+          <LoadingSkeleton rows={8} label="Loading inventory report" />
+        ) : loadError ? (
+          <SystemState state="error" title="Inventory report could not be loaded" message={loadError} actionLabel="Retry report" onAction={() => setReportReloadToken((token) => token + 1)} />
+        ) : (
+          <>
         {activeTab === 'summary' && renderSummaryTab()}
         {activeTab === 'stockStatus' && renderStockStatusTab()}
         {activeTab === 'stockMovement' && renderStockMovementsTab()}
         {activeTab === 'procurement' && renderProcurementTab()}
         {activeTab === 'inventoryValue' && renderInventoryValueTab()}
+          </>
+        )}
       </div>
     </div>
   );

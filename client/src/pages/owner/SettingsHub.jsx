@@ -34,6 +34,8 @@ import {
 import { auditLogAPI, authAPI, procurementAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
 import { confirmAction, notify } from '../../services/notify';
 import { useLocation } from 'react-router-dom';
+import { getErrorMessage } from '../../utils/errorMessages';
+import SystemState, { LoadingSkeleton } from '../../components/SystemState';
 
 const SETTINGS_TABS = [
   { id: 'company', label: 'Company Information', hint: 'Business details', icon: Building2, permission: 'settingsCompanyInformation' },
@@ -256,6 +258,7 @@ const SettingsHub = ({
   currentLogo,
   storedUser,
   logoInputRef,
+  savingSection,
   onCompanyChange,
   onLogoUpload,
   onRemoveLogo,
@@ -279,6 +282,7 @@ const SettingsHub = ({
   const [activityFilters, setActivityFilters] = useState({ q: '', entity: '', action: '', days: '' });
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityError, setActivityError] = useState('');
+  const [activityReloadToken, setActivityReloadToken] = useState(0);
   const [selectedActivity, setSelectedActivity] = useState(null);
   const [openActivityFilter, setOpenActivityFilter] = useState('');
   const [openArchiveFilter, setOpenArchiveFilter] = useState('');
@@ -289,6 +293,7 @@ const SettingsHub = ({
   const [archiveType, setArchiveType] = useState('all');
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [archiveError, setArchiveError] = useState('');
+  const [archiveReloadToken, setArchiveReloadToken] = useState(0);
 
   const normalizedRole = String(profile?.role || storedUser?.role || '').toLowerCase();
   const isOwner = normalizedRole === 'admin' || normalizedRole === 'owner';
@@ -353,7 +358,7 @@ const SettingsHub = ({
         setActivityTotal(response.total || 0);
       } catch (error) {
         console.error('Failed to load settings activity', error);
-        if (mounted) setActivityError(error.response?.data?.message || 'Failed to load system activity.');
+        if (mounted) setActivityError(getErrorMessage(error, 'System activity could not be loaded.'));
       } finally {
         if (mounted) setActivityLoading(false);
       }
@@ -362,7 +367,7 @@ const SettingsHub = ({
       mounted = false;
       clearTimeout(timer);
     };
-  }, [activeTab, activityFilters]);
+  }, [activeTab, activityFilters, activityReloadToken]);
 
   useEffect(() => {
     if (activeTab !== 'activity') return;
@@ -417,14 +422,14 @@ const SettingsHub = ({
         }
       } catch (error) {
         console.error('Failed to load archive', error);
-        if (mounted) setArchiveError(error.response?.data?.message || 'Failed to load archived records.');
+        if (mounted) setArchiveError(getErrorMessage(error, 'Archived records could not be loaded.'));
       } finally {
         if (mounted) setArchiveLoading(false);
       }
     };
     loadArchive();
     return () => { mounted = false; };
-  }, [activeTab, canRestoreProducts, canRestorePurchaseOrders, canRestoreSuppliers, canRestoreUsers, canViewArchive]);
+  }, [activeTab, archiveReloadToken, canRestoreProducts, canRestorePurchaseOrders, canRestoreSuppliers, canRestoreUsers, canViewArchive]);
 
   useEffect(() => {
     if (!accessibleSettingsTabs.length) return;
@@ -453,6 +458,8 @@ const SettingsHub = ({
       return matchesQuery && matchesModule;
     });
   }, [archiveItems, archiveSearch, archiveType]);
+  const activityFiltersActive = Object.values(activityFilters).some((value) => Boolean(String(value || '').trim()));
+  const archiveFiltersActive = Boolean(archiveSearch.trim()) || archiveType !== 'all';
   const visibleActivityEntries = activityEntries.slice(0, visibleActivityCount);
   const visibleArchiveItems = filteredArchiveItems.slice(0, visibleArchiveCount);
 
@@ -627,8 +634,8 @@ const SettingsHub = ({
         {isEditMode && (
           <div className="settings-hub-actions">
             <span>Editing is unlocked for this session.</span>
-            <button type="button" className="settings-hub-secondary-btn" onClick={onCancelEdit}><X size={16} /> Cancel</button>
-            <button type="button" className="settings-hub-primary-btn" onClick={onSaveCompany}><Save size={16} /> Save Changes</button>
+            <button type="button" className="settings-hub-secondary-btn" onClick={onCancelEdit} disabled={Boolean(savingSection)}><X size={16} /> Cancel</button>
+            <button type="button" className="settings-hub-primary-btn" onClick={onSaveCompany} disabled={Boolean(savingSection)}><Save size={16} /> {savingSection === 'company' ? 'Saving...' : 'Save Changes'}</button>
           </div>
         )}
       </section>
@@ -681,8 +688,8 @@ const SettingsHub = ({
         {isEditMode && (
           <div className="settings-hub-actions settings-hub-span-full">
             <span>Preview your changes before saving.</span>
-            <button type="button" className="settings-hub-secondary-btn" onClick={onCancelEdit}><X size={16} /> Cancel</button>
-            <button type="button" className="settings-hub-primary-btn" onClick={onSaveBranding}><Save size={16} /> Save Branding</button>
+            <button type="button" className="settings-hub-secondary-btn" onClick={onCancelEdit} disabled={Boolean(savingSection)}><X size={16} /> Cancel</button>
+            <button type="button" className="settings-hub-primary-btn" onClick={onSaveBranding} disabled={Boolean(savingSection)}><Save size={16} /> {savingSection === 'branding' ? 'Saving...' : 'Save Branding'}</button>
           </div>
         )}
       </section>
@@ -798,11 +805,20 @@ const SettingsHub = ({
             </button>
           </div>
         </div>
-        {activityError && <div className="settings-state-message error">{activityError}</div>}
+        {activityError && <div className="settings-state-message error"><span>{activityError}</span><button type="button" onClick={() => setActivityReloadToken((token) => token + 1)}>Retry</button></div>}
         {activityLoading ? (
-          <div className="settings-state-message">Loading system activity...</div>
+          <LoadingSkeleton rows={5} compact label="Loading system activity" />
         ) : activityEntries.length === 0 ? (
-          <div className="settings-empty-state"><Activity size={24} /><strong>No activity matches your filters</strong><span>Try another keyword or reset the filters.</span></div>
+          <SystemState
+            state="empty"
+            compact
+            icon={Activity}
+            title={activityFiltersActive ? 'No activity matches these filters' : 'No system activity yet'}
+            message={activityFiltersActive ? 'Try another keyword or reset the filters.' : 'Audited actions will appear here after users make changes.'}
+            actionLabel={activityFiltersActive ? 'Clear filters' : undefined}
+            onAction={activityFiltersActive ? () => setActivityFilters({ q: '', entity: '', action: '', days: '' }) : undefined}
+            actionIcon={RotateCcw}
+          />
         ) : (
           <div className="settings-table-scroll">
             <table className="settings-hub-table settings-activity-table">
@@ -861,7 +877,7 @@ const SettingsHub = ({
     <div className="settings-module-stack">
       <SectionHeading icon={Archive} title="Archive" description="Records removed from active modules are kept here instead of being deleted." />
       {!canViewArchive ? (
-        <section className="settings-restricted-state"><Lock size={24} /><strong>Archive access required</strong><span>Ask the owner to grant Product Catalog or User Management permission before viewing archived records.</span></section>
+        <SystemState state="restricted" compact icon={Lock} title="Archive access required" message="Ask the owner to grant Product Catalog or User Management permission before viewing archived records." />
       ) : (
         <>
           <section className="settings-filter-panel settings-archive-filters">
@@ -889,11 +905,20 @@ const SettingsHub = ({
           </section>
           <section className="settings-table-panel settings-archive-panel">
             <div className="settings-table-summary">{filteredArchiveItems.length} archived {filteredArchiveItems.length === 1 ? 'record' : 'records'}</div>
-            {archiveError && <div className="settings-state-message error">{archiveError}</div>}
+            {archiveError && <div className="settings-state-message error"><span>{archiveError}</span><button type="button" onClick={() => setArchiveReloadToken((token) => token + 1)}>Retry</button></div>}
             {archiveLoading ? (
-              <div className="settings-state-message">Loading archive...</div>
+              <LoadingSkeleton rows={5} compact label="Loading archived records" />
             ) : filteredArchiveItems.length === 0 ? (
-              <div className="settings-empty-state"><Archive size={24} /><strong>{archiveItems.length ? 'No archived records match your filters' : 'Nothing archived yet'}</strong><span>Archived products, suppliers, users, and purchase orders can be restored here.</span></div>
+              <SystemState
+                state="empty"
+                compact
+                icon={Archive}
+                title={archiveItems.length ? 'No archived records match these filters' : 'Nothing archived yet'}
+                message={archiveItems.length ? 'Clear the search and module filter to see all archived records.' : 'Archived products, suppliers, users, and purchase orders can be restored here.'}
+                actionLabel={archiveFiltersActive ? 'Clear filters' : undefined}
+                onAction={archiveFiltersActive ? () => { setArchiveSearch(''); setArchiveType('all'); } : undefined}
+                actionIcon={RotateCcw}
+              />
             ) : (
               <div className="settings-table-scroll">
                 <table className="settings-hub-table settings-archive-table">
@@ -988,7 +1013,7 @@ const SettingsHub = ({
       </nav>
       <div className="settings-hub-body">
         {accessibleSettingsTabs.length ? renderActiveTab() : (
-          <section className="settings-restricted-state"><Lock size={24} /><strong>No settings access</strong><span>Ask the owner to grant access to at least one settings module.</span></section>
+          <SystemState state="restricted" icon={Lock} title="No settings access" message="Ask the owner to grant access to at least one settings module." />
         )}
       </div>
 

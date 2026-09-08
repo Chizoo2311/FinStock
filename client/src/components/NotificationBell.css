@@ -276,6 +276,22 @@
   text-align: center;
 }
 
+.live-notification-error {
+  gap: 8px;
+  color: #9b2c24;
+}
+
+.live-notification-error button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #0b3b70;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .live-notification-footer {
   display: flex;
   width: 100%;

@@ -4,7 +4,7 @@ const Product = require('../models/Product');
 const StockMovement = require('../models/StockMovement');
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
-const { safeAuditLog } = require('../utils/auditLog');
+const { logAudit, safeAuditLog } = require('../utils/auditLog');
 const {
   actorFromRequest,
   createForAuthorizedUsers,
@@ -362,6 +362,7 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
   const changeAmount = roundCurrency(Math.max(0, amountTendered - total));
 
   return new Sale({
+    clientRequestId: payload.clientRequestId || undefined,
     items: saleItems,
     customerName: payload.customerName?.trim() || '',
     customerEmail: payload.customerEmail?.trim()?.toLowerCase() || '',
@@ -824,7 +825,7 @@ const publishSaleNotifications = async (req, sale) => {
   }).catch(() => null);
 };
 
-const publishDiscountAuditEvents = async (req, sale) => {
+const publishDiscountAuditEvents = async (req, sale, session) => {
   const transactionReference = `TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()}`;
   const rawEvents = Array.isArray(req.body?.discountEvents) ? req.body.discountEvents : [];
   const events = rawEvents.length > 0
@@ -858,8 +859,9 @@ const publishDiscountAuditEvents = async (req, sale) => {
   };
 
   for (const event of events) {
-    await safeAuditLog({
+    await logAudit({
       req,
+      session,
       entity: 'Sale Discount',
       action: `Discount ${event.action.charAt(0).toUpperCase()}${event.action.slice(1)}`,
       details: {
@@ -1239,19 +1241,19 @@ const approveSaleReturn = async (req, res, next) => {
       sale.returnApprovedBy = actorDisplayName;
       appendReplacementAuditEntry(sale, 'Replacement Approved', actorDisplayName, sale.returnReason);
       await sale.save({ session });
-    });
-
-    await safeAuditLog({
-      req,
-      entity: 'Sale',
-      action: 'ReturnApproved',
-      details: {
-        saleId: sale._id.toString(),
-        reason: sale.returnReason,
-        withinReplacementPeriod: sale.withinReplacementPeriod,
-        lateTileDamageReport: sale.lateTileDamageReport,
-        overrideReason: sale.overrideReason
-      }
+      await logAudit({
+        req,
+        session,
+        entity: 'Sale',
+        action: 'ReturnApproved',
+        details: {
+          saleId: sale._id.toString(),
+          reason: sale.returnReason,
+          withinReplacementPeriod: sale.withinReplacementPeriod,
+          lateTileDamageReport: sale.lateTileDamageReport,
+          overrideReason: sale.overrideReason
+        }
+      });
     });
 
     await invalidateSalesCache(req.user.effectiveUserId);
@@ -1262,59 +1264,14 @@ const approveSaleReturn = async (req, res, next) => {
       sale
     });
   } catch (error) {
-    if (session) {
-      session.endSession();
-    }
     if (error instanceof SaleError) {
       return res.status(error.status).json({ message: error.message });
     }
     const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
     if (isTxnError) {
-      try {
-        const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId });
-        if (!sale) return res.status(404).json({ message: 'Sale not found' });
-        if (sale.status !== 'Pending') {
-          return res.status(400).json({ message: 'Only pending replacement requests can be approved' });
-        }
-        if (!sale.proofOfPurchaseVerified) {
-          return res.status(400).json({ message: 'Proof of purchase must be verified before approval' });
-        }
-        if (sale.assessmentStatus !== 'Completed' || !String(sale.assessmentFindings || '').trim()) {
-          return res.status(400).json({ message: 'Assessment must be completed before approval' });
-        }
-        if (sale.withinReplacementPeriod === false) {
-          if (!isPrivilegedReplacementActor(req)) {
-            return res.status(403).json({ message: 'This request is outside the standard 7-day replacement period and requires admin approval' });
-          }
-          const overrideReason = String(req.body?.overrideReason || '').trim();
-          if (!overrideReason) {
-            return res.status(400).json({ message: 'Override reason is required for requests outside the 7-day period' });
-          }
-          sale.overrideRequired = true;
-          sale.overrideReason = overrideReason;
-          sale.overrideBy = actorDisplayName;
-          sale.overrideAt = new Date();
-        }
-        if (sale.lateTileDamageReport && !isPrivilegedReplacementActor(req)) {
-          return res.status(403).json({ message: 'Late tile damage reports require admin or owner approval' });
-        }
-        sale.status = 'Approved';
-        sale.returnApprovedBy = actorDisplayName;
-        appendReplacementAuditEntry(sale, 'Replacement Approved', actorDisplayName, sale.returnReason);
-        await sale.save();
-
-        await safeAuditLog({
-          req,
-          entity: 'Sale',
-          action: 'ReturnApproved',
-          details: { saleId: sale._id.toString(), reason: sale.returnReason }
-        });
-        await invalidateSalesCache(req.user.effectiveUserId);
-
-        return res.json({ success: true, message: 'Replacement approved successfully', sale });
-      } catch (fallbackError) {
-        return next(fallbackError);
-      }
+      return res.status(503).json({
+        message: 'Replacement approval is temporarily unavailable because safe transaction processing is not ready. No replacement status was changed. Try again later.'
+      });
     }
     next(error);
   } finally {
@@ -1450,14 +1407,13 @@ const processSaleReturn = async (req, res, next) => {
       sale.returnProcessedBy = actorDisplayName;
       appendReplacementAuditEntry(sale, 'Replacement Completed', actorDisplayName, sale.returnedItemDisposition);
       await sale.save({ session });
-
-    });
-
-    await safeAuditLog({
-      req,
-      entity: 'Sale',
-      action: 'Return',
-      details: { sale }
+      await logAudit({
+        req,
+        session,
+        entity: 'Sale',
+        action: 'Return',
+        details: { sale }
+      });
     });
     logSuspicious(req, 'sensitive_action', 'sale_return', {
       entityId: sale?._id?.toString?.() || null,
@@ -1486,83 +1442,14 @@ const processSaleReturn = async (req, res, next) => {
       sale
     });
   } catch (error) {
-    if (session) {
-      session.endSession();
-    }
-
     if (error instanceof SaleError) {
       return res.status(error.status).json({ message: error.message });
     }
     const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
     if (isTxnError) {
-      try {
-        const sale = await Sale.findOne({ _id: req.params.id, userId: req.user.effectiveUserId });
-        if (!sale) return res.status(404).json({ message: 'Sale not found' });
-        if (sale.status === 'Completed' || sale.status === 'Returned') {
-          return res.status(400).json({ message: 'This replacement request has already been completed' });
-        }
-        if (sale.status === 'Rejected' || sale.status === 'Cancelled') {
-          return res.status(400).json({ message: `A ${sale.status.toLowerCase()} replacement request cannot be completed` });
-        }
-        if (sale.status !== 'Approved') {
-          return res.status(400).json({ message: 'Only approved replacement requests can be completed' });
-        }
-        sale.returnedItemDisposition = String(req.body?.returnedItemDisposition || sale.returnedItemDisposition || 'For Inspection').trim();
-        await applyIssuedReplacementStock({
-          sale,
-          issuedItems: req.body?.issuedReplacementItems,
-          userId: req.user.effectiveUserId,
-          actorEmail: req.user.email,
-          session: null
-        });
-        await applyReturnStock({
-          sale,
-          userId: req.user.effectiveUserId,
-          actorEmail: req.user.email,
-          session: null
-        });
-        sale.status = 'Completed';
-        sale.returnReason = (req.body?.reason || sale.returnReason || '').trim();
-        sale.returnedAt = sale.returnedAt || new Date();
-        sale.returnProcessedBy = actorDisplayName;
-        appendReplacementAuditEntry(sale, 'Replacement Completed', actorDisplayName, sale.returnedItemDisposition);
-        await sale.save();
-
-        await safeAuditLog({
-          req,
-          entity: 'Sale',
-          action: 'Return',
-          details: { sale }
-        });
-        logSuspicious(req, 'sensitive_action', 'sale_return', {
-          entityId: sale?._id?.toString?.() || null,
-          total: sale?.total || 0
-        });
-
-        // Invalidate sales cache for this user
-        try {
-          const { getRedisClient } = require('../utils/redisClient');
-          const redisClient = getRedisClient();
-          if (redisClient) {
-            const pattern = `salesList:${req.user.effectiveUserId}:*`;
-            const keys = await redisClient.keys(pattern);
-            if (keys.length > 0) {
-              await redisClient.del(...keys);
-            }
-          }
-        } catch (cacheError) {
-          console.error('Cache invalidation error:', cacheError);
-          // Don't fail the request if cache invalidation fails
-        }
-
-        return res.json({
-          success: true,
-          message: 'Replacement completed successfully',
-          sale
-        });
-      } catch (fallbackError) {
-        return next(fallbackError);
-      }
+      return res.status(503).json({
+        message: 'Replacement completion is temporarily unavailable because safe transaction processing is not ready. Inventory and replacement status were not changed. Try again later.'
+      });
     }
     next(error);
   } finally {
@@ -1575,18 +1462,35 @@ const processSaleReturn = async (req, res, next) => {
 const completeSale = async (req, res, next) => {
   let session;
   try {
+    const clientRequestId = String(req.body?.clientRequestId || '').trim();
+    if (clientRequestId) {
+      const existingSale = await Sale.findOne({
+        userId: req.user.effectiveUserId,
+        clientRequestId
+      });
+      if (existingSale) {
+        return res.status(200).json({
+          success: true,
+          duplicate: true,
+          message: 'This sale was already completed',
+          sale: existingSale
+        });
+      }
+    }
+
     session = await mongoose.startSession();
     let sale;
     await session.withTransaction(async () => {
       sale = await processSale(req, session);
+      await logAudit({
+        req,
+        session,
+        entity: 'Sale',
+        action: 'Create',
+        details: { sale }
+      });
+      await publishDiscountAuditEvents(req, sale, session);
     });
-    await safeAuditLog({
-      req,
-      entity: 'Sale',
-      action: 'Create',
-      details: { sale }
-    });
-    await publishDiscountAuditEvents(req, sale);
     await invalidateSalesCache(req.user.effectiveUserId);
     logSuspicious(req, 'sensitive_action', 'sale_create', {
       entityId: sale?._id?.toString?.() || null,
@@ -1600,39 +1504,28 @@ const completeSale = async (req, res, next) => {
       sale
     });
   } catch (error) {
-    if (session) {
-      session.endSession();
-    }
-
     if (error instanceof SaleError) {
       return res.status(error.status).json({ message: error.message });
     }
+    if (error?.code === 11000 && req.body?.clientRequestId) {
+      const existingSale = await Sale.findOne({
+        userId: req.user.effectiveUserId,
+        clientRequestId: req.body.clientRequestId
+      });
+      if (existingSale) {
+        return res.status(200).json({
+          success: true,
+          duplicate: true,
+          message: 'This sale was already completed',
+          sale: existingSale
+        });
+      }
+    }
     const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
     if (isTxnError) {
-      try {
-        const sale = await processSale(req, null);
-        await safeAuditLog({
-          req,
-          entity: 'Sale',
-          action: 'Create',
-          details: { sale }
-        });
-        await publishDiscountAuditEvents(req, sale);
-        await invalidateSalesCache(req.user.effectiveUserId);
-        logSuspicious(req, 'sensitive_action', 'sale_create', {
-          entityId: sale?._id?.toString?.() || null,
-          total: sale?.total || 0
-        });
-        await publishSaleNotifications(req, sale);
-
-        return res.status(201).json({
-          success: true,
-          message: 'Sale completed successfully',
-          sale
-        });
-      } catch (fallbackError) {
-        return next(fallbackError);
-      }
+      return res.status(503).json({
+        message: 'Sales are temporarily unavailable because safe transaction processing is not ready. No sale was recorded. Try again later.'
+      });
     }
 
     next(error);

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Upload,
   Plus,
@@ -29,6 +29,8 @@ import '../CSS/Supplier.css';
 import { productAPI, stockAPI, supplierAPI } from '../../../services/api';
 import { notify, confirmAction } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
+import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import { createRequestKey, getErrorMessage, hasActiveFilters } from '../../../utils/errorMessages';
 
 // Make sure to import your CSS file with the correct path
 // import '../CSS/StockManagement.css';
@@ -81,6 +83,11 @@ const StockManagement = ({ setHeaderActions }) => {
   const [visibleMovementCount, setVisibleMovementCount] = useState(10);
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [savingAction, setSavingAction] = useState('');
+  const submissionInFlightRef = useRef(false);
+  const requestKeysRef = useRef({ adjustment: null, stockIn: null, stockOut: null });
 
   // Form states
   const [adjustmentForm, setAdjustmentForm] = useState({
@@ -176,20 +183,23 @@ const StockManagement = ({ setHeaderActions }) => {
   const [productsList, setProductsList] = useState([]);
   const [supplierOptions, setSupplierOptions] = useState([]);
 
-  // Load products from backend
-  useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        const data = await productAPI.getAll();
-        if (!mounted) return;
-        setProductsList(data || []);
-
-        // load stock movements
-        const movements = await stockAPI.getAll();
-        if (!mounted) return;
-        // map server movements to client-friendly format
-        const mapped = (movements || []).map((m) => ({
+  const loadStockData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError('');
+    const results = await Promise.allSettled([
+      productAPI.getAll(),
+      stockAPI.getAll(),
+      supplierAPI.getAll()
+    ]);
+    const failed = [];
+    if (results[0].status === 'fulfilled') {
+      setProductsList(results[0].value || []);
+    } else {
+      failed.push('products');
+      console.error('Failed to load stock products', results[0].reason);
+    }
+    if (results[1].status === 'fulfilled') {
+      const mapped = (results[1].value || []).map((m) => ({
           id: m._id,
           type: m.type,
           typeClass: m.type === 'Stock In' ? 'stock-in' : m.type === 'Stock Out' ? 'stock-out' : 'adjustment',
@@ -206,16 +216,31 @@ const StockManagement = ({ setHeaderActions }) => {
           supplier: m.supplier || '',
           notes: m.notes || '',
           currentStock: m.currentStock || 0
-        }));
-
-        setStockMovements(mapped);
-      } catch (err) {
-        console.error('Failed to load products or movements for stock management', err);
-      }
-    };
-    load();
-    return () => { mounted = false; };
+      }));
+      setStockMovements(mapped);
+    } else {
+      failed.push('movement history');
+      console.error('Failed to load stock movement history', results[1].reason);
+    }
+    if (results[2].status === 'fulfilled') {
+      setSupplierOptions((results[2].value || [])
+        .filter((supplier) => supplier?.status === 'Active')
+        .map((supplier) => supplier?.company)
+        .filter(Boolean));
+    } else {
+      failed.push('suppliers');
+      console.error('Failed to load stock suppliers', results[2].reason);
+    }
+    if (failed.length) {
+      const firstFailure = results.find((result) => result.status === 'rejected');
+      setLoadError(`${getErrorMessage(firstFailure?.reason, 'Some stock records could not be loaded.')} Missing: ${failed.join(', ')}.`);
+    }
+    setIsLoading(false);
   }, []);
+
+  useEffect(() => {
+    loadStockData();
+  }, [loadStockData]);
 
   // debounce search input
   useEffect(() => {
@@ -274,31 +299,18 @@ const StockManagement = ({ setHeaderActions }) => {
     return matchesSearch && matchesTab && matchesFilterType && matchesDate;
   });
   const visibleMovements = filteredMovements.slice(0, visibleMovementCount);
+  const movementFiltersActive = stockMovements.length > 0 && hasActiveFilters(searchQuery, activeTab, filterType, filterDateRange);
+  const clearMovementFilters = () => {
+    setSearchInput('');
+    setSearchQuery('');
+    setActiveTab('all');
+    setFilterType('all');
+    setFilterDateRange('all');
+  };
 
   useEffect(() => {
     setVisibleMovementCount(10);
   }, [activeTab, filterDateRange, filterType, searchQuery]);
-
-  useEffect(() => {
-    let mounted = true;
-    const loadSuppliers = async () => {
-      try {
-        const list = await supplierAPI.getAll();
-        if (!mounted) return;
-        const activeSuppliers = (list || [])
-          .filter((supplier) => supplier?.status === 'Active')
-          .map((supplier) => supplier?.company)
-          .filter(Boolean);
-        setSupplierOptions(activeSuppliers);
-      } catch (err) {
-        console.error('Failed to load suppliers', err);
-        if (mounted) setSupplierOptions([]);
-      }
-    };
-
-    loadSuppliers();
-    return () => { mounted = false; };
-  }, []);
 
   const stockInSupplierOptions = supplierOptions;
 
@@ -311,6 +323,7 @@ const StockManagement = ({ setHeaderActions }) => {
   // Handle adjustment form submission
   const handleAdjustmentSubmit = async (e) => {
     e.preventDefault();
+    if (submissionInFlightRef.current) return;
     if (!adjustmentForm.product || !adjustmentForm.adjustmentType || !adjustmentForm.quantity || !adjustmentForm.reason) {
       notify.warning('Please fill in all required fields');
       return;
@@ -338,18 +351,20 @@ const StockManagement = ({ setHeaderActions }) => {
       return;
     }
 
-      try {
-      const updated = await productAPI.update(prod._id, { stock: newStock });
-      // push movement to UI history
-      // persist movement to backend
+    try {
+      submissionInFlightRef.current = true;
+      setSavingAction('adjustment');
+      requestKeysRef.current.adjustment ||= createRequestKey('adjustment');
       const created = await stockAPI.create({
+        clientRequestId: requestKeysRef.current.adjustment,
         product: prod._id,
         type: 'Adjustment',
+        direction: adjustmentForm.adjustmentType,
         quantity: qty,
         reason: adjustmentForm.reason,
-        notes: adjustmentForm.reason,
-        currentStock: updated.stock
+        notes: adjustmentForm.reason
       });
+      const updated = { ...prod, stock: created.currentStock };
 
       const newMovement = {
         id: created._id,
@@ -365,7 +380,7 @@ const StockManagement = ({ setHeaderActions }) => {
         rawDate: created.date,
         icon: RefreshCw,
         notes: created.notes || '',
-        currentStock: created.currentStock || updated.stock,
+        currentStock: created.currentStock ?? updated.stock,
       };
       setProductsList((prev) => prev.map(p => p._id === updated._id ? updated : p));
       setStockMovements((prev) => [newMovement, ...prev]);
@@ -373,15 +388,21 @@ const StockManagement = ({ setHeaderActions }) => {
       setTimeout(() => setSuccessMessage(''), 3000);
       setShowAdjustmentModal(false);
       setAdjustmentForm({ product: '', adjustmentType: '', quantity: '', reason: '' });
+      requestKeysRef.current.adjustment = null;
     } catch (err) {
       console.error('Error applying adjustment', err);
-      notify.error(err.response?.data?.message || 'Failed to apply adjustment');
+      notify.error(getErrorMessage(err, 'The adjustment could not be recorded. Inventory was not changed; refresh the product and try again.'));
+      if ([404, 409].includes(err.response?.status)) loadStockData();
+    } finally {
+      submissionInFlightRef.current = false;
+      setSavingAction('');
     }
   };
 
   // Handle stock in submission
   const handleStockInSubmit = async (e) => {
     e.preventDefault();
+    if (submissionInFlightRef.current) return;
     if (!stockInForm.product || !stockInForm.quantity) {
       notify.warning('Please fill in all required fields');
       return;
@@ -409,16 +430,18 @@ const StockManagement = ({ setHeaderActions }) => {
     }
 
     try {
-      const updated = await productAPI.update(prod._id, { stock: newStock });
-
+      submissionInFlightRef.current = true;
+      setSavingAction('stockIn');
+      requestKeysRef.current.stockIn ||= createRequestKey('stock-in');
       const created = await stockAPI.create({
+        clientRequestId: requestKeysRef.current.stockIn,
         product: prod._id,
         type: 'Stock In',
         quantity: qty,
         supplier: stockInForm.supplier,
-        notes: stockInForm.notes,
-        currentStock: updated.stock
+        notes: stockInForm.notes
       });
+      const updated = { ...prod, stock: created.currentStock };
 
       const newMovement = {
         id: created._id,
@@ -435,7 +458,7 @@ const StockManagement = ({ setHeaderActions }) => {
         icon: TrendingUp,
         supplier: created.supplier || stockInForm.supplier,
         notes: created.notes || '',
-        currentStock: created.currentStock || updated.stock,
+        currentStock: created.currentStock ?? updated.stock,
       };
 
       setProductsList((prev) => prev.map(p => p._id === updated._id ? updated : p));
@@ -444,15 +467,21 @@ const StockManagement = ({ setHeaderActions }) => {
       setTimeout(() => setSuccessMessage(''), 3000);
       setShowStockInModal(false);
       setStockInForm({ product: '', quantity: '', supplier: '', notes: '' });
+      requestKeysRef.current.stockIn = null;
     } catch (err) {
       console.error('Error receiving stock', err);
-      notify.error(err.response?.data?.message || 'Failed to receive stock');
+      notify.error(getErrorMessage(err, 'Stock could not be received. Inventory was not changed; review the entry and try again.'));
+      if ([404, 409].includes(err.response?.status)) loadStockData();
+    } finally {
+      submissionInFlightRef.current = false;
+      setSavingAction('');
     }
   };
 
   // Handle stock out submission
   const handleStockOutSubmit = async (e) => {
     e.preventDefault();
+    if (submissionInFlightRef.current) return;
     const stockOutReason = stockOutForm.reason === 'Other'
       ? stockOutForm.customReason.trim()
       : stockOutForm.reason;
@@ -493,17 +522,19 @@ const StockManagement = ({ setHeaderActions }) => {
     }
 
     try {
-      const updated = await productAPI.update(prod._id, { stock: newStock, condition: nextCondition });
-
+      submissionInFlightRef.current = true;
+      setSavingAction('stockOut');
+      requestKeysRef.current.stockOut ||= createRequestKey('stock-out');
       const created = await stockAPI.create({
+        clientRequestId: requestKeysRef.current.stockOut,
         product: prod._id,
         type: 'Stock Out',
         quantity: qty,
         reason: stockOutReason,
         reference: stockOutForm.reference || '',
-        notes: stockOutForm.notes || '',
-        currentStock: updated.stock
+        notes: stockOutForm.notes || ''
       });
+      const updated = { ...prod, stock: created.currentStock, condition: nextCondition };
 
       const newMovement = {
         id: created._id,
@@ -520,7 +551,7 @@ const StockManagement = ({ setHeaderActions }) => {
         icon: TrendingDown,
         reference: created.reference || stockOutForm.reference || '',
         notes: created.notes || '',
-        currentStock: created.currentStock || updated.stock,
+        currentStock: created.currentStock ?? updated.stock,
       };
 
       setProductsList((prev) => prev.map(p => p._id === updated._id ? updated : p));
@@ -529,9 +560,14 @@ const StockManagement = ({ setHeaderActions }) => {
       setTimeout(() => setSuccessMessage(''), 3000);
       setShowStockOutModal(false);
       setStockOutForm({ product: '', quantity: '', reason: '', customReason: '', reference: '', notes: '' });
+      requestKeysRef.current.stockOut = null;
     } catch (err) {
       console.error('Error releasing stock', err);
-      notify.error(err.response?.data?.message || 'Failed to release stock');
+      notify.error(getErrorMessage(err, 'Stock could not be released. Inventory was not changed; refresh the product and try again.'));
+      if ([404, 409].includes(err.response?.status)) loadStockData();
+    } finally {
+      submissionInFlightRef.current = false;
+      setSavingAction('');
     }
   };
 
@@ -860,6 +896,22 @@ const StockManagement = ({ setHeaderActions }) => {
         </div>
       )}
 
+      {isLoading ? (
+        <LoadingSkeleton rows={7} label="Loading products and stock movement history" />
+      ) : loadError && productsList.length === 0 && stockMovements.length === 0 && supplierOptions.length === 0 ? (
+        <SystemState
+          state="error"
+          title="Stock management data could not be loaded"
+          message={loadError}
+          actionLabel="Retry"
+          onAction={loadStockData}
+        />
+      ) : (
+        <>
+      {loadError && (
+        <SystemState state="error" compact title="Some stock data may be out of date" message={loadError} actionLabel="Retry" onAction={loadStockData} />
+      )}
+
       {/* Stats Cards */}
       <div className="stock-stats-grid">
         {stats.map((stat, index) => {
@@ -1125,11 +1177,16 @@ const StockManagement = ({ setHeaderActions }) => {
                   );
                 })
               ) : (
-                <tr>
-                  <td colSpan="7" className="empty-state">
-                    No stock movements found matching your search
-                  </td>
-                </tr>
+                <TableStateRow
+                  colSpan={7}
+                  state="empty"
+                  icon={ArrowUpDown}
+                  title={movementFiltersActive ? 'No stock movements match this view' : 'No stock movements yet'}
+                  message={movementFiltersActive ? 'Clear the search and filters, or choose another date range.' : 'Stock receipts, releases, and adjustments will appear here after they are recorded.'}
+                  actionLabel={movementFiltersActive ? 'Clear filters' : productsList.length ? 'Record stock in' : undefined}
+                  onAction={movementFiltersActive ? clearMovementFilters : productsList.length ? () => setShowStockInModal(true) : undefined}
+                  actionIcon={movementFiltersActive ? X : Plus}
+                />
               )}
             </tbody>
           </table>
@@ -1198,8 +1255,17 @@ const StockManagement = ({ setHeaderActions }) => {
             })}
           </div>
         ) : (
-          <div className="empty-state mobile-view">
-            No stock movements found matching your search
+          <div className="mobile-view">
+            <SystemState
+              state="empty"
+              compact
+              icon={ArrowUpDown}
+              title={movementFiltersActive ? 'No stock movements match this view' : 'No stock movements yet'}
+              message={movementFiltersActive ? 'Clear the filters to see all movement history.' : 'New stock activity will appear here.'}
+              actionLabel={movementFiltersActive ? 'Clear filters' : productsList.length ? 'Record stock in' : undefined}
+              onAction={movementFiltersActive ? clearMovementFilters : productsList.length ? () => setShowStockInModal(true) : undefined}
+              actionIcon={movementFiltersActive ? X : Plus}
+            />
           </div>
         )}
 
@@ -1230,6 +1296,8 @@ const StockManagement = ({ setHeaderActions }) => {
         )}
 
       </div>
+        </>
+      )}
 
       {/* View Movement Modal */}
       {showViewModal && renderViewMovementModal()}
@@ -1248,7 +1316,7 @@ const StockManagement = ({ setHeaderActions }) => {
                   <p className="sa-modal-subtitle">Correct stock quantity after a recount or write-off</p>
                 </div>
               </div>
-              <button className="modal-close-btn5" onClick={handleCloseAdjustmentModal} title="Close">
+              <button className="modal-close-btn5" onClick={handleCloseAdjustmentModal} title="Close" disabled={savingAction === 'adjustment'}>
                 <X size={20} />
               </button>
             </div>
@@ -1283,7 +1351,7 @@ const StockManagement = ({ setHeaderActions }) => {
                             {adjustmentForm.product === product._id && <span className="checkmark">✓</span>}
                             <span>{product.name}</span>
                           </button>
-                        )) : <p className="stock-product-empty">No products found</p>}
+                        )) : <InlineEmptyState icon={Package} title="No products match this search" />}
                       </div>
                     )}
                   </div>
@@ -1334,12 +1402,11 @@ const StockManagement = ({ setHeaderActions }) => {
                 </div>
               </div>
               <div className="sa-modal-footer">
-                <button type="button" className="sa-btn-cancel" onClick={handleCloseAdjustmentModal}>
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseAdjustmentModal} disabled={savingAction === 'adjustment'}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-btn-submit sm-adjustment-submit">
-                  <RefreshCw size={16} />
-                  Save adjustment
+                <button type="submit" className="sa-btn-submit sm-adjustment-submit" disabled={savingAction === 'adjustment'} aria-busy={savingAction === 'adjustment'}>
+                  {savingAction === 'adjustment' ? <InlineLoader label="Saving adjustment…" /> : <><RefreshCw size={16} /> Save adjustment</>}
                 </button>
               </div>
             </form>
@@ -1361,7 +1428,7 @@ const StockManagement = ({ setHeaderActions }) => {
                   <p className="sa-modal-subtitle">Record new stock received from supplier</p>
                 </div>
               </div>
-              <button className="modal-close-btn5" onClick={handleCloseStockInModal} title="Close">
+              <button className="modal-close-btn5" onClick={handleCloseStockInModal} title="Close" disabled={savingAction === 'stockIn'}>
                 <X size={20} />
               </button>
             </div>
@@ -1396,7 +1463,7 @@ const StockManagement = ({ setHeaderActions }) => {
                             {stockInForm.product === product._id && <span className="checkmark">✓</span>}
                             <span>{product.name}</span>
                           </button>
-                        )) : <p className="stock-product-empty">No products found</p>}
+                        )) : <InlineEmptyState icon={Package} title="No products match this search" />}
                       </div>
                     )}
                   </div>
@@ -1437,12 +1504,11 @@ const StockManagement = ({ setHeaderActions }) => {
                 </div>
               </div>
               <div className="sa-modal-footer">
-                <button type="button" className="sa-btn-cancel" onClick={handleCloseStockInModal}>
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseStockInModal} disabled={savingAction === 'stockIn'}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-btn-submit sm-stock-in-submit">
-                  <Plus size={16} />
-                  Receive stock
+                <button type="submit" className="sa-btn-submit sm-stock-in-submit" disabled={savingAction === 'stockIn'} aria-busy={savingAction === 'stockIn'}>
+                  {savingAction === 'stockIn' ? <InlineLoader label="Recording stock…" /> : <><Plus size={16} /> Receive stock</>}
                 </button>
               </div>
             </form>
@@ -1464,7 +1530,7 @@ const StockManagement = ({ setHeaderActions }) => {
                   <p className="sa-modal-subtitle">Record stock released or sold</p>
                 </div>
               </div>
-              <button className="modal-close-btn5" onClick={handleCloseStockOutModal} title="Close">
+              <button className="modal-close-btn5" onClick={handleCloseStockOutModal} title="Close" disabled={savingAction === 'stockOut'}>
                 <X size={20} />
               </button>
             </div>
@@ -1499,7 +1565,7 @@ const StockManagement = ({ setHeaderActions }) => {
                             {stockOutForm.product === product._id && <span className="checkmark">✓</span>}
                             <span>{product.name}</span>
                           </button>
-                        )) : <p className="stock-product-empty">No products found</p>}
+                        )) : <InlineEmptyState icon={Package} title="No products match this search" />}
                       </div>
                     )}
                   </div>
@@ -1570,12 +1636,11 @@ const StockManagement = ({ setHeaderActions }) => {
                 </div>
               </div>
               <div className="sa-modal-footer">
-                <button type="button" className="sa-btn-cancel" onClick={handleCloseStockOutModal}>
+                <button type="button" className="sa-btn-cancel" onClick={handleCloseStockOutModal} disabled={savingAction === 'stockOut'}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-btn-submit sm-stock-out-submit">
-                  <Minus size={16} />
-                  Release stock
+                <button type="submit" className="sa-btn-submit sm-stock-out-submit" disabled={savingAction === 'stockOut'} aria-busy={savingAction === 'stockOut'}>
+                  {savingAction === 'stockOut' ? <InlineLoader label="Releasing stock…" /> : <><Minus size={16} /> Release stock</>}
                 </button>
               </div>
             </form>

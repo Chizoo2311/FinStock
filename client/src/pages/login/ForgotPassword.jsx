@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, KeyRound, Mail, ShieldCheck, Lock } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
+import { getErrorMessage } from '../../utils/errorMessages';
 import AuthShowcase from './AuthShowcase';
 import './ForgotPassword.css';
 
@@ -20,8 +21,17 @@ export default function ForgotPassword() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [pendingAction, setPendingAction] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const requestInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = window.setTimeout(() => setResendCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   const validatePassword = (pw = '') => {
     return {
@@ -35,6 +45,7 @@ export default function ForgotPassword() {
 
   const handleRequestOtp = async (e) => {
     e.preventDefault();
+    if (requestInFlightRef.current) return;
     setError('');
     setMessage('');
 
@@ -54,22 +65,29 @@ export default function ForgotPassword() {
       return;
     }
 
+    requestInFlightRef.current = true;
     setLoading(true);
+    setPendingAction('send');
     try {
       const response = await authAPI.forgotPassword(email.trim().toLowerCase());
       setMessage(response?.message || 'OTP sent to your email.');
       notify.success(response?.message || 'OTP sent to your email.');
       setStep(2);
+      setResendCooldown(30);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to send OTP. Try again.');
-      notify.error(err.response?.data?.message || 'Failed to send OTP. Try again.');
+      const failureMessage = getErrorMessage(err, 'The verification code could not be sent. Check the email and try again.');
+      setError(failureMessage);
+      notify.error(failureMessage);
     } finally {
+      requestInFlightRef.current = false;
       setLoading(false);
+      setPendingAction('');
     }
   };
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
+    if (requestInFlightRef.current) return;
     setError('');
     setMessage('');
 
@@ -107,7 +125,9 @@ export default function ForgotPassword() {
       notify.error(firstUnmet.msg);
       return;
     }
+    requestInFlightRef.current = true;
     setLoading(true);
+    setPendingAction('reset');
     try {
       const response = await authAPI.resetPassword({
         email: email.trim().toLowerCase(),
@@ -118,27 +138,36 @@ export default function ForgotPassword() {
       notify.success(response?.message || 'Password reset successful.');
       setTimeout(() => navigate('/login'), 1200);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to reset password.');
-      notify.error(err.response?.data?.message || 'Failed to reset password.');
+      const failureMessage = getErrorMessage(err, 'The password could not be reset. Check the code and try again.');
+      setError(failureMessage);
+      notify.error(failureMessage);
     } finally {
+      requestInFlightRef.current = false;
       setLoading(false);
+      setPendingAction('');
     }
   };
 
   const handleResend = async () => {
-    if (loading) return;
+    if (requestInFlightRef.current || resendCooldown > 0) return;
     setError('');
     setMessage('');
+    requestInFlightRef.current = true;
     setLoading(true);
+    setPendingAction('resend');
     try {
       const response = await authAPI.forgotPassword(email.trim().toLowerCase());
       setMessage(response?.message || 'OTP resent to your email.');
       notify.info(response?.message || 'OTP resent to your email.');
+      setResendCooldown(30);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to resend OTP.');
-      notify.error(err.response?.data?.message || 'Failed to resend OTP.');
+      const failureMessage = getErrorMessage(err, 'The verification code could not be resent. Try again in a moment.');
+      setError(failureMessage);
+      notify.error(failureMessage);
     } finally {
+      requestInFlightRef.current = false;
       setLoading(false);
+      setPendingAction('');
     }
   };
 
@@ -183,7 +212,7 @@ export default function ForgotPassword() {
                 />
               </div>
               <button className="forgot-primary" type="submit" disabled={loading}>
-                {loading ? 'Sending OTP...' : 'Send OTP'}
+                {pendingAction === 'send' ? 'Sending OTP...' : 'Send OTP'}
               </button>
             </form>
           ) : (
@@ -275,12 +304,12 @@ export default function ForgotPassword() {
                   type="button"
                   className="forgot-secondary"
                   onClick={handleResend}
-                  disabled={loading}
+                  disabled={loading || resendCooldown > 0}
                 >
-                  Resend OTP
+                  {pendingAction === 'resend' ? 'Resending...' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
                 </button>
                 <button className="forgot-primary" type="submit" disabled={loading}>
-                  {loading ? 'Resetting...' : 'Reset Password'}
+                  {pendingAction === 'reset' ? 'Resetting...' : 'Reset Password'}
                 </button>
               </div>
             </form>

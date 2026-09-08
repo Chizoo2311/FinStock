@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Eye, EyeOff, House, Mail, Lock, ShieldCheck, X } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
@@ -136,6 +136,7 @@ const policyContent = {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -153,6 +154,13 @@ export default function LoginPage() {
   const [verifyingMfa, setVerifyingMfa] = useState(false);
   const [activePolicy, setActivePolicy] = useState(null);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+
+  useEffect(() => {
+    const reason = new URLSearchParams(location.search).get('reason');
+    if (reason === 'session-expired') {
+      setError('Your session has expired. Log in again to continue. Your saved server records were not affected.');
+    }
+  }, [location.search]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -197,9 +205,11 @@ export default function LoginPage() {
       }
 
       localStorage.setItem('user', JSON.stringify(response.user));
-      notify.success('Login successful');
+      notify.success(`Welcome back${response.user.fullName ? `, ${response.user.fullName}` : ''}.`);
 
-      navigate(getDefaultOwnerRoute(response.user));
+      const returnTo = sessionStorage.getItem('finstock:return-to');
+      sessionStorage.removeItem('finstock:return-to');
+      navigate(returnTo?.startsWith('/owner/') ? returnTo : getDefaultOwnerRoute(response.user));
     } catch (err) {
       console.error('Login error:', err);
       const data = err.response?.data;

@@ -2,6 +2,12 @@ const mongoose = require('mongoose');
 
 const receivingSchema = new mongoose.Schema(
   {
+    clientRequestId: {
+      type: String,
+      trim: true,
+      maxlength: 128,
+      default: undefined
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       required: true,
@@ -61,5 +67,9 @@ const receivingSchema = new mongoose.Schema(
 
 receivingSchema.index({ userId: 1, receivedDate: -1 });
 receivingSchema.index({ userId: 1, purchaseOrderId: 1, receivedDate: -1 });
+receivingSchema.index(
+  { userId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('Receiving', receivingSchema);
