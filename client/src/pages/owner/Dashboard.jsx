@@ -3,7 +3,7 @@ import {
   Menu, X, Bell, TrendingUp, Package, Users, ShoppingCart, DollarSign, 
   AlertTriangle, Sparkles, ChevronDown, FileText, User,
   Grid, Settings, Tag, ClipboardList, Boxes, Truck, RotateCcw, 
-  CreditCard, BarChart, CheckCheck, SlidersHorizontal
+  CreditCard, BarChart, CheckCheck, SlidersHorizontal, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -23,6 +23,7 @@ import { confirmAction } from '../../services/notify';
 import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
+import { useSidebarCollapse } from '../../hooks/useSidebarCollapse';
 import './CSS/CSS.css';
 
 const WEEK_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -122,6 +123,7 @@ const InventoryHealthTooltip = ({ active, payload }) => {
 const Dashboard = () => {
   const companyLogo = useCompanyLogo();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { sidebarCollapsed, toggleSidebarCollapsed } = useSidebarCollapse();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
     sessionStorage.getItem('sidebar.inventoryOpen') !== 'false'
@@ -547,7 +549,7 @@ const Dashboard = () => {
   }, [computed.weeklyYAxisMax]);
 
   return (
-    <div className="dashboard-container">
+    <div className={`dashboard-container ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       {sidebarOpen && <div className="overlay" onClick={toggleSidebar} />}
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
@@ -643,6 +645,16 @@ const Dashboard = () => {
       <main className="main-content">
         <header className="header">
           <div className="header-left">
+            <button
+              type="button"
+              className="sidebar-collapse-toggle"
+              onClick={toggleSidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              title={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              aria-pressed={sidebarCollapsed}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={22} />}
+            </button>
             <button className="menu-toggle" onClick={toggleSidebar}>
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
             </button>

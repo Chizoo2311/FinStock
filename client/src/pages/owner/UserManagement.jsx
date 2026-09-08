@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   Menu,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
   Bell,
   Package,
   ShoppingCart,
@@ -38,6 +40,7 @@ import { notify, confirmAction } from '../../services/notify';
 import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
+import { useSidebarCollapse } from '../../hooks/useSidebarCollapse';
 import './CSS/CSS.css';
 import './CSS/UserManagement.css';
 import './CSS/ProductCatalog.css';
@@ -188,6 +191,7 @@ const UserManagement = () => {
   });
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { sidebarCollapsed, toggleSidebarCollapsed } = useSidebarCollapse();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(() => (
     sessionStorage.getItem('sidebar.inventoryOpen') !== 'false'
@@ -1040,7 +1044,7 @@ const UserManagement = () => {
   );
 
   return (
-    <div className="dashboard-container">
+    <div className={`dashboard-container ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       {sidebarOpen && <div className="overlay" onClick={toggleSidebar} />}
 
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
@@ -1140,6 +1144,16 @@ const UserManagement = () => {
       <main className="main-content">
         <header className="header">
           <div className="header-left">
+            <button
+              type="button"
+              className="sidebar-collapse-toggle"
+              onClick={toggleSidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              title={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              aria-pressed={sidebarCollapsed}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={22} />}
+            </button>
             <button className="menu-toggle" onClick={toggleSidebar}>
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
             </button>

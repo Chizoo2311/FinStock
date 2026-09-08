@@ -1,206 +1,226 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BarChart3, Boxes, CheckCircle2, ClipboardList, TrendingUp } from 'lucide-react';
+import {
+  ArrowRight,
+  BarChart3,
+  BellRing,
+  Boxes,
+  CheckCircle2,
+  CircleDollarSign,
+  ShoppingCart,
+  Truck,
+} from 'lucide-react';
 import './LandingPage.css';
-import logo from '../../assets/david.svg';
-import landingPagePic from '../../assets/landingpagepic.jpg';
+import logo from '../../assets/david-home-logo.png';
+import storefront from '../../assets/david-storefront.jpg';
+
+const operatingHighlights = [
+  {
+    label: 'Inventory status',
+    icon: Boxes,
+  },
+  {
+    label: 'Point-of-sale workflow',
+    icon: ShoppingCart,
+  },
+  {
+    label: 'Purchase order tracking',
+    icon: Truck,
+  },
+  {
+    label: 'Stock alerts',
+    icon: BellRing,
+  },
+  {
+    label: 'Sales & cash',
+    icon: CircleDollarSign,
+  },
+];
+
+const featureCards = [
+  {
+    title: 'Inventory Control',
+    description: 'Monitor product stock, reorder levels, and inventory movement in one view.',
+    icon: Boxes,
+  },
+  {
+    title: 'Sales & Payments',
+    description: 'Process sales, record payments, and review transaction details.',
+    icon: ShoppingCart,
+  },
+  {
+    title: 'Supply & Procurement',
+    description: 'Manage suppliers, purchase orders, and receiving progress.',
+    icon: Truck,
+  },
+  {
+    title: 'Reports & Audit History',
+    description: 'Review sales, inventory, and audit activity from organized reports.',
+    icon: BarChart3,
+  },
+];
+
+const systemCapabilities = [
+  'Product catalog and stock status',
+  'Point-of-sale and transaction records',
+  'Supplier and purchase order workflows',
+  'Payments and daily cash monitoring',
+  'Returns and item replacements',
+  'User permissions, alerts, and audit history',
+];
 
 export default function FinStockLanding() {
-  const [headerVisible, setHeaderVisible] = useState(true);
-  const [headerScrolled, setHeaderScrolled] = useState(false);
-  const [pageReady, setPageReady] = useState(false);
-  const lastScrollY = useRef(0);
-  const rootRef = useRef(null);
+  const landingRootRef = useRef(null);
 
   useEffect(() => {
-    const handleScroll = () => {
-      const currentScrollY = window.scrollY;
-      const isScrollingUp = currentScrollY < lastScrollY.current;
+    const revealItems = landingRootRef.current?.querySelectorAll('[data-reveal]') ?? [];
 
-      setHeaderScrolled(currentScrollY > 8);
-      setHeaderVisible(currentScrollY < 8 || isScrollingUp);
-      lastScrollY.current = currentScrollY;
-    };
+    if (!('IntersectionObserver' in window)) {
+      revealItems.forEach((item) => item.classList.add('is-visible'));
+      return undefined;
+    }
 
-    handleScroll();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setPageReady(true), 1200);
-
-    return () => window.clearTimeout(timeout);
-  }, []);
-
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-
-    const revealItems = root.querySelectorAll('.landing-reveal');
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            entry.target.classList.add('is-in-view');
-            observer.unobserve(entry.target);
+            entry.target.classList.add('is-visible');
+          } else {
+            entry.target.classList.remove('is-visible');
           }
         });
       },
-      { threshold: 0.16 }
+      { threshold: 0.18, rootMargin: '-6% 0px -8%' },
     );
 
     revealItems.forEach((item) => observer.observe(item));
-
     return () => observer.disconnect();
   }, []);
 
-  const benefits = [
-    'Live stock level updates',
-    'Admin & employee access roles',
-    'Product category organization',
-    'Low-stock alerts & notifications',
-    'Daily & monthly sales summaries',
-    'Secure & always accessible',
-  ];
-
-  const featureCards = [
-    {
-      title: 'Inventory at a Glance',
-      description: 'See real-time stock levels for tiles, marble, granite, and all finishing materials in one view.',
-      icon: Boxes,
-    },
-    {
-      title: 'Sales Reports',
-      description: 'Review daily, weekly, and monthly sales performance with detailed breakdowns by product.',
-      icon: BarChart3,
-    },
-    {
-      title: 'Business Insights',
-      description: 'Spot trends, best-sellers, and slow-moving items to make smarter restocking decisions.',
-      icon: TrendingUp,
-    },
-    {
-      title: 'Order Tracking',
-      description: 'Keep tabs on every customer order from receipt to delivery so nothing falls through.',
-      icon: ClipboardList,
-    },
-  ];
-
   return (
-    <div ref={rootRef} className={`landing-root${pageReady ? ' is-ready' : ' is-loading'}`}>
-      <div className="landing-loader" aria-hidden={pageReady}>
-        <div className="landing-loader-mark">
-          <img src={logo} alt="" />
-        </div>
-        <div className="landing-loader-bar" />
-      </div>
-
-      <header className={`landing-header${headerVisible ? ' is-visible' : ' is-hidden'}${headerScrolled ? ' is-scrolled' : ''}`}>
+    <div className="landing-root" ref={landingRootRef}>
+      <header className="landing-header">
         <div className="landing-shell landing-header-inner">
-          <div className="landing-brand">
-            <div className="landing-brand-logo-wrap">
-              <img src={logo} alt="David Home Finishing Center" className="landing-brand-logo" />
-            </div>
-            <div>
-              <h1 className="landing-brand-title">David Home Finishing Center</h1>
-              <p className="landing-brand-subtitle">Inventory &amp; Sales Management System</p>
-            </div>
-          </div>
-          <Link to="/login" className="landing-login-btn">Log In</Link>
+          <Link className="landing-brand" to="/" aria-label="David Home Finishing Center home">
+            <span className="landing-brand-logo-wrap">
+              <img src={logo} alt="" className="landing-brand-logo" />
+            </span>
+            <span className="landing-brand-copy">
+              <strong>David Home Finishing Center</strong>
+              <span>Inventory and Sales Management System</span>
+            </span>
+          </Link>
+
+          <Link to="/login" className="landing-login-btn">
+            Log In <ArrowRight size={18} />
+          </Link>
         </div>
       </header>
 
       <main>
-        <section className="landing-hero landing-reveal">
-          <div className="landing-shell landing-hero-grid">
-            <div className="landing-hero-copy">
-              <p className="landing-pill">
-                <span className="landing-pill-dot" />
-                David Home Finishing Center
-              </p>
-              <h2 className="landing-hero-title">
-                Your <span>Inventory</span> &amp;
-                <br />
-                <strong>Sales</strong> Dashboard
-              </h2>
+        <section className="landing-hero" aria-labelledby="landing-hero-heading">
+          <div className="landing-hero-photo" aria-hidden="true">
+            <img src={storefront} alt="" />
+          </div>
+          <div className="landing-hero-corner landing-hero-corner-blue" aria-hidden="true" />
+          <div className="landing-hero-corner landing-hero-corner-gold" aria-hidden="true" />
+
+          <div className="landing-shell landing-hero-inner">
+            <div className="landing-hero-copy landing-reveal" data-reveal>
+              <span className="landing-heading-rule" aria-hidden="true" />
+              <p className="landing-eyebrow">FINSTOCK</p>
+              <h1 id="landing-hero-heading" className="landing-hero-title">
+                Your <span className="landing-title-blue">Inventory</span> &amp;
+                <span className="landing-hero-title-line"><strong>Sales</strong> Dashboard</span>
+              </h1>
               <p className="landing-hero-text">
-                Welcome to your smart management system. Monitor stock, track sales,
-                and keep your business running smoothly from anywhere.
+                A centralized system for managing products, monitoring stock, processing sales,
+                tracking purchases, and reviewing daily operations in one place.
               </p>
-              {/* CTA removed per request */}
-            </div>
 
-            <div className="landing-hero-media">
-              <div className="landing-hero-visual">
-                <img
-                  src={landingPagePic}
-                  alt="FinStock dashboard preview"
-                  className="landing-hero-image"
-                  onLoad={() => setPageReady(true)}
-                />
-              </div>
-              <div className="landing-float-card top">
-                <h3>98%</h3>
-                <p>Accuracy Rate</p>
-              </div>
-              <div className="landing-float-card bottom">
-                <h3>500+</h3>
-                <p>Products Tracked</p>
+              <div className="landing-highlight-list" aria-label="Core system workflows">
+                {operatingHighlights.map(({ label, icon }, index) => (
+                  <div
+                    className="landing-highlight"
+                    key={label}
+                    role="img"
+                    aria-label={label}
+                    title={label}
+                    style={{ '--highlight-delay': `${0.68 + index * 0.08}s` }}
+                  >
+                    <span className="landing-highlight-icon">{createElement(icon, { size: 21 })}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
+
         </section>
 
-        <section className="landing-features landing-reveal">
+        <section className="landing-features" aria-labelledby="landing-features-heading">
+          <span className="landing-feature-dots landing-feature-dots-left" aria-hidden="true" />
+          <span className="landing-feature-dots landing-feature-dots-right" aria-hidden="true" />
+
           <div className="landing-shell">
-            <div className="landing-features-head">
+            <div className="landing-section-heading landing-reveal" data-reveal>
               <p className="landing-eyebrow">SYSTEM FEATURES</p>
-              <h3>Tools Built for Your Daily Operations</h3>
-              <p>Everything you need to manage inventory, process sales, and keep your team aligned in one system.</p>
+              <span className="landing-section-rule" aria-hidden="true" />
+              <h2 id="landing-features-heading">
+                Tools Built for <span>Daily Operations</span>
+              </h2>
+              <p>Connected workflows for inventory, sales, procurement, reporting, and administration.</p>
             </div>
+
             <div className="landing-feature-grid">
-              {featureCards.map((card) => {
-                const Icon = card.icon;
-                return (
-                  <article key={card.title} className="landing-feature-card landing-reveal">
-                    <div className="landing-feature-icon">
-                      <Icon size={24} />
-                    </div>
-                    <h4>{card.title}</h4>
-                    <p>{card.description}</p>
-                  </article>
-                );
-              })}
+              {featureCards.map(({ title, description, icon }, index) => (
+                <article
+                  className={`landing-feature-card landing-feature-card-${index % 2 === 0 ? 'blue' : 'gold'} landing-reveal`}
+                  data-reveal
+                  key={title}
+                  style={{ '--reveal-delay': `${index * 95}ms` }}
+                >
+                  <span className="landing-feature-card-accent" aria-hidden="true">
+                    {createElement(icon, { size: 84 })}
+                  </span>
+                  <span className="landing-feature-icon">{createElement(icon, { size: 28 })}</span>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                  <span className="landing-feature-card-footer" aria-hidden="true">
+                    <span className="landing-feature-card-rule" />
+                    <span className="landing-feature-card-arrow"><ArrowRight size={19} /></span>
+                  </span>
+                </article>
+              ))}
             </div>
           </div>
         </section>
 
-        <section className="landing-team landing-reveal">
-          <div className="landing-shell landing-team-grid">
-            <div>
+        <section className="landing-operations" aria-labelledby="landing-operations-heading">
+          <div className="landing-shell landing-operations-panel">
+            <div className="landing-operations-copy landing-reveal" data-reveal>
               <p className="landing-eyebrow">YOUR SYSTEM</p>
-              <h3>Designed for Your Team</h3>
-              <p className="landing-team-text">
-                This system is purpose-built for David Home Finishing Center to manage your full
-                product catalog of tiles, marble, granite, and finishing materials with ease.
+              <h2 id="landing-operations-heading">Built Around Your Workflow</h2>
+              <p className="landing-operations-text">
+                FinStock brings David Home Finishing Center’s core inventory, sales, purchasing,
+                and administrative work into one secure management system.
               </p>
-              <div className="landing-benefits">
-                {benefits.map((item) => (
-                  <p key={item} className="landing-benefit-item landing-reveal">
+
+              <div className="landing-capabilities">
+                {systemCapabilities.map((capability) => (
+                  <div className="landing-capability" key={capability}>
                     <CheckCircle2 size={20} />
-                    {item}
-                  </p>
+                    <span>{capability}</span>
+                  </div>
                 ))}
               </div>
             </div>
 
-            <aside className="landing-signin-card landing-reveal">
-              <h4>Ready to work?</h4>
-              <p>Sign in to access your inventory dashboard, review sales, and manage your operations.</p>
-              <Link to="/login" className="landing-signin-btn">
-                Sign In <ArrowRight size={22} />
+            <aside className="landing-cta-card landing-reveal" data-reveal style={{ '--reveal-delay': '110ms' }}>
+              <span className="landing-heading-rule" aria-hidden="true" />
+              <h2>Ready to work?</h2>
+              <p>Log in to manage inventory, process sales, review reports, and monitor your operations.</p>
+              <Link to="/login" className="landing-cta-btn">
+                Log In <ArrowRight size={23} />
               </Link>
             </aside>
           </div>
@@ -208,12 +228,15 @@ export default function FinStockLanding() {
       </main>
 
       <footer className="landing-footer">
-        <div className="landing-shell landing-footer-inner">
+        <div className="landing-shell landing-footer-inner landing-reveal" data-reveal>
           <div className="landing-footer-brand">
-            <img src={logo} alt="David Home Finishing Center" />
-            <p>David Home Finishing Center</p>
+            <img src={logo} alt="" />
+            <span>
+              <strong>David Home Finishing Center</strong>
+              <small>Inventory and Sales Management System</small>
+            </span>
           </div>
-          <p className="landing-footer-copy">© 2026 David Home Finishing Center. All rights reserved.</p>
+          <p>© 2026 David Home Finishing Center. All rights reserved.</p>
         </div>
       </footer>
     </div>

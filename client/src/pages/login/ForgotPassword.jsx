@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BarChart3, Box, CheckCircle2, Eye, EyeOff, Mail, ShieldCheck, Lock } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Mail, ShieldCheck, Lock } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
+import AuthShowcase from './AuthShowcase';
 import './ForgotPassword.css';
-import logo from '../../assets/david.svg';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_MAX_LENGTH = 64;
@@ -143,76 +143,22 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="forgot-page">
-      <div className="forgot-left-panel">
-        <div className="forgot-left-shell">
-          <div className="forgot-left-content">
-            <div className="forgot-brand-row">
-              <div className="forgot-logo-wrap">
-                <img src={logo} alt="David Home Finishing Center logo" className="forgot-logo" />
-              </div>
-              <div>
-                <p className="forgot-brand-name">David Home Finishing Center</p>
-                <p className="forgot-brand-system">Inventory &amp; Sales System</p>
-              </div>
+    <div className="auth-page forgot-page">
+      <AuthShowcase />
+
+      <main className="auth-form-panel forgot-right-panel">
+        <section className="auth-card forgot-card" aria-labelledby="forgot-heading">
+          <div className="auth-card-heading forgot-header">
+            <span className="auth-heading-rule" aria-hidden="true" />
+            <div className="auth-card-mark" aria-hidden="true">
+              <KeyRound />
+              <span className="auth-card-mark-gold" />
             </div>
-
-            <div className="forgot-system-pill">
-              <span className="forgot-pill-dot" />
-              <span>Inventory &amp; Sales System</span>
-            </div>
-
-            <h1 className="forgot-left-title">
-              <span>Your </span>
-              <span className="forgot-title-blue">Inventory</span>
-              <span> &amp; </span>
-              <span className="forgot-title-gold">Sales</span>
-              <span className="forgot-title-line">Dashboard</span>
-            </h1>
-
-            <p className="forgot-left-subtitle">
-              Reset your password and get back to monitoring stock, tracking sales,
-              and keeping David Home Finishing Center running smoothly.
-            </p>
-
-            <div className="forgot-feature-list">
-              <div className="forgot-feature-item">
-                <span className="forgot-feature-icon"><Box size={19} /></span>
-                <span>Live inventory tracking</span>
-              </div>
-              <div className="forgot-feature-item">
-                <span className="forgot-feature-icon"><BarChart3 size={19} /></span>
-                <span>Real-time sales reports</span>
-              </div>
-              <div className="forgot-feature-item">
-                <span className="forgot-feature-icon"><CheckCircle2 size={19} /></span>
-                <span>Admin &amp; employee access</span>
-              </div>
-            </div>
-
-            <p className="forgot-left-copy">© 2026 David Home Finishing Center. All rights reserved.</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="forgot-right-panel">
-        <div className="forgot-topbar">
-          <button className="forgot-back" onClick={() => navigate('/login')}>
-            <ArrowLeft size={18} />
-            Back to Login
-          </button>
-        </div>
-
-        <div className="forgot-card">
-          <div className="forgot-header">
-            <div className="forgot-icon">
-              {step === 1 ? <Mail size={20} /> : <ShieldCheck size={20} />}
-            </div>
-            <h1>{step === 1 ? 'Forgot Password' : 'Verify OTP'}</h1>
+            <h1 id="forgot-heading">{step === 1 ? 'Forgot Password?' : 'Create a new password'}</h1>
             <p>
               {step === 1
-                ? 'Enter your email to receive a one-time code.'
-                : 'Enter the OTP sent to your email and set a new password.'}
+                ? 'Enter your email address and we will send you a one-time verification code.'
+                : 'Enter the code from your email, then choose a secure new password.'}
             </p>
           </div>
 
@@ -221,16 +167,18 @@ export default function ForgotPassword() {
 
           {step === 1 ? (
             <form className="forgot-form" onSubmit={handleRequestOtp}>
-              <label className="forgot-label">Email Address</label>
+              <label className="forgot-label" htmlFor="forgot-email">Email Address</label>
               <div className="forgot-input-shell">
                 <Mail size={18} />
                 <input
+                  id="forgot-email"
                   type="email"
                   className="forgot-input-field"
                   placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value.replace(/\s+/g, ''))}
                   maxLength={EMAIL_MAX_LENGTH}
+                  autoComplete="email"
                   required
                 />
               </div>
@@ -240,50 +188,57 @@ export default function ForgotPassword() {
             </form>
           ) : (
             <form className="forgot-form" onSubmit={handleResetPassword}>
-              <label className="forgot-label">Email Address</label>
+              <label className="forgot-label" htmlFor="forgot-email">Email Address</label>
               <div className="forgot-input-shell">
                 <Mail size={18} />
                 <input
+                  id="forgot-email"
                   type="email"
                   className="forgot-input-field"
                   value={email}
                   onChange={(e) => setEmail(e.target.value.replace(/\s+/g, ''))}
                   maxLength={EMAIL_MAX_LENGTH}
+                  autoComplete="email"
                   required
                 />
               </div>
 
-              <label className="forgot-label">OTP Code</label>
+              <label className="forgot-label" htmlFor="forgot-otp">OTP Code</label>
               <div className="forgot-input-shell">
                 <ShieldCheck size={18} />
                 <input
+                  id="forgot-otp"
                   type="text"
                   className="forgot-input-field"
                   placeholder="6-digit code"
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\D+/g, '').slice(0, 6))}
                   inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   required
                 />
               </div>
 
-              <label className="forgot-label">New Password</label>
+              <label className="forgot-label" htmlFor="forgot-new-password">New Password</label>
               <div className="forgot-password-row">
                 <Lock size={18} className="forgot-lock-icon" />
                 <input
+                  id="forgot-new-password"
                   type={showPassword ? 'text' : 'password'}
                   className="forgot-input-field"
                   placeholder="Min 8 chars with upper, lower, number, and symbol"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value.replace(/\s+/g, '').slice(0, PASSWORD_MAX_LENGTH))}
                   maxLength={PASSWORD_MAX_LENGTH}
+                  autoComplete="new-password"
                   required
                 />
                 <button
                   type="button"
                   className="forgot-eye"
                   onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide new password' : 'Show new password'}
                 >
                   {showPassword ? <EyeOff size={20} color="#6b7280" /> : <Eye size={20} color="#6b7280" />}
                 </button>
@@ -291,22 +246,25 @@ export default function ForgotPassword() {
 
               {/* Password requirements checklist removed (show errors only on submit) */}
 
-              <label className="forgot-label">Confirm Password</label>
+              <label className="forgot-label" htmlFor="forgot-confirm-password">Confirm Password</label>
               <div className="forgot-password-row">
                 <Lock size={18} className="forgot-lock-icon" />
                 <input
+                  id="forgot-confirm-password"
                   type={showConfirm ? 'text' : 'password'}
                   className="forgot-input-field"
                   placeholder="Re-enter your new password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value.replace(/\s+/g, '').slice(0, PASSWORD_MAX_LENGTH))}
                   maxLength={PASSWORD_MAX_LENGTH}
+                  autoComplete="new-password"
                   required
                 />
                 <button
                   type="button"
                   className="forgot-eye"
                   onClick={() => setShowConfirm((prev) => !prev)}
+                  aria-label={showConfirm ? 'Hide confirmed password' : 'Show confirmed password'}
                 >
                   {showConfirm ? <EyeOff size={20} color="#6b7280" /> : <Eye size={20} color="#6b7280" />}
                 </button>
@@ -331,8 +289,8 @@ export default function ForgotPassword() {
           <div className="forgot-footer">
             Remembered your password? <Link to="/login">Back to login</Link>
           </div>
-        </div>
-      </div>
+        </section>
+      </main>
     </div>
   );
 }

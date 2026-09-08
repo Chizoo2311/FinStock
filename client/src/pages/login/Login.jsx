@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, Mail, Lock, ShieldCheck, X } from 'lucide-react';
+import { Eye, EyeOff, House, Mail, Lock, ShieldCheck, X } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
+import AuthShowcase from './AuthShowcase';
 import './Login.css';
-import logo from "../../assets/david.svg";
 
 const getDefaultOwnerRoute = (user) => {
   const normalizedRole = String(user?.role || '').toLowerCase();
@@ -264,10 +264,6 @@ export default function LoginPage() {
     }
   };
 
-  const handleBack = () => {
-    navigate('/');
-  };
-
   const handleVerifyLoginOtp = async () => {
     setMfaMessage('');
     if (!loginOtpCode || loginOtpCode.length !== 6) {
@@ -338,98 +334,57 @@ export default function LoginPage() {
   }, [activePolicy]);
 
   return (
-    <div className="login-page-wrapper">
-      <div className="login-welcome-section">
-        <div className="login-welcome-shell">
-          <div className="login-welcome-content">
-            <div className="login-brand-row">
-              <div className="login-logo-section">
-                <img src={logo} alt="David Home Finishing Center logo" className="login-main-logo" />
-              </div>
-              <div>
-                <p className="login-brand-name">David Home Finishing Center</p>
-                <p className="login-brand-system">Inventory and Sales Management System</p>
-              </div>
+    <div className="auth-page login-page-wrapper">
+      <AuthShowcase />
+
+      <main className="auth-form-panel login-form-section">
+        <section className="auth-card login-form-card" aria-labelledby="login-heading">
+          <div className="auth-card-heading login-form-header">
+            <span className="auth-heading-rule" aria-hidden="true" />
+            <h1 id="login-heading" className="login-form-title">Welcome!</h1>
+            <div className="auth-card-mark" aria-hidden="true">
+              <House />
+              <span className="auth-card-mark-gold" />
             </div>
-
-            <div className="login-system-pill">
-              <span className="login-pill-dot" />
-              <span>Inventory and Sales Management System</span>
-            </div>
-
-            <h1 className="login-welcome-title">
-              <span>Your </span>
-              <span className="login-title-blue">Inventory</span>
-              <span> &amp; </span>
-              <span className="login-title-gold">Sales</span>
-              <span className="login-title-line">Dashboard</span>
-            </h1>
-
-            <p className="login-welcome-subtitle">
-              Sign in to monitor stock, track sales, and keep David
-              Home Finishing Center running smoothly.
-            </p>
-
-            <div className="login-brand-graphic" aria-hidden="true">
-              <span className="login-brand-flow" />
-              <span className="login-brand-box login-brand-box-one" />
-              <span className="login-brand-box login-brand-box-two" />
-              <span className="login-brand-box login-brand-box-three" />
-              <span className="login-brand-chart"><i /><i /><i /><b /></span>
-              <span className="login-brand-dial"><i /></span>
-            </div>
-
-            <p className="login-welcome-copy">© 2026 David Home Finishing Center. All rights reserved.</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="login-form-section">
-        <div className="login-form-topbar">
-          <button className="login-back-button" onClick={handleBack}>
-            <ArrowLeft size={18} />
-            <span>Back to Home</span>
-          </button>
-        </div>
-
-        <div className="login-form-card">
-          <div className="login-form-header">
-            <h2 className="login-form-title">Log in to David Home Finishing Center</h2>
-            <p className="login-form-subtitle">Enter your credentials to continue</p>
           </div>
 
           <form className="login-form-container" onSubmit={handleSubmit}>
             <div className="login-form-group">
-              <label className="login-label">Email Address</label>
+              <label className="login-label" htmlFor="login-email">Email Address</label>
               <div className="login-input-shell">
                 <Mail size={20} />
                 <input
+                  id="login-email"
                   type="email"
-                  placeholder="your@example.com"
+                  placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="login-input"
+                  autoComplete="email"
                   required
                 />
               </div>
             </div>
 
             <div className="login-form-group">
-              <label className="login-label">Password</label>
+              <label className="login-label" htmlFor="login-password">Password</label>
               <div className="login-password-wrapper">
                 <Lock size={20} className="login-lock-icon" />
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="login-input"
+                  autoComplete="current-password"
                   required
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="login-eye-button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff size={20} color="#6b7280" /> : <Eye size={20} color="#6b7280" />}
                 </button>
@@ -512,7 +467,7 @@ export default function LoginPage() {
             <button 
               type="submit" 
               className="login-button"
-              disabled={loading || !acceptedPolicies}
+              disabled={loading}
             >
               {loading ? 'Logging in...' : 'Log In'}
             </button>
@@ -544,8 +499,8 @@ export default function LoginPage() {
               </span>
             </label>
           </form>
-        </div>
-      </div>
+        </section>
+      </main>
 
       {currentPolicy && (
         <div

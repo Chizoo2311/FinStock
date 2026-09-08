@@ -6,9 +6,10 @@
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 :root {
-  --primary-blue: #16233b;
-  --primary-blue-dark: #101a2d;
-  --primary-blue-light: #22314d;
+  --primary-blue: #122e8f;
+  --primary-blue-dark: #01216a;
+  --primary-blue-light: #122e8f;
+  --navigation-blue: #071c42;
   --secondary-yellow: #facc15;
   --secondary-yellow-dark: #e5b800;
   --secondary-yellow-light: #fde68a;
@@ -35,14 +36,14 @@
 /* ========== SIDEBAR ========== */
 .sidebar {
   width: 260px;
-  background: var(--primary-blue);
+  background: var(--navigation-blue);
   position: fixed;
   height: 100vh;
   left: -260px;
   top: 0;
   display: flex;
   flex-direction: column;
-  transition: transform 0.3s ease;
+  transition: transform 0.3s ease, visibility 0s linear 0s;
   z-index: 1000;
   overflow: hidden;
   overscroll-behavior: contain;
@@ -272,10 +273,23 @@
   flex-direction: column;
   overflow: visible;
   min-width: 0;
+  transition: margin-left 0.3s ease, width 0.3s ease;
 }
 @media (min-width: 768px) {
   .main-content {
     margin-left: 260px;
+  }
+
+  .dashboard-container.sidebar-collapsed .sidebar {
+    transform: translateX(-100%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.3s ease, visibility 0s linear 0.3s;
+  }
+
+  .dashboard-container.sidebar-collapsed .main-content {
+    width: 100%;
+    margin-left: 0;
   }
 }
 /* ========== HEADER ========== */
@@ -302,6 +316,40 @@
   align-items: center;
   justify-content: center;
   padding: 8px;
+}
+
+.sidebar-collapse-toggle {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  display: none;
+  place-items: center;
+  flex: 0 0 42px;
+  border: 1px solid #122e8f;
+  border-radius: 50% !important;
+  background: #122e8f;
+  color: #ffffff;
+  box-shadow: 0 10px 20px -14px rgba(18, 46, 143, 0.82);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.sidebar-collapse-toggle:hover {
+  border-color: #01216a;
+  background: #01216a;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.sidebar-collapse-toggle:focus,
+.sidebar-collapse-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(18, 46, 143, 0.16);
+}
+
+@media (min-width: 768px) {
+  .sidebar-collapse-toggle {
+    display: grid;
+  }
 }
 @media (min-width: 768px) {
   .menu-toggle {
@@ -2298,9 +2346,25 @@
     transform: translateX(260px);
   }
 
+  .dashboard-container.sidebar-collapsed .sidebar {
+    left: -260px;
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+    transition: transform 0.3s ease;
+  }
+
+  .dashboard-container.sidebar-collapsed .sidebar.open {
+    transform: translateX(260px);
+  }
+
   .sidebar-close,
   .menu-toggle {
     display: flex;
+  }
+
+  .sidebar-collapse-toggle {
+    display: none;
   }
 
   .main-content {
@@ -2468,6 +2532,7 @@
   .sidebar,
   .header-right,
   .menu-toggle,
+  .sidebar-collapse-toggle,
   .action-buttons {
     display: none;
   }
@@ -2957,12 +3022,12 @@
   --owner-control-bg-soft: #f7fafd;
   --owner-control-text: #16324f;
   --owner-control-text-muted: #5f738c;
-  --owner-control-focus: rgba(41, 97, 154, 0.14);
+  --owner-control-focus: rgba(18, 46, 143, 0.16);
   --owner-primary-bg: var(--primary-blue);
   --owner-primary-bg-hover: var(--primary-blue-dark);
   --owner-primary-border: var(--primary-blue);
   --owner-primary-text: #ffffff;
-  --owner-primary-shadow: 0 12px 24px -18px rgba(22, 35, 59, 0.65);
+  --owner-primary-shadow: 0 12px 24px -18px rgba(18, 46, 143, 0.65);
   --owner-secondary-bg: #ffffff;
   --owner-secondary-bg-hover: #f7fafd;
   --owner-secondary-border: #d6e1ee;
