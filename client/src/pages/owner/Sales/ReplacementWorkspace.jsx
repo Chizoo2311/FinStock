@@ -11,6 +11,7 @@ import {
   CircleDollarSign,
   ClipboardCheck,
   FileCheck2,
+  FileSearch,
   Info,
   Minus,
   Package,
@@ -57,7 +58,6 @@ const RETURN_HANDLING = [
   'For Supplier Return',
   'Other'
 ];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const QUICK_FILTERS = [
   ['', 'All dates'],
   ['today', 'Today'],
@@ -108,6 +108,13 @@ const dateTimeLabel = (value) => {
     ? date.toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
     : 'Not recorded';
 };
+const transactionDateTimeLabel = (value) => {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return 'Not recorded';
+  const datePart = date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  const timePart = date.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
+  return `${datePart} • ${timePart}`;
+};
 const fileSizeLabel = (bytes = 0) => bytes >= 1024 * 1024
   ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -155,6 +162,26 @@ const FinancialSummary = ({ items = [], difference = 0, compact = false, title =
 const SelectedTransaction = ({ sale, items, onChange, selectedLines, difference, step = 1 }) => {
   if (!sale) return <aside className="ir-side-panel ir-empty-side"><ShoppingBag size={28} /><strong>No transaction selected</strong><p>Select an eligible transaction to review its details here.</p></aside>;
   const lines = items || sale.items || [];
+  if (step === 1) return <aside className="ir-side-panel ir-transaction-details">
+    <div className="ir-transaction-details-heading"><span><FileSearch size={21} /></span><h3>Transaction Details</h3></div>
+    <div className="ir-transaction-details-code"><div><strong>{sale.transactionNumber}</strong><span>{transactionDateTimeLabel(sale.createdAt)}</span></div><StatusBadge status={sale.status || 'Completed'} /></div>
+    <dl className="ir-summary-list">
+      <div><dt>Customer</dt><dd>{sale.customerLabel || sale.customerName || 'Walk-in Customer'}</dd></div>
+      <div><dt>Total Amount</dt><dd>{currency(sale.total)}</dd></div>
+      <div><dt>Items</dt><dd>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</dd></div>
+      <div><dt>Payment Method</dt><dd>{sale.paymentMethod || 'Cash'}</dd></div>
+      <div><dt>Cashier</dt><dd>{sale.processedBy || 'Not recorded'}</dd></div>
+    </dl>
+    <div className="ir-side-divider" />
+    <div className="ir-purchased-heading"><strong>Items Purchased</strong><span>{lines.length} item{lines.length === 1 ? '' : 's'}</span></div>
+    <div className="ir-purchased-items">
+      {lines.map((item, index) => <div className="ir-purchased-item" key={`${item.originalLineIndex ?? index}-${item.sku}`}>
+        <ProductThumb item={item} />
+        <div><strong>{productName(item)}</strong><span>{item.sku || '—'}</span></div>
+        <div><span>Qty {item.quantity || item.quantityPurchased || 1}</span><strong>{currency(item.price)}</strong></div>
+      </div>)}
+    </div>
+  </aside>;
   return <aside className="ir-side-panel">
     <div className="ir-side-heading"><h3>Selected Transaction</h3>{onChange && <button type="button" onClick={onChange}>Change</button>}</div>
     <div className="ir-transaction-code-row"><strong>{sale.transactionNumber}</strong><StatusBadge status={isEligible(sale) ? 'Eligible' : 'Outside Period'} /></div>
@@ -239,12 +266,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
     try {
       setLoadingTransactions(true);
       const query = { ...next };
-      if (query.quick) {
-        delete query.startDate;
-        delete query.endDate;
-        delete query.month;
-        delete query.year;
-      }
       const params = Object.fromEntries(Object.entries({ ...query, reportedDate: issueReportedDate, limit: 5 }).filter(([, value]) => value !== '' && value != null));
       const response = await replacementAPI.findTransactions(params);
       const rows = response.sales || [];
@@ -259,6 +280,21 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
   };
 
   useEffect(() => { searchTransactions(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (step !== 1 || !selectedSale?._id) return undefined;
+    let active = true;
+    const selectedId = String(selectedSale._id);
+    replacementAPI.transactionItems(selectedId).then((response) => {
+      if (!active) return;
+      setSaleItems(response.items || []);
+      setSelectedSale((current) => String(current?._id || '') === selectedId
+        ? { ...response.sale, policy: current.policy }
+        : current);
+    }).catch(() => {
+      // The transaction summary remains usable if its product thumbnails cannot be loaded.
+    });
+    return () => { active = false; };
+  }, [selectedSale?._id, step]);
   useEffect(() => () => {
     if (proofAttachment?.previewUrl) URL.revokeObjectURL(proofAttachment.previewUrl);
   }, [proofAttachment]);
@@ -281,7 +317,12 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
   }, [catalogSearch, step]);
 
   const updateFilters = (updates) => setFilters((current) => ({ ...current, ...updates }));
-  const chooseQuick = (quick) => updateFilters({ quick, ...quickFilterFields(quick), page: 1 });
+  const applyFilters = (updates) => {
+    const next = { ...filters, ...updates, page: 1 };
+    setFilters(next);
+    searchTransactions(next);
+  };
+  const chooseQuick = (quick) => applyFilters({ quick, ...quickFilterFields(quick) });
   const clearFilters = () => {
     const next = { search: '', startDate: '', endDate: '', month: '', year: '', quick: '', sort: 'newest', page: 1 };
     setFilters(next);
@@ -450,26 +491,24 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
         <main className="ir-work-area">
           {step === 1 && <>
             <section className="ir-work-card">
-              <SectionHeading icon={Search} title="1. Find Original Transaction" subtitle={<>Search for the transaction where the item(s) were purchased.<br />Only transactions within 7 days are eligible.</>} trailing={<div className="ir-policy-chip"><Info size={17} /><div><span>Replacement period: 7 calendar days</span><u>Learn more</u></div></div>} />
+              <SectionHeading icon={Search} title="Find Original Transaction" subtitle={<>Search for the transaction where the item(s) were purchased.<br />Only transactions within 7 days are eligible.</>} trailing={<div className="ir-policy-chip"><Info size={17} /><div><span>Replacement period: 7 calendar days</span><u>Learn more</u></div></div>} />
               <form className="ir-transaction-filters" onSubmit={(event) => { event.preventDefault(); const next = { ...filters, page: 1 }; setFilters(next); searchTransactions(next); }}>
                 <label className="ir-field wide"><span>Search</span><div className="ir-input-icon"><Search size={17} /><input value={filters.search} onChange={(event) => updateFilters({ search: event.target.value })} placeholder="Transaction ID or customer name..." /></div></label>
-                <label className="ir-field"><span>Date From</span><input type="date" value={filters.startDate} onChange={(event) => updateFilters({ startDate: event.target.value, quick: '', month: '', year: '', page: 1 })} /></label>
-                <label className="ir-field"><span>Date To</span><input type="date" min={filters.startDate || undefined} value={filters.endDate} onChange={(event) => updateFilters({ endDate: event.target.value, quick: '', month: '', year: '', page: 1 })} /></label>
-                <label className="ir-field"><span>Quick Filters</span><select value={filters.quick} onChange={(event) => chooseQuick(event.target.value)}>{QUICK_FILTERS.map(([value, label]) => <option value={value} key={label}>{label}</option>)}</select></label>
-                <label className="ir-field ir-filter-month"><span>Month</span><select value={filters.month} onChange={(event) => updateFilters({ month: event.target.value, quick: '', startDate: '', endDate: '', page: 1 })}><option value="">All months</option>{MONTHS.map((month, index) => <option value={String(index + 1).padStart(2, '0')} key={month}>{month}</option>)}</select></label>
-                <label className="ir-field ir-filter-year"><span>Year</span><select value={filters.year} onChange={(event) => updateFilters({ year: event.target.value, quick: '', startDate: '', endDate: '', page: 1 })}><option value="">All years</option>{Array.from({ length: 8 }, (_, index) => new Date().getFullYear() - index).map((year) => <option value={String(year)} key={year}>{year}</option>)}</select></label>
-                <div className="ir-filter-actions"><button type="button" className="ir-secondary-button" onClick={clearFilters}>Clear Filters</button><button className="ir-primary-button" type="submit"><Search size={17} />Search</button></div>
+                <label className="ir-field"><span>Date From</span><div className="ir-input-icon ir-date-input"><CalendarDays size={17} /><input type="date" value={filters.startDate} onChange={(event) => applyFilters({ startDate: event.target.value, quick: '', month: '', year: '' })} /></div></label>
+                <label className="ir-field"><span>Date To</span><div className="ir-input-icon ir-date-input"><CalendarDays size={17} /><input type="date" min={filters.startDate || undefined} value={filters.endDate} onChange={(event) => applyFilters({ endDate: event.target.value, quick: '', month: '', year: '' })} /></div></label>
+                <label className="ir-field"><span>Quick Filter</span><select value={filters.quick} onChange={(event) => chooseQuick(event.target.value)}>{QUICK_FILTERS.map(([value, label]) => <option value={value} key={label}>{label}</option>)}</select></label>
+                <div className="ir-filter-actions"><button type="button" className="ir-clear-filters" onClick={clearFilters}>Clear Filters</button></div>
               </form>
             </section>
             <section className="ir-work-card ir-results-card">
               <div className="ir-card-title"><div><h3>Select a Transaction</h3><p>{filters.startDate || filters.endDate ? <>Showing transactions from {dateLabel(`${filters.startDate || filters.endDate}T00:00:00`)} to {dateLabel(`${filters.endDate || filters.startDate}T00:00:00`)} ({filters.quick === 'last-7' ? '7-day period' : 'selected period'})</> : 'Showing all completed transactions.'}</p></div></div>
-              <div className="ir-table-scroll"><table className="ir-data-table"><thead><tr><th aria-label="Select" /><th>Date</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Delivery Date</th><th>Status</th></tr></thead><tbody>
-                {loadingTransactions ? <tr><td colSpan="8" className="ir-table-empty">Loading transactions...</td></tr> : transactions.length ? transactions.map((sale) => <tr key={sale._id} className={`${selectedSale?._id === sale._id ? 'selected' : ''} ${!isEligible(sale) ? 'disabled' : ''}`} onClick={() => selectTransaction(sale)}>
-                  <td><input type="radio" checked={selectedSale?._id === sale._id} disabled={!isEligible(sale)} onChange={() => selectTransaction(sale)} aria-label={`Select ${sale.transactionNumber}`} /></td><td>{dateLabel(sale.createdAt)}</td><td><strong>{sale.transactionNumber}</strong></td><td>{sale.customerLabel}</td><td>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</td><td>{currency(sale.total)}</td><td>{dateLabel(sale.deliveryDate, '—')}</td><td><StatusBadge status={isEligible(sale) ? 'Eligible' : 'Outside Period'} /></td>
-                </tr>) : <tr><td colSpan="8" className="ir-table-empty">No transactions match these filters.</td></tr>}
+              <div className="ir-table-scroll"><table className="ir-data-table"><thead><tr><th aria-label="Select" /><th>Date</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Status</th></tr></thead><tbody>
+                {loadingTransactions ? <tr><td colSpan="7" className="ir-table-empty">Loading transactions...</td></tr> : transactions.length ? transactions.map((sale) => <tr key={sale._id} className={`${selectedSale?._id === sale._id ? 'selected' : ''} ${!isEligible(sale) ? 'disabled' : ''}`} onClick={() => selectTransaction(sale)}>
+                  <td><input type="radio" checked={selectedSale?._id === sale._id} disabled={!isEligible(sale)} onChange={() => selectTransaction(sale)} aria-label={`Select ${sale.transactionNumber}`} /></td><td>{dateLabel(sale.createdAt)}</td><td><strong>{sale.transactionNumber}</strong></td><td>{sale.customerLabel}</td><td>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</td><td>{currency(sale.total)}</td><td><StatusBadge status={sale.status || 'Completed'} /></td>
+                </tr>) : <tr><td colSpan="7" className="ir-table-empty">No transactions match these filters.</td></tr>}
               </tbody></table></div>
               <div className="ir-pagination"><span>Showing {transactions.length ? (filters.page - 1) * 5 + 1 : 0} to {Math.min(filters.page * 5, transactionTotal)} of {transactionTotal} transactions</span><div><button type="button" disabled={filters.page <= 1} onClick={() => changePage(filters.page - 1)}><ChevronLeft size={16} /></button>{Array.from({ length: Math.min(totalPages, 3) }, (_, index) => index + 1).map((pageNumber) => <button type="button" className={filters.page === pageNumber ? 'active' : ''} onClick={() => changePage(pageNumber)} key={pageNumber}>{pageNumber}</button>)}<button type="button" disabled={filters.page >= totalPages} onClick={() => changePage(filters.page + 1)}><ChevronRight size={16} /></button></div></div>
-              <div className="ir-warning-note"><AlertCircle size={20} /><div><strong>Outside 7-Day Replacement Period</strong><span>Transactions older than 7 days are shown for reference only and cannot be selected for a new replacement request.</span></div></div>
+              {transactions.some((sale) => !isEligible(sale)) && <div className="ir-warning-note"><AlertCircle size={20} /><div><strong>Outside 7-Day Replacement Period</strong><span>Transactions older than 7 days are shown for reference only and cannot be selected for a new replacement request.</span></div></div>}
             </section>
           </>}
 
@@ -533,7 +572,7 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
         {step < 5 ? <SelectedTransaction sale={selectedSale} items={saleItems.length ? saleItems : undefined} selectedLines={step >= 3 ? detailedItems : undefined} difference={difference} step={step} onChange={step > 1 ? () => setStep(1) : selectedSale ? () => setSelectedSale(null) : undefined} /> : <aside className="ir-review-sidebar"><FinancialSummary items={workingItems} difference={preview?.priceDifference ?? difference} /><section className="ir-guidelines"><h3><ReceiptText size={18} />Replacement Guidelines</h3><ul><li>Standard replacement period is 7 calendar days from delivery date (when available), otherwise from the transaction date.</li><li>For tile products, visible delivery issues must be reported on the delivery date.</li><li>This request will be reviewed by an authorized personnel before approval.</li><li>You will be notified once the request has been processed.</li></ul></section></aside>}
       </div>
 
-      <footer className="ir-workflow-footer"><button type="button" className="ir-secondary-button" onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancel' : 'Back'}</button>{step === 5 && <button type="button" className="ir-text-button" onClick={onClose}>Cancel</button>}<button type="button" className="ir-primary-button" disabled={busy || (step === 1 && (!selectedSale || !isEligible(selectedSale)))} onClick={goNext}>{busy ? 'Please wait...' : step === 5 ? <><Send size={17} />Submit Replacement Request</> : <>Next<ArrowRight size={17} /></>}</button></footer>
+      <footer className="ir-workflow-footer"><button type="button" className="ir-secondary-button" onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancel' : 'Back'}</button>{step === 5 && <button type="button" className="ir-text-button" onClick={onClose}>Cancel</button>}<button type="button" className={`ir-primary-button ${step === 5 ? 'ir-submit-button' : ''}`} disabled={busy || (step === 1 && (!selectedSale || !isEligible(selectedSale)))} onClick={goNext}>{busy ? 'Please wait...' : step === 5 ? <><Send size={17} />Submit Replacement Request</> : <>Next<ArrowRight size={17} /></>}</button></footer>
     </section>
   </div>;
 };

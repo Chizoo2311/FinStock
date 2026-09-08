@@ -1,0 +1,134 @@
+.system-state {
+  --state-accent: #173f9f;
+  --state-surface: #eef4ff;
+  --state-border: #d6e3f5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+  width: min(100%, 680px);
+  min-height: 170px;
+  margin: auto;
+  padding: 28px;
+  border: 1px solid var(--state-border);
+  border-radius: 18px;
+  background: var(--state-surface);
+  color: #102b57;
+  box-sizing: border-box;
+}
+
+.system-state--success {
+  --state-accent: #087443;
+  --state-surface: #edf9f3;
+  --state-border: #ccebdc;
+}
+
+.system-state--error {
+  --state-accent: #c52732;
+  --state-surface: #fff2f3;
+  --state-border: #f4cdd1;
+}
+
+.system-state--empty {
+  --state-accent: #405a82;
+  --state-surface: #f5f8fc;
+  --state-border: #dce5f0;
+}
+
+.system-state__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  border-radius: 50%;
+  background: var(--state-accent);
+  color: #fff;
+}
+
+.system-state__content {
+  min-width: 0;
+  max-width: 520px;
+  padding-top: 2px;
+}
+
+.system-state h2,
+.system-state p {
+  margin: 0;
+}
+
+.system-state h2 {
+  color: #0b244b;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.system-state p {
+  margin-top: 6px;
+  color: #526987;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.system-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+#root .system-state__action {
+  min-height: 38px;
+  padding: 8px 17px;
+  border: 1px solid var(--state-accent);
+  border-radius: 999px;
+  background: var(--state-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#root .system-state__action--secondary {
+  background: transparent;
+  color: var(--state-accent);
+}
+
+.system-state--compact {
+  min-height: 110px;
+  padding: 19px;
+}
+
+.system-state--compact .system-state__icon {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+}
+
+.system-state--compact h2 {
+  font-size: 15px;
+}
+
+.system-state__spinner {
+  animation: system-state-spin 850ms linear infinite;
+}
+
+.system-state-page {
+  display: grid;
+  min-height: 100vh;
+  padding: 24px;
+  background: #f5f8fd;
+  box-sizing: border-box;
+}
+
+@keyframes system-state-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 560px) {
+  .system-state {
+    flex-direction: column;
+    min-height: 0;
+    padding: 22px;
+  }
+}

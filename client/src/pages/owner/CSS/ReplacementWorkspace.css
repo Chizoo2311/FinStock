@@ -4,10 +4,10 @@
   z-index: 12000;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: 24px;
   box-sizing: border-box;
-  background: rgba(9, 24, 40, .76);
-  backdrop-filter: blur(3px);
+  background: rgba(12, 35, 62, .62);
+  backdrop-filter: blur(4px);
 }
 
 .ir-workflow-modal,
@@ -17,9 +17,8 @@
   --ir-ink: #071f49;
   --ir-muted: #63799b;
   --ir-line: #d9e5f2;
-  width: min(1185px, calc(100vw - 40px));
-  height: min(1224px, calc(100vh - 40px));
   min-height: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -31,6 +30,12 @@
   font-family: inherit;
 }
 
+.ir-workflow-modal {
+  width: min(1240px, calc(100vw - 48px));
+  height: min(760px, calc(100vh - 80px));
+  transform: translateY(-4px);
+}
+
 .ir-workflow-header,
 .ir-details-header {
   display: flex;
@@ -40,6 +45,7 @@
   padding: 17px 24px 9px;
   flex: 0 0 auto;
 }
+.ir-workflow-header { padding: 14px 28px 12px; }
 
 .ir-workflow-header h1,
 .ir-details-header h1 { margin: 0; color: #061f50; font-size: 27px; line-height: 1.12; letter-spacing: -.02em; }
@@ -48,24 +54,25 @@
 .ir-icon-button { width: 35px; height: 35px; display: inline-grid; place-items: center; flex: 0 0 auto; border: 0; border-radius: 50%; background: transparent; color: #5f7392; cursor: pointer; }
 .ir-icon-button:hover { background: #edf3fa; color: #0b376d; }
 
-.ir-stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 3px 35px 16px; border-bottom: 1px solid var(--ir-line); flex: 0 0 auto; }
+.ir-stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 3px 36px 18px; border-bottom: 1px solid var(--ir-line); flex: 0 0 auto; }
 .ir-step { position: relative; min-width: 0; color: #7183a0; text-align: center; }
 .ir-step-track { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; margin: 0 auto 8px; }
-.ir-step-track span { position: relative; z-index: 1; width: 40px; height: 40px; display: inline-grid; place-items: center; flex: 0 0 auto; border-radius: 50%; background: #e9eff7; color: #5c7190; font-size: 16px; font-weight: 700; }
-.ir-step-track i { position: absolute; z-index: 0; top: 50%; left: calc(50% + 25px); width: calc(100% - 50px); height: 4px; margin: 0; transform: translateY(-50%); border-radius: 4px; background: #e1e8f1; }
+.ir-step-track span { position: relative; z-index: 1; width: 36px; height: 36px; display: inline-grid; place-items: center; flex: 0 0 auto; border-radius: 50%; background: #e9eff7; color: #5c7190; font-size: 14px; font-weight: 700; }
+.ir-step-track i { position: absolute; z-index: 0; top: 50%; left: calc(50% + 24px); width: calc(100% - 48px); height: 1px; margin: 0; transform: translateY(-50%); background: #cbd8e8; }
 .ir-step:first-child .ir-step-track,
 .ir-step:last-child .ir-step-track { padding: 0; box-sizing: border-box; }
 .ir-step.done .ir-step-track span { background: #377dca; color: #fff; }
 .ir-step.done .ir-step-track i { background: #397dc8; }
-.ir-step.active .ir-step-track span { background: #113a70; color: #fff; box-shadow: 0 0 0 5px #edf4fb; }
+.ir-step.active .ir-step-track span { background: #113a70; color: #fff; }
 .ir-step strong { display: block; color: #243e67; font-size: 14px; line-height: 1.2; }
 .ir-step.active strong,
 .ir-step.done strong { color: #082653; }
 .ir-step small { display: block; margin-top: 3px; color: #7185a8; font-size: 12.5px; line-height: 1.2; }
 
-.ir-workflow-body { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(320px, 1fr); gap: 12px; padding: 14px 18px; overflow: hidden; background: #fbfdff; }
-.ir-workflow-body.step-5 { grid-template-columns: minmax(0, 2.6fr) minmax(320px, 1fr); }
+.ir-workflow-body { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 2.65fr) minmax(280px, 1fr); gap: 14px; padding: 14px 20px 14px 17px; overflow: hidden; background: #fbfdff; }
+.ir-workflow-body.step-5 { grid-template-columns: minmax(0, 2.65fr) minmax(280px, 1fr); }
 .ir-work-area { min-width: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: #b7c8dc transparent; }
+.ir-workflow-body.step-1 .ir-work-area { gap: 0; }
 .ir-side-panel,
 .ir-review-sidebar,
 .ir-details-side { min-width: 0; overflow-y: auto; }
@@ -82,7 +89,7 @@
 .ir-review-title button { min-height: 31px; padding: 0 13px; border: 1px solid #cad9e9; border-radius: 17px; background: #fff; color: #234b7a; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
 .ir-transaction-code-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 17px 0 10px; border-bottom: 1px solid var(--ir-line); }
 .ir-transaction-code-row > strong { font-size: 23px; color: #061f50; letter-spacing: -.025em; }
-.ir-status-badge { display: inline-flex; align-items: center; justify-content: center; padding: 5px 10px; border: 1px solid #bde9d5; border-radius: 999px; background: #e6f8ef; color: #078158; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.ir-status-badge { min-height: 24px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 4px 12px; border: 1px solid #bde9d5; border-radius: 999px; background: #e6f8ef; color: #078158; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .ir-status-badge.outside-period,
 .ir-status-badge.rejected { border-color: #ffc9c9; background: #fff0f0; color: #d33a49; }
 .ir-status-badge.pending-approval,
@@ -112,24 +119,49 @@
 .ir-side-info { display: flex; align-items: flex-start; gap: 9px; margin-top: 14px; padding: 11px; border: 1px solid #bdd8fa; border-radius: 8px; background: #f2f7ff; color: #1768bc; font-size: 10.5px; line-height: 1.45; }
 .ir-side-info svg { flex: 0 0 auto; }
 
+.ir-transaction-details { padding: 13px 18px; }
+.ir-transaction-details-heading { display: flex; align-items: center; gap: 12px; }
+.ir-transaction-details-heading > span { width: 44px; height: 44px; display: inline-grid; place-items: center; flex: 0 0 auto; border-radius: 50%; background: #edf5ff; color: #116fd0; }
+.ir-transaction-details-heading h3 { margin: 0; color: #0a2753; font-size: 16px; }
+.ir-transaction-details-code { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 13px; }
+.ir-transaction-details-code > div { min-width: 0; display: grid; gap: 5px; }
+.ir-transaction-details-code > div > strong { overflow: hidden; color: #061f50; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.ir-transaction-details-code > div > span { color: #60779a; font-size: 11.5px; white-space: nowrap; }
+.ir-transaction-details-code .ir-status-badge { margin-top: -1px; }
+.ir-transaction-details .ir-summary-list { margin-top: 11px; }
+.ir-transaction-details .ir-summary-list > div { padding: 4px 0; }
+.ir-transaction-details .ir-side-divider { margin: 12px 0 15px; }
+.ir-purchased-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ir-purchased-heading > strong { color: #0a2855; font-size: 12px; }
+.ir-purchased-heading > span { padding: 5px 10px; border-radius: 999px; background: #eaf3ff; color: #176ac2; font-size: 10px; }
+.ir-purchased-items { display: grid; }
+.ir-purchased-item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #e0e8f1; }
+.ir-purchased-item:last-child { border-bottom: 0; }
+.ir-purchased-item > div:nth-child(2) { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.ir-purchased-item > div:nth-child(2) strong { overflow: hidden; color: #0c2854; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.ir-purchased-item > div:nth-child(2) span { color: #667da0; font-size: 11px; }
+.ir-purchased-item > div:last-child { display: grid; gap: 5px; text-align: right; white-space: nowrap; }
+.ir-purchased-item > div:last-child span { color: #64799b; font-size: 10.5px; }
+.ir-purchased-item > div:last-child strong { color: #071f49; font-size: 11.5px; }
+
 .ir-product-thumb { width: 45px; height: 45px; flex: 0 0 auto; object-fit: cover; border: 1px solid #d6e0eb; border-radius: 8px; background: #f1f5f9; }
 .ir-product-placeholder { display: inline-grid; place-items: center; color: #7990ac; }
 .ir-work-card,
 .ir-review-section { border: 1px solid var(--ir-line); border-radius: 10px; background: #fff; box-shadow: 0 3px 12px rgba(39, 68, 100, .035); }
 .ir-section-heading { min-height: 76px; display: flex; align-items: center; gap: 12px; padding: 13px 15px; box-sizing: border-box; }
+.ir-workflow-body.step-1 .ir-section-heading { min-height: 88px; gap: 14px; }
 .ir-section-heading > span { width: 42px; height: 42px; display: inline-grid; place-items: center; flex: 0 0 auto; border-radius: 50%; background: #edf5ff; color: #116fd0; }
+.ir-workflow-body.step-1 .ir-section-heading > span { width: 52px; height: 52px; }
 .ir-section-heading > div { min-width: 0; }
 .ir-section-heading h2 { margin: 0; color: #0a2754; font-size: 16px; }
 .ir-section-heading p { margin: 4px 0 0; color: #7184a0; font-size: 12px; line-height: 1.4; }
 .ir-section-heading > :last-child:not(div) { margin-left: auto; }
-.ir-policy-chip { min-width: 0; display: flex; align-items: center; gap: 9px; margin-left: auto; padding: 9px 17px; border: 1px solid #bdd7f7; border-radius: 999px; background: #f3f8ff; color: #1a5ca8; font-size: 11.5px; white-space: nowrap; }
+.ir-policy-chip { min-width: 0; display: flex; align-items: center; gap: 9px; margin-left: auto; padding: 9px 14px; border: 1px solid #bdd7f7; border-radius: 999px; background: #f3f8ff; color: #1a5ca8; font-size: 10.5px; white-space: nowrap; }
 .ir-policy-chip > div { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .ir-policy-chip u { width: fit-content; color: #146bc2; cursor: help; }
 
-.ir-transaction-filters { display: grid; grid-template-columns: repeat(5, minmax(130px, 1fr)); gap: 11px; padding: 14px; border-top: 1px solid var(--ir-line); }
-.ir-transaction-filters .wide { grid-column: span 2; }
-.ir-filter-month { grid-column: 1; }
-.ir-filter-year { grid-column: 2; }
+.ir-transaction-filters { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(2, minmax(120px, 1fr)) minmax(150px, 1.2fr); gap: 11px; padding: 12px 14px 14px; border-top: 1px solid var(--ir-line); }
+.ir-transaction-filters .wide { grid-column: auto; }
 .ir-field { position: relative; min-width: 0; display: grid; gap: 6px; color: #17375f; font-size: 11.5px; font-weight: 500; }
 .ir-field > span { display: flex; align-items: center; gap: 3px; }
 .ir-field b,
@@ -148,7 +180,9 @@
 .ir-field .ir-char-count { position: absolute; right: 8px; bottom: 6px; padding-left: 7px; background: #fff; font-size: 9px; }
 .ir-input-icon { height: 40px; display: flex; align-items: center; gap: 7px; padding: 0 10px; box-sizing: border-box; border: 1px solid #ccd9e7; border-radius: 8px; color: #7187a4; }
 .ir-input-icon input { height: 37px; padding: 0; border: 0; box-shadow: none !important; }
-.ir-filter-actions { display: flex; align-items: flex-end; justify-content: flex-end; gap: 9px; grid-column: 4 / 6; }
+.ir-date-input input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ir-filter-actions { min-height: 19px; display: flex; align-items: center; justify-content: flex-end; grid-column: 1 / -1; }
+.ir-clear-filters { padding: 0 !important; border: 0 !important; background: transparent !important; color: #0768cf !important; font: inherit; font-size: 12px !important; font-weight: 600 !important; text-decoration: underline; cursor: pointer; }
 .ir-primary-button,
 .ir-secondary-button,
 .ir-text-button { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 18px; border-radius: 9px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
@@ -163,6 +197,7 @@
 
 .ir-results-card { min-height: 0; }
 .ir-workflow-body.step-1 .ir-results-card { flex: 1; display: flex; flex-direction: column; }
+.ir-workflow-body.step-1 .ir-card-title { min-height: 65px; }
 .ir-card-title { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 11px 14px; box-sizing: border-box; }
 .ir-card-title h3 { margin: 0; color: #0a2855; font-size: 15px; }
 .ir-card-title p { margin: 4px 0 0; color: #7184a0; font-size: 11px; }
@@ -171,6 +206,11 @@
 .ir-data-table thead { background: #f4f7fb; }
 .ir-data-table th { padding: 10px 11px; border-block: 1px solid #dce6f0; color: #64799a; font-size: 10px; font-weight: 700; letter-spacing: .01em; text-align: left; }
 .ir-data-table td { padding: 10px 11px; border-bottom: 1px solid #e1e9f2; color: #17345c; font-size: 11.5px; vertical-align: middle; }
+.ir-workflow-body.step-1 .ir-data-table { min-width: 700px; }
+.ir-workflow-body.step-1 .ir-table-scroll { flex: 0 0 auto; margin-inline: 10px; overflow: hidden; border: 1px solid #dce6f0; border-radius: 9px; }
+#root .dashboard-container .ir-workflow-body.step-1 .ir-data-table th { padding-block: 9.5px !important; }
+#root .dashboard-container .ir-workflow-body.step-1 .ir-data-table td { padding-block: 7.5px !important; }
+.ir-workflow-body.step-1 .ir-status-badge { min-height: 24px; padding-block: 0; line-height: 1; }
 .ir-data-table tbody tr { transition: background .15s; cursor: pointer; }
 .ir-data-table tbody tr:hover,
 .ir-data-table tbody tr.selected { background: #edf5ff; }
@@ -180,7 +220,7 @@
 .ir-verification-options input,
 .ir-return-question input { width: 17px; height: 17px; accent-color: #1472d4; }
 .ir-table-empty { height: 150px; color: #7b8da5 !important; text-align: center !important; }
-.ir-pagination { min-height: 47px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; color: #71839c; font-size: 10.5px; }
+.ir-pagination { min-height: 53px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; color: #71839c; font-size: 10.5px; }
 .ir-pagination > div { display: flex; align-items: center; gap: 8px; }
 .ir-pagination button { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 1px solid #d4dfeb; border-radius: 50%; background: #fff; color: #244b77; cursor: pointer; }
 .ir-pagination button.active { border-color: #113a70; background: #113a70; color: #fff; }
@@ -344,7 +384,9 @@
 .ir-details-footer .ir-primary-button { margin-left: auto; min-width: 130px; }
 .ir-workflow-footer .ir-secondary-button { min-width: 91px; }
 .ir-workflow-footer .ir-primary-button { min-width: 130px; }
-.ir-workflow-footer .ir-primary-button:has(svg:first-child) { min-width: 265px; }
+.ir-workflow-footer .ir-submit-button { min-width: 265px; }
+.ir-workflow-footer .ir-secondary-button { min-width: 116px; border-radius: 999px !important; }
+.ir-workflow-footer .ir-primary-button { min-width: 120px; border-radius: 999px !important; }
 
 .ir-details-modal { width: min(1180px, calc(100vw - 32px)); height: min(90vh, 900px); min-height: 620px; }
 .ir-details-title-row { display: flex; align-items: center; gap: 12px; }
@@ -432,6 +474,13 @@
   font-size: 12px !important;
   font-weight: 400 !important;
 }
+.dashboard-container .ir-workflow-modal .ir-filter-actions .ir-clear-filters {
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
 
 .ir-action-backdrop { position: fixed; inset: 0; z-index: 12020; display: grid; place-items: center; padding: 18px; background: rgba(5, 17, 33, .62); backdrop-filter: blur(2px); }
 .ir-action-dialog { width: min(760px, calc(100vw - 36px)); max-height: calc(100vh - 36px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #ccd9e8; border-radius: 14px; background: #fff; box-shadow: 0 24px 70px rgba(2, 12, 27, .32); }
@@ -469,7 +518,7 @@
 .ir-settlement-confirm span { color: #86642f; font-size: 9px; line-height: 1.45; }
 
 @media (max-width: 1100px) {
-  .ir-workflow-modal { width: calc(100vw - 40px); height: calc(100vh - 40px); }
+  .ir-workflow-modal { width: calc(100vw - 48px); height: min(760px, calc(100vh - 80px)); }
   .ir-workflow-body,
   .ir-workflow-body.step-5 { grid-template-columns: minmax(0, 1fr) 290px; }
   .ir-transaction-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -483,6 +532,7 @@
   .ir-workflow-backdrop { padding: 0; }
   .ir-workflow-modal,
   .ir-details-modal { width: 100vw; height: 100vh; min-height: 0; border: 0; border-radius: 0; }
+  .ir-workflow-modal { transform: none; }
   .ir-workflow-header { padding: 15px 16px 8px; }
   .ir-workflow-header h1 { font-size: 21px; }
   .ir-stepper { padding: 3px 13px 12px; }

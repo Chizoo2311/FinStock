@@ -325,6 +325,58 @@
 .pc-live-difference.over strong { color: #a66400; }
 .pc-live-difference.balanced strong { color: #078643; }
 
+/* Use the available desktop width so the adjustment flow stays compact. */
+@media (min-width: 981px) {
+  .pcm-modal { width: min(1180px,calc(100vw - 48px)); max-height: calc(100vh - 48px); }
+  .pcm-header { min-height: 72px; padding: 12px 22px; }
+  .pcm-header > span { width: 42px; height: 42px; }
+  .pcm-header h2 { font-size: 22px; }
+  .pcm-stepper { min-height: 60px; padding-block: 10px; }
+  .pcm-layout, .pcm-modal .pcm-layout { grid-template-columns: minmax(0,1.6fr) minmax(430px,1fr); min-height: 0; }
+  .pcm-main { padding: 16px 20px 18px 22px; }
+  .pcm-layout > aside { gap: 12px; padding: 14px 16px 16px; }
+
+  .pcm-modal.step-1 .pcm-form-card {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    grid-template-areas:
+      "type type"
+      "direction direction"
+      "amount reason"
+      "quick remarks";
+    column-gap: 18px;
+  }
+  .pcm-modal.step-1 .pcm-label { grid-area: type; }
+  .pcm-modal.step-1 .pcm-direction { grid-area: direction; }
+  .pcm-modal.step-1 .pcm-form-card > .pcm-field:nth-of-type(2) { grid-area: amount; }
+  .pcm-modal.step-1 .pcm-form-card > .pcm-field:nth-of-type(3) { grid-area: reason; }
+  .pcm-modal.step-1 .pcm-quick-amounts { grid-area: quick; align-self: start; }
+  .pcm-modal.step-1 .pcm-form-card > .pcm-field:nth-of-type(4) { grid-area: remarks; margin-top: 7px; }
+  .dashboard-container .pcm-modal.step-1 .pcm-form-card > .pcm-field:nth-of-type(4) textarea.pcm-remarks {
+    height: 68px !important;
+    min-height: 68px !important;
+  }
+
+  .pcm-drawer-card {
+    display: grid;
+    grid-template-columns: minmax(145px,.85fr) minmax(180px,1.15fr);
+    column-gap: 16px;
+    align-items: start;
+  }
+  .pcm-drawer-card .pcm-drawer-total { margin: 12px 0 7px; font-size: 27px; }
+  .pcm-drawer-card > p { margin: 0; }
+  .pcm-drawer-card dl {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    gap: 6px;
+    padding: 0 0 0 16px;
+    border-top: 0;
+    border-left: 1px solid #e1e8f0;
+  }
+  .pcm-guidance ul { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 22px; row-gap: 5px; }
+  .pcm-footer { min-height: 58px; padding-block: 8px; }
+}
+
 @media (max-width: 1320px) {
   .pc-filter-form { flex-wrap: wrap; }
   .pc-search-field { min-width: 280px; }

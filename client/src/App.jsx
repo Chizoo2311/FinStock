@@ -1,6 +1,6 @@
 
 import { useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import LandingPage from './pages/landing page/LandingPage';
 import FeaturesPage from './pages/landing page/FeaturesPage';
 import LoginPage from './pages/login/Login';
@@ -14,6 +14,7 @@ import OwnerSales from './pages/owner/Sales/Sales';
 import OwnerUserManagement from './pages/owner/UserManagement';
 import OwnerSettings from './pages/owner/Settings';
 import Notifications from './pages/owner/Notifications';
+import SystemState from './components/SystemState';
 import { sanitizeFieldValue, isSanitizableTextField, stripEmoji } from './utils/emojiSanitizer';
 
 const getStoredUser = () => {
@@ -76,6 +77,26 @@ const ScrollToTop = () => {
   }, [pathname]);
 
   return null;
+};
+
+const RouteFallback = () => {
+  const navigate = useNavigate();
+  const user = getStoredUser();
+  const destination = user ? getDefaultOwnerRoute(user) : '/';
+
+  return (
+    <main className="system-state-page">
+      <SystemState
+        state="empty"
+        title="Page not found"
+        message="This address does not match an available FinStock screen. Return to a working page to continue."
+        actionLabel={user ? 'Go to dashboard' : 'Go to home'}
+        onAction={() => navigate(destination, { replace: true })}
+        secondaryActionLabel="Go back"
+        onSecondaryAction={() => navigate(-1)}
+      />
+    </main>
+  );
 };
 
 function App() {
@@ -154,6 +175,7 @@ function App() {
         {/* Add these routes when you create the components */}
         {/* <Route path="/manager/dashboard" element={<ManagerDashboard />} /> */}
         {/* <Route path="/staff/dashboard" element={<StaffDashboard />} /> */}
+        <Route path="*" element={<RouteFallback />} />
       </Routes>
     </BrowserRouter>
   );

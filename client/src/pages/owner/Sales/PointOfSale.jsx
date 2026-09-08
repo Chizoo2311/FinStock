@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownAZ, ArrowRight, Banknote, CheckCircle, CreditCard, Eye, Mail, MapPin,
-  Minus, PackageOpen, Phone, Plus, Printer, Receipt, Search, ShoppingCart, Tag,
+  LoaderCircle, Minus, Phone, Plus, Printer, Receipt, Search, ShoppingCart, Tag,
   Trash2, User, WalletCards, X
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import '../CSS/CSS.css';
 import '../CSS/PointOfSale.css';
+import SystemState from '../../../components/SystemState';
 import { productAPI, salesAPI } from '../../../services/api';
-import { notify } from '../../../services/notify';
+import { confirmAction, notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import {
   DEFAULT_TAX_RATE, calculateSalePricing, formatDiscountLabel, validateDiscount
@@ -43,6 +45,9 @@ const PointOfSale = () => {
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [productLoadError, setProductLoadError] = useState('');
+  const [quantityDrafts, setQuantityDrafts] = useState({});
+  const [quantityFeedback, setQuantityFeedback] = useState({});
   const [isProcessingSale, setIsProcessingSale] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
@@ -64,6 +69,8 @@ const PointOfSale = () => {
 
   const posReceiptRef = useRef(null);
   const posContainerRef = useRef(null);
+  const productRequestRef = useRef(0);
+  const navigate = useNavigate();
   const currentUser = useMemo(getStoredUser, []);
   const canApplyDiscount = currentUser?.role === 'admin'
     || currentUser?.role === 'owner'
@@ -127,23 +134,30 @@ const PointOfSale = () => {
     return Boolean(value) && value !== DEFAULT_PRODUCT_IMAGE;
   };
 
-  useEffect(() => {
-    let mounted = true;
-    const loadProducts = async () => {
-      try {
-        setIsLoading(true);
-        const data = await productAPI.getAll();
-        if (mounted) setProducts(data || []);
-      } catch (error) {
-        console.error('Failed to load products for POS', error);
-        if (mounted) setProducts([]);
-      } finally {
-        if (mounted) setIsLoading(false);
-      }
-    };
-    loadProducts();
-    return () => { mounted = false; };
+  const loadProducts = useCallback(async () => {
+    const requestId = ++productRequestRef.current;
+    setIsLoading(true);
+    setProductLoadError('');
+    try {
+      const data = await productAPI.getAll();
+      if (requestId !== productRequestRef.current) return false;
+      setProducts(data || []);
+      return true;
+    } catch (error) {
+      console.error('Failed to load products for POS', error);
+      if (requestId !== productRequestRef.current) return false;
+      setProducts([]);
+      setProductLoadError('The inventory service did not return the product list. Check your connection, then try again.');
+      return false;
+    } finally {
+      if (requestId === productRequestRef.current) setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadProducts();
+    return () => { productRequestRef.current += 1; };
+  }, [loadProducts]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -163,38 +177,112 @@ const PointOfSale = () => {
   }, [subtotal, discount]);
 
   const addToCart = (product) => {
-    if (Number(product.stock || 0) <= 0) {
-      notify.warning('This product is out of stock.');
+    const availableStock = Math.max(0, Math.floor(Number(product.stock || 0)));
+    if (availableStock <= 0) {
+      notify.warning(`${product.name} is out of stock and cannot be added.`);
       return;
     }
-    setCart((currentCart) => {
-      const existingItem = currentCart.find((item) => item._id === product._id);
-      if (existingItem) {
-        if (existingItem.quantity >= Number(product.stock || 0)) {
-          notify.warning('Cannot add more than available stock.');
-          return currentCart;
-        }
-        return currentCart.map((item) => (
-          item._id === product._id ? { ...item, quantity: item.quantity + 1 } : item
-        ));
-      }
-      return [...currentCart, { ...product, quantity: 1 }];
+    const existingItem = cart.find((item) => item._id === product._id);
+    if (existingItem?.quantity >= availableStock) {
+      setQuantityFeedback((current) => ({
+        ...current,
+        [product._id]: { tone: 'warning', message: `Maximum reached: all ${availableStock.toLocaleString()} available units are already in this order.` }
+      }));
+      notify.warning(`${product.name}: all ${availableStock.toLocaleString()} available units are already in the cart.`);
+      return;
+    }
+    setCart((currentCart) => existingItem
+      ? currentCart.map((item) => item._id === product._id ? { ...item, quantity: item.quantity + 1 } : item)
+      : [...currentCart, { ...product, quantity: 1 }]);
+    setQuantityFeedback((current) => {
+      const next = { ...current };
+      delete next[product._id];
+      return next;
     });
   };
 
   const updateQuantity = (productId, requestedQuantity) => {
-    if (requestedQuantity <= 0) {
-      setCart((currentCart) => currentCart.filter((item) => item._id !== productId));
+    const item = cart.find((cartItem) => cartItem._id === productId);
+    if (!item) return;
+    const availableStock = Math.max(0, Math.floor(Number(item.stock || 0)));
+    if (availableStock <= 0) {
+      removeCartItem(productId);
+      notify.warning(`${item.name} is no longer in stock and was removed from the order.`);
       return;
     }
+    const parsedQuantity = Math.floor(Number(requestedQuantity));
+    if (!Number.isFinite(parsedQuantity)) return;
+
+    const nextQuantity = Math.max(1, Math.min(parsedQuantity, availableStock));
     setCart((currentCart) => currentCart.map((item) => (
       item._id === productId
-        ? { ...item, quantity: Math.min(requestedQuantity, Number(item.stock || 0)) }
+        ? { ...item, quantity: nextQuantity }
         : item
     )));
+    setQuantityDrafts((current) => {
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
+    setQuantityFeedback((current) => {
+      const next = { ...current };
+      if (parsedQuantity > availableStock) {
+        next[productId] = {
+          tone: 'warning',
+          message: `Only ${availableStock.toLocaleString()} units are available. Quantity was set to ${availableStock.toLocaleString()}.`
+        };
+      } else if (parsedQuantity < 1) {
+        next[productId] = {
+          tone: 'warning',
+          message: 'Minimum quantity is 1. Use Remove if this product is not needed.'
+        };
+      } else {
+        delete next[productId];
+      }
+      return next;
+    });
   };
 
-  const clearCart = () => {
+  const handleQuantityInput = (productId, value) => {
+    if (value === '') {
+      const item = cart.find((cartItem) => cartItem._id === productId);
+      setQuantityDrafts((current) => ({ ...current, [productId]: '' }));
+      setQuantityFeedback((current) => ({
+        ...current,
+        [productId]: {
+          tone: 'error',
+          message: `Quantity is required. Enter 1 to ${Math.max(0, Number(item?.stock || 0)).toLocaleString()}.`
+        }
+      }));
+      return;
+    }
+    updateQuantity(productId, Number(value));
+  };
+
+  const restoreQuantityDraft = (productId) => {
+    setQuantityDrafts((current) => {
+      if (!(productId in current)) return current;
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
+  };
+
+  const removeCartItem = (productId) => {
+    setCart((currentCart) => currentCart.filter((item) => item._id !== productId));
+    setQuantityDrafts((current) => {
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
+    setQuantityFeedback((current) => {
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
+  };
+
+  const resetOrder = () => {
     setCart([]);
     setDiscount(null);
     setDiscountEvents([]);
@@ -204,6 +292,21 @@ const PointOfSale = () => {
     setCustomerAddress('');
     setTenderedAmount('');
     setDeliveryFee('');
+    setQuantityDrafts({});
+    setQuantityFeedback({});
+  };
+
+  const clearCart = async () => {
+    const confirmed = await confirmAction({
+      title: 'Clear current order?',
+      text: `This will remove ${cartItemCount} ${cartItemCount === 1 ? 'item' : 'items'} and reset the payment details.`,
+      confirmText: 'Clear order',
+      cancelText: 'Keep editing',
+      icon: 'warning'
+    });
+    if (!confirmed) return;
+    resetOrder();
+    notify.info('The current order was cleared.');
   };
 
   const openDiscountModal = () => {
@@ -313,10 +416,12 @@ const PointOfSale = () => {
       });
       setIsPaymentModalOpen(false);
       setIsReceiptOpen(true);
-      clearCart();
+      resetOrder();
       notify.success('Sale completed successfully!');
-      const updatedProducts = await productAPI.getAll();
-      setProducts(updatedProducts || []);
+      const inventoryRefreshed = await loadProducts();
+      if (!inventoryRefreshed) {
+        notify.warning('The sale was saved, but current inventory could not be refreshed. Use Retry in the product panel before starting the next order.');
+      }
     } catch (error) {
       console.error('Failed to complete sale', error);
       notify.error(error.response?.data?.message || 'Failed to complete sale.');
@@ -395,9 +500,15 @@ const PointOfSale = () => {
 
         <div className="product-grid">
           {isLoading ? (
-            <div className="pos-empty-state"><PackageOpen size={42} /><strong>Loading products...</strong></div>
+            <SystemState state="processing" compact title="Loading products" message="Checking current inventory and availability…" />
+          ) : productLoadError ? (
+            <SystemState state="error" compact title="Products could not be loaded" message={productLoadError} actionLabel="Retry" onAction={loadProducts} />
           ) : filteredProducts.length === 0 ? (
-            <div className="pos-empty-state"><PackageOpen size={42} /><strong>No products found</strong><span>Try a different search or category.</span></div>
+            products.length ? (
+              <SystemState state="empty" compact title="No products match these filters" message="Try a different search or category, or clear the filters to see every available product." actionLabel="Clear filters" onAction={() => { setSearchQuery(''); setSelectedCategory('All'); }} />
+            ) : (
+              <SystemState state="empty" compact title="No products are available for sale" message="Add an active product in Product Catalog before starting an order." actionLabel="Go to Product Catalog" onAction={() => navigate('/owner/inventory/product-catalog')} />
+            )
           ) : filteredProducts.map((product) => {
             const outOfStock = Number(product.stock || 0) <= 0;
             return (
@@ -432,22 +543,34 @@ const PointOfSale = () => {
             <div className="empty-cart"><ShoppingCart size={46} /><p className="empty-cart-title">Cart is empty</p><p className="empty-cart-subtitle">Add products to start a sale.</p></div>
           ) : (
             <div className="cart-items">
-              {cart.map((item) => (
-                <article key={item._id} className="cart-item">
+              {cart.map((item) => {
+                const availableStock = Math.max(0, Math.floor(Number(item.stock || 0)));
+                const feedback = quantityFeedback[item._id];
+                const quantityHelpId = `quantity-help-${item._id}`;
+                const maximumReached = item.quantity >= availableStock;
+                return (
+                <article key={item._id} className={`cart-item ${feedback ? `has-quantity-${feedback.tone}` : ''}`}>
                   <div className="cart-item-image">{renderProductImage(item, 'product-image')}</div>
                   <div className="cart-item-info">
                     <h4 className="cart-item-name">{item.name}</h4><p className="cart-item-sku">{item.sku}</p><strong className="cart-item-price">{money(item.price)}</strong>
-                    <div className="quantity-controls">
-                      <button type="button" className="qty-btn" onClick={() => updateQuantity(item._id, item.quantity - 1)} aria-label={`Decrease ${item.name}`}><Minus size={14} /></button>
-                      <input type="number" value={item.quantity} onChange={(event) => updateQuantity(item._id, Number.parseInt(event.target.value, 10) || 0)}
-                        className="qty-input-box" min="1" max={item.stock} aria-label={`${item.name} quantity`} />
-                      <button type="button" className="qty-btn" onClick={() => updateQuantity(item._id, item.quantity + 1)} aria-label={`Increase ${item.name}`}><Plus size={14} /></button>
+                    <div className="cart-quantity-block">
+                      <div className="quantity-controls">
+                        <button type="button" className="qty-btn" onClick={() => updateQuantity(item._id, item.quantity - 1)} disabled={item.quantity <= 1} aria-label={`Decrease ${item.name} quantity`} aria-describedby={quantityHelpId} title={item.quantity <= 1 ? 'Minimum quantity is 1. Use Remove to delete this item.' : ''}><Minus size={14} /></button>
+                        <input type="number" value={quantityDrafts[item._id] ?? item.quantity} onChange={(event) => handleQuantityInput(item._id, event.target.value)} onBlur={() => restoreQuantityDraft(item._id)}
+                          className="qty-input-box" min="1" max={availableStock} inputMode="numeric" aria-label={`${item.name} quantity`} aria-describedby={quantityHelpId} aria-invalid={feedback?.tone === 'error'} />
+                        <button type="button" className="qty-btn" onClick={() => updateQuantity(item._id, item.quantity + 1)} disabled={maximumReached} aria-label={`Increase ${item.name} quantity`} aria-describedby={quantityHelpId} title={maximumReached ? `Maximum reached: ${availableStock.toLocaleString()} available.` : ''}><Plus size={14} /></button>
+                      </div>
+                      <p id={quantityHelpId} className={`cart-stock-guidance ${feedback?.tone || (maximumReached ? 'maximum' : '')}`} aria-live="polite">
+                        {feedback?.message || (maximumReached
+                          ? `Maximum reached · ${availableStock.toLocaleString()} available in stock.`
+                          : `${availableStock.toLocaleString()} available · Maximum quantity ${availableStock.toLocaleString()}.`)}
+                      </p>
                     </div>
                   </div>
                   <strong className="cart-item-total">{money(item.price * item.quantity)}</strong>
-                  <button type="button" className="remove-btn" onClick={() => updateQuantity(item._id, 0)} aria-label={`Remove ${item.name}`}><X size={15} /></button>
+                  <button type="button" className="remove-btn" onClick={() => removeCartItem(item._id)} aria-label={`Remove ${item.name}`}><X size={15} /></button>
                 </article>
-              ))}
+              );})}
             </div>
           )}
         </div>
@@ -519,32 +642,49 @@ const PointOfSale = () => {
             </header>
 
             <div className="payment-dialog-grid">
-              <div className="payment-form-column">
-                <section className="payment-card">
-                  <h4><WalletCards size={19} />Payment Details</h4>
-                  <label className="pos-label" htmlFor="payment-total">Total Amount</label>
-                  <div className="pos-input-with-leading readonly"><CreditCard size={17} /><span>₱</span><input id="payment-total" value={pricing.total.toFixed(2)} readOnly /></div>
-                  <label className="pos-label" htmlFor="amount-received">Amount Received (Tendered)</label>
-                  <div className="pos-input-with-leading"><Banknote size={17} /><span>₱</span><input id="amount-received" type="number" min="0" step="0.01" value={tenderedAmount} onChange={(event) => updateMoneyInput(event.target.value, setTenderedAmount)} placeholder="0.00" autoFocus /></div>
-                  <label className="pos-label" htmlFor="change-amount">Change</label>
-                  <div className="pos-input-with-leading readonly"><Receipt size={17} /><span>₱</span><input id="change-amount" value={changeAmount.toFixed(2)} readOnly /></div>
-                  <label className="pos-label" htmlFor="delivery-fee">Delivery Fee <span className="pos-section-note">(Optional)</span></label>
-                  <div className="pos-input-with-leading"><MapPin size={17} /><span>₱</span><input id="delivery-fee" type="number" min="0" step="0.01" value={deliveryFee} onChange={(event) => updateMoneyInput(event.target.value, setDeliveryFee)} placeholder="0.00" /></div>
-                  {isInsufficient && <div className="insufficient-alert"><span>!</span><div><strong>Insufficient Amount</strong><p>Please enter the amount received.{tenderedAmount ? ` ${money(remainingAmount)} more is required.` : ''}</p></div></div>}
-                </section>
+              <section className="payment-card payment-details-card">
+                <h4><WalletCards size={23} />Payment Details</h4>
 
-                <section className="payment-card customer-card">
-                  <h4><User size={19} />Customer Details <span className="pos-section-note">(Optional)</span></h4>
-                  <label className="pos-label" htmlFor="customer-name">Customer Name</label>
-                  <div className="pos-input-with-leading"><User size={17} /><input id="customer-name" value={customerName} onChange={(event) => setCustomerName(event.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH))} placeholder="Customer name or ID" /></div>
-                  <label className="pos-label" htmlFor="customer-phone">Contact Number</label>
-                  <div className="pos-input-with-leading"><Phone size={17} /><input id="customer-phone" inputMode="numeric" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value.replace(/\D/g, '').slice(0, CONTACT_NUMBER_MAX_LENGTH))} placeholder="e.g. 09171234567" /></div>
-                  <label className="pos-label" htmlFor="customer-address">Delivery Address</label>
-                  <div className="pos-input-with-leading"><MapPin size={17} /><input id="customer-address" value={customerAddress} onChange={(event) => setCustomerAddress(event.target.value.slice(0, DELIVERY_ADDRESS_MAX_LENGTH))} placeholder="Street, barangay, city" /></div>
-                  <label className="pos-label" htmlFor="customer-email">Customer Email</label>
-                  <div className="pos-input-with-leading"><Mail size={17} /><input id="customer-email" type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH))} placeholder="customer@example.com" /></div>
-                </section>
-              </div>
+                <div className="payment-total-display" aria-label={`Total amount ${money(pricing.total)}`}>
+                  <span>Total Amount</span>
+                  <strong>{money(pricing.total)}</strong>
+                </div>
+
+                <div className="payment-money-fields">
+                  <div className="pos-field-group">
+                    <label className="pos-label" htmlFor="amount-received">Amount Received (Tendered)</label>
+                    <div className="pos-input-with-leading"><Banknote size={19} /><span>₱</span><input id="amount-received" type="number" min="0" step="0.01" value={tenderedAmount} onChange={(event) => updateMoneyInput(event.target.value, setTenderedAmount)} placeholder="0.00" autoFocus /></div>
+                  </div>
+                  <div className="pos-field-group">
+                    <label className="pos-label" htmlFor="change-amount">Change</label>
+                    <div className="pos-input-with-leading readonly"><Receipt size={19} /><span>₱</span><input id="change-amount" value={changeAmount.toFixed(2)} readOnly /></div>
+                  </div>
+                </div>
+
+                {isInsufficient && <div className="insufficient-alert"><span>!</span><div><strong>Insufficient Amount</strong><p>Please enter the amount received.{tenderedAmount ? ` ${money(remainingAmount)} more is required.` : ''}</p></div></div>}
+
+                <div className="payment-section-divider" />
+
+                <h4 className="payment-customer-heading"><User size={23} />Customer Details <span className="pos-section-note">(Optional)</span></h4>
+                <div className="payment-customer-fields">
+                  <div className="pos-field-group">
+                    <label className="pos-label" htmlFor="customer-name">Customer Name</label>
+                    <div className="pos-input-with-leading"><User size={19} /><input id="customer-name" value={customerName} onChange={(event) => setCustomerName(event.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH))} placeholder="Customer name or ID" /></div>
+                  </div>
+                  <div className="pos-field-group">
+                    <label className="pos-label" htmlFor="customer-phone">Contact Number</label>
+                    <div className="pos-input-with-leading"><Phone size={19} /><input id="customer-phone" inputMode="numeric" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value.replace(/\D/g, '').slice(0, CONTACT_NUMBER_MAX_LENGTH))} placeholder="e.g. 09171234567" /></div>
+                  </div>
+                  <div className="pos-field-group">
+                    <label className="pos-label" htmlFor="customer-address">Delivery Address</label>
+                    <div className="pos-input-with-leading"><MapPin size={19} /><input id="customer-address" value={customerAddress} onChange={(event) => setCustomerAddress(event.target.value.slice(0, DELIVERY_ADDRESS_MAX_LENGTH))} placeholder="Street, barangay, city" /></div>
+                  </div>
+                  <div className="pos-field-group">
+                    <label className="pos-label" htmlFor="customer-email">Customer Email</label>
+                    <div className="pos-input-with-leading"><Mail size={19} /><input id="customer-email" type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH))} placeholder="customer@example.com" /></div>
+                  </div>
+                </div>
+              </section>
 
               <aside className="payment-summary-card">
                 <header><div><ShoppingCart size={22} /><h4>Order Summary</h4></div><span>{cartItemCount} {cartItemCount === 1 ? 'item' : 'items'}</span></header>
@@ -570,7 +710,7 @@ const PointOfSale = () => {
 
             <footer className="pos-dialog-footer payment-footer">
               <button type="button" className="pos-btn secondary" onClick={() => setIsPaymentModalOpen(false)} disabled={isProcessingSale}>Cancel</button>
-              <button type="button" className="pos-btn primary" onClick={completeSale} disabled={isProcessingSale || isInsufficient}>{isProcessingSale ? 'Processing...' : 'Complete Sale'}</button>
+              <button type="button" className="pos-btn primary" onClick={completeSale} disabled={isProcessingSale || isInsufficient} aria-busy={isProcessingSale}>{isProcessingSale ? <><LoaderCircle className="pos-button-spinner" size={17} /> Saving sale…</> : 'Complete Sale'}</button>
             </footer>
           </section>
         </div>
