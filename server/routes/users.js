@@ -17,6 +17,7 @@ router.post('/', authenticateToken, requireAdmin, [
   body('fullName').trim().notEmpty().matches(/^[A-Za-z\s]+$/).isLength({ max: 129 }),
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 64 }),
   body('role').isIn(['owner', 'admin', 'employee', 'staff']),
+  body('customRoleName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 64 }),
   body('ownerContactNumber').optional().trim().isLength({ max: 30 }),
   body('phone').optional().trim().isLength({ max: 30 }),
   body('password')
@@ -32,6 +33,7 @@ router.put('/:id', authenticateToken, requireAdmin, [
   body('fullName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 129 }),
   body('email').optional().trim().isEmail().normalizeEmail().isLength({ max: 64 }),
   body('role').optional().isIn(['owner', 'admin', 'employee', 'staff']),
+  body('customRoleName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 64 }),
   body('permissions').optional().isObject(),
   body('isActive').optional().isBoolean()
 ], validateExpress, userController.updateUser);

@@ -197,7 +197,8 @@ const OwnerSales = () => {
     if (isAdminUser) return true;
     const keys = Array.isArray(key) ? key : [key];
     return keys.some((permissionKey) => (
-      Boolean(userPermissions[permissionKey])
+      permissionKey === 'settingsAccountsSecurity'
+      || Boolean(userPermissions[permissionKey])
       || (String(permissionKey).startsWith('settings') && Boolean(userPermissions.settings))
     ));
   };

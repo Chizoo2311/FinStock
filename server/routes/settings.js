@@ -5,14 +5,13 @@ const { authenticateToken, requireAnyPermission } = require('../middleware/auth'
 const { validateBody } = require('../middleware/validation');
 const settingsController = require('../controllers/settingsController');
 const router = express.Router();
-router.use(authenticateToken, requireAnyPermission([
+router.use(authenticateToken);
+
+const requireBusinessSettingsAccess = requireAnyPermission([
   'settings',
   'settingsCompanyInformation',
-  'settingsBranding',
-  'settingsAccountsSecurity',
-  'settingsSystemActivity',
-  'settingsArchive'
-]));
+  'settingsBranding'
+]);
 
 const lettersAndSpacesRegex = /^[A-Za-z\s]+$/;
 const digitsOnlyRegex = /^\d+$/;
@@ -61,13 +60,14 @@ const settingsWriteLimiter = rateLimit({
 
 // ===== ROUTES =====
 
-router.get('/', settingsController.getSettings);
-router.post('/edit-access/request-otp', settingsWriteLimiter, settingsController.requestSettingsEditOtp);
-router.post('/edit-access/verify-otp', settingsWriteLimiter, validateBody(z.object({
+router.get('/', requireBusinessSettingsAccess, settingsController.getSettings);
+router.post('/edit-access/request-otp', requireBusinessSettingsAccess, settingsWriteLimiter, settingsController.requestSettingsEditOtp);
+router.post('/edit-access/verify-otp', requireBusinessSettingsAccess, settingsWriteLimiter, validateBody(z.object({
   otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be a 6-digit code.')
 })), settingsController.verifySettingsEditOtp);
 router.put(
   '/',
+  requireBusinessSettingsAccess,
   settingsWriteLimiter,
   settingsController.requireSettingsEditToken,
   validateBody(settingsUpdateSchema),

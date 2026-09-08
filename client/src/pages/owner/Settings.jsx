@@ -144,6 +144,26 @@ const Settings = () => {
   }, []);
 
   useEffect(() => {
+    const rawUser = localStorage.getItem('user') || sessionStorage.getItem('user');
+    let accessUser = {};
+    try {
+      accessUser = rawUser && rawUser !== 'undefined' ? JSON.parse(rawUser) : {};
+    } catch {
+      accessUser = {};
+    }
+    const accessRole = String(accessUser.role || '').toLowerCase();
+    const accessPermissions = accessUser.permissions || {};
+    const canLoadBusinessSettings = accessRole === 'admin'
+      || accessRole === 'owner'
+      || Boolean(accessPermissions.settings)
+      || Boolean(accessPermissions.settingsCompanyInformation)
+      || Boolean(accessPermissions.settingsBranding);
+
+    if (!canLoadBusinessSettings) {
+      setLoading(false);
+      return undefined;
+    }
+
     let mounted = true;
     const load = async () => {
       try {
@@ -341,7 +361,8 @@ const Settings = () => {
     if (isAdminUser) return true;
     const keys = Array.isArray(key) ? key : [key];
     return keys.some((permissionKey) => (
-      Boolean(userPermissions[permissionKey])
+      permissionKey === 'settingsAccountsSecurity'
+      || Boolean(userPermissions[permissionKey])
       || (String(permissionKey).startsWith('settings') && Boolean(userPermissions.settings))
     ));
   };

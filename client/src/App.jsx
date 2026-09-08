@@ -46,11 +46,12 @@ const getDefaultOwnerRoute = (user) => {
     ['paymentsCash', '/owner/sales/payments-cash'],
     ['salesReports', '/owner/sales/sales-reports'],
     ['userManagement', '/owner/user-management'],
+    ['settingsAccountsSecurity', '/owner/settings?tab=account'],
     ['settings', '/owner/settings']
   ];
 
   const match = orderedRoutes.find(([permissionKey]) => Boolean(permissions[permissionKey]));
-  return match?.[1] || '/login';
+  return match?.[1] || '/owner/settings?tab=account';
 };
 
 const PermissionRoute = ({ children, permissionKey }) => {
@@ -146,7 +147,7 @@ function App() {
         />
         <Route
           path="/owner/settings/*"
-          element={<PermissionRoute permissionKey="settings"><OwnerSettings /></PermissionRoute>}
+          element={<PermissionRoute><OwnerSettings /></PermissionRoute>}
         />
         <Route path="/owner/notifications" element={<PermissionRoute><Notifications /></PermissionRoute>} />
       

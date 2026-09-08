@@ -5,6 +5,11 @@ const { actorFromRequest, createForAuthorizedUsers } = require('../utils/notific
 const { normalizeRole } = require('./authController');
 
 const NAME_REGEX = /^[A-Za-z\s]+$/;
+const REQUIRED_ACCOUNT_PERMISSION = 'settingsAccountsSecurity';
+const withRequiredAccountPermission = (permissions = {}) => ({
+  ...permissions,
+  [REQUIRED_ACCOUNT_PERMISSION]: true
+});
 const hasAnyPermissionEnabled = (permissions) => (
   permissions
   && typeof permissions === 'object'
@@ -20,7 +25,12 @@ const getAllUsers = async (req, res, next) => {
     }
 
     const staff = await User.find({ ownerId: owner._id, accountType: 'staff', archived: { $ne: true } }).lean();
-    res.json({ users: staff });
+    res.json({
+      users: staff.map((user) => ({
+        ...user,
+        permissions: withRequiredAccountPermission(user.permissions)
+      }))
+    });
   } catch (error) {
     next(error);
   }
@@ -33,7 +43,7 @@ const formatUserResponse = (user) => ({
   role: normalizeRole(user.role),
   customRoleName: user.customRoleName || '',
   ownerContactNumber: user.ownerContactNumber,
-  permissions: user.permissions,
+  permissions: withRequiredAccountPermission(user.permissions),
   isActive: user.isActive,
   lastActive: user.lastActive,
   lastLogin: user.lastLogin,
@@ -71,6 +81,7 @@ const createUser = async (req, res, next) => {
     }
 
     const { fullName, email, role, permissions, ownerContactNumber, phone, customRoleName, password } = req.body;
+    const resolvedPermissions = withRequiredAccountPermission(permissions);
     if (!fullName || !email || !role) {
       return res.status(400).json({ message: 'Missing required fields' });
     }
@@ -80,7 +91,7 @@ const createUser = async (req, res, next) => {
     if (String(email).trim().length > 64) {
       return res.status(400).json({ message: 'Email must be 64 characters or less' });
     }
-    if (!hasAnyPermissionEnabled(permissions)) {
+    if (!hasAnyPermissionEnabled(resolvedPermissions)) {
       return res.status(400).json({ message: 'At least one permission module is required' });
     }
 
@@ -121,7 +132,7 @@ const createUser = async (req, res, next) => {
       customRoleName: String(customRoleName || '').trim(),
       accountType: 'staff',
       ownerId: owner._id,
-      permissions: permissions || {},
+      permissions: resolvedPermissions,
       isActive: true
     });
 
@@ -208,13 +219,16 @@ const updateUser = async (req, res, next) => {
     }
 
     const { fullName, email, role, permissions, isActive, ownerContactNumber, phone, customRoleName } = req.body;
+    const resolvedPermissions = permissions === undefined
+      ? undefined
+      : withRequiredAccountPermission(permissions);
     if (fullName !== undefined && (String(fullName).trim().length > 129 || !NAME_REGEX.test(String(fullName).trim()))) {
       return res.status(400).json({ message: 'Full name must contain letters and spaces only and be 129 characters or less' });
     }
     if (email !== undefined && String(email).trim().length > 64) {
       return res.status(400).json({ message: 'Email must be 64 characters or less' });
     }
-    if (permissions !== undefined && !hasAnyPermissionEnabled(permissions)) {
+    if (resolvedPermissions !== undefined && !hasAnyPermissionEnabled(resolvedPermissions)) {
       return res.status(400).json({ message: 'At least one permission module is required' });
     }
     const updatePayload = {
@@ -223,7 +237,7 @@ const updateUser = async (req, res, next) => {
       ownerContactNumber: ownerContactNumber || phone,
       role: role ? normalizeRole(role) : undefined,
       customRoleName: customRoleName !== undefined ? String(customRoleName || '').trim() : undefined,
-      permissions,
+      permissions: resolvedPermissions,
       isActive
     };
 

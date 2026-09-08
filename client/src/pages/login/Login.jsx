@@ -26,11 +26,12 @@ const getDefaultOwnerRoute = (user) => {
     ['paymentsCash', '/owner/sales/payments-cash'],
     ['salesReports', '/owner/sales/sales-reports'],
     ['userManagement', '/owner/user-management'],
+    ['settingsAccountsSecurity', '/owner/settings?tab=account'],
     ['settings', '/owner/settings']
   ];
 
   const match = orderedRoutes.find(([permissionKey]) => Boolean(permissions[permissionKey]));
-  return match?.[1] || '/login';
+  return match?.[1] || '/owner/settings?tab=account';
 };
 
 const policyContent = {

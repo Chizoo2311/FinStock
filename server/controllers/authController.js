@@ -47,8 +47,14 @@ const permissionKeys = [
   'paymentsCash',
   'salesReports',
   'userManagement',
+  'settingsAccountsSecurity',
   'settings'
 ];
+
+const withRequiredAccountPermission = (permissions = {}) => ({
+  ...permissions,
+  settingsAccountsSecurity: true
+});
 
 const buildAllPermissions = () =>
   permissionKeys.reduce((acc, key) => {
@@ -192,7 +198,7 @@ const issueLoginToken = async (user, res) => {
 
   const resolvedPermissions = normalizeRole(user.role) === 'admin'
     ? buildAllPermissions()
-    : (user.permissions || {});
+    : withRequiredAccountPermission(user.permissions);
 
   const token = jwt.sign(
     {
@@ -626,7 +632,13 @@ const getProfile = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    res.json({ user });
+    const profile = user.toObject();
+    profile.role = normalizeRole(profile.role);
+    profile.permissions = normalizeRole(profile.role) === 'admin'
+      ? buildAllPermissions()
+      : withRequiredAccountPermission(profile.permissions);
+
+    res.json({ user: profile });
   } catch (error) {
     next(error);
   }
@@ -656,7 +668,13 @@ const updateProfile = async (req, res, next) => {
       { new: true, runValidators: true }
     ).select('-password');
 
-    res.json({ message: 'Profile updated successfully', user });
+    const profile = user.toObject();
+    profile.role = normalizeRole(profile.role);
+    profile.permissions = normalizeRole(profile.role) === 'admin'
+      ? buildAllPermissions()
+      : withRequiredAccountPermission(profile.permissions);
+
+    res.json({ message: 'Profile updated successfully', user: profile });
   } catch (error) {
     next(error);
   }

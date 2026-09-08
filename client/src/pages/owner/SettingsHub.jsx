@@ -294,7 +294,10 @@ const SettingsHub = ({
   const isOwner = normalizedRole === 'admin' || normalizedRole === 'owner';
   const userPermissions = useMemo(() => storedUser?.permissions || {}, [storedUser]);
   const hasSettingsPermission = useCallback((permissionKey) => (
-    isOwner || Boolean(userPermissions[permissionKey]) || Boolean(userPermissions.settings)
+    permissionKey === 'settingsAccountsSecurity'
+    || isOwner
+    || Boolean(userPermissions[permissionKey])
+    || Boolean(userPermissions.settings)
   ), [isOwner, userPermissions]);
   const accessibleSettingsTabs = useMemo(() => (
     SETTINGS_TABS.filter((tab) => hasSettingsPermission(tab.permission))

@@ -1198,6 +1198,25 @@
   background: #dbeafe;
 }
 
+.um-permission-chip.um-permission-chip-required {
+  border-color: rgba(18, 46, 143, .28);
+  background: rgba(18, 46, 143, .08);
+  color: #122e8f;
+  cursor: default;
+}
+
+.um-permission-chip.um-permission-chip-required:hover {
+  border-color: rgba(18, 46, 143, .28);
+  background: rgba(18, 46, 143, .08);
+}
+
+.um-permission-chip-required small {
+  margin-left: 3px;
+  color: #5a6f91;
+  font-size: 10px;
+  font-weight: 600;
+}
+
 .um-modal-footer {
   display: flex;
   justify-content: flex-end;

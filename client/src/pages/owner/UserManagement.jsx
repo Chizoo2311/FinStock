@@ -47,6 +47,8 @@ import './CSS/ProductCatalog.css';
 import './CSS/StockManagement.css';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../utils/searchValidation';
 
+const REQUIRED_ACCOUNT_PERMISSION = 'settingsAccountsSecurity';
+
 const UserManagement = () => {
   const companyLogo = useCompanyLogo();
   const NAME_MAX_LENGTH = 64;
@@ -115,7 +117,7 @@ const UserManagement = () => {
       permissions: [
         { key: 'settingsCompanyInformation', label: 'Company Information' },
         { key: 'settingsBranding', label: 'Branding' },
-        { key: 'settingsAccountsSecurity', label: 'Accounts & Security' },
+        { key: REQUIRED_ACCOUNT_PERMISSION, label: 'Account & Security', required: true },
         { key: 'settingsSystemActivity', label: 'System Activity' },
         { key: 'settingsArchive', label: 'Archive' }
       ]
@@ -129,17 +131,23 @@ const UserManagement = () => {
     permissionGroupsConfig.find((group) => group.id === 'settings')?.permissions.map((permission) => permission.key) || []
   ), [permissionGroupsConfig]);
 
+  const ensureRequiredPermissions = useCallback((permissions = {}) => ({
+    ...permissions,
+    [REQUIRED_ACCOUNT_PERMISSION]: true
+  }), []);
+
   const expandLegacyPermissions = useCallback((permissions = {}) => {
-    if (!permissions.settings) return permissions;
+    const requiredPermissions = ensureRequiredPermissions(permissions);
+    if (!permissions.settings) return requiredPermissions;
     return settingsPermissionKeys.reduce((nextPermissions, key) => {
       nextPermissions[key] = true;
       return nextPermissions;
-    }, { ...permissions });
-  }, [settingsPermissionKeys]);
+    }, requiredPermissions);
+  }, [ensureRequiredPermissions, settingsPermissionKeys]);
 
   const buildDefaultPermissions = useCallback(() =>
     permissionModules.reduce((acc, module) => {
-      acc[module.key] = false;
+      acc[module.key] = Boolean(module.required);
       return acc;
     }, {}), [permissionModules]);
 
@@ -154,7 +162,7 @@ const UserManagement = () => {
         base[key] = true;
       }
     });
-    return base;
+    return ensureRequiredPermissions(base);
   };
 
   // Helper: convert a date to relative time string (e.g., "5 min ago", "2 hours ago")
@@ -320,6 +328,7 @@ const UserManagement = () => {
   };
 
   const handlePermissionChange = (permission) => {
+    if (permission === REQUIRED_ACCOUNT_PERMISSION) return;
     setNewUser(prev => ({
       ...prev,
       permissions: {
@@ -330,24 +339,27 @@ const UserManagement = () => {
   };
 
   const toggleSelectAllPermissions = () => {
-    const allSelected = permissionModules.every(m => newUser.permissions[m.key]);
+    const optionalModules = permissionModules.filter((module) => !module.required);
+    const allSelected = optionalModules.every((module) => newUser.permissions[module.key]);
     const next = permissionModules.reduce((acc, m) => {
-      acc[m.key] = !allSelected;
+      acc[m.key] = m.required ? true : !allSelected;
       return acc;
     }, {});
     setNewUser(prev => ({ ...prev, permissions: next }));
   };
 
   const toggleSelectAllEditPermissions = () => {
-    const allSelected = permissionModules.every(m => editUser.permissions[m.key]);
+    const optionalModules = permissionModules.filter((module) => !module.required);
+    const allSelected = optionalModules.every((module) => editUser.permissions[module.key]);
     const next = permissionModules.reduce((acc, m) => {
-      acc[m.key] = !allSelected;
+      acc[m.key] = m.required ? true : !allSelected;
       return acc;
     }, {});
     setEditUser(prev => ({ ...prev, permissions: next }));
   };
 
   const handleEditPermissionChange = (permission) => {
+    if (permission === REQUIRED_ACCOUNT_PERMISSION) return;
     setEditUser(prev => ({
       ...prev,
       permissions: {
@@ -527,9 +539,9 @@ const UserManagement = () => {
       email: trimmedEmail,
       phone: newUser.phone,
       role: getRoleValue(newUser.role),
-      customRoleName: newUser.role === 'Other' ? trimmedCustomRoleName : '',
+      customRoleName: newUser.role === 'Other' ? trimmedCustomRoleName : newUser.role,
       password: newUser.password,
-      permissions: newUser.permissions
+      permissions: ensureRequiredPermissions(newUser.permissions)
     };
 
     try {
@@ -574,8 +586,8 @@ const UserManagement = () => {
         lastName: lastName,
         email: user.email,
         phone: user.phone || user.ownerContactNumber || '',
-        role: roleMatch ? user.role : 'Cashier',
-        customRoleName: '',
+        role: roleMatch ? user.role : 'Other',
+        customRoleName: roleMatch ? '' : user.role,
         status: user.status,
         permissions: user.permissions || buildPermissionsFromList(roleMatch?.permissions)
       });
@@ -596,6 +608,7 @@ const UserManagement = () => {
     const trimmedFirstName = (editUser.firstName || '').trim();
     const trimmedLastName = (editUser.lastName || '').trim();
     const trimmedEmail = (editUser.email || '').trim();
+    const trimmedCustomRoleName = (editUser.customRoleName || '').trim();
 
     if (!trimmedFirstName) {
       notify.warning('First name is required');
@@ -615,6 +628,14 @@ const UserManagement = () => {
     }
     if (trimmedEmail.length > EMAIL_MAX_LENGTH) {
       notify.warning('Email must be 64 characters or less');
+      return;
+    }
+    if (editUser.role === 'Other' && !trimmedCustomRoleName) {
+      notify.warning('Role name is required when Other is selected');
+      return;
+    }
+    if (editUser.role === 'Other' && !/^[A-Za-z\s]+$/.test(trimmedCustomRoleName)) {
+      notify.warning('Role name must contain letters only');
       return;
     }
 
@@ -651,8 +672,8 @@ const UserManagement = () => {
       email: trimmedEmail,
       phone: editUser.phone,
       role: getRoleValue(editUser.role),
-      customRoleName: '',
-      permissions: editUser.permissions,
+      customRoleName: editUser.role === 'Other' ? trimmedCustomRoleName : editUser.role,
+      permissions: ensureRequiredPermissions(editUser.permissions),
       isActive: editUser.status === 'Active'
     };
 
@@ -859,7 +880,8 @@ const UserManagement = () => {
     if (isAdminUser) return true;
     const keys = Array.isArray(key) ? key : [key];
     return keys.some((permissionKey) => (
-      Boolean(userPermissions[permissionKey])
+      permissionKey === 'settingsAccountsSecurity'
+      || Boolean(userPermissions[permissionKey])
       || (String(permissionKey).startsWith('settings') && Boolean(userPermissions.settings))
     ));
   };
@@ -1025,15 +1047,20 @@ const UserManagement = () => {
             </div>
             <div className="um-permissions-grid">
               {group.permissions.map((module) => (
-                <label key={module.key} className="um-permission-chip">
+                <label
+                  key={module.key}
+                  className={`um-permission-chip ${module.required ? 'um-permission-chip-required' : ''}`}
+                >
                   <input
                     type="checkbox"
                     className="um-checkbox"
                     checked={Boolean(permissions[module.key])}
                     onChange={() => onChange(module.key)}
+                    disabled={module.required}
                   />
                   {Boolean(permissions[module.key]) && <Check size={12} className="um-permission-chip-check" />}
                   <span>{module.label}</span>
+                  {module.required && <small>Always included</small>}
                 </label>
               ))}
             </div>
@@ -1797,7 +1824,7 @@ const UserManagement = () => {
                   </button>
                   {showEditRoleDD && (
                     <div className="filter-dropdown-menu">
-                      {roles.filter(r => r.name !== 'Admin').map(role => (
+                      {[...roles.filter(r => r.name !== 'Admin'), { id: 'other', name: 'Other', permissions: [] }].map(role => (
                         <button
                           type="button"
                           key={role.id}
@@ -1810,7 +1837,7 @@ const UserManagement = () => {
                             setEditUser((prev) => ({
                               ...prev,
                               role: role.name,
-                              customRoleName: '',
+                              customRoleName: role.name === 'Other' ? prev.customRoleName : '',
                               permissions
                             }));
                             setShowEditRoleDD(false);
@@ -1824,6 +1851,23 @@ const UserManagement = () => {
                   )}
                 </div>
               </div>
+              {editUser.role === 'Other' && (
+                <div className="um-form-group">
+                  <label className="um-form-label">
+                    Role Name <span className="um-required">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    name="customRoleName"
+                    className="um-form-input"
+                    placeholder="Enter role name"
+                    value={editUser.customRoleName}
+                    onChange={handleEditInputChange}
+                    maxLength={NAME_MAX_LENGTH}
+                    required
+                  />
+                </div>
+              )}
               <div className="um-form-group">
                 <label className="um-form-label">
                   Status <span className="um-required">*</span>

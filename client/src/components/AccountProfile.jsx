@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut } from 'lucide-react';
+import { ChevronDown, ChevronRight, Crown, LogOut, UserRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
 import { confirmAction } from '../services/notify';
 import './AccountProfile.css';
@@ -18,6 +19,37 @@ const startCase = (value) => String(value || '')
   .replace(/[-_]+/g, ' ')
   .replace(/\b\w/g, (character) => character.toUpperCase());
 
+const inferStaffRole = (permissions = {}) => {
+  const hasSalesAccess = Boolean(
+    permissions.pointOfSale
+    || permissions.transactions
+    || permissions.returnsRefunds
+    || permissions.paymentsCash
+    || permissions.salesReports
+  );
+  const hasInventoryAccess = Boolean(
+    permissions.productCatalog
+    || permissions.stockManagement
+    || permissions.inventoryStatus
+    || permissions.supplyProcurement
+    || permissions.inventoryReports
+  );
+  const hasManagementAccess = Boolean(
+    permissions.userManagement
+    || permissions.settings
+    || permissions.settingsCompanyInformation
+    || permissions.settingsBranding
+    || permissions.settingsSystemActivity
+    || permissions.settingsArchive
+  );
+
+  if (hasManagementAccess) return 'Manager';
+  if (hasSalesAccess && hasInventoryAccess) return 'Supervisor';
+  if (hasSalesAccess) return 'Cashier';
+  if (hasInventoryAccess) return 'Inventory Staff';
+  return 'Employee';
+};
+
 const getIdentity = (user = {}) => {
   const fullName = String(user.fullName || user.name || user.email || 'User').trim();
   const nameParts = fullName.split(/\s+/).filter(Boolean);
@@ -27,11 +59,22 @@ const getIdentity = (user = {}) => {
   const initials = nameParts.length > 1
     ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`.toUpperCase()
     : (nameParts[0]?.[0] || 'U').toUpperCase();
-  const savedRole = user.customRoleName
-    || (user.accountType === 'owner' ? 'Owner' : user.role)
+  const normalizedRole = String(user.role || '').toLowerCase();
+  const isOwner = user.accountType === 'owner' || normalizedRole === 'owner';
+  const savedRole = String(user.customRoleName || '').trim()
+    || (isOwner || normalizedRole === 'admin' ? 'Administrator' : '')
+    || (normalizedRole === 'employee' || normalizedRole === 'staff'
+      ? inferStaffRole(user.permissions)
+      : user.role)
     || 'User';
 
-  return { displayName, fullName, initials, roleLabel: startCase(savedRole) };
+  return {
+    displayName,
+    fullName,
+    initials,
+    accountTypeLabel: isOwner ? 'Owner' : 'Staff Account',
+    roleLabel: startCase(savedRole)
+  };
 };
 
 export default function AccountProfile({
@@ -41,6 +84,7 @@ export default function AccountProfile({
   open: controlledOpen,
   user
 }) {
+  const navigate = useNavigate();
   const internalRef = useRef(null);
   const [internalOpen, setInternalOpen] = useState(false);
   const [account, setAccount] = useState(() => user || readStoredUser());
@@ -94,6 +138,12 @@ export default function AccountProfile({
     else setInternalOpen((current) => !current);
   };
 
+  const openMyAccount = () => {
+    if (controlled) onToggle();
+    else setInternalOpen(false);
+    navigate('/owner/settings?tab=account');
+  };
+
   const signOut = async () => {
     if (onSignOut) {
       await onSignOut();
@@ -138,16 +188,35 @@ export default function AccountProfile({
       {open && (
         <div className="account-profile-menu" role="menu">
           <div className="account-profile-summary">
-            <span className="account-profile-avatar small">{identity.initials}</span>
-            <span>
+            <span className="account-profile-avatar account-profile-avatar-large">{identity.initials}</span>
+            <span className="account-profile-summary-copy">
               <strong>{identity.fullName}</strong>
-              <small>{identity.roleLabel}</small>
+              <small>{identity.accountTypeLabel}</small>
+              <span className="account-profile-role-badge">
+                <Crown size={14} aria-hidden="true" />
+                {identity.roleLabel}
+              </span>
             </span>
           </div>
+
+          <button className="account-profile-account-link" type="button" role="menuitem" onClick={openMyAccount}>
+            <span className="account-profile-action-icon">
+              <UserRound size={24} aria-hidden="true" />
+            </span>
+            <span className="account-profile-action-copy">
+              <strong>My Account</strong>
+              <small>View your profile and account details</small>
+            </span>
+            <ChevronRight className="account-profile-action-chevron" size={22} aria-hidden="true" />
+          </button>
+
           <div className="account-profile-divider" />
           <button className="account-profile-signout" type="button" role="menuitem" onClick={signOut}>
-            <LogOut size={17} aria-hidden="true" />
-            <span>Sign Out</span>
+            <LogOut size={23} aria-hidden="true" />
+            <span className="account-profile-action-copy">
+              <strong>Sign Out</strong>
+              <small>End your session</small>
+            </span>
           </button>
         </div>
       )}
