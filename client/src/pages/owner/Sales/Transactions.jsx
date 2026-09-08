@@ -171,6 +171,8 @@ const Transactions = ({ setHeaderActions }) => {
     const rawSubtotal = Number(t.subtotal || t.total || 0);
     const rawTaxAmount = Number(t.taxAmount || 0);
     const rawDeliveryFee = Number(t.deliveryFee || 0);
+    const rawDiscountAmount = Number(t.discountAmount || 0);
+    const rawTaxableAmount = Number(t.taxableAmount ?? Math.max(0, rawSubtotal - rawDiscountAmount));
     const rawTotal = Number(t.total || (rawSubtotal + rawTaxAmount + rawDeliveryFee));
     const rawAmountTendered = Number(t.amountTendered || 0);
     const derivedTendered = rawAmountTendered || rawTotal || 0;
@@ -191,12 +193,13 @@ const Transactions = ({ setHeaderActions }) => {
       items: Array.isArray(t.items) ? t.items.length : 0,
       total: rawTotal,
       subtotal: rawSubtotal,
+      taxableAmount: rawTaxableAmount,
       taxRate: Number(t.taxRate || 0),
       taxAmount: rawTaxAmount,
       deliveryFee: rawDeliveryFee,
       discountType: t.discountType || 'percent',
       discountValue: Number(t.discountValue || 0),
-      discountAmount: Number(t.discountAmount || 0),
+      discountAmount: rawDiscountAmount,
       amountTendered: derivedTendered,
       changeAmount: derivedChange,
       status: displayStatus,
@@ -289,10 +292,13 @@ const Transactions = ({ setHeaderActions }) => {
       'Delivery Address',
       'Items',
       'Subtotal',
-      'Discount',
+      'Discount Type',
+      'Discount Value',
+      'Discount Amount',
+      'Taxable Amount',
       'VAT',
       'Delivery Fee',
-      'Total',
+      'Final Total',
       'Amount Tendered',
       'Change',
       'Status',
@@ -308,7 +314,10 @@ const Transactions = ({ setHeaderActions }) => {
       `"${(t.customerAddress || '').toString().replace(/"/g, '""')}"`,
       t.items,
       t.subtotal,
+      t.discountType,
+      t.discountValue,
       t.discountAmount,
+      t.taxableAmount,
       t.taxAmount,
       t.deliveryFee,
       t.total,
@@ -378,7 +387,7 @@ const Transactions = ({ setHeaderActions }) => {
         <div className="transactions-stat-card primary">
           <div className="transactions-stat-content-wrapper">
             <div className="transactions-stat-content">
-              <div className="transactions-stat-label">Today's Revenue</div>
+              <div className="transactions-stat-label">Today's Collected Total</div>
               <div className="transactions-stat-value">₱{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
               <div className="transactions-stat-description">From {todayTransactions.length} transactions</div>
             </div>
@@ -404,7 +413,7 @@ const Transactions = ({ setHeaderActions }) => {
         <div className="transactions-stat-card">
           <div className="transactions-stat-content-wrapper">
             <div className="transactions-stat-content">
-              <div className="transactions-stat-label">Avg. Transaction</div>
+              <div className="transactions-stat-label">Avg. Final Total</div>
               <div className="transactions-stat-value">₱{avgTransaction.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
               <div className="transactions-stat-description">Today's average</div>
             </div>
@@ -523,7 +532,7 @@ const Transactions = ({ setHeaderActions }) => {
                 <th>Date & Time</th>
                 <th>Customer</th>
                 <th>Items</th>
-                <th>Total</th>
+                <th>Final Total</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -674,7 +683,9 @@ const Transactions = ({ setHeaderActions }) => {
                 </div>
                 {Number(selectedTransaction.discountAmount || 0) > 0 && (
                   <div className="receipt-row">
-                    <span>Discount</span>
+                    <span>Discount ({selectedTransaction.discountType === 'amount'
+                      ? `Fixed ₱${Number(selectedTransaction.discountValue || 0).toFixed(2)}`
+                      : `${Number(selectedTransaction.discountValue || 0).toFixed(2).replace(/\.00$/, '')}%`})</span>
                     <span>-₱{Number(selectedTransaction.discountAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                   </div>
                 )}

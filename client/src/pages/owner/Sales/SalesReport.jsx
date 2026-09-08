@@ -419,6 +419,9 @@ const SalesReport = ({ setHeaderActions }) => {
         const productMap = new Map();
 
         sourceSales.forEach((sale) => {
+          const saleSubtotal = Number(sale.subtotal) || (sale.items || []).reduce((sum, item) => sum + getItemTotal(item), 0);
+          const saleNetAmount = Number(sale.taxableAmount ?? Math.max(0, saleSubtotal - Number(sale.discountAmount || 0)));
+          const revenueFactor = saleSubtotal > 0 ? saleNetAmount / saleSubtotal : 1;
           (sale.items || []).forEach((item) => {
             const identity = getItemIdentity(item);
             const key = identity.key;
@@ -439,7 +442,7 @@ const SalesReport = ({ setHeaderActions }) => {
             }
             const entry = productMap.get(key);
             entry.unitsSold += getItemQuantity(item);
-            entry.revenue += getItemTotal(item);
+            entry.revenue += getItemTotal(item) * revenueFactor;
           });
         });
 
@@ -666,32 +669,28 @@ const SalesReport = ({ setHeaderActions }) => {
 
     const completed = inRange.filter((sale) => isCompletedSale(sale));
     const prevCompleted = prevRange.filter((sale) => isCompletedSale(sale));
-    const totalSales = completed.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
-    const prevTotalSales = prevCompleted.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
+    const getNetSaleAmount = (sale) => {
+      const subtotal = Number(sale.subtotal ?? sale.total ?? 0);
+      return Number(sale.taxableAmount ?? Math.max(0, subtotal - Number(sale.discountAmount || 0))) || 0;
+    };
+    const totalSales = completed.reduce((sum, sale) => sum + getNetSaleAmount(sale), 0);
+    const prevTotalSales = prevCompleted.reduce((sum, sale) => sum + getNetSaleAmount(sale), 0);
     const totalTransactions = inRange.length;
     const completedTransactions = completed.length;
     const avgTransactionValue = completedTransactions ? totalSales / completedTransactions : 0;
     const netSales = totalSales;
+    const grossSales = completed.reduce((sum, sale) => sum + Number(sale.subtotal ?? sale.total ?? 0), 0);
+    const totalDiscounts = completed.reduce((sum, sale) => sum + Number(sale.discountAmount || 0), 0);
+    const totalVat = completed.reduce((sum, sale) => sum + Number(sale.taxAmount || 0), 0);
+    const finalTransactionTotals = completed.reduce((sum, sale) => sum + Number(sale.total || 0), 0);
     const completionRate = totalTransactions ? Math.round((completedTransactions / totalTransactions) * 100) : 0;
-    const latestDayMap = new Map();
-    completed.forEach((sale) => {
-      const date = new Date(sale.createdAt);
-      const key = toDateInputValue(date);
-      const entry = latestDayMap.get(key) || { key, revenue: 0, transactions: 0 };
-      entry.revenue += Number(sale.total) || 0;
-      entry.transactions += 1;
-      latestDayMap.set(key, entry);
-    });
-    const latestDayRevenue = Array.from(latestDayMap.values()).sort((a, b) => a.key.localeCompare(b.key)).pop() || { key: '', revenue: 0, transactions: 0 };
-    const latestDayDate = latestDayRevenue.key ? new Date(`${latestDayRevenue.key}T00:00:00`) : null;
-
     const buildDailySeries = () => {
       const grouped = new Map();
       completed.forEach((sale) => {
         const date = new Date(sale.createdAt);
         const key = toDateInputValue(date);
         const entry = grouped.get(key) || { name: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), revenue: 0, transactions: 0 };
-        entry.revenue += Number(sale.total) || 0;
+        entry.revenue += getNetSaleAmount(sale);
         entry.transactions += 1;
         grouped.set(key, entry);
       });
@@ -715,7 +714,7 @@ const SalesReport = ({ setHeaderActions }) => {
         weekStart.setHours(0, 0, 0, 0);
         const key = toDateInputValue(weekStart);
         const entry = grouped.get(key) || { name: `Week of ${weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`, revenue: 0, transactions: 0 };
-        entry.revenue += Number(sale.total) || 0;
+        entry.revenue += getNetSaleAmount(sale);
         entry.transactions += 1;
         grouped.set(key, entry);
       });
@@ -728,7 +727,7 @@ const SalesReport = ({ setHeaderActions }) => {
         const date = new Date(sale.createdAt);
         const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
         const entry = grouped.get(key) || { name: date.toLocaleDateString('en-US', { month: 'short' }), revenue: 0, transactions: 0 };
-        entry.revenue += Number(sale.total) || 0;
+        entry.revenue += getNetSaleAmount(sale);
         entry.transactions += 1;
         grouped.set(key, entry);
       });
@@ -741,9 +740,13 @@ const SalesReport = ({ setHeaderActions }) => {
 
     const categoryTotals = new Map();
     completed.forEach((sale) => {
+      const saleSubtotal = Number(sale.subtotal) || (sale.items || []).reduce((sum, item) => (
+        sum + (Number(item.total) || (Number(item.price) || 0) * (Number(item.quantity) || 0))
+      ), 0);
+      const revenueFactor = saleSubtotal > 0 ? getNetSaleAmount(sale) / saleSubtotal : 1;
       (sale.items || []).forEach((item) => {
         const category = resolveItemCategory(item);
-        const amount = Number(item.total) || (Number(item.price) || 0) * (Number(item.quantity) || 0);
+        const amount = (Number(item.total) || (Number(item.price) || 0) * (Number(item.quantity) || 0)) * revenueFactor;
         categoryTotals.set(category, (categoryTotals.get(category) || 0) + amount);
       });
     });
@@ -762,6 +765,10 @@ const SalesReport = ({ setHeaderActions }) => {
 
     const productMap = new Map();
     completed.forEach((sale) => {
+      const saleSubtotal = Number(sale.subtotal) || (sale.items || []).reduce((sum, item) => (
+        sum + (Number(item.total) || (Number(item.price) || 0) * (Number(item.quantity) || 0))
+      ), 0);
+      const revenueFactor = saleSubtotal > 0 ? getNetSaleAmount(sale) / saleSubtotal : 1;
       (sale.items || []).forEach((item) => {
         const key = `${item.sku || item.name}`;
         const entry = productMap.get(key) || {
@@ -772,7 +779,7 @@ const SalesReport = ({ setHeaderActions }) => {
           revenue: 0
         };
         entry.unitsSold += Number(item.quantity) || 0;
-        entry.revenue += Number(item.total) || ((Number(item.price) || 0) * (Number(item.quantity) || 0));
+        entry.revenue += (Number(item.total) || ((Number(item.price) || 0) * (Number(item.quantity) || 0))) * revenueFactor;
         productMap.set(key, entry);
       });
     });
@@ -989,6 +996,9 @@ const SalesReport = ({ setHeaderActions }) => {
           customer: sale.customerName?.trim() || '',
           items: Array.isArray(sale.items) ? sale.items.length : 0,
           subtotal: Number(sale.subtotal || sale.total) || 0,
+          taxableAmount: Number(sale.taxableAmount ?? Math.max(0, Number(sale.subtotal || sale.total || 0) - Number(sale.discountAmount || 0))) || 0,
+          discountType: sale.discountType || 'percent',
+          discountValue: Number(sale.discountValue) || 0,
           discountAmount: Number(sale.discountAmount) || 0,
           taxRate: Number(sale.taxRate) || 0,
           taxAmount: Number(sale.taxAmount) || 0,
@@ -1000,26 +1010,25 @@ const SalesReport = ({ setHeaderActions }) => {
           customerPhone: sale.customerPhone?.trim() || '',
           customerEmail: sale.customerEmail?.trim() || '',
           customerAddress: sale.customerAddress?.trim() || '',
-          notes: sale.notes || ''
+          notes: sale.notes || '',
+          status: sale.status || 'Completed'
         };
       });
 
     const summaryCards = [
       {
-        key: 'latest-day',
-        label: 'Latest Day Revenue',
-        value: formatCurrency(latestDayRevenue.revenue),
-        helper: latestDayDate
-          ? `${latestDayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${latestDayRevenue.transactions} transactions`
-          : 'No completed sales yet',
+        key: 'gross-sales',
+        label: 'Gross Sales',
+        value: formatCurrency(grossSales),
+        helper: 'Before discounts and VAT',
         icon: ShoppingCart
       },
       {
-        key: 'transactions',
-        label: 'Total Transactions',
-        value: formatCount(totalTransactions),
-        helper: `over ${durationDays} days`,
-        icon: ClipboardList
+        key: 'discounts',
+        label: 'Discounts',
+        value: formatCurrency(totalDiscounts),
+        helper: 'Deducted from gross sales',
+        icon: TrendingDown
       },
       {
         key: 'net-sales',
@@ -1030,18 +1039,25 @@ const SalesReport = ({ setHeaderActions }) => {
         icon: DollarSign
       },
       {
-        key: 'completion-rate',
-        label: 'Completion Rate',
-        value: `${completionRate}%`,
-        helper: `${formatCount(completedTransactions)} of ${formatCount(totalTransactions)} transactions completed`,
-        icon: CheckCircle2
+        key: 'vat',
+        label: 'VAT',
+        value: formatCurrency(totalVat),
+        helper: 'Calculated after discounts',
+        icon: BarChart3
       },
       {
-        key: 'avg-transaction',
-        label: 'Avg. Transaction Value',
-        value: formatCurrency(avgTransactionValue),
-        helper: 'Completed sales only',
-        icon: BarChart3
+        key: 'final-totals',
+        label: 'Final Transaction Totals',
+        value: formatCurrency(finalTransactionTotals),
+        helper: 'Net sales, VAT, and delivery fees',
+        icon: Wallet
+      },
+      {
+        key: 'transactions',
+        label: 'Total Transactions',
+        value: formatCount(totalTransactions),
+        helper: `${completionRate}% completed · avg ${formatCurrency(avgTransactionValue)}`,
+        icon: ClipboardList
       }
     ];
 
@@ -1120,10 +1136,16 @@ const SalesReport = ({ setHeaderActions }) => {
       transaction.timeLabel,
       transaction.customer,
       transaction.items,
+      transaction.subtotal,
+      transaction.discountType,
+      transaction.discountValue,
+      transaction.discountAmount,
+      transaction.taxableAmount,
+      transaction.taxAmount,
       transaction.total,
       transaction.status
     ]));
-    const csv = [['Transaction', 'Date', 'Time', 'Customer', 'Items', 'Total', 'Status'], ...rows]
+    const csv = [['Transaction', 'Date', 'Time', 'Customer', 'Items', 'Gross Subtotal', 'Discount Type', 'Discount Value', 'Discount Amount', 'Net Sales', 'VAT', 'Final Total', 'Status'], ...rows]
       .map((row) => row.map((cell) => toCsvSafe(cell)).join(','))
       .join('\n');
     downloadTextFile(`sales-report-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8;');
@@ -1433,8 +1455,8 @@ const SalesReport = ({ setHeaderActions }) => {
           <section className="ir-summary-panel sales-summary-panel">
             <div className="sr-panel-header">
               <div>
-                <h3>Revenue Trend</h3>
-                <p>Revenue across the selected period.</p>
+                <h3>Net Sales Trend</h3>
+                <p>Sales after discounts and before VAT across the selected period.</p>
               </div>
               <div className="sales-report-segmented-toggle">
                 {['day', 'week', 'month'].map((view) => (
@@ -1476,7 +1498,7 @@ const SalesReport = ({ setHeaderActions }) => {
                   <CartesianGrid stroke="#d7e1ec" strokeDasharray="4 4" vertical={false} />
                   <XAxis dataKey="name" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} interval={0} />
                   <YAxis tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} />
-                  <RechartsTooltip cursor={false} formatter={(value) => [formatCurrency(value), 'Sales']} />
+                  <RechartsTooltip cursor={false} formatter={(value) => [formatCurrency(value), 'Net Sales']} />
                   <Bar dataKey="amount" radius={[6, 6, 0, 0]} fill="#00a859" maxBarSize={112} />
                 </BarChart>
               </ResponsiveContainer>
@@ -1497,20 +1519,28 @@ const SalesReport = ({ setHeaderActions }) => {
                     <th>TRANSACTION</th>
                     <th>DATE &amp; TIME</th>
                     <th>ITEMS</th>
-                    <th>TOTAL</th>
+                    <th>GROSS</th>
+                    <th>DISCOUNT</th>
+                    <th>NET SALES</th>
+                    <th>VAT</th>
+                    <th>FINAL TOTAL</th>
                     <th>ACTION</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleRecentTransactions.length === 0 ? (
                     <tr>
-                      <td colSpan="5" className="report-empty">No recent transactions in this range.</td>
+                      <td colSpan="9" className="report-empty">No recent transactions in this range.</td>
                     </tr>
                   ) : visibleRecentTransactions.map((transaction) => (
                     <tr key={transaction.id}>
                       <td><strong>{transaction.code}</strong></td>
                       <td>{transaction.dateLabel}, {transaction.timeLabel}</td>
                       <td>{transaction.items}</td>
+                      <td>{formatCurrency(transaction.subtotal)}</td>
+                      <td className="report-discount-value">{transaction.discountAmount > 0 ? `-${formatCurrency(transaction.discountAmount)}` : formatCurrency(0)}</td>
+                      <td>{formatCurrency(transaction.taxableAmount)}</td>
+                      <td>{formatCurrency(transaction.taxAmount)}</td>
                       <td>{formatCurrency(transaction.total)}</td>
                       <td>
                         <button type="button" className="sr-icon-btn" title="View details" aria-label={`View ${transaction.code}`} onClick={() => setSelectedTransaction(transaction)}>
@@ -1540,7 +1570,7 @@ const SalesReport = ({ setHeaderActions }) => {
             <div className="stat-card primary">
               <div className="stat-content-wrapper">
                 <div className="stat-content">
-                  <div className="stat-label">Revenue Window</div>
+                  <div className="stat-label">Net Sales Window</div>
                   <div className="stat-value">{formatCurrency(reportData.dailySalesData.reduce((sum, row) => sum + (Number(row.revenue) || 0), 0))}</div>
                   <div className="stat-change positive"><TrendingUp size={14} /> {reportData.rangeLabel}</div>
                 </div>
@@ -1582,8 +1612,8 @@ const SalesReport = ({ setHeaderActions }) => {
           <div className="tab-content">
             <div className="sr-panel-header">
               <div>
-                <h3 className="chart-title">Daily Sales Trend</h3>
-                <p className="insights-subtitle">Completed sales captured from the live transaction log</p>
+                <h3 className="chart-title">Daily Net Sales Trend</h3>
+                <p className="insights-subtitle">Completed sales after discounts and before VAT</p>
               </div>
             </div>
             <div className="summary-trend-chart">
@@ -1592,7 +1622,7 @@ const SalesReport = ({ setHeaderActions }) => {
                   <CartesianGrid stroke="#d8e3f0" strokeDasharray="4 5" vertical={false} />
                   <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 12 }} tickLine={false} axisLine={false} />
                   <YAxis tick={{ fill: '#64748b', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} />
-                  <RechartsTooltip formatter={(value) => [formatCurrency(value), 'Revenue']} />
+                  <RechartsTooltip formatter={(value) => [formatCurrency(value), 'Net Sales']} />
                   <Line type="monotone" dataKey="revenue" stroke="#3f7ee8" strokeWidth={3} dot={{ r: 3 }} />
                 </RechartsLineChart>
               </ResponsiveContainer>
@@ -1613,18 +1643,26 @@ const SalesReport = ({ setHeaderActions }) => {
                     <th>TRANSACTION ID</th>
                     <th>DATE &amp; TIME</th>
                     <th>ITEMS</th>
-                    <th>TOTAL</th>
+                    <th>GROSS</th>
+                    <th>DISCOUNT</th>
+                    <th>NET SALES</th>
+                    <th>VAT</th>
+                    <th>FINAL TOTAL</th>
                     <th>ACTION</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visiblePerformanceTransactions.length === 0 ? (
-                    <tr><td colSpan="5" className="report-empty">No transactions in this range.</td></tr>
+                    <tr><td colSpan="9" className="report-empty">No transactions in this range.</td></tr>
                   ) : visiblePerformanceTransactions.map((transaction) => (
                     <tr key={`performance-${transaction.id}`}>
                       <td><strong>{transaction.code}</strong></td>
                       <td>{transaction.dateLabel}, {transaction.timeLabel}</td>
                       <td>{transaction.items}</td>
+                      <td>{formatCurrency(transaction.subtotal)}</td>
+                      <td className="report-discount-value">{transaction.discountAmount > 0 ? `-${formatCurrency(transaction.discountAmount)}` : formatCurrency(0)}</td>
+                      <td>{formatCurrency(transaction.taxableAmount)}</td>
+                      <td>{formatCurrency(transaction.taxAmount)}</td>
                       <td>{formatCurrency(transaction.total)}</td>
                       <td>
                         <button type="button" className="sr-icon-btn" title="View details" aria-label={`View ${transaction.code}`} onClick={() => setSelectedTransaction(transaction)}>
@@ -1673,7 +1711,7 @@ const SalesReport = ({ setHeaderActions }) => {
               <p>of {formatCount(reportData.productPerformance.stockedProductCount)} stocked products</p>
             </div>
             <div className="ir-kpi-card">
-              <div className="ir-kpi-head"><span>Top Product by Revenue</span><div className="ir-kpi-icon"><DollarSign size={20} /></div></div>
+              <div className="ir-kpi-head"><span>Top Product by Net Revenue</span><div className="ir-kpi-icon"><DollarSign size={20} /></div></div>
               <strong>{formatCurrency(reportData.productPerformance.topRevenueProduct?.revenue || 0)}</strong>
               <p>{reportData.productPerformance.topRevenueProduct?.product || 'No sales yet'}</p>
             </div>
@@ -1681,7 +1719,7 @@ const SalesReport = ({ setHeaderActions }) => {
 
           <section className="ir-summary-panel product-revenue-chart-panel">
             <div className="sr-panel-header">
-              <div><h3>Top Products by Revenue</h3><p>Ranked contribution for the selected period.</p></div>
+              <div><h3>Top Products by Net Revenue</h3><p>Discount-adjusted contribution for the selected period.</p></div>
               <div className="filter-dropdown-container sales-report-filter-dropdown">
                 <button
                   type="button"
@@ -2077,7 +2115,7 @@ const SalesReport = ({ setHeaderActions }) => {
             <div className="sr-receipt-divider dashed" />
             <div className="sr-receipt-totals">
               <div><span>Subtotal</span><span>{formatCurrency(selectedTransaction.subtotal)}</span></div>
-              {selectedTransaction.discountAmount > 0 && <div><span>Discount</span><span>-{formatCurrency(selectedTransaction.discountAmount)}</span></div>}
+              {selectedTransaction.discountAmount > 0 && <div><span>Discount ({selectedTransaction.discountType === 'amount' ? `Fixed ${formatCurrency(selectedTransaction.discountValue)}` : `${Number(selectedTransaction.discountValue || 0).toFixed(2).replace(/\.00$/, '')}%`})</span><span>-{formatCurrency(selectedTransaction.discountAmount)}</span></div>}
               <div><span>VAT ({Math.round(selectedTransaction.taxRate * 100)}%)</span><span>{formatCurrency(selectedTransaction.taxAmount)}</span></div>
               {selectedTransaction.deliveryFee > 0 && <div><span>Delivery Fee</span><span>{formatCurrency(selectedTransaction.deliveryFee)}</span></div>}
               <div className="total"><strong>Total</strong><strong>{formatCurrency(selectedTransaction.total)}</strong></div>

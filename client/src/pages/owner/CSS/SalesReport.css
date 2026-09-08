@@ -3458,8 +3458,13 @@
 /* Sales Summary follows the Inventory Reports visual system. */
 .sales-report-container .ir-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+}
+
+.sales-report-container .report-discount-value {
+  color: #079455;
+  font-weight: 600;
 }
 
 .sales-report-container .ir-kpi-card {
@@ -3607,7 +3612,11 @@
 }
 
 .sales-report-container .sales-kpi-latest-day > strong,
+.sales-report-container .sales-kpi-gross-sales > strong,
+.sales-report-container .sales-kpi-discounts > strong,
 .sales-report-container .sales-kpi-net-sales > strong,
+.sales-report-container .sales-kpi-vat > strong,
+.sales-report-container .sales-kpi-final-totals > strong,
 .sales-report-container .sales-kpi-avg-transaction > strong {
   font-size: clamp(19px, 1.35vw, 22px);
 }
@@ -4706,7 +4715,7 @@
   }
 
   .sales-report-container .ir-kpi-grid .ir-kpi-card:first-child {
-    grid-column: 1 / -1;
+    grid-column: auto;
   }
 
   .summary-stats-grid--five {

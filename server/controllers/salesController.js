@@ -14,6 +14,11 @@ const {
 const { logSuspicious } = require('../utils/suspicious');
 const { sendEmail, isValidEmail } = require('../utils/mailer');
 const {
+  DEFAULT_TAX_RATE,
+  calculateSalePricing,
+  roundCurrency
+} = require('../utils/salePricing');
+const {
   STANDARD_REPLACEMENT_DAYS,
   PROOF_OF_PURCHASE_METHODS,
   normalizeReplacementReason,
@@ -25,7 +30,6 @@ const {
 // ===== CONSTANTS =====
 const FORECAST_LOOKBACK_DAYS = 120;
 const FORECAST_CACHE_TTL_MS = Number(process.env.FORECAST_CACHE_TTL_MS || 5 * 60 * 1000);
-const DEFAULT_TAX_RATE = 0.12;
 
 // ===== ERROR CLASSES =====
 class SaleError extends Error {
@@ -46,17 +50,6 @@ const normalizeItems = (items) => {
     }))
     .filter((i) => i.productId && Number.isFinite(i.quantity) && i.quantity > 0);
 };
-
-const computeDiscount = (subtotal, type, value) => {
-  const numericValue = Number.isFinite(value) ? value : 0;
-  if (numericValue <= 0) return 0;
-  if (type === 'percent') {
-    return Math.max(0, subtotal * (numericValue / 100));
-  }
-  return Math.max(0, numericValue);
-};
-
-const roundCurrency = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 
 const invalidateSalesCache = async (userId) => {
   try {
@@ -336,14 +329,29 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
   });
 
   const subtotal = roundCurrency(saleItems.reduce((sum, i) => sum + i.total, 0));
-  const discountType = payload.discountType === 'amount' ? 'amount' : 'percent';
-  const discountValue = Number(payload.discountValue) || 0;
-  const discountAmount = roundCurrency(Math.min(computeDiscount(subtotal, discountType, discountValue), subtotal));
-  const taxableSubtotal = Math.max(0, subtotal - discountAmount);
-  const taxRate = Number.isFinite(Number(payload.taxRate)) ? Math.max(0, Number(payload.taxRate)) : DEFAULT_TAX_RATE;
-  const taxAmount = roundCurrency(taxableSubtotal * taxRate);
-  const deliveryFee = roundCurrency(Math.max(0, Number(payload.deliveryFee || 0)));
-  const total = roundCurrency(Math.max(0, taxableSubtotal + taxAmount + deliveryFee));
+  let pricing;
+  try {
+    pricing = calculateSalePricing({
+      subtotal,
+      discountType: payload.discountType,
+      discountValue: payload.discountValue,
+      taxRate: payload.taxRate,
+      deliveryFee: payload.deliveryFee
+    });
+  } catch (error) {
+    if (error.code === 'INVALID_DISCOUNT') throw new SaleError(error.message, 400);
+    throw error;
+  }
+  const {
+    discountType,
+    discountValue,
+    discountAmount,
+    taxableAmount,
+    taxRate,
+    taxAmount,
+    deliveryFee,
+    total
+  } = pricing;
   const hasTenderedAmount = payload.amountTendered !== undefined && payload.amountTendered !== null && payload.amountTendered !== '';
   const amountTendered = hasTenderedAmount
     ? roundCurrency(Math.max(0, Number(payload.amountTendered || 0)))
@@ -366,6 +374,7 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
     discountType,
     discountValue,
     discountAmount,
+    taxableAmount,
     taxRate,
     taxAmount,
     deliveryFee,
@@ -559,6 +568,9 @@ const buildReceiptEmailHtml = (sale) => {
   const taxRate = Number(sale.taxRate || 0);
   const taxAmount = Number(sale.taxAmount || 0);
   const deliveryFee = Number(sale.deliveryFee || 0);
+  const discountLabel = sale.discountType === 'amount'
+    ? `Discount (Fixed PHP ${Number(sale.discountValue || 0).toFixed(2)})`
+    : `Discount (${Number(sale.discountValue || 0).toFixed(2).replace(/\.00$/, '')}%)`;
   const itemsHtml = Array.isArray(sale?.items) && sale.items.length > 0
     ? sale.items.map((item) => `
       <tr>
@@ -605,7 +617,7 @@ const buildReceiptEmailHtml = (sale) => {
           </table>
           <div style="margin-top:24px;padding-top:20px;border-top:1px dashed #cbd5e1;">
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Subtotal</span><strong>PHP ${Number(sale.subtotal || 0).toFixed(2)}</strong></div>
-            ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Discount</span><strong>-PHP ${discountAmount.toFixed(2)}</strong></div>` : ''}
+            ${discountAmount > 0 ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>${discountLabel}</span><strong>-PHP ${discountAmount.toFixed(2)}</strong></div>` : ''}
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>VAT (${(taxRate * 100).toFixed(0)}%)</span><strong>PHP ${taxAmount.toFixed(2)}</strong></div>
             ${deliveryFee > 0 ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Delivery Fee</span><strong>PHP ${deliveryFee.toFixed(2)}</strong></div>` : ''}
             <div style="display:flex;justify-content:space-between;padding:8px 0 4px;border-top:2px solid #0f172a;color:#0f172a;font-size:16px;"><span>Total</span><strong>PHP ${Number(sale.total || 0).toFixed(2)}</strong></div>
@@ -652,7 +664,10 @@ const buildReceiptEmailText = (sale, transactionCode) => {
   );
 
   if (Number(sale.discountAmount || 0) > 0) {
-    lines.push(`Discount: -PHP ${Number(sale.discountAmount || 0).toFixed(2)}`);
+    const label = sale.discountType === 'amount'
+      ? `Discount (Fixed PHP ${Number(sale.discountValue || 0).toFixed(2)})`
+      : `Discount (${Number(sale.discountValue || 0).toFixed(2).replace(/\.00$/, '')}%)`;
+    lines.push(`${label}: -PHP ${Number(sale.discountAmount || 0).toFixed(2)}`);
   }
 
   lines.push(`VAT (${(Number(sale.taxRate || 0) * 100).toFixed(0)}%): PHP ${Number(sale.taxAmount || 0).toFixed(2)}`);
@@ -807,6 +822,56 @@ const publishSaleNotifications = async (req, sale) => {
     },
     dedupeKey: `sale-completed:${sale._id}`
   }).catch(() => null);
+};
+
+const publishDiscountAuditEvents = async (req, sale) => {
+  const transactionReference = `TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()}`;
+  const rawEvents = Array.isArray(req.body?.discountEvents) ? req.body.discountEvents : [];
+  const events = rawEvents.length > 0
+    ? rawEvents
+    : (Number(sale.discountAmount || 0) > 0
+      ? [{
+          action: 'applied',
+          previous: null,
+          next: { type: sale.discountType, value: sale.discountValue }
+        }]
+      : []);
+
+  const resolveSnapshot = (snapshot) => {
+    if (!snapshot) return null;
+    try {
+      const pricing = calculateSalePricing({
+        subtotal: sale.subtotal,
+        discountType: snapshot.type,
+        discountValue: snapshot.value,
+        taxRate: sale.taxRate,
+        deliveryFee: sale.deliveryFee
+      });
+      return {
+        type: pricing.discountType,
+        value: pricing.discountValue,
+        amount: pricing.discountAmount
+      };
+    } catch (error) {
+      return null;
+    }
+  };
+
+  for (const event of events) {
+    await safeAuditLog({
+      req,
+      entity: 'Sale Discount',
+      action: `Discount ${event.action.charAt(0).toUpperCase()}${event.action.slice(1)}`,
+      details: {
+        transactionId: String(sale._id),
+        transactionReference,
+        previous: resolveSnapshot(event.previous),
+        next: resolveSnapshot(event.next),
+        reason: event.reason || '',
+        finalDiscountAmount: Number(sale.discountAmount || 0)
+      }
+    });
+  }
 };
 
 // ===== HANDLER FUNCTIONS =====
@@ -1521,6 +1586,7 @@ const completeSale = async (req, res, next) => {
       action: 'Create',
       details: { sale }
     });
+    await publishDiscountAuditEvents(req, sale);
     await invalidateSalesCache(req.user.effectiveUserId);
     logSuspicious(req, 'sensitive_action', 'sale_create', {
       entityId: sale?._id?.toString?.() || null,
@@ -1551,6 +1617,7 @@ const completeSale = async (req, res, next) => {
           action: 'Create',
           details: { sale }
         });
+        await publishDiscountAuditEvents(req, sale);
         await invalidateSalesCache(req.user.effectiveUserId);
         logSuspicious(req, 'sensitive_action', 'sale_create', {
           entityId: sale?._id?.toString?.() || null,

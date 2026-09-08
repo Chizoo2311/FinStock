@@ -1,108 +1,130 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Search, ShoppingCart, User, X, Receipt, CheckCircle, Printer, Mail, Eye, Phone, MapPin } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDownAZ, ArrowRight, Banknote, CheckCircle, CreditCard, Eye, Mail, MapPin,
+  Minus, PackageOpen, Phone, Plus, Printer, Receipt, Search, ShoppingCart, Tag,
+  Trash2, User, WalletCards, X
+} from 'lucide-react';
 import '../CSS/CSS.css';
 import '../CSS/PointOfSale.css';
 import { productAPI, salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
+import {
+  DEFAULT_TAX_RATE, calculateSalePricing, formatDiscountLabel, validateDiscount
+} from '../../../utils/salePricing';
 
-const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#1E3A8A"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/><path d="M24 146h192" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round"/></svg>')}`;
+const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#071c42"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/></svg>')}`;
+
+const money = (value) => `₱${Number(value || 0).toLocaleString('en-PH', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+})}`;
+
+const getStoredUser = () => {
+  try {
+    const raw = localStorage.getItem('user') || sessionStorage.getItem('user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
 
 const PointOfSale = () => {
   const CUSTOMER_FIELD_MAX_LENGTH = 64;
   const DELIVERY_ADDRESS_MAX_LENGTH = 160;
-  const TENDERED_AMOUNT_MAX_LENGTH = 12;
-  const DELIVERY_FEE_MAX_LENGTH = 12;
+  const MONEY_FIELD_MAX_LENGTH = 12;
   const CONTACT_NUMBER_MAX_LENGTH = 15;
   const CUSTOMER_NAME_PATTERN = /^[A-Za-z\s]+$/;
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const CONTACT_NUMBER_PATTERN = /^\d+$/;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [sortOrder, setSortOrder] = useState('name-asc');
+  const [products, setProducts] = useState([]);
+  const [cart, setCart] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isProcessingSale, setIsProcessingSale] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
+  const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+  const [isPosFullscreen, setIsPosFullscreen] = useState(false);
+  const [discount, setDiscount] = useState(null);
+  const [discountEvents, setDiscountEvents] = useState([]);
+  const [discountTypeDraft, setDiscountTypeDraft] = useState('percent');
+  const [discountValueDraft, setDiscountValueDraft] = useState('');
+  const [discountError, setDiscountError] = useState('');
+  const [tenderedAmount, setTenderedAmount] = useState('');
+  const [deliveryFee, setDeliveryFee] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
-  const [cart, setCart] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isProcessingSale, setIsProcessingSale] = useState(false);
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [isSaleConfirmOpen, setIsSaleConfirmOpen] = useState(false);
-  const [isReceiptOpen, setIsReceiptOpen] = useState(false);
-  const [isPosFullscreen, setIsPosFullscreen] = useState(false);
-  const [tenderedAmount, setTenderedAmount] = useState('');
-  const [deliveryFee, setDeliveryFee] = useState('');
   const [completedSale, setCompletedSale] = useState(null);
-  const [pendingSalePayload, setPendingSalePayload] = useState(null);
-  const [receiptMeta, setReceiptMeta] = useState({ tendered: 0, change: 0, deliveryFee: 0 });
+  const [receiptMeta, setReceiptMeta] = useState({});
+
   const posReceiptRef = useRef(null);
   const posContainerRef = useRef(null);
+  const currentUser = useMemo(getStoredUser, []);
+  const canApplyDiscount = currentUser?.role === 'admin'
+    || currentUser?.role === 'owner'
+    || Boolean(currentUser?.permissions?.applySaleDiscount);
+
+  const categories = useMemo(
+    () => ['All', ...Array.from(new Set(products.map((product) => product.category).filter(Boolean)))],
+    [products]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const normalizedSearch = searchQuery.trim().toLowerCase();
+    return products
+      .filter((product) => {
+        const matchesSearch = !normalizedSearch
+          || String(product.name || '').toLowerCase().includes(normalizedSearch)
+          || String(product.sku || '').toLowerCase().includes(normalizedSearch)
+          || String(product.category || '').toLowerCase().includes(normalizedSearch);
+        const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
+        return matchesSearch && matchesCategory;
+      })
+      .sort((first, second) => {
+        if (sortOrder === 'price-asc') return Number(first.price || 0) - Number(second.price || 0);
+        if (sortOrder === 'price-desc') return Number(second.price || 0) - Number(first.price || 0);
+        return String(first.name || '').localeCompare(String(second.name || ''));
+      });
+  }, [products, searchQuery, selectedCategory, sortOrder]);
+
+  const subtotal = useMemo(
+    () => cart.reduce((sum, item) => sum + (Number(item.price || 0) * item.quantity), 0),
+    [cart]
+  );
+  const pricing = calculateSalePricing({
+    subtotal,
+    discountType: discount?.type || 'percent',
+    discountValue: discount?.value || 0,
+    taxRate: DEFAULT_TAX_RATE,
+    deliveryFee
+  });
+  const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const tenderedValue = Number(tenderedAmount || 0);
+  const remainingAmount = Math.max(0, pricing.total - tenderedValue);
+  const changeAmount = Math.max(0, tenderedValue - pricing.total);
+  const isInsufficient = !tenderedAmount || tenderedValue < pricing.total;
+
+  const draftError = validateDiscount({
+    subtotal,
+    discountType: discountTypeDraft,
+    discountValue: discountValueDraft
+  });
+  const draftPricing = calculateSalePricing({
+    subtotal,
+    discountType: discountTypeDraft,
+    discountValue: Number(discountValueDraft || 0),
+    taxRate: DEFAULT_TAX_RATE,
+    deliveryFee
+  });
+
   const isUsableProductImage = (image) => {
     const value = String(image || '').trim();
     return Boolean(value) && value !== DEFAULT_PRODUCT_IMAGE;
-  };
-
-  const categories = ['All', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean)))];
-
-  const handlePrintReceipt = () => {
-    const content = posReceiptRef.current;
-    if (!content) return;
-    const printWindow = window.open('', '_blank', 'width=320,height=600');
-    if (!printWindow) {
-      notify.error('Pop-up blocked. Please allow pop-ups for this site.');
-      return;
-    }
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html><head><title>Receipt</title>
-      <style>
-        @page { size: 58mm auto; margin: 0; }
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body { width: 58mm; margin: 0; background: #fff; }
-        body {
-          font-family: Consolas, 'Courier New', monospace;
-          padding: 2mm 2mm 10mm;
-          color: #000 !important;
-          font-size: 11px;
-          font-weight: 850;
-          line-height: 1.32;
-          -webkit-print-color-adjust: exact;
-          print-color-adjust: exact;
-          text-rendering: geometricPrecision;
-          -webkit-text-stroke: 0.16px #000;
-        }
-        .modal-body, .modal-body * {
-          color: #000 !important;
-          font-weight: 850 !important;
-          text-shadow: none !important;
-        }
-        .receipt-brand { text-align: center; margin-bottom: 8px; }
-        .receipt-brand-title { font-size: 13px; font-weight: 900 !important; line-height: 1.2; color: #000 !important; }
-        .receipt-brand-subtitle { font-size: 10px; color: #000 !important; font-weight: 800 !important; margin-top: 2px; }
-        .receipt-divider { border-top: 1px dashed #000; margin: 7px 0; }
-        .receipt-divider.dashed { border-top-style: dashed; }
-        .receipt-meta { text-align: center; margin-bottom: 4px; }
-        .receipt-value { font-size: 11px; font-weight: 700 !important; color: #000 !important; }
-        .receipt-muted { font-size: 10px; color: #000 !important; font-weight: 800 !important; }
-        .receipt-items { display: flex; flex-direction: column; gap: 6px; }
-        .receipt-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; border-bottom: 1px dashed #777; padding-bottom: 6px; break-inside: avoid; color: #000; }
-        .receipt-item-name { font-size: 11px; font-weight: 700 !important; overflow-wrap: anywhere; color: #000 !important; }
-        .receipt-item-sub { font-size: 10px; color: #000 !important; font-weight: 800 !important; }
-        .receipt-item-right { text-align: right; white-space: nowrap; font-size: 11px; font-weight: 700 !important; color: #000 !important; }
-        .receipt-totals, .receipt-payment { display: flex; flex-direction: column; gap: 4px; }
-        .receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; font-size: 11px; color: #000 !important; font-weight: 700 !important; }
-        .receipt-row span:last-child { text-align: right; overflow-wrap: anywhere; }
-        .receipt-row.total { font-size: 13px; font-weight: 900 !important; color: #000 !important; padding-top: 5px; border-top: 1px solid #000; }
-        .receipt-row.highlight { color: #000 !important; font-weight: 800 !important; }
-        .receipt-inline-divider { border-top: 1px dashed #777; margin: 5px 0 1px; }
-        .receipt-footer-note { text-align: center; font-size: 10px; color: #000 !important; font-weight: 700 !important; margin-top: 8px; }
-      </style>
-      </head><body>${content.innerHTML}</body></html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => { printWindow.print(); printWindow.close(); }, 300);
   };
 
   useEffect(() => {
@@ -111,8 +133,7 @@ const PointOfSale = () => {
       try {
         setIsLoading(true);
         const data = await productAPI.getAll();
-        if (!mounted) return;
-        setProducts(data || []);
+        if (mounted) setProducts(data || []);
       } catch (error) {
         console.error('Failed to load products for POS', error);
         if (mounted) setProducts([]);
@@ -128,73 +149,55 @@ const PointOfSale = () => {
     const handleFullscreenChange = () => {
       setIsPosFullscreen(document.fullscreenElement === posContainerRef.current);
     };
-
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
-  const filteredProducts = products.filter(product => {
-    const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         product.sku.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
+  useEffect(() => {
+    if (discount?.type !== 'amount' || Number(discount.value) <= subtotal) return;
+    setDiscountEvents((events) => [...events, {
+      action: 'removed', previous: discount, next: null, reason: 'Order subtotal changed'
+    }]);
+    setDiscount(null);
+    notify.info('The fixed discount was removed because it exceeded the updated subtotal.');
+  }, [subtotal, discount]);
 
   const addToCart = (product) => {
-    if ((product.stock || 0) <= 0) {
+    if (Number(product.stock || 0) <= 0) {
       notify.warning('This product is out of stock.');
       return;
     }
-    const existingItem = cart.find(item => item._id === product._id);
-    if (existingItem) {
-      if (existingItem.quantity >= (product.stock || 0)) {
-        notify.warning('Cannot add more than available stock.');
-        return;
+    setCart((currentCart) => {
+      const existingItem = currentCart.find((item) => item._id === product._id);
+      if (existingItem) {
+        if (existingItem.quantity >= Number(product.stock || 0)) {
+          notify.warning('Cannot add more than available stock.');
+          return currentCart;
+        }
+        return currentCart.map((item) => (
+          item._id === product._id ? { ...item, quantity: item.quantity + 1 } : item
+        ));
       }
-      setCart(cart.map(item =>
-        item._id === product._id
-          ? { ...item, quantity: item.quantity + 1 }
-          : item
-      ));
-    } else {
-      setCart([...cart, { ...product, quantity: 1 }]);
+      return [...currentCart, { ...product, quantity: 1 }];
+    });
+  };
+
+  const updateQuantity = (productId, requestedQuantity) => {
+    if (requestedQuantity <= 0) {
+      setCart((currentCart) => currentCart.filter((item) => item._id !== productId));
+      return;
     }
-  };
-
-  const updateQuantity = (productId, newQuantity) => {
-    const product = cart.find((item) => item._id === productId);
-    const maxQty = product?.stock || 0;
-    const safeQty = Math.min(Math.max(0, newQuantity), maxQty);
-    setCart(cart.map(item =>
-      item._id === productId ? { ...item, quantity: safeQty } : item
-    ));
-  };
-
-  const removeFromCart = (productId) => {
-    setCart(cart.filter(item => item._id !== productId));
-  };
-
-  const calculateSubtotal = () => {
-    return cart.reduce((total, item) => total + (item.price * item.quantity), 0);
-  };
-
-  const VAT_RATE = 0.12;
-
-  const calculateVat = () => {
-    return calculateSubtotal() * VAT_RATE;
-  };
-
-  const calculateTotal = () => {
-    return calculateSubtotal() + calculateVat() + Number(deliveryFee || 0);
-  };
-
-  const calculateChange = (tendered = tenderedAmount) => {
-    const tenderedValue = Number(tendered || 0);
-    return Math.max(0, tenderedValue - calculateTotal());
+    setCart((currentCart) => currentCart.map((item) => (
+      item._id === productId
+        ? { ...item, quantity: Math.min(requestedQuantity, Number(item.stock || 0)) }
+        : item
+    )));
   };
 
   const clearCart = () => {
     setCart([]);
+    setDiscount(null);
+    setDiscountEvents([]);
     setCustomerName('');
     setCustomerEmail('');
     setCustomerPhone('');
@@ -203,252 +206,117 @@ const PointOfSale = () => {
     setDeliveryFee('');
   };
 
-  const validateCustomerName = (value) => {
-    const trimmedValue = value.trim();
+  const openDiscountModal = () => {
+    setDiscountTypeDraft(discount?.type || 'percent');
+    setDiscountValueDraft(discount ? String(discount.value) : '');
+    setDiscountError('');
+    setIsDiscountModalOpen(true);
+  };
 
-    if (!trimmedValue) return true;
-    if (trimmedValue.length > CUSTOMER_FIELD_MAX_LENGTH) {
-      notify.error(`Customer name must not exceed ${CUSTOMER_FIELD_MAX_LENGTH} characters.`);
-      return false;
+  const applyDiscount = () => {
+    const value = Number(discountValueDraft);
+    const validationMessage = validateDiscount({
+      subtotal, discountType: discountTypeDraft, discountValue: discountValueDraft
+    });
+    if (validationMessage || value <= 0) {
+      setDiscountError(validationMessage || 'Discount value must be greater than zero.');
+      return;
     }
-    if (!CUSTOMER_NAME_PATTERN.test(trimmedValue)) {
+    const nextDiscount = { type: discountTypeDraft, value };
+    setDiscountEvents((events) => [...events, {
+      action: discount ? 'edited' : 'applied', previous: discount, next: nextDiscount
+    }]);
+    setDiscount(nextDiscount);
+    setIsDiscountModalOpen(false);
+    notify.success(discount ? 'Discount updated.' : 'Discount applied.');
+  };
+
+  const removeDiscount = () => {
+    if (!discount) return;
+    setDiscountEvents((events) => [...events, {
+      action: 'removed', previous: discount, next: null
+    }]);
+    setDiscount(null);
+    setIsDiscountModalOpen(false);
+    notify.info('Discount removed.');
+  };
+
+  const updateMoneyInput = (value, setter) => {
+    if (value === '') {
+      setter('');
+      return;
+    }
+    if (/^\d*\.?\d{0,2}$/.test(value) && value.length <= MONEY_FIELD_MAX_LENGTH) setter(value);
+  };
+
+  const validateCustomerDetails = () => {
+    const normalizedName = customerName.trim();
+    const normalizedEmail = customerEmail.trim().toLowerCase();
+    const normalizedPhone = customerPhone.trim();
+    const normalizedAddress = customerAddress.trim();
+    if (normalizedName && (!CUSTOMER_NAME_PATTERN.test(normalizedName) || normalizedName.length > CUSTOMER_FIELD_MAX_LENGTH)) {
       notify.error('Customer name can contain letters and spaces only.');
       return false;
     }
-
-    return true;
-  };
-
-  const validateCustomerEmail = (value) => {
-    const trimmedValue = value.trim().toLowerCase();
-
-    if (!trimmedValue) return true;
-    if (trimmedValue.length > CUSTOMER_FIELD_MAX_LENGTH) {
-      notify.error(`Customer email must not exceed ${CUSTOMER_FIELD_MAX_LENGTH} characters.`);
-      return false;
-    }
-    if (!EMAIL_PATTERN.test(trimmedValue)) {
+    if (normalizedEmail && (!EMAIL_PATTERN.test(normalizedEmail) || normalizedEmail.length > CUSTOMER_FIELD_MAX_LENGTH)) {
       notify.error('Enter a valid customer email address.');
       return false;
     }
-
-    return true;
-  };
-
-  const validateCustomerPhone = (value) => {
-    const trimmedValue = value.trim();
-
-    if (!trimmedValue) return true;
-    if (trimmedValue.length > CONTACT_NUMBER_MAX_LENGTH) {
-      notify.error(`Contact number must not exceed ${CONTACT_NUMBER_MAX_LENGTH} digits.`);
+    if (normalizedPhone && (!/^\d+$/.test(normalizedPhone) || normalizedPhone.length > CONTACT_NUMBER_MAX_LENGTH)) {
+      notify.error('Contact number must contain no more than 15 digits.');
       return false;
     }
-    if (!CONTACT_NUMBER_PATTERN.test(trimmedValue)) {
-      notify.error('Contact number must contain digits only.');
+    if (normalizedAddress.length > DELIVERY_ADDRESS_MAX_LENGTH) {
+      notify.error('Delivery address must not exceed 160 characters.');
       return false;
     }
-
-    return true;
-  };
-
-  const validateCustomerAddress = (value) => {
-    const trimmedValue = value.trim();
-
-    if (!trimmedValue) return true;
-    if (trimmedValue.length > DELIVERY_ADDRESS_MAX_LENGTH) {
-      notify.error(`Delivery address must not exceed ${DELIVERY_ADDRESS_MAX_LENGTH} characters.`);
-      return false;
-    }
-
-    return true;
-  };
-
-  const handleCustomerNameChange = (e) => {
-    const nextValue = e.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH);
-    setCustomerName(nextValue);
-  };
-
-  const handleCustomerEmailChange = (e) => {
-    const nextValue = e.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH);
-    setCustomerEmail(nextValue);
-  };
-
-  const handleCustomerPhoneChange = (e) => {
-    const nextValue = e.target.value.replace(/\D/g, '').slice(0, CONTACT_NUMBER_MAX_LENGTH);
-    setCustomerPhone(nextValue);
-  };
-
-  const handleCustomerAddressChange = (e) => {
-    const nextValue = e.target.value.slice(0, DELIVERY_ADDRESS_MAX_LENGTH);
-    setCustomerAddress(nextValue);
-  };
-
-  const handleTenderedAmountChange = (e) => {
-    const nextValue = e.target.value;
-    if (nextValue === '') {
-      setTenderedAmount('');
-      return;
-    }
-
-    if (!/^\d*\.?\d{0,2}$/.test(nextValue)) {
-      return;
-    }
-
-    if (nextValue.length > TENDERED_AMOUNT_MAX_LENGTH) {
-      return;
-    }
-
-    setTenderedAmount(nextValue);
-  };
-
-  const handleDeliveryFeeChange = (e) => {
-    const nextValue = e.target.value;
-    if (nextValue === '') {
-      setDeliveryFee('');
-      return;
-    }
-
-    if (!/^\d*\.?\d{0,2}$/.test(nextValue)) {
-      return;
-    }
-
-    if (nextValue.length > DELIVERY_FEE_MAX_LENGTH) {
-      return;
-    }
-
-    setDeliveryFee(nextValue);
-  };
-
-  const validateDeliveryFee = (value) => {
-    if (value === '') return true;
-    if (value.length > DELIVERY_FEE_MAX_LENGTH) {
-      notify.error(`Delivery fee must not exceed ${DELIVERY_FEE_MAX_LENGTH} characters.`);
-      return false;
-    }
-
-    const parsedValue = Number(value);
-    if (!Number.isFinite(parsedValue) || parsedValue < 0) {
-      notify.error('Enter a valid delivery fee amount.');
-      return false;
-    }
-
-    return true;
-  };
-
-  const validateTenderedAmount = (value) => {
-    if (value === '') {
-      notify.error('Enter the amount received.');
-      return false;
-    }
-
-    if (value.length > TENDERED_AMOUNT_MAX_LENGTH) {
-      notify.error(`Amount received must not exceed ${TENDERED_AMOUNT_MAX_LENGTH} characters.`);
-      return false;
-    }
-
-    const parsedValue = Number(value);
-    if (!Number.isFinite(parsedValue)) {
-      notify.error('Enter a valid amount received.');
-      return false;
-    }
-
-    if (parsedValue <= 0) {
-      notify.error('Amount received must be greater than zero.');
-      return false;
-    }
-
-    const totalAmount = calculateTotal();
-    if (parsedValue < totalAmount) {
-      notify.error(`Insufficient amount. Remaining: ₱${(totalAmount - parsedValue).toFixed(2)}.`);
-      return false;
-    }
-
     return true;
   };
 
   const openPaymentModal = () => {
-    if (cart.length === 0) {
+    if (!cart.length) {
       notify.info('Cart is empty. Add products to start a sale.');
       return;
     }
     setIsPaymentModalOpen(true);
   };
 
-  const completeSale = () => {
-    const normalizedCustomerName = customerName.trim();
-    const normalizedCustomerEmail = customerEmail.trim().toLowerCase();
-    const normalizedCustomerPhone = customerPhone.trim();
-    const normalizedCustomerAddress = customerAddress.trim();
-    if (
-      !validateCustomerName(normalizedCustomerName)
-      || !validateCustomerEmail(normalizedCustomerEmail)
-      || !validateCustomerPhone(normalizedCustomerPhone)
-      || !validateCustomerAddress(normalizedCustomerAddress)
-    ) {
+  const completeSale = async () => {
+    if (!validateCustomerDetails()) return;
+    if (!tenderedAmount || !Number.isFinite(tenderedValue) || tenderedValue < pricing.total) {
+      notify.error(`Insufficient amount. Remaining: ${money(remainingAmount)}.`);
       return;
     }
-    if (!validateDeliveryFee(deliveryFee)) {
-      return;
-    }
-    if (!validateTenderedAmount(tenderedAmount)) {
-      return;
-    }
-
-    const normalizedTendered = Number(tenderedAmount);
-    const normalizedDeliveryFee = Number(deliveryFee || 0);
-    const normalizedChange = calculateChange();
-
-    setPendingSalePayload({
-      items: cart.map((item) => ({
-        productId: item._id,
-        quantity: item.quantity
-      })),
-      customerName: normalizedCustomerName || undefined,
-      customerEmail: normalizedCustomerEmail || undefined,
-      customerPhone: normalizedCustomerPhone || undefined,
-      customerAddress: normalizedCustomerAddress || undefined,
-      deliveryFee: normalizedDeliveryFee,
-      amountTendered: normalizedTendered,
-      changeAmount: normalizedChange,
-      totalAmount: calculateTotal()
-    });
-    setIsPaymentModalOpen(false);
-    setIsSaleConfirmOpen(true);
-  };
-
-  const submitCompletedSale = async () => {
-    if (!pendingSalePayload) return;
-
     try {
       setIsProcessingSale(true);
-      setIsSaleConfirmOpen(false);
-
       const sale = await salesAPI.complete({
-        items: pendingSalePayload.items,
-        customerName: pendingSalePayload.customerName,
-        customerEmail: pendingSalePayload.customerEmail,
-        customerPhone: pendingSalePayload.customerPhone,
-        customerAddress: pendingSalePayload.customerAddress,
-        taxRate: VAT_RATE,
-        deliveryFee: pendingSalePayload.deliveryFee,
-        amountTendered: pendingSalePayload.amountTendered
+        items: cart.map((item) => ({ productId: item._id, quantity: item.quantity })),
+        customerName: customerName.trim() || undefined,
+        customerEmail: customerEmail.trim().toLowerCase() || undefined,
+        customerPhone: customerPhone.trim() || undefined,
+        customerAddress: customerAddress.trim() || undefined,
+        taxRate: DEFAULT_TAX_RATE,
+        deliveryFee: Number(deliveryFee || 0),
+        amountTendered: tenderedValue,
+        discountType: discount?.type,
+        discountValue: discount?.value || 0,
+        discountEvents
       });
       setCompletedSale(sale);
       setReceiptMeta({
-        tendered: Number(sale.amountTendered || pendingSalePayload.amountTendered || 0),
-        change: Number(sale.changeAmount || pendingSalePayload.changeAmount || 0),
-        deliveryFee: Number(sale.deliveryFee || pendingSalePayload.deliveryFee || 0),
-        customerEmail: sale.customerEmail || pendingSalePayload.customerEmail || '',
-        customerPhone: sale.customerPhone || pendingSalePayload.customerPhone || '',
-        customerAddress: sale.customerAddress || pendingSalePayload.customerAddress || ''
+        tendered: Number(sale.amountTendered || tenderedValue),
+        change: Number(sale.changeAmount || changeAmount),
+        deliveryFee: Number(sale.deliveryFee || deliveryFee || 0),
+        customerEmail: sale.customerEmail || customerEmail,
+        customerPhone: sale.customerPhone || customerPhone,
+        customerAddress: sale.customerAddress || customerAddress
       });
       setIsPaymentModalOpen(false);
       setIsReceiptOpen(true);
-      setPendingSalePayload(null);
-      notify.success('Sale completed successfully!');
       clearCart();
-      const updated = await productAPI.getAll();
-      setProducts(updated || []);
+      notify.success('Sale completed successfully!');
+      const updatedProducts = await productAPI.getAll();
+      setProducts(updatedProducts || []);
     } catch (error) {
       console.error('Failed to complete sale', error);
       notify.error(error.response?.data?.message || 'Failed to complete sale.');
@@ -457,559 +325,291 @@ const PointOfSale = () => {
     }
   };
 
-  const totalAmount = calculateTotal();
-  const tenderedValue = Number(tenderedAmount || 0);
-  const remainingAmount = Math.max(0, totalAmount - tenderedValue);
-  const changeAmount = Math.max(0, tenderedValue - totalAmount);
-  const isInsufficient = tenderedValue < totalAmount;
-
   const togglePosFullscreen = async () => {
     try {
       if (!document.fullscreenEnabled || !posContainerRef.current) {
         notify.error('Fullscreen mode is not available in this browser.');
         return;
       }
-
-      if (document.fullscreenElement === posContainerRef.current) {
-        await document.exitFullscreen();
-        return;
-      }
-
-      await posContainerRef.current.requestFullscreen();
+      if (document.fullscreenElement === posContainerRef.current) await document.exitFullscreen();
+      else await posContainerRef.current.requestFullscreen();
     } catch (error) {
       console.error('Failed to toggle POS fullscreen', error);
       notify.error('Failed to open full view.');
     }
   };
 
+  const handlePrintReceipt = () => {
+    if (!posReceiptRef.current) return;
+    const printWindow = window.open('', '_blank', 'width=380,height=700');
+    if (!printWindow) {
+      notify.error('Pop-up blocked. Please allow pop-ups for this site.');
+      return;
+    }
+    printWindow.document.write(`<!doctype html><html><head><title>Receipt</title><style>
+      @page{size:58mm auto;margin:0}*{box-sizing:border-box}body{width:58mm;margin:0;padding:3mm;font:11px/1.35 Consolas,monospace;color:#000}
+      .receipt-brand,.receipt-meta,.receipt-footer-note{text-align:center}.receipt-brand-title{font-size:13px;font-weight:800}.receipt-divider{border-top:1px dashed #000;margin:7px 0}
+      .receipt-item,.receipt-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:3px 0}.receipt-item-right,.receipt-row span:last-child{text-align:right}
+      .receipt-row.total{font-size:13px;font-weight:800;border-top:1px solid #000;padding-top:5px}.modal-footer{display:none}
+    </style></head><body>${posReceiptRef.current.innerHTML}</body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
+  };
+
+  const renderProductImage = (product, className = '') => (
+    <img
+      src={isUsableProductImage(product?.productImages?.[0]) ? product.productImages[0] : DEFAULT_PRODUCT_IMAGE}
+      alt={product?.name || 'Product'}
+      className={className}
+      onError={(event) => { event.currentTarget.src = DEFAULT_PRODUCT_IMAGE; }}
+    />
+  );
+
   return (
-    <div
-      ref={posContainerRef}
-      className={`pos-container ${isPosFullscreen ? 'pos-container-fullscreen' : ''}`}
-    >
-      {/* Left Section - Product Catalog */}
-      <div className="pos-left">
-        {/* Search Bar */}
-        <div className="pos-search-bar">
-          <Search size={20} className="search-icon" />
-          <input
-            type="text"
-            placeholder="Search by product name or SKU..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(sanitizeSearchInput(e.target.value))}
-            className="pos-search-input"
-            maxLength={SEARCH_MAX_LENGTH}
-          />
+    <div ref={posContainerRef} className={`pos-container ${isPosFullscreen ? 'pos-container-fullscreen' : ''}`}>
+      <section className="pos-catalog-panel">
+        <div className="pos-toolbar">
+          <div className="pos-search-bar">
+            <Search size={19} className="search-icon" />
+            <input type="search" placeholder="Search products by name, SKU, or category..." value={searchQuery}
+              onChange={(event) => setSearchQuery(sanitizeSearchInput(event.target.value))}
+              className="pos-search-input" maxLength={SEARCH_MAX_LENGTH} />
+          </div>
+          <label className="pos-sort-control">
+            <ArrowDownAZ size={18} />
+            <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} aria-label="Sort products">
+              <option value="name-asc">Name A–Z</option>
+              <option value="price-asc">Price: Low to High</option>
+              <option value="price-desc">Price: High to Low</option>
+            </select>
+          </label>
         </div>
 
-        {/* Category Filters */}
-        <div className="category-filters">
+        <div className="category-filters" aria-label="Product categories">
           {categories.map((category) => (
-            <button
-              key={category}
-              className={`category-btn ${selectedCategory === category ? 'active' : ''}`}
-              onClick={() => setSelectedCategory(category)}
-            >
-              {category}
-            </button>
+            <button type="button" key={category} className={`category-btn ${selectedCategory === category ? 'active' : ''}`}
+              onClick={() => setSelectedCategory(category)}>{category}</button>
           ))}
         </div>
 
-        {/* Product Grid */}
         <div className="product-grid">
           {isLoading ? (
-            <div className="empty-cart">
-              <p className="empty-cart-title">Loading products...</p>
-            </div>
+            <div className="pos-empty-state"><PackageOpen size={42} /><strong>Loading products...</strong></div>
           ) : filteredProducts.length === 0 ? (
-            <div className="empty-cart">
-              <p className="empty-cart-title">No products found</p>
-              <p className="empty-cart-subtitle">Try a different search or category</p>
-            </div>
-          ) : (
-            filteredProducts.map((product) => (
-              <div key={product._id} className="product-card" onClick={() => addToCart(product)}>
-                {isUsableProductImage(product.productImages?.[0]) ? (
-                  <div className="product-image-frame">
-                    <img
-                      src={product.productImages[0]}
-                      alt={product.name}
-                      className="product-image"
-                    />
-                  </div>
-                ) : (
-                  <div className="product-image-placeholder">
-                    <svg width="60" height="60" viewBox="0 0 60 60" fill="none">
-                      <path d="M30 10L40 20L30 30L20 20L30 10Z" fill="#94a3b8" fillOpacity="0.3" />
-                      <path d="M30 30L40 40L30 50L20 40L30 30Z" fill="#94a3b8" fillOpacity="0.5" />
-                      <path d="M20 20L30 30L20 40L10 30L20 20Z" fill="#94a3b8" fillOpacity="0.4" />
-                      <path d="M40 20L50 30L40 40L30 30L40 20Z" fill="#94a3b8" fillOpacity="0.4" />
-                    </svg>
-                  </div>
-                )}
+            <div className="pos-empty-state"><PackageOpen size={42} /><strong>No products found</strong><span>Try a different search or category.</span></div>
+          ) : filteredProducts.map((product) => {
+            const outOfStock = Number(product.stock || 0) <= 0;
+            return (
+              <article key={product._id} className={`product-card ${outOfStock ? 'out-of-stock' : ''}`}>
+                <div className="product-image-frame">{renderProductImage(product, 'product-image')}</div>
                 <div className="product-info">
-                  <h3 className="product-name">{product.name}</h3>
+                  <h3 className="product-name" title={product.name}>{product.name}</h3>
                   <p className="product-sku">{product.sku}</p>
-                  <div className="product-footer">
-                    <span className="product-price">₱{product.price.toFixed(2)}</span>
-                    <span className="product-stock">{product.stock} left</span>
-                  </div>
+                  <strong className="product-price">{money(product.price)}</strong>
+                  <span className="product-stock">{Number(product.stock || 0).toLocaleString()} in stock</span>
+                  <button type="button" className="product-add-btn" onClick={() => addToCart(product)} disabled={outOfStock}>
+                    <Plus size={17} /> {outOfStock ? 'Out of stock' : 'Add'}
+                  </button>
                 </div>
-              </div>
-            ))
-          )}
+              </article>
+            );
+          })}
         </div>
-      </div>
+      </section>
 
-      {/* Right Section - Cart */}
-      <div className="pos-right">
-        <div className="cart-header">
-          <div className="cart-header-title">
-            <ShoppingCart size={20} />
-            <h2>Current Order</h2>
-          </div>
+      <aside className="pos-right">
+        <header className="cart-header">
+          <div className="cart-header-title"><ShoppingCart size={23} /><h2>Current Order</h2><span className="cart-badge">{cartItemCount} {cartItemCount === 1 ? 'item' : 'items'}</span></div>
           <div className="cart-header-actions">
-            <span className="cart-badge">{cart.length} items</span>
-            {cart.length > 0 && (
-              <button
-                type="button"
-                className="clear-order-btn"
-                onClick={clearCart}
-              >
-                Clear Order
-              </button>
-            )}
-            <button
-              type="button"
-              className="full-view-btn"
-              onClick={togglePosFullscreen}
-            >
-              <Eye size={14} /> {isPosFullscreen ? 'Exit Full View' : 'Full View'}
-            </button>
+            <button type="button" className="full-view-btn" onClick={togglePosFullscreen}><Eye size={15} />{isPosFullscreen ? 'Exit' : 'Full View'}</button>
+            {cart.length > 0 && <button type="button" className="clear-order-btn" onClick={clearCart}><Trash2 size={15} />Clear Order</button>}
           </div>
-        </div>
+        </header>
 
-        {/* Cart Items */}
         <div className="cart-items-container">
           {cart.length === 0 ? (
-            <div className="empty-cart">
-              <ShoppingCart size={48} color="#cbd5e1" />
-              <p className="empty-cart-title">Cart is empty</p>
-              <p className="empty-cart-subtitle">Add products to start a sale</p>
-            </div>
+            <div className="empty-cart"><ShoppingCart size={46} /><p className="empty-cart-title">Cart is empty</p><p className="empty-cart-subtitle">Add products to start a sale.</p></div>
           ) : (
             <div className="cart-items">
               {cart.map((item) => (
-                <div key={item._id} className="cart-item">
+                <article key={item._id} className="cart-item">
+                  <div className="cart-item-image">{renderProductImage(item, 'product-image')}</div>
                   <div className="cart-item-info">
-                    <h4 className="cart-item-name">{item.name}</h4>
-                    <p className="cart-item-sku">{item.sku}</p>
-                    <p className="cart-item-price">₱{item.price.toFixed(2)}</p>
-                  </div>
-                  <div className="cart-item-actions">
+                    <h4 className="cart-item-name">{item.name}</h4><p className="cart-item-sku">{item.sku}</p><strong className="cart-item-price">{money(item.price)}</strong>
                     <div className="quantity-controls">
-                      <button
-                        className="qty-btn"
-                        onClick={() => updateQuantity(item._id, item.quantity - 1)}
-                      >
-                        -
-                      </button>
-                      <input
-                        type="number"
-                        value={item.quantity}
-                        onChange={(e) => updateQuantity(item._id, parseInt(e.target.value) || 0)}
-                        className="qty-input-box"
-                        min="0"
-                      />
-                      <button
-                        className="qty-btn"
-                        onClick={() => updateQuantity(item._id, item.quantity + 1)}
-                      >
-                        +
-                      </button>
-                    </div>
-                    <div className="cart-item-total">
-                      ₱{(item.price * item.quantity).toFixed(2)}
+                      <button type="button" className="qty-btn" onClick={() => updateQuantity(item._id, item.quantity - 1)} aria-label={`Decrease ${item.name}`}><Minus size={14} /></button>
+                      <input type="number" value={item.quantity} onChange={(event) => updateQuantity(item._id, Number.parseInt(event.target.value, 10) || 0)}
+                        className="qty-input-box" min="1" max={item.stock} aria-label={`${item.name} quantity`} />
+                      <button type="button" className="qty-btn" onClick={() => updateQuantity(item._id, item.quantity + 1)} aria-label={`Increase ${item.name}`}><Plus size={14} /></button>
                     </div>
                   </div>
-                  <button
-                    className="remove-btn"
-                    onClick={() => removeFromCart(item._id)}
-                    aria-label={`Remove ${item.name} from order`}
-                  >
-                    <X size={15} strokeWidth={2.4} />
-                  </button>
-                </div>
+                  <strong className="cart-item-total">{money(item.price * item.quantity)}</strong>
+                  <button type="button" className="remove-btn" onClick={() => updateQuantity(item._id, 0)} aria-label={`Remove ${item.name}`}><X size={15} /></button>
+                </article>
               ))}
             </div>
           )}
         </div>
 
-        {/* Totals */}
-        <div className="cart-totals">
-          <div className="total-row subtotal">
-            <span>Subtotal</span>
-            <span>₱{calculateSubtotal().toFixed(2)}</span>
-          </div>
-          <div className="total-row vat">
-            <span>VAT (12%)</span>
-            <span>₱{calculateVat().toFixed(2)}</span>
-          </div>
-          {Number(deliveryFee || 0) > 0 && (
-            <div className="total-row vat">
-              <span>Delivery Fee</span>
-              <span>₱{Number(deliveryFee || 0).toFixed(2)}</span>
-            </div>
+        <div className="cart-checkout">
+          {canApplyDiscount && cart.length > 0 && (
+            <button type="button" className={`discount-trigger ${discount ? 'has-discount' : ''}`} onClick={openDiscountModal}>
+              <Tag size={19} />
+              <span>
+                <strong>{discount ? `Discount (${formatDiscountLabel(discount.type, discount.value)})` : 'Add discount'}</strong>
+                {discount && <small>Edit or remove discount</small>}
+              </span>
+              {discount ? <strong className="discount-trigger-amount">−{money(pricing.discountAmount)}</strong> : <ArrowRight size={18} />}
+            </button>
           )}
-          <div className="total-row grand-total">
-            <span>Total</span>
-            <span>₱{calculateTotal().toFixed(2)}</span>
+          <div className="cart-totals">
+            <div className="total-row"><span>Subtotal ({cartItemCount} items)</span><span>{money(pricing.subtotal)}</span></div>
+            {pricing.discountAmount > 0 && <div className="total-row discount-row"><span>Discount ({formatDiscountLabel(pricing.discountType, pricing.discountValue)})</span><span>−{money(pricing.discountAmount)}</span></div>}
+            <div className="total-row"><span>VAT ({(DEFAULT_TAX_RATE * 100).toFixed(0)}%)</span><span>{money(pricing.taxAmount)}</span></div>
+            {pricing.deliveryFee > 0 && <div className="total-row"><span>Delivery Fee</span><span>{money(pricing.deliveryFee)}</span></div>}
+            <div className="total-row grand-total"><span>Total</span><span>{money(pricing.total)}</span></div>
           </div>
+          <button type="button" className="complete-sale-btn" onClick={openPaymentModal} disabled={!cart.length || isProcessingSale}><ArrowRight size={21} /> Proceed to Payment</button>
         </div>
+      </aside>
 
-        {/* Complete Sale Button */}
-        <button className="complete-sale-btn" onClick={openPaymentModal} disabled={isProcessingSale}>
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-            <rect x="3" y="4" width="14" height="13" rx="2" stroke="currentColor" fill="none" strokeWidth="1.5" />
-            <path d="M7 4V3C7 2.44772 7.44772 2 8 2H12C12.5523 2 13 2.44772 13 3V4" stroke="currentColor" strokeWidth="1.5" fill="none" />
-            <line x1="3" y1="8" x2="17" y2="8" stroke="currentColor" strokeWidth="1.5" />
-          </svg>
-          {isProcessingSale ? 'Processing...' : 'Pay'}
-        </button>
-      </div>
-
-      {isSaleConfirmOpen && pendingSalePayload && (
-        <>
-          <div className="pos-modal-overlay" onClick={() => {
-            setIsSaleConfirmOpen(false);
-            setIsPaymentModalOpen(true);
-          }} />
-          <div className="pos-modal pos-confirm-modal">
-            <div className="pos-modal-header">
-              <div>
-                <h3>Complete this sale?</h3>
-                <p>You are about to record a sale for <span className="accent">₱{pendingSalePayload.totalAmount.toFixed(2)}</span>.</p>
+      {isDiscountModalOpen && (
+        <div className="pos-dialog-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsDiscountModalOpen(false); }}>
+          <section className="pos-dialog discount-dialog" role="dialog" aria-modal="true" aria-labelledby="discount-title">
+            <header className="pos-dialog-header">
+              <div className="dialog-title-wrap"><span className="dialog-icon"><Tag size={22} /></span><div><h3 id="discount-title">{discount ? 'Edit Discount' : 'Add Discount'}</h3><p>Apply a discount to the current order.</p></div></div>
+              <button type="button" className="dialog-close" onClick={() => setIsDiscountModalOpen(false)} aria-label="Close discount dialog"><X size={21} /></button>
+            </header>
+            <div className="pos-dialog-body">
+              <label className="pos-label">Discount Type</label>
+              <div className="discount-type-toggle">
+                <button type="button" className={discountTypeDraft === 'percent' ? 'active' : ''} onClick={() => { setDiscountTypeDraft('percent'); setDiscountError(''); }}>Percentage (%)</button>
+                <button type="button" className={discountTypeDraft === 'amount' ? 'active' : ''} onClick={() => { setDiscountTypeDraft('amount'); setDiscountError(''); }}>Fixed Amount (₱)</button>
+              </div>
+              <label className="pos-label" htmlFor="discount-value">Discount Value</label>
+              <div className={`discount-value-field ${discountError || (discountValueDraft && draftError) ? 'invalid' : ''}`}>
+                <input id="discount-value" type="number" min="0" max={discountTypeDraft === 'percent' ? 100 : subtotal} step="0.01"
+                  value={discountValueDraft} onChange={(event) => { updateMoneyInput(event.target.value, setDiscountValueDraft); setDiscountError(''); }} placeholder="0.00" autoFocus />
+                <span>{discountTypeDraft === 'percent' ? '%' : '₱'}</span>
+              </div>
+              {(discountError || (discountValueDraft && draftError)) && <p className="field-error">{discountError || draftError}</p>}
+              <p className="field-hint">{discountTypeDraft === 'percent' ? 'Enter a value from 1% to 100%.' : `Maximum fixed discount: ${money(subtotal)}.`}</p>
+              <div className="discount-preview">
+                <div><span>Order subtotal</span><strong>{money(pricing.subtotal)}</strong></div>
+                <div className="discount-row"><span>Discount {discountValueDraft ? `(${formatDiscountLabel(discountTypeDraft, discountValueDraft)})` : ''}</span><strong>−{money(draftPricing.discountAmount)}</strong></div>
+                <div className="preview-total"><span>New subtotal</span><strong>{money(draftPricing.taxableAmount)}</strong></div>
               </div>
             </div>
-
-            <div className="pos-modal-body">
-              <div className="pos-confirm-summary">
-                <div className="pos-confirm-row">
-                  <span>Items</span>
-                  <strong>{cart.length}</strong>
-                </div>
-                {pendingSalePayload.customerPhone && (
-                  <div className="pos-confirm-row">
-                    <span>Contact Number</span>
-                    <strong>{pendingSalePayload.customerPhone}</strong>
-                  </div>
-                )}
-                {pendingSalePayload.customerAddress && (
-                  <div className="pos-confirm-row">
-                    <span>Delivery Address</span>
-                    <strong>{pendingSalePayload.customerAddress}</strong>
-                  </div>
-                )}
-                <div className="pos-confirm-row">
-                  <span>Delivery Fee</span>
-                  <strong>₱{Number(pendingSalePayload.deliveryFee || 0).toFixed(2)}</strong>
-                </div>
-                <div className="pos-confirm-row">
-                  <span>Amount Tendered</span>
-                  <strong>₱{pendingSalePayload.amountTendered.toFixed(2)}</strong>
-                </div>
-                <div className="pos-confirm-row">
-                  <span>Change</span>
-                  <strong>₱{pendingSalePayload.changeAmount.toFixed(2)}</strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="pos-modal-footer">
-              <button
-                className="pos-btn secondary"
-                onClick={() => {
-                  setIsSaleConfirmOpen(false);
-                  setIsPaymentModalOpen(true);
-                }}
-                disabled={isProcessingSale}
-              >
-                Cancel
-              </button>
-              <button
-                className="pos-btn primary"
-                onClick={submitCompletedSale}
-                disabled={isProcessingSale}
-              >
-                {isProcessingSale ? 'Processing...' : 'Complete Payment'}
-              </button>
-            </div>
-          </div>
-        </>
+            <footer className="pos-dialog-footer">
+              {discount && <button type="button" className="pos-btn danger-quiet" onClick={removeDiscount}>Remove</button>}
+              <button type="button" className="pos-btn secondary" onClick={() => setIsDiscountModalOpen(false)}>Cancel</button>
+              <button type="button" className="pos-btn primary" onClick={applyDiscount}>Apply Discount</button>
+            </footer>
+          </section>
+        </div>
       )}
 
-      {/* Payment Modal */}
       {isPaymentModalOpen && (
-        <>
-          <div className="pos-modal-overlay" onClick={() => setIsPaymentModalOpen(false)} />
-          <div className="pos-modal">
-            <div className="pos-modal-header">
-              <div>
-                <h3>Complete Payment</h3>
-                <p>Total amount: <span className="accent">₱{totalAmount.toFixed(2)}</span></p>
-              </div>
-              {/* Removed small close button beside total per UX request */}
-            </div>
+        <div className="pos-dialog-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !isProcessingSale) setIsPaymentModalOpen(false); }}>
+          <section className="pos-dialog payment-dialog" role="dialog" aria-modal="true" aria-labelledby="payment-title">
+            <header className="pos-dialog-header">
+              <div className="dialog-title-wrap"><span className="dialog-icon"><CreditCard size={23} /></span><div><h3 id="payment-title">Complete Payment</h3><p>Enter the payment details to finalize the sale.</p></div></div>
+              <button type="button" className="dialog-close" onClick={() => setIsPaymentModalOpen(false)} disabled={isProcessingSale} aria-label="Close payment dialog"><X size={22} /></button>
+            </header>
 
-            <div className="pos-modal-body pos-payment-body">
-              <div className="pos-payment-section">
-                <div className="pos-section-heading">Payment Details</div>
+            <div className="payment-dialog-grid">
+              <div className="payment-form-column">
+                <section className="payment-card">
+                  <h4><WalletCards size={19} />Payment Details</h4>
+                  <label className="pos-label" htmlFor="payment-total">Total Amount</label>
+                  <div className="pos-input-with-leading readonly"><CreditCard size={17} /><span>₱</span><input id="payment-total" value={pricing.total.toFixed(2)} readOnly /></div>
+                  <label className="pos-label" htmlFor="amount-received">Amount Received (Tendered)</label>
+                  <div className="pos-input-with-leading"><Banknote size={17} /><span>₱</span><input id="amount-received" type="number" min="0" step="0.01" value={tenderedAmount} onChange={(event) => updateMoneyInput(event.target.value, setTenderedAmount)} placeholder="0.00" autoFocus /></div>
+                  <label className="pos-label" htmlFor="change-amount">Change</label>
+                  <div className="pos-input-with-leading readonly"><Receipt size={17} /><span>₱</span><input id="change-amount" value={changeAmount.toFixed(2)} readOnly /></div>
+                  <label className="pos-label" htmlFor="delivery-fee">Delivery Fee <span className="pos-section-note">(Optional)</span></label>
+                  <div className="pos-input-with-leading"><MapPin size={17} /><span>₱</span><input id="delivery-fee" type="number" min="0" step="0.01" value={deliveryFee} onChange={(event) => updateMoneyInput(event.target.value, setDeliveryFee)} placeholder="0.00" /></div>
+                  {isInsufficient && <div className="insufficient-alert"><span>!</span><div><strong>Insufficient Amount</strong><p>Please enter the amount received.{tenderedAmount ? ` ${money(remainingAmount)} more is required.` : ''}</p></div></div>}
+                </section>
 
-                <label className="pos-label">Delivery Fee (Optional)</label>
-                <input
-                  type="number"
-                  className="pos-input pos-payment-input"
-                  placeholder="₱ 0.00"
-                  value={deliveryFee}
-                  onChange={handleDeliveryFeeChange}
-                  max="999999999.99"
-                  min="0"
-                  step="0.01"
-                />
-
-                <label className="pos-label">Amount Received (Tendered)</label>
-                <input
-                  type="number"
-                  className="pos-input pos-payment-input"
-                  placeholder="₱ 0.00"
-                  value={tenderedAmount}
-                  onChange={handleTenderedAmountChange}
-                  max="999999999.99"
-                  min="0"
-                  step="0.01"
-                />
-                <div className={`pos-change-card ${isInsufficient ? 'insufficient' : 'sufficient'}`}>
-                  <div className="pos-change-label">{isInsufficient ? 'Insufficient Amount' : 'Change'}</div>
-                  <div className="pos-change-value">₱{(isInsufficient ? remainingAmount : changeAmount).toFixed(2)}</div>
-                </div>
+                <section className="payment-card customer-card">
+                  <h4><User size={19} />Customer Details <span className="pos-section-note">(Optional)</span></h4>
+                  <label className="pos-label" htmlFor="customer-name">Customer Name</label>
+                  <div className="pos-input-with-leading"><User size={17} /><input id="customer-name" value={customerName} onChange={(event) => setCustomerName(event.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH))} placeholder="Customer name or ID" /></div>
+                  <label className="pos-label" htmlFor="customer-phone">Contact Number</label>
+                  <div className="pos-input-with-leading"><Phone size={17} /><input id="customer-phone" inputMode="numeric" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value.replace(/\D/g, '').slice(0, CONTACT_NUMBER_MAX_LENGTH))} placeholder="e.g. 09171234567" /></div>
+                  <label className="pos-label" htmlFor="customer-address">Delivery Address</label>
+                  <div className="pos-input-with-leading"><MapPin size={17} /><input id="customer-address" value={customerAddress} onChange={(event) => setCustomerAddress(event.target.value.slice(0, DELIVERY_ADDRESS_MAX_LENGTH))} placeholder="Street, barangay, city" /></div>
+                  <label className="pos-label" htmlFor="customer-email">Customer Email</label>
+                  <div className="pos-input-with-leading"><Mail size={17} /><input id="customer-email" type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value.slice(0, CUSTOMER_FIELD_MAX_LENGTH))} placeholder="customer@example.com" /></div>
+                </section>
               </div>
 
-              <div className="pos-payment-section pos-customer-section">
-                <div className="pos-section-heading">
-                  Customer Details <span className="pos-section-note">(Optional)</span>
+              <aside className="payment-summary-card">
+                <header><div><ShoppingCart size={22} /><h4>Order Summary</h4></div><span>{cartItemCount} {cartItemCount === 1 ? 'item' : 'items'}</span></header>
+                <div className="payment-summary-items">
+                  {cart.map((item) => (
+                    <div className="payment-summary-item" key={item._id}>
+                      <div className="summary-product-image">{renderProductImage(item, 'product-image')}</div>
+                      <div><strong>{item.name}</strong><span>{item.sku}</span></div>
+                      <div><span>Qty {item.quantity}</span><strong>{money(item.price * item.quantity)}</strong></div>
+                    </div>
+                  ))}
                 </div>
-
-                <label className="pos-label">Customer Name</label>
-                <div className="pos-input-with-icon pos-customer-input">
-                  <input
-                    type="text"
-                    className="pos-input pos-customer-field"
-                    placeholder="Customer name or ID"
-                    value={customerName}
-                    onChange={handleCustomerNameChange}
-                    maxLength={CUSTOMER_FIELD_MAX_LENGTH}
-                  />
-                  <User size={16} />
+                {pricing.discountAmount > 0 && <div className="payment-discount-line"><Tag size={19} /><span>Discount ({formatDiscountLabel(pricing.discountType, pricing.discountValue)})</span><strong>−{money(pricing.discountAmount)}</strong></div>}
+                <div className="payment-summary-totals">
+                  <div><span>Subtotal ({cartItemCount} items)</span><strong>{money(pricing.subtotal)}</strong></div>
+                  {pricing.discountAmount > 0 && <div className="discount-row"><span>Discount</span><strong>−{money(pricing.discountAmount)}</strong></div>}
+                  <div><span>VAT ({(DEFAULT_TAX_RATE * 100).toFixed(0)}%)</span><strong>{money(pricing.taxAmount)}</strong></div>
+                  {pricing.deliveryFee > 0 && <div><span>Delivery Fee</span><strong>{money(pricing.deliveryFee)}</strong></div>}
+                  <div className="summary-grand-total"><span>Total</span><strong>{money(pricing.total)}</strong></div>
                 </div>
-
-                <label className="pos-label">Contact Number</label>
-                <div className="pos-input-with-icon pos-customer-input">
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    className="pos-input pos-customer-field"
-                    placeholder="e.g. 09171234567"
-                    value={customerPhone}
-                    onChange={handleCustomerPhoneChange}
-                    maxLength={CONTACT_NUMBER_MAX_LENGTH}
-                  />
-                  <Phone size={16} />
-                </div>
-
-                <label className="pos-label">Delivery Address</label>
-                <div className="pos-input-with-icon pos-customer-input">
-                  <input
-                    type="text"
-                    className="pos-input pos-customer-field"
-                    placeholder="Street, barangay, city"
-                    value={customerAddress}
-                    onChange={handleCustomerAddressChange}
-                    maxLength={DELIVERY_ADDRESS_MAX_LENGTH}
-                  />
-                  <MapPin size={16} />
-                </div>
-
-                <label className="pos-label">Customer Email</label>
-                <div className="pos-input-with-icon pos-customer-input">
-                  <input
-                    type="email"
-                    className="pos-input pos-customer-field"
-                    placeholder="customer@example.com"
-                    value={customerEmail}
-                    onChange={handleCustomerEmailChange}
-                    maxLength={CUSTOMER_FIELD_MAX_LENGTH}
-                  />
-                  <Mail size={16} />
-                </div>
-              </div>
+              </aside>
             </div>
 
-            <div className="pos-modal-footer">
-              <button className="pos-btn secondary" onClick={() => setIsPaymentModalOpen(false)}>
-                Cancel
-              </button>
-              <button
-                className="pos-btn primary"
-                onClick={completeSale}
-                disabled={isProcessingSale || isInsufficient}
-              >
-                {isProcessingSale ? 'Processing...' : 'Complete Sale'}
-              </button>
-            </div>
-          </div>
-        </>
+            <footer className="pos-dialog-footer payment-footer">
+              <button type="button" className="pos-btn secondary" onClick={() => setIsPaymentModalOpen(false)} disabled={isProcessingSale}>Cancel</button>
+              <button type="button" className="pos-btn primary" onClick={completeSale} disabled={isProcessingSale || isInsufficient}>{isProcessingSale ? 'Processing...' : 'Complete Sale'}</button>
+            </footer>
+          </section>
+        </div>
       )}
 
-      {/* Receipt Modal */}
       {isReceiptOpen && completedSale && (
-        <>
-          <div className="pos-modal-overlay modal-overlay" onClick={() => setIsReceiptOpen(false)} />
-          <div className="transaction-modal pos-receipt-modal">
-            <div className="modal-header">
-              <div className="modal-title-section">
-                <div className="modal-icon receipt-icon">
-                  <CheckCircle size={22} />
-                </div>
-                <h2>Payment Successful</h2>
-              </div>
-              <button className="modal-close-btn5" onClick={() => setIsReceiptOpen(false)} title="Close">
-                <X size={20} />
-              </button>
-            </div>
-
+        <div className="pos-dialog-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsReceiptOpen(false); }}>
+          <section className="transaction-modal pos-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+            <div className="modal-header"><div className="modal-title-section"><div className="modal-icon receipt-icon"><CheckCircle size={22} /></div><h2 id="receipt-title">Payment Successful</h2></div><button type="button" className="modal-close-btn5" onClick={() => setIsReceiptOpen(false)} title="Close"><X size={20} /></button></div>
             <div className="modal-body" ref={posReceiptRef}>
-              <div className="receipt-brand">
-                <div className="receipt-brand-title">David's Home Finishing Center</div>
-                <div className="receipt-brand-subtitle">Official Receipt</div>
-              </div>
-
+              <div className="receipt-brand"><div className="receipt-brand-title">David's Home Finishing Center</div><div className="receipt-brand-subtitle">Official Receipt</div></div>
               <div className="receipt-divider" />
-
-              <div className="receipt-meta">
-                <div className="receipt-value">
-                  {`TXN-${new Date(completedSale.createdAt || Date.now()).getFullYear()}-${String(completedSale._id || '')
-                    .slice(-4)
-                    .toUpperCase()}`}
-                </div>
-                <div className="receipt-muted">
-                  {completedSale.createdAt
-                    ? new Date(completedSale.createdAt).toLocaleString()
-                    : new Date().toLocaleString()}
-                </div>
-              </div>
-
+              <div className="receipt-meta"><div className="receipt-value">{`TXN-${new Date(completedSale.createdAt || Date.now()).getFullYear()}-${String(completedSale._id || '').slice(-4).toUpperCase()}`}</div><div className="receipt-muted">{new Date(completedSale.createdAt || Date.now()).toLocaleString()}</div></div>
               <div className="receipt-divider dashed" />
-
-              <div className="receipt-items">
-                {completedSale.items?.map((item) => (
-                  <div key={`${item.product}-${item.sku}`} className="receipt-item">
-                    <div>
-                      <div className="receipt-item-name">{item.name}</div>
-                      <div className="receipt-item-sub">
-                        {item.quantity} × ₱{Number(item.price).toFixed(2)}
-                      </div>
-                    </div>
-                    <div className="receipt-item-right">
-                      <strong>₱{Number(item.total).toFixed(2)}</strong>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
+              <div className="receipt-items">{completedSale.items?.map((item) => <div key={`${item.product}-${item.sku}`} className="receipt-item"><div><div className="receipt-item-name">{item.name}</div><div className="receipt-item-sub">{item.quantity} × {money(item.price)}</div></div><div className="receipt-item-right"><strong>{money(item.total)}</strong></div></div>)}</div>
               <div className="receipt-divider dashed" />
-
               <div className="receipt-totals">
-                <div className="receipt-row">
-                  <span>Subtotal</span>
-                  <span>₱{Number(completedSale.subtotal || 0).toFixed(2)}</span>
-                </div>
-                {Number(completedSale.discountAmount || 0) > 0 && (
-                  <div className="receipt-row">
-                    <span>Discount</span>
-                    <span>-₱{Number(completedSale.discountAmount || 0).toFixed(2)}</span>
-                  </div>
-                )}
-                <div className="receipt-row">
-                  <span>VAT ({(Number(completedSale.taxRate ?? VAT_RATE) * 100).toFixed(0)}%)</span>
-                  <span>₱{Number(completedSale.taxAmount ?? (Number(completedSale.subtotal || 0) * VAT_RATE)).toFixed(2)}</span>
-                </div>
-                {Number(completedSale.deliveryFee || receiptMeta.deliveryFee || 0) > 0 && (
-                  <div className="receipt-row">
-                    <span>Delivery Fee</span>
-                    <span>₱{Number(completedSale.deliveryFee || receiptMeta.deliveryFee || 0).toFixed(2)}</span>
-                  </div>
-                )}
-                <div className="receipt-row total">
-                  <span>TOTAL</span>
-                  <span>₱{Number(completedSale.total || 0).toFixed(2)}</span>
-                </div>
+                <div className="receipt-row"><span>Subtotal</span><span>{money(completedSale.subtotal)}</span></div>
+                {Number(completedSale.discountAmount || 0) > 0 && <div className="receipt-row discount-row"><span>Discount ({formatDiscountLabel(completedSale.discountType, completedSale.discountValue)})</span><span>−{money(completedSale.discountAmount)}</span></div>}
+                <div className="receipt-row"><span>VAT ({(Number(completedSale.taxRate ?? DEFAULT_TAX_RATE) * 100).toFixed(0)}%)</span><span>{money(completedSale.taxAmount)}</span></div>
+                {Number(completedSale.deliveryFee || receiptMeta.deliveryFee || 0) > 0 && <div className="receipt-row"><span>Delivery Fee</span><span>{money(completedSale.deliveryFee || receiptMeta.deliveryFee)}</span></div>}
+                <div className="receipt-row total"><span>TOTAL</span><span>{money(completedSale.total)}</span></div>
               </div>
-
               <div className="receipt-divider dashed" />
-
               <div className="receipt-payment">
-                <div className="receipt-row">
-                  <span>Amount Tendered</span>
-                  <span>₱{Number(completedSale.amountTendered || receiptMeta.tendered || 0).toFixed(2)}</span>
-                </div>
-                <div className="receipt-row highlight">
-                  <span>Change</span>
-                  <span>₱{Number(completedSale.changeAmount || receiptMeta.change || 0).toFixed(2)}</span>
-                </div>
+                <div className="receipt-row"><span>Amount Tendered</span><span>{money(completedSale.amountTendered || receiptMeta.tendered)}</span></div>
+                <div className="receipt-row highlight"><span>Change</span><span>{money(completedSale.changeAmount || receiptMeta.change)}</span></div>
                 <div className="receipt-inline-divider" />
-                <div className="receipt-row">
-                  <span>Customer Name</span>
-                  <span>{completedSale.customerName || ''}</span>
-                </div>
-                {(completedSale.customerPhone || receiptMeta.customerPhone) && (
-                  <div className="receipt-row">
-                    <span>Contact Number</span>
-                    <span>{completedSale.customerPhone || receiptMeta.customerPhone}</span>
-                  </div>
-                )}
-                {(completedSale.customerEmail || receiptMeta.customerEmail) && (
-                  <div className="receipt-row">
-                    <span>Email</span>
-                    <span>{completedSale.customerEmail || receiptMeta.customerEmail}</span>
-                  </div>
-                )}
-                {(completedSale.customerAddress || receiptMeta.customerAddress) && (
-                  <div className="receipt-row">
-                    <span>Delivery Address</span>
-                    <span>{completedSale.customerAddress || receiptMeta.customerAddress}</span>
-                  </div>
-                )}
+                <div className="receipt-row"><span>Customer Name</span><span>{completedSale.customerName || 'Walk-in Customer'}</span></div>
+                {(completedSale.customerPhone || receiptMeta.customerPhone) && <div className="receipt-row"><span>Contact Number</span><span>{completedSale.customerPhone || receiptMeta.customerPhone}</span></div>}
+                {(completedSale.customerEmail || receiptMeta.customerEmail) && <div className="receipt-row"><span>Email</span><span>{completedSale.customerEmail || receiptMeta.customerEmail}</span></div>}
+                {(completedSale.customerAddress || receiptMeta.customerAddress) && <div className="receipt-row"><span>Delivery Address</span><span>{completedSale.customerAddress || receiptMeta.customerAddress}</span></div>}
               </div>
-
-              <div className="receipt-divider dashed" />
-
-              <div className="receipt-footer-note">
-                <div>Thank you for shopping!</div>
-                <div>This serves as your official receipt.</div>
-              </div>
+              <div className="receipt-divider dashed" /><div className="receipt-footer-note"><div>Thank you for shopping!</div><div>This serves as your official receipt.</div></div>
             </div>
-
-            <div className="modal-footer">
-              <button className="modal-action-btn secondary" onClick={handlePrintReceipt}>
-                <Printer size={16} />
-                Print Receipt
-              </button>
-            </div>
-          </div>
-        </>
+            <div className="modal-footer"><button type="button" className="modal-action-btn secondary" onClick={handlePrintReceipt}><Printer size={16} />Print Receipt</button></div>
+          </section>
+        </div>
       )}
-
     </div>
   );
 };

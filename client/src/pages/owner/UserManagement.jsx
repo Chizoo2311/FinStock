@@ -98,6 +98,7 @@ const UserManagement = () => {
       label: 'Sales',
       permissions: [
         { key: 'pointOfSale', label: 'Point of Sale' },
+        { key: 'applySaleDiscount', label: 'Apply Sale Discount' },
         { key: 'transactions', label: 'Transactions' },
         { key: 'returnsRefunds', label: 'Item Replacements' },
         { key: 'paymentsCash', label: 'Payments & Cash' },
@@ -909,7 +910,7 @@ const UserManagement = () => {
       description: 'Access to POS and sales',
       color: '#16a34a',
       icon: Users,
-      permissions: ['pointOfSale', 'transactions', 'returnsRefunds', 'paymentsCash', 'salesReports']
+      permissions: ['pointOfSale', 'applySaleDiscount', 'transactions', 'returnsRefunds', 'paymentsCash', 'salesReports']
     },
     {
       id: 2,
@@ -933,6 +934,7 @@ const UserManagement = () => {
         'supplyProcurement',
         'inventoryReports',
         'pointOfSale',
+        'applySaleDiscount',
         'transactions',
         'returnsRefunds',
         'paymentsCash',
@@ -953,6 +955,7 @@ const UserManagement = () => {
         'supplyProcurement',
         'inventoryReports',
         'pointOfSale',
+        'applySaleDiscount',
         'transactions',
         'returnsRefunds',
         'paymentsCash',

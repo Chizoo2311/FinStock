@@ -36,4 +36,28 @@ describe('sales route RBAC', () => {
     expect(res.status).toBe(403);
     expect(res.body.message).toBe('Access denied');
   });
+
+  it('denies a discounted sale when the cashier lacks Apply Sale Discount permission', async () => {
+    const app = express();
+    app.use(express.json());
+    app.use('/api/sales', salesRoutes);
+
+    const token = jwt.sign({
+      id: 'u2',
+      role: 'employee',
+      permissions: { pointOfSale: true }
+    }, process.env.JWT_SECRET, { expiresIn: '1h' });
+
+    const res = await request(app)
+      .post('/api/sales/complete')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        items: [{ productId: 'p1', quantity: 1 }],
+        discountType: 'percent',
+        discountValue: 10
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe('Apply Sale Discount permission is required.');
+  });
 });

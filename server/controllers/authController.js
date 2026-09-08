@@ -42,6 +42,7 @@ const permissionKeys = [
   'supplyProcurement',
   'inventoryReports',
   'pointOfSale',
+  'applySaleDiscount',
   'transactions',
   'returnsRefunds',
   'paymentsCash',

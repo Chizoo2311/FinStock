@@ -22,6 +22,18 @@ const saleItemSchema = z.object({
   quantity: z.number().int().positive()
 });
 
+const discountSnapshotSchema = z.object({
+  type: z.enum(['amount', 'percent']),
+  value: z.number().min(0)
+});
+
+const discountEventSchema = z.object({
+  action: z.enum(['applied', 'edited', 'removed']),
+  previous: discountSnapshotSchema.nullable().optional(),
+  next: discountSnapshotSchema.nullable().optional(),
+  reason: z.string().max(80).optional()
+});
+
 const saleCreateSchema = z.object({
   items: z.array(saleItemSchema).min(1),
   customerName: z.string().optional(),
@@ -114,6 +126,7 @@ const saleCreateSchema = z.object({
     },
     z.number().optional()
   ),
+  discountEvents: z.array(discountEventSchema).max(20).optional(),
   notes: z.string().optional()
 });
 
@@ -181,10 +194,19 @@ const transactionWriteLimiter = rateLimit({
 
 // ===== ROUTES =====
 
+const requireDiscountPermission = (req, res, next) => {
+  const hasDiscount = Number(req.body?.discountValue || 0) > 0;
+  const hasDiscountHistory = Array.isArray(req.body?.discountEvents) && req.body.discountEvents.length > 0;
+  if (!hasDiscount && !hasDiscountHistory) return next();
+  if (req.user?.role === 'admin' || req.user?.role === 'owner') return next();
+  if (req.user?.permissions?.applySaleDiscount) return next();
+  return res.status(403).json({ message: 'Apply Sale Discount permission is required.' });
+};
+
 
 
 // COMPLETE sale route (before /:id to prevent routing conflicts)
-router.post('/complete', requireAnyPermission(['pointOfSale', 'transactions']), transactionWriteLimiter, validateBody(saleCreateSchema), salesController.completeSale);
+router.post('/complete', requireAnyPermission(['pointOfSale', 'transactions']), requireDiscountPermission, transactionWriteLimiter, validateBody(saleCreateSchema), salesController.completeSale);
 
 // ID-based routes (/:id patterns)
 router.get('/', requireAnyPermission(['salesReports', 'transactions']), validateQuery(salesQuerySchema), salesController.getAllSales);

@@ -491,7 +491,7 @@ const Dashboard = () => {
     const statCards = [
       {
         key: 'today-sales',
-        label: "Today's Sales",
+        label: "Today's Collected Sales",
         value: formatCurrency(todaysSales),
         change: `${formatTrend(percentChange(todaysSales, yesterdaysSales))} vs yesterday`,
         changeType: percentChange(todaysSales, yesterdaysSales) >= 0 ? 'positive' : 'negative',
@@ -500,7 +500,7 @@ const Dashboard = () => {
       },
       {
         key: 'month-sales',
-        label: 'Monthly Sales',
+        label: 'Monthly Collected Sales',
         value: formatCurrency(monthSales),
         change: `${formatTrend(percentChange(monthSales, prevMonthSales))} vs last month`,
         changeType: percentChange(monthSales, prevMonthSales) >= 0 ? 'positive' : 'negative',
