@@ -193,7 +193,7 @@ export default function AccountProfile({
               <strong>{identity.fullName}</strong>
               <small>{identity.accountTypeLabel}</small>
               <span className="account-profile-role-badge">
-                <Crown size={14} aria-hidden="true" />
+                <Crown size={12} aria-hidden="true" />
                 {identity.roleLabel}
               </span>
             </span>
@@ -201,18 +201,18 @@ export default function AccountProfile({
 
           <button className="account-profile-account-link" type="button" role="menuitem" onClick={openMyAccount}>
             <span className="account-profile-action-icon">
-              <UserRound size={24} aria-hidden="true" />
+              <UserRound size={21} aria-hidden="true" />
             </span>
             <span className="account-profile-action-copy">
               <strong>My Account</strong>
               <small>View your profile and account details</small>
             </span>
-            <ChevronRight className="account-profile-action-chevron" size={22} aria-hidden="true" />
+            <ChevronRight className="account-profile-action-chevron" size={19} aria-hidden="true" />
           </button>
 
           <div className="account-profile-divider" />
           <button className="account-profile-signout" type="button" role="menuitem" onClick={signOut}>
-            <LogOut size={23} aria-hidden="true" />
+            <LogOut size={20} aria-hidden="true" />
             <span className="account-profile-action-copy">
               <strong>Sign Out</strong>
               <small>End your session</small>
