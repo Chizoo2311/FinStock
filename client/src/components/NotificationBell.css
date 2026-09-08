@@ -144,18 +144,35 @@
 }
 
 .live-notification-list {
-  max-height: 372px;
+  max-height: min(312px, calc(100vh - 250px));
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-color: #c3cfdd transparent;
+  scrollbar-width: thin;
+}
+
+.live-notification-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.live-notification-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.live-notification-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #c3cfdd;
 }
 
 .live-notification-item {
   display: grid;
   width: 100%;
-  min-height: 64px;
-  padding: 9px 13px;
-  grid-template-columns: 34px minmax(0, 1fr) 54px;
-  align-items: start;
-  gap: 9px;
+  min-height: 52px;
+  padding: 7px 12px;
+  grid-template-columns: 30px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
   border: 0;
   border-bottom: 1px solid #e7edf4;
   border-radius: 0 !important;
@@ -177,12 +194,17 @@
 
 .live-notification-icon {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 9px;
   background: #e8f4ff;
   color: #0878e9;
+}
+
+.live-notification-icon svg {
+  width: 17px;
+  height: 17px;
 }
 
 .live-notification-icon.warning,
@@ -203,8 +225,8 @@
 }
 
 .live-notification-dot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   flex: 0 0 auto;
   border-radius: 50%;
   background: #0785f2;
@@ -216,7 +238,7 @@
   flex: 1 1 auto;
   overflow: hidden;
   color: #102b52;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -226,10 +248,10 @@
 .live-notification-description {
   display: block;
   overflow: hidden;
-  margin-top: 2px;
+  margin-top: 1px;
   color: #466287;
-  font-size: 11px;
-  line-height: 1.25;
+  font-size: 10.5px;
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -237,32 +259,11 @@
 .live-notification-description { color: #6c7f9c; }
 
 .live-notification-time {
-  padding-top: 1px;
+  align-self: start;
+  padding-top: 2px;
   color: #647b9a;
-  font-size: 10.5px;
+  font-size: 10px;
   white-space: nowrap;
-}
-
-.live-notification-see-more {
-  display: flex;
-  width: calc(100% - 20px);
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  margin: 8px 10px 0;
-  border: 1px solid #d8e4f0;
-  border-radius: 999px;
-  background: #f7fbff;
-  color: #0c5fad;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.live-notification-see-more:hover {
-  border-color: #bfd4ea;
-  background: #eef6ff;
 }
 
 .live-notification-empty {
@@ -278,7 +279,7 @@
 .live-notification-footer {
   display: flex;
   width: 100%;
-  height: 49px;
+  height: 44px;
   align-items: center;
   justify-content: center;
   gap: 5px;
