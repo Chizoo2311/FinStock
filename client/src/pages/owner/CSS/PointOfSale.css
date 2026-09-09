@@ -3707,11 +3707,11 @@
 
 .dashboard-container .pos-dialog.payment-dialog {
   display: grid;
-  grid-template-rows: 105px minmax(0, 1fr) 80px;
-  width: min(1056px, calc(100vw - 40px));
-  max-width: 1056px;
-  height: min(826px, calc(100vh - 40px));
-  max-height: 826px;
+  grid-template-rows: 88px minmax(0, 1fr) 90px;
+  width: min(960px, calc(100vw - 48px));
+  max-width: 960px;
+  height: min(720px, calc(100vh - 48px));
+  max-height: 720px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.86);
   border-radius: 18px;
@@ -3720,33 +3720,33 @@
 }
 
 .dashboard-container .payment-dialog > .pos-dialog-header {
-  min-height: 105px;
-  padding: 22px 30px 17px;
+  min-height: 88px;
+  padding: 16px 24px 14px;
   box-sizing: border-box;
   align-items: center;
 }
 
 .dashboard-container .payment-dialog .dialog-title-wrap {
-  gap: 24px;
+  gap: 18px;
 }
 
 .dashboard-container .payment-dialog .dialog-icon {
-  width: 66px;
-  height: 66px;
-  border-radius: 19px;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
   background: linear-gradient(145deg, #f2f7ff 0%, #e4f0ff 100%);
   color: var(--primary-blue, #143a9f);
 }
 
 .dashboard-container .payment-dialog .dialog-icon svg {
-  width: 31px;
-  height: 31px;
+  width: 27px;
+  height: 27px;
   stroke-width: 2.3;
 }
 
 .dashboard-container .payment-dialog .pos-dialog-header h3 {
   color: #082760;
-  font-size: 25px;
+  font-size: 23px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.025em;
@@ -3776,12 +3776,12 @@
 
 .dashboard-container .payment-dialog-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.47fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr);
   align-items: stretch;
-  gap: 22px;
+  gap: 18px;
   min-height: 0;
   max-height: none;
-  padding: 0 30px;
+  padding: 0 24px;
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -3798,7 +3798,7 @@
 .dashboard-container .payment-dialog .payment-details-card {
   height: 100%;
   min-height: 0;
-  padding: 20px;
+  padding: 18px;
   overflow-y: auto;
   box-sizing: border-box;
 }
@@ -3825,9 +3825,9 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 93px;
-  padding: 13px 25px;
-  border-radius: 23px;
+  min-height: 82px;
+  padding: 12px 22px;
+  border-radius: 19px;
   background: linear-gradient(110deg, #f0f6ff 0%, #e3f0ff 100%);
   box-sizing: border-box;
 }
@@ -3842,7 +3842,7 @@
 .dashboard-container .payment-dialog .payment-total-display strong {
   margin-top: 4px;
   color: #123a91;
-  font-size: 38px;
+  font-size: 34px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.01em;
@@ -3952,6 +3952,17 @@
   box-sizing: border-box;
 }
 
+.dashboard-container .payment-dialog .payment-completion-state.system-state--compact {
+  min-height: 86px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 14px;
+}
+
+.dashboard-container .payment-dialog .payment-completion-state .system-state__content {
+  max-width: none;
+}
+
 .dashboard-container .payment-dialog .insufficient-alert > span {
   width: 29px;
   height: 29px;
@@ -3997,7 +4008,7 @@
   flex-direction: column;
   align-self: start;
   width: 100%;
-  height: min(579px, 100%);
+  height: 100%;
   min-height: 0;
   overflow: hidden;
   background: #ffffff;
@@ -4141,16 +4152,16 @@
 }
 
 .dashboard-container .payment-dialog > .payment-footer {
-  align-items: flex-start;
-  min-height: 80px;
-  padding: 0 30px 22px;
+  align-items: center;
+  min-height: 90px;
+  padding: 16px 24px 20px;
   border: 0;
   box-sizing: border-box;
 }
 
 #root .dashboard-container .payment-dialog .payment-footer .pos-btn {
-  min-height: 58px !important;
-  height: 58px !important;
+  min-height: 52px !important;
+  height: 52px !important;
   margin: 0 !important;
   padding: 0 26px !important;
   border-radius: 999px !important;

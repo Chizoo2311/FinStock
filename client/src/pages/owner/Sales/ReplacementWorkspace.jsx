@@ -17,6 +17,7 @@ import {
   Package,
   Paperclip,
   Plus,
+  Printer,
   ReceiptText,
   RefreshCcw,
   Search,
@@ -117,6 +118,13 @@ const transactionDateTimeLabel = (value) => {
   const datePart = date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
   const timePart = date.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
   return `${datePart} • ${timePart}`;
+};
+const receiptDateTimeLabel = (value) => {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return 'Not recorded';
+  const datePart = date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  const timePart = date.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
+  return `${datePart} at ${timePart}`;
 };
 const fileSizeLabel = (bytes = 0) => bytes >= 1024 * 1024
   ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -761,7 +769,7 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
         {step < 5 ? <SelectedTransaction sale={selectedSale} items={saleItems.length ? saleItems : undefined} selectedLines={step >= 3 ? detailedItems : undefined} difference={difference} step={step} onChange={step > 1 ? () => setStep(1) : selectedSale ? () => setSelectedSale(null) : undefined} /> : <aside className="ir-review-sidebar"><FinancialSummary items={workingItems} difference={preview?.priceDifference ?? difference} /><section className="ir-guidelines"><h3><ReceiptText size={18} />Replacement Guidelines</h3><ul><li>Standard replacement period is 7 calendar days from delivery date (when available), otherwise from the transaction date.</li><li>For tile products, visible delivery issues must be reported on the delivery date.</li><li>This request will be reviewed by an authorized personnel before approval.</li><li>You will be notified once the request has been processed.</li></ul></section></aside>}
       </div>
 
-      <footer className="ir-workflow-footer"><button type="button" className="ir-secondary-button" disabled={busy} onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancel' : 'Back'}</button>{step === 5 && <button type="button" className="ir-text-button" disabled={busy} onClick={onClose}>Cancel</button>}<ProcessingButton type="button" className={`ir-primary-button ${step === 5 ? 'ir-submit-button' : ''}`} processing={busy} processingLabel={step === 5 ? 'Submitting…' : 'Loading…'} disabled={step === 1 && (!selectedSale || !isEligible(selectedSale))} onClick={goNext}>{step === 5 ? <><Send size={17} />Submit Replacement Request</> : <>Next<ArrowRight size={17} /></>}</ProcessingButton></footer>
+      <footer className="ir-workflow-footer"><button type="button" className="ir-secondary-button" disabled={busy} onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancel' : 'Back'}</button><ProcessingButton type="button" className={`ir-primary-button ${step === 5 ? 'ir-submit-button' : ''}`} processing={busy} processingLabel={step === 5 ? 'Submitting…' : 'Loading…'} disabled={step === 1 && (!selectedSale || !isEligible(selectedSale))} onClick={goNext}>{step === 5 ? <><Send size={17} />Submit Replacement Request</> : <>Next<ArrowRight size={17} /></>}</ProcessingButton></footer>
     </section>
   </div>;
 };
@@ -828,8 +836,100 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
   </div><footer><button type="button" className="ir-secondary-button" onClick={onClose}>Cancel</button><button type="button" className={`ir-primary-button ${action === 'reject' ? 'danger' : ''}`} disabled={busy} onClick={save}>{busy ? 'Please wait...' : action === 'approve' ? 'Approve Request' : action === 'reject' ? 'Reject Request' : fulfillmentMethod === 'Delivery' && scheduledDeliveryDate > businessDate() ? 'Schedule Delivery' : 'Complete Replacement'}</button></footer></section></div>;
 };
 
+// The receipt only presents the settlement the completion already recorded. It
+// never calls the API, so printing and reprinting cannot duplicate inventory,
+// payments, cash ledger entries, or sales.
+const receiptLines = (replacement) => {
+  const lines = replacement?.items || [];
+  const build = (item, exchanged) => {
+    const quantity = Number((exchanged ? item.exchangeQuantity : item.quantity) || item.quantity || 0);
+    const price = Number((exchanged ? item.exchangePrice : item.price) || 0);
+    return {
+      key: `${exchanged ? 'replacement' : 'original'}-${item.originalLineIndex}`,
+      name: exchanged ? (item.exchangeName || productName(item)) : productName(item),
+      quantity,
+      price,
+      total: price * quantity
+    };
+  };
+  const original = lines.map((item) => build(item, false));
+  const replacementItems = lines.map((item) => build(item, item.resolution === 'exchange'));
+  const sum = (rows) => rows.reduce((total, row) => total + row.total, 0);
+  return { original, replacementItems, originalValue: sum(original), replacementValue: sum(replacementItems) };
+};
+
+export const ReplacementReceipt = ({ replacement, onClose }) => {
+  const receiptBodyRef = useRef(null);
+  const { original, replacementItems, originalValue, replacementValue } = useMemo(() => receiptLines(replacement), [replacement]);
+  const settlement = replacement.settlementRecord;
+  const difference = Number(replacement.priceDifference || 0);
+  const direction = settlement?.direction || (difference > 0 ? 'payment' : difference < 0 ? 'refund' : '');
+  const settlementAmount = Number(settlement?.amount ?? Math.abs(difference));
+  const settlementLabel = direction === 'payment'
+    ? 'Additional Amount Paid by Customer'
+    : direction === 'refund' ? 'Amount Returned to Customer' : 'No Price Difference';
+
+  const printReceipt = () => {
+    if (!receiptBodyRef.current) return;
+    const printWindow = window.open('', '_blank', 'width=380,height=700');
+    if (!printWindow) {
+      notify.error('Pop-up blocked. Please allow pop-ups for this site.');
+      return;
+    }
+    printWindow.document.write(`<!doctype html><html><head><title>Replacement Receipt</title><style>
+      @page{size:58mm auto;margin:0}*{box-sizing:border-box}body{width:58mm;margin:0;padding:3mm;font:11px/1.35 Consolas,monospace;color:#000}
+      .ir-receipt-brand,.ir-receipt-meta,.ir-receipt-footer-note{text-align:center}.ir-receipt-brand strong{font-size:13px}
+      .ir-receipt-brand strong,.ir-receipt-brand span,.ir-receipt-meta strong,.ir-receipt-meta span,.ir-receipt-footer-note strong,.ir-receipt-footer-note span{display:block;font-weight:700}
+      .ir-receipt-divider{border-top:1px dashed #000;margin:7px 0}
+      .ir-receipt-section-heading{margin:8px 0 4px;font-weight:800;text-transform:uppercase}
+      .ir-receipt-line,.ir-receipt-row,.ir-receipt-settlement{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:3px 0}
+      .ir-receipt-line span{display:block}.ir-receipt-line > strong,.ir-receipt-row > strong,.ir-receipt-settlement > strong{text-align:right}
+      .ir-receipt-settlement{border-top:1px dashed #000;padding-top:5px;font-weight:800}
+      .ir-receipt-amount{font-size:12px;font-weight:800}
+    </style></head><body>${receiptBodyRef.current.innerHTML}</body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
+  };
+
+  return <div className="ir-receipt-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="ir-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="ir-receipt-title" onMouseDown={(event) => event.stopPropagation()}>
+      <header className="ir-receipt-header">
+        <div className="ir-receipt-title-group"><span className="ir-receipt-icon"><RefreshCcw size={20} /></span><h2 id="ir-receipt-title">Replacement Receipt</h2></div>
+        <button type="button" className="ir-receipt-close" onClick={onClose} aria-label="Close replacement receipt"><X size={20} /></button>
+      </header>
+      <div className="ir-receipt-body" ref={receiptBodyRef}>
+        <div className="ir-receipt-brand"><strong>David&apos;s Home Finishing Center</strong><span>Official Replacement Receipt</span></div>
+        <div className="ir-receipt-divider" />
+        <div className="ir-receipt-meta"><strong>{replacement.code}</strong><span>{receiptDateTimeLabel(replacement.completedAt || replacement.updatedAt)}</span></div>
+        <div className="ir-receipt-divider" />
+        <div className="ir-receipt-row"><span>Original Transaction No.</span><strong>{replacement.originalSale?.transactionNumber || 'Not recorded'}</strong></div>
+        <div className="ir-receipt-section-heading">Original Item(s)</div>
+        <div className="ir-receipt-lines">{original.map((line) => <div className="ir-receipt-line" key={line.key}>
+          <div><strong>{line.name}</strong><span>{line.quantity} × {currency(line.price)}</span></div><strong>{currency(line.total)}</strong>
+        </div>)}</div>
+        <div className="ir-receipt-section-heading">Replacement Item(s)</div>
+        <div className="ir-receipt-lines">{replacementItems.map((line) => <div className="ir-receipt-line" key={line.key}>
+          <div><strong>{line.name}</strong><span>{line.quantity} × {currency(line.price)}</span></div><strong>{currency(line.total)}</strong>
+        </div>)}</div>
+        <div className="ir-receipt-totals">
+          <div className="ir-receipt-row"><span>Original Item Value</span><strong>{currency(originalValue)}</strong></div>
+          <div className="ir-receipt-row"><span>Replacement Item Value</span><strong>{currency(replacementValue)}</strong></div>
+          <div className="ir-receipt-row"><span>Price Difference</span><strong>{currency(Math.abs(difference))}</strong></div>
+        </div>
+        <div className={`ir-receipt-settlement ${direction || 'equal'}`}><span>Settlement</span><strong>{settlementLabel}</strong></div>
+        {direction && <div className="ir-receipt-row ir-receipt-amount"><span>{direction === 'refund' ? 'Amount Returned' : 'Amount Paid'}</span><strong>{currency(settlementAmount)}</strong></div>}
+        <div className="ir-receipt-divider" />
+        <div className="ir-receipt-footer-note"><strong>Thank you for your continued trust!</strong><span>This serves as your official replacement receipt.</span></div>
+      </div>
+      <footer className="ir-receipt-footer"><button type="button" className="ir-receipt-print" onClick={printReceipt}><Printer size={17} />Print Receipt</button></footer>
+    </section>
+  </div>;
+};
+
 export const ReplacementDetails = ({ replacement, onClose, onChanged }) => {
   const [action, setAction] = useState('');
+  const [receipt, setReceipt] = useState(null);
   const sale = replacement.originalSale || {};
   return <div className="ir-workflow-backdrop" onMouseDown={onClose}><section className="ir-details-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
     <header className="ir-details-header"><div><div className="ir-details-title-row"><h1>{replacement.code}</h1><StatusBadge status={replacement.status === 'Pending' ? 'Pending Approval' : replacement.status} /></div><p>Item replacement for {sale.transactionNumber}</p></div><button type="button" className="ir-icon-button" onClick={onClose}><X size={22} /></button></header>
@@ -839,7 +939,15 @@ export const ReplacementDetails = ({ replacement, onClose, onChanged }) => {
       {replacement.customerNotes && <section className="ir-review-section"><div className="ir-review-title"><UserRound size={18} /><h3>Customer Notes</h3></div><p className="ir-note-copy">{replacement.customerNotes}</p></section>}
       {replacement.status === 'Rejected' && <section className="ir-review-section"><div className="ir-review-title"><AlertCircle size={18} /><h3>Rejection Reason</h3></div><p className="ir-note-copy">{replacement.rejectionReason}</p></section>}
     </main><aside className="ir-details-side"><section className="ir-side-panel"><h3><FileCheck2 size={18} />Purchase Verification</h3><div className="ir-verification-result"><CheckCircle2 size={22} /><div><strong>Verified</strong><span>{replacement.verificationMethod}</span></div></div><dl className="ir-summary-list"><div><dt>Reported</dt><dd>{dateLabel(replacement.issueReportedDate)}</dd></div><div><dt>Requested</dt><dd>{dateTimeLabel(replacement.createdAt)}</dd></div></dl></section><PolicyPanel policy={replacement.policy} compact />{replacement.priceDifference !== 0 && <FinancialSummary items={replacement.items} difference={replacement.priceDifference} compact />}{replacement.status === 'Completed' && replacement.settlementRecord && <section className="ir-side-panel"><h3><CircleDollarSign size={18} />Settlement Recorded</h3><dl className="ir-summary-list"><div><dt>Activity</dt><dd>{replacement.settlementRecord.activity}</dd></div><div><dt>Amount</dt><dd>{currency(replacement.settlementRecord.amount)}</dd></div><div><dt>Method</dt><dd>{replacement.settlementRecord.paymentMethod}</dd></div><div><dt>Processed</dt><dd>{dateTimeLabel(replacement.settlementRecord.processedAt)}</dd></div></dl></section>}</aside></div>
-    <footer className="ir-details-footer"><button type="button" className="ir-secondary-button" onClick={onClose}>Close</button>{replacement.status === 'Pending' && <><button type="button" className="ir-secondary-button danger-text" onClick={() => setAction('reject')}>Reject</button><button type="button" className="ir-primary-button" onClick={() => setAction('approve')}><CheckCircle2 size={17} />Approve</button></>}{replacement.status === 'Approved' && <button type="button" className="ir-primary-button" onClick={() => setAction('complete')}><RefreshCcw size={17} />Complete Replacement</button>}</footer>
-    {action && <ActionDialog action={action} replacement={replacement} onClose={() => setAction('')} onSaved={(updated) => { setAction(''); onChanged(updated); }} />}
+    <footer className="ir-details-footer"><button type="button" className="ir-secondary-button" onClick={onClose}>Close</button>{replacement.status === 'Pending' && <><button type="button" className="ir-secondary-button danger-text" onClick={() => setAction('reject')}>Reject</button><button type="button" className="ir-primary-button" onClick={() => setAction('approve')}><CheckCircle2 size={17} />Approve</button></>}{replacement.status === 'Approved' && <button type="button" className="ir-primary-button" onClick={() => setAction('complete')}><RefreshCcw size={17} />Complete Replacement</button>}{replacement.status === 'Completed' && <button type="button" className="ir-primary-button" onClick={() => setReceipt(replacement)}><Printer size={17} />Print Replacement Receipt</button>}</footer>
+    {action && <ActionDialog action={action} replacement={replacement} onClose={() => setAction('')} onSaved={(updated) => {
+      setAction('');
+      onChanged(updated);
+      // Completion is the only action that finishes the replacement, so the
+      // customer receipt opens straight away instead of waiting for the
+      // employee to reopen the record.
+      if (updated?.status === 'Completed') setReceipt(updated);
+    }} />}
+    {receipt && <ReplacementReceipt replacement={receipt} onClose={() => setReceipt(null)} />}
   </section></div>;
 };

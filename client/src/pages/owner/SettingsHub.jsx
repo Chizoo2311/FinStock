@@ -1011,7 +1011,7 @@ const SettingsHub = ({
           );
         })}
       </nav>
-      <div className="settings-hub-body">
+      <div className={`settings-hub-body settings-hub-body-${activeTab}`}>
         {accessibleSettingsTabs.length ? renderActiveTab() : (
           <SystemState state="restricted" icon={Lock} title="No settings access" message="Ask the owner to grant access to at least one settings module." />
         )}

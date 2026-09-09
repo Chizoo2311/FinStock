@@ -1,6 +1,7 @@
 const ExchangeSettlement = require('../models/ExchangeSettlement');
 const Replacement = require('../models/Replacement');
 const { _test } = require('../controllers/replacementController');
+const { _test: routeTest } = require('../routes/replacements');
 
 describe('replacement workflow invariants', () => {
   test('completed and pending quantities both reduce what can be requested', () => {
@@ -50,5 +51,22 @@ describe('replacement workflow invariants', () => {
       unique: true,
       partialFilterExpression: { clientRequestId: { $type: 'string' } }
     });
+  });
+
+  test('accepts the idempotency key sent by replacement create retries', () => {
+    const result = routeTest.replacementRequest.safeParse({
+      clientRequestId: 'replacement-12345678',
+      saleId: '64b000000000000000000001',
+      issueReportedDate: '2026-09-09',
+      verificationMethod: 'Original Receipt Presented',
+      items: [{
+        originalLineIndex: 0,
+        quantity: 1,
+        reason: 'Damaged Item',
+        resolution: 'same'
+      }]
+    });
+
+    expect(result.success).toBe(true);
   });
 });

@@ -3524,3 +3524,166 @@ input:checked + .slider:before {
     padding: 0 16px;
   }
 }
+
+/* Full Settings workspace: one small page inset, shared by every tab. */
+.main-content:has(.settings-container) > .content {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  margin: 0 !important;
+  padding: 24px 32px 28px !important;
+  box-sizing: border-box;
+}
+
+.settings-container {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  padding: 0 !important;
+  box-sizing: border-box;
+}
+
+.settings-container > :is(.loading-skeleton, .system-state) {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+.settings-container .settings-hub {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-container .settings-hub-tabs,
+.settings-container .settings-hub-tabs:last-of-type {
+  flex: 0 0 auto;
+  max-width: 100% !important;
+  margin: 0 0 16px !important;
+}
+
+.settings-container .settings-hub-body {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  display: flex;
+  padding: 0 !important;
+  box-sizing: border-box;
+}
+
+.settings-container .settings-hub-body > .settings-module-stack {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+}
+
+/* Archive filters and results use exactly the same outer edges. */
+.settings-container .settings-hub-body-archive :is(
+  .settings-archive-filters,
+  .settings-archive-panel
+) {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0;
+  align-self: stretch;
+  margin-inline: 0 !important;
+  box-sizing: border-box;
+}
+
+.settings-container .settings-hub-body-archive .settings-archive-filters {
+  display: grid !important;
+  grid-template-columns: minmax(280px, 1fr) minmax(190px, 220px) auto;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 16px 18px !important;
+  overflow: visible;
+}
+
+.settings-container .settings-hub-body-archive .settings-search-control {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  flex: none !important;
+}
+
+.settings-container .settings-hub-body-archive .settings-activity-dropdown {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  flex: none !important;
+}
+
+.settings-container .settings-hub-body-archive .settings-hub-secondary-btn {
+  min-width: 104px;
+  justify-self: end;
+}
+
+.settings-container .settings-hub-body-archive .settings-archive-panel {
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+}
+
+.settings-container .settings-hub-body-archive .settings-archive-panel > :is(
+  .loading-skeleton,
+  .system-state
+) {
+  flex: 1 1 auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 980px) {
+  .main-content:has(.settings-container) > .content {
+    padding: 18px 20px 22px !important;
+  }
+
+  .settings-container .settings-hub-body-archive .settings-archive-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 220px);
+  }
+
+  .settings-container .settings-hub-body-archive .settings-search-control {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .main-content:has(.settings-container) > .content {
+    padding: 12px 14px 16px !important;
+  }
+
+  .settings-container .settings-hub-tabs,
+  .settings-container .settings-hub-tabs:last-of-type {
+    width: 100% !important;
+    margin: 0 0 12px !important;
+  }
+
+  .settings-container .settings-hub-body-archive .settings-archive-filters {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px !important;
+  }
+
+  .settings-container .settings-hub-body-archive .settings-search-control {
+    grid-column: auto;
+  }
+
+  .settings-container .settings-hub-body-archive :is(
+    .settings-activity-dropdown,
+    .settings-hub-secondary-btn
+  ) {
+    width: 100% !important;
+    justify-self: stretch;
+  }
+}

@@ -7,7 +7,7 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 | Module / feature | Success | Empty | Error | Processing | Edge case | Recovery | Implemented | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Global shell / connectivity | Reconnected banner | N/A | Offline banner | Reconnect status | Network loss during work | Retry/automatic refresh path | Yes | S; M pending |
-| Authentication / session | Welcome identifies user | N/A | Safe login/session/reset error | Submit disabled/busy | Expired token, unsafe return URL, OTP resend abuse | Sign in and restore safe owner route; resend cooldown | Yes | S + A; M pending |
+| Authentication / session | Welcome identifies user | N/A | Safe login/session/reset error | Submit disabled/busy | Expired token, unsafe return URL, OTP resend abuse, initial reset form centered before OTP expansion | Sign in and restore safe owner route; resend cooldown | Yes | S + A; M pending |
 | Route permissions | Allowed page renders | N/A | Clear access-required state | Route check | Direct URL without permission | Back or available-page action | Yes | S; M pending |
 | Dashboard | Loaded live metrics | Contextual sales, inventory-health, and receiving states | Failed sources identified | Skeleton, no fake zeros | Partial endpoint failure | Retry dashboard data; links to source modules | Yes | S; M pending |
 | Product catalog | Product action confirmation | No products vs no matches; contextual wizard states | Contained load/mutation message | Table skeleton, guarded save | Archived/stale record, long data | Retry/clear filters/add product; preserve form | Yes | S; M pending |
@@ -16,26 +16,26 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 | Suppliers | Supplier action confirmation | No suppliers vs no search matches | Existing recoverable errors | Existing guarded actions | Archived supplier | Clear search/add supplier/restore/retry | Yes | S; M pending |
 | Purchase orders | PO number and impact confirmed | No POs vs filters; supplier/product picker guidance | Safe create/load errors | Guarded submit | Duplicate submission, archived supplier | Clear filters/create PO/manage supplier or products | Yes | S + A; M pending |
 | Receiving | Receiving/PO/stock impact confirmed | No receipts vs search; fully received state | No-change transaction failure | Guarded submit | Over-receipt, stale PO, duplicate click | Clear search/view POs; atomic/idempotent retry | Yes | S + A; M pending |
-| Inventory reports / insights | Report data shown after load | Full-section ungenerated insight state; contextual table/chart states | Retryable report error | Skeleton; full-section insight generation state | Partial source data, extreme values, constrained layouts | Clear report filters/regenerate/change range | Yes | S; M pending |
-| Point of sale | Transaction reference and effects; unnamed customer shown as N/A; authenticated account recorded as cashier | Empty cart; catalog missing vs no matches | No-sale-recorded message | Checkout guarded synchronously | Insufficient stock, duplicate finalize | Clear filters/open Product Catalog; cart retained | Yes | S + A; M pending |
+| Inventory reports / insights | Report data shown after load | Full-section ungenerated insight state; contextual table/chart states | Retryable report error | Skeleton; full-section insight generation state | Partial source data, extreme values, constrained layouts, consistent scrollable tables | Clear report filters/regenerate/change range | Yes | S; M pending |
+| Point of sale | Transaction reference and effects; unnamed customer shown as N/A; authenticated account recorded as cashier | Empty cart; catalog missing vs no matches | Inline safe result-not-confirmed message | Checkout guarded synchronously | Insufficient stock, transient response failure, duplicate finalize | Stable-key automatic reconciliation; clear filters/open Product Catalog; cart retained | Yes | S + A; M pending |
 | Transactions | Transaction list/detail with N/A for an unnamed customer and the recording account as cashier | No transactions vs no matches; missing line items | Full/partial safe error | Skeleton | Missing linked record or legacy cashier audit | Retry/clear filters | Yes | S + A; M pending |
-| Item replacements | Replacement reference/status; original transaction excludes payment method and identifies customer/cashier | No requests vs no matches; no transaction lines; no replaceable quantity | Safe inline workflow/list errors retain data | Shared processing control and synchronous duplicate guard | Typed quantity min/max, fully replaced/reserved lines, original sale/status/stock conflicts | Stable request key; retry/change transaction/new replacement/clear filters | Yes | S + A; M pending |
+| Item replacements | Replacement reference/status; original transaction excludes payment method and identifies customer/cashier | No requests vs no matches; no transaction lines; no replaceable quantity | Safe inline workflow/list errors retain data | Shared processing control and synchronous duplicate guard | Typed quantity min/max, fully replaced/reserved lines, scrollable constrained tables, original sale/status/stock conflicts | Stable request key accepted by client/server; retry/change transaction/new replacement/clear filters | Yes | S + A; M pending |
 | Payments and cash | Existing balance/action confirmations | Ledger, cash-sale, adjustment, chart, and reconciliation states | Safe retryable load/action errors | Shared skeleton and existing busy states | Count difference and invalid amount | Clear filters/add adjustment/retry/reconciliation | Yes | S + A; M pending |
-| Sales reports / insights | Loaded/exported report | Full-section ungenerated insight state; contextual tables/charts/details | Retryable report error | Skeleton; full-section insight generation state | No completed sales, custom ranges, constrained layouts | Reset insight filter/regenerate/change range | Yes | S; M pending |
+| Sales reports / insights | Loaded/exported report | Full-section ungenerated insight state; contextual tables/charts/details | Retryable report error | Skeleton; full-section insight generation state | No completed sales, custom ranges, constrained layouts, consistent scrollable tables | Reset insight filter/regenerate/change range | Yes | S; M pending |
 | Notifications page | Action confirmation | No history vs no filter matches; detail selection prompt | Safe full/partial error | Shared processing state | Background refresh failure | Retry/clear filters | Yes | S + A; M pending |
 | Notification bell | Unread state updates | Compact contextual no-notifications state | Compact shared load failure | Compact shared processing state | Polling/focus refresh failure | Retry | Yes | S; M pending |
 | User management | User identified on save | No users vs no matches with contextual action | Load/save errors retain form | Guarded save and table state | Duplicate submit, permissions, archived user | Retry/clear/add/restore | Yes | S; M pending |
-| Company settings / branding | Settings saved confirmation | Valid blank optional fields | Load retry and retained failed edits | Skeleton and guarded save | Invalid logo/contact/email, MFA failure | Retry; cancel restores server state | Yes | S + A; M pending |
+| Company settings / branding | Settings saved confirmation | Valid blank optional fields | Load retry and retained failed edits | Skeleton and guarded save | Invalid logo/contact/email, MFA failure, wide and constrained layouts | Retry; cancel restores server state | Yes | S + A; M pending |
 | Account and security settings | Existing profile/password confirmation | N/A | Existing field/action errors | Existing guarded actions | Password policy, wrong current password | Correct fields and retry | Baseline reviewed | S; M pending |
-| Settings activity / archive | Existing restore/detail feedback | No activity/nothing archived vs filtered matches | Contained module errors | Shared module loading states | Restricted restore permissions | Filter reset/restore retry | Yes | S; M pending |
+| Settings activity / archive | Existing restore/detail feedback | No activity/nothing archived vs filtered matches | Contained module errors | Shared module loading states | Restricted restore permissions, aligned archive cards and responsive filters | Filter reset/restore retry | Yes | S; M pending |
 | Audit log | Activity details shown | No entries vs no matches | Safe retryable load error | Skeleton | Large history/filter combinations | Retry/reset filters | Yes | S; M pending |
 
 ## Current verification record
 
 - Client ESLint: passed with no errors or warnings.
 - Client production build: passed.
-- Server automated tests: 16 suites / 79 tests passed, including replacement request-key uniqueness, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
-- Manual browser scenarios: pending. Prioritize POS duplicate submission, receiving rollback, stock conflict, session expiry, offline reconnect, permission denial, and narrow-screen modal/table behavior.
+- Server automated tests: 16 suites / 82 tests passed, including replacement request-key schema/uniqueness, POS retry recovery and safe failure messaging, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
+- Manual browser scenarios: pending. Prioritize replacement/POS duplicate submission and response-loss recovery, receiving rollback, stock conflict, session expiry, offline reconnect, permission denial, and narrow-screen modal/table behavior.
 
 ## Empty-state design verification (2026-09-08)
 
@@ -70,3 +70,33 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Footer Cancel/Back and Next controls share dimensions across wizard steps, and the Set Reason and Resolution pill keeps a single-line label with a constrained-layout fallback.
 - Replacement create retries reuse a per-attempt request key; the server returns the original replacement for duplicate delivery, protected by an owner-scoped unique index. Stock, movements, cash settlement, reports, notifications, and audit semantics are otherwise unchanged.
 - Automated verification: client lint/build and server replacement/full suites. Manual scenarios pending: select/unselect mixed-availability lines; type blank, zero, above-maximum, and large quantities; retry after offline/session/stale failures; double-click every Next/Submit entry point; and check desktop, tablet, mobile, 200% zoom, long product names, and keyboard navigation.
+
+## Replacement and POS completion regression verification (2026-09-09)
+
+- Original-transaction and affected-item tables now keep bounded horizontal and vertical scroll regions instead of clipping rows. The affected-item table remains reachable when every line is unavailable.
+- Replacement Review & Submit sections no longer shrink their bodies out of view, and the duplicate center Cancel action was removed. Quantity and catalog controls override the owner-wide pill theme where it previously broke their internal layout; select arrows use an inset hit area.
+- Replacement creation now accepts the same request key that the client sends, closing the strict-schema rejection while retaining owner-scoped idempotency and atomic request/audit creation.
+- POS Complete Payment uses a smaller bounded dialog with independently scrolling details and order items, plus deliberate space between the content and footer actions.
+- Retryable POS completion responses are automatically reconciled once with the same request key. If confirmation still fails, the cart remains intact and a safe inline recovery state replaces the vague Server error toast; stock, movement, sale, discount audit, and notification behavior remain on the existing atomic server path.
+- Automated verification: client ESLint and production build passed; all 16 server suites / 82 tests passed. The build retains the existing SweetAlert mixed-import and large-chunk warnings.
+- Manual scenarios pending: verify replacement tables and review content at desktop, tablet, mobile, and 200% zoom; submit same/exchange/shortage requests; simulate timeout/5xx before and after POS commit; retry with the same key; and verify one sale, one stock deduction, one movement set, one audit trail, and one receipt.
+
+## Settings workspace layout verification (2026-09-09)
+
+- Every Settings tab now uses one balanced shared page inset instead of stacking page, tab, and body padding. Cards remain content-height rather than stretching into unused vertical space, while longer Account & Security content keeps normal page scrolling.
+- Archive filters and results now share identical outer edges and box sizing. The filter row uses a stable desktop grid, a two-row tablet layout, and a single-column mobile layout so the search, module filter, and Clear action remain aligned without horizontal clipping.
+- Loading, restricted, empty, and populated Archive states retain the same full-width card boundary. This was a presentation-only change; settings data, permissions, restore mutations, notifications, and audit behavior were not changed.
+- Automated verification: client ESLint and production build passed; all 16 server suites / 82 tests passed. The build retains the existing SweetAlert mixed-import and large-chunk warnings.
+- Manual scenarios pending: inspect all five Settings tabs at desktop, tablet, mobile, collapsed/expanded sidebar, 200% zoom, empty Archive, filtered Archive, long record names, and a populated Archive table with horizontal scrolling.
+
+## Forgot-password responsive layout verification (2026-09-09)
+
+- The initial email-only form remains vertically centered on desktop, including short CSS viewports caused by browser zoom.
+- The short-height, top-aligned overflow layout is enabled only after OTP delivery succeeds and the taller code/password form is shown. Failed OTP requests keep the initial centered layout and preserve the entered email.
+- Manual scenarios pending: inspect the initial, sending, failed-send, OTP-sent, resend, validation-error, and successful-reset states at desktop, short-height, 200% zoom, tablet, and mobile sizes.
+
+## Report table visual consistency verification (2026-09-09)
+
+- Inventory Reports and Sales Reports now share the Stock Management table rhythm: uppercase spaced headers, 14px by 20px header padding, 16px by 20px body padding, left-aligned content, clear row dividers, and centered action controls.
+- Every report-table wrapper retains its full card width and horizontal scrolling for constrained layouts. Existing loading, empty, error, pagination, filters, report calculations, and detail actions are unchanged.
+- Manual scenarios pending: inspect every Inventory and Sales report tab with populated, empty, long-value, large-record-count, tablet, mobile, and 200% zoom states.

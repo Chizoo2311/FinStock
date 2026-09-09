@@ -175,7 +175,7 @@ export default function ForgotPassword() {
     <div className="auth-page forgot-page">
       <AuthShowcase />
 
-      <main className="auth-form-panel forgot-right-panel">
+      <main className={`auth-form-panel forgot-right-panel${step === 2 ? ' forgot-right-panel-expanded' : ''}`}>
         <section className="auth-card forgot-card" aria-labelledby="forgot-heading">
           <div className="auth-card-heading forgot-header">
             <span className="auth-heading-rule" aria-hidden="true" />

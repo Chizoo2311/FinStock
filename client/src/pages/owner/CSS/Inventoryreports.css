@@ -5804,6 +5804,181 @@
   margin-top: 10px;
 }
 
+/* Canonical report tables: match the Stock Management table sizing and rhythm. */
+.inventory-reports-container :is(.reports-table-wrapper, .ir-attention-table-wrap) {
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid #d7e1ec !important;
+  border-radius: 14px;
+  background: #ffffff;
+  overflow-x: auto;
+  box-sizing: border-box;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) thead {
+  background: #f8fafc;
+  border-bottom: 2px solid #e2e8f0;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) th {
+  height: auto;
+  padding: 14px 20px !important;
+  background: #f8fafc;
+  color: #66758c;
+  font-size: 12px !important;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) tbody tr {
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 0.2s ease;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) tbody tr:hover {
+  background: #f8fafc;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) td {
+  height: auto;
+  padding: 16px 20px !important;
+  border-bottom: 1px solid #f1f5f9;
+  color: #10213d;
+  font-size: 14px !important;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) td > * {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.inventory-reports-container .stock-movements-report-table :is(th, td):not(:last-child) {
+  text-align: left;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) :is(th, td).text-center,
+.inventory-reports-container :is(
+  .stock-movements-report-table,
+  .ir-movement-summary-table.slow-table
+) :is(th, td):last-child {
+  text-align: center;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) :is(th, td).text-right {
+  text-align: right;
+}
+
+.inventory-reports-container :is(
+  .reports-table,
+  .ir-attention-table,
+  .ir-status-category-table,
+  .ir-movement-summary-table,
+  .ir-value-summary-table,
+  .ir-value-products-table
+) :is(.action-icon-btn, .sr-icon-btn) {
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .inventory-reports-container :is(.ir-kpi-card, .ir-status-kpi-card, .ir-movement-kpi-card) {
   min-height: 92px;
   padding: 14px 16px 13px;

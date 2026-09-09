@@ -22,6 +22,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(
 );
 const params = z.object({ id });
 const replacementRequest = z.object({
+  clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
   saleId: id,
   issueReportedDate: date,
   verificationMethod: z.enum(['Original Receipt Presented', 'Verified Through System Record']),
@@ -91,3 +92,4 @@ router.post('/:id/complete', replacementWriteLimiter, validateParams(params), va
 }).strict()), controller.complete);
 
 module.exports = router;
+module.exports._test = { replacementRequest };

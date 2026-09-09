@@ -4888,3 +4888,92 @@
   max-width: calc(100vw - 32px) !important;
   box-sizing: border-box !important;
 }
+
+/* Canonical report tables: match the Stock Management table sizing and rhythm. */
+.sales-report-container .reports-table-wrapper {
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid #d7e1ec !important;
+  border-radius: 14px !important;
+  background: #ffffff;
+  overflow-x: auto !important;
+  box-sizing: border-box;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) thead {
+  background: #f8fafc !important;
+  border-bottom: 2px solid #e2e8f0;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) th {
+  height: auto;
+  padding: 14px 20px !important;
+  background: #f8fafc !important;
+  color: #66758c !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.35;
+  letter-spacing: 0.08em !important;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) tbody tr {
+  border-bottom: 1px solid #f1f5f9;
+  transition: background-color 0.2s ease;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) tbody tr:hover {
+  background: #f8fafc;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) td {
+  height: auto;
+  padding: 16px 20px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  color: #10213d;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) :is(th, td).text-center,
+.sales-report-container :is(
+  .recent-transactions-table,
+  .replacement-records-table,
+  .cash-adjustments-table,
+  .sales-insight-table
+) :is(th, td):last-child {
+  text-align: center;
+}
+
+.sales-report-container :is(.reports-table, .sales-report-data-table) :is(th, td).text-right {
+  text-align: right;
+}
+
+.sales-report-container :is(
+  .recent-transactions-table,
+  .replacement-records-table,
+  .cash-adjustments-table,
+  .sales-insight-table
+) :is(td, th):last-child :is(.sr-icon-btn, .action-icon-btn) {
+  margin-left: auto;
+  margin-right: auto;
+}

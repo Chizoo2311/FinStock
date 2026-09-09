@@ -50,6 +50,7 @@ const PointOfSale = () => {
   const [quantityDrafts, setQuantityDrafts] = useState({});
   const [quantityFeedback, setQuantityFeedback] = useState({});
   const [isProcessingSale, setIsProcessingSale] = useState(false);
+  const [saleCompletionError, setSaleCompletionError] = useState('');
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
@@ -297,6 +298,7 @@ const PointOfSale = () => {
     setDeliveryFee('');
     setQuantityDrafts({});
     setQuantityFeedback({});
+    setSaleCompletionError('');
     saleRequestKeyRef.current = null;
   };
 
@@ -385,6 +387,7 @@ const PointOfSale = () => {
       notify.info('Cart is empty. Add products to start a sale.');
       return;
     }
+    setSaleCompletionError('');
     setIsPaymentModalOpen(true);
   };
 
@@ -398,8 +401,9 @@ const PointOfSale = () => {
     try {
       saleSubmissionInFlightRef.current = true;
       setIsProcessingSale(true);
+      setSaleCompletionError('');
       saleRequestKeyRef.current ||= createRequestKey('sale');
-      const sale = await salesAPI.complete({
+      const salePayload = {
         clientRequestId: saleRequestKeyRef.current,
         items: cart.map((item) => ({ productId: item._id, quantity: item.quantity })),
         customerName: customerName.trim() || undefined,
@@ -412,7 +416,17 @@ const PointOfSale = () => {
         discountType: discount?.type,
         discountValue: discount?.value || 0,
         discountEvents
-      });
+      };
+      let sale;
+      try {
+        sale = await salesAPI.complete(salePayload);
+      } catch (firstError) {
+        const status = Number(firstError?.response?.status || 0);
+        if (firstError?.response && status < 500) throw firstError;
+        // A timeout or 5xx can happen after the database commits. Retrying the
+        // same request key retrieves that sale instead of creating another one.
+        sale = await salesAPI.complete(salePayload);
+      }
       setCompletedSale(sale);
       setReceiptMeta({
         tendered: Number(sale.amountTendered || tenderedValue),
@@ -432,7 +446,10 @@ const PointOfSale = () => {
       }
     } catch (error) {
       console.error('Failed to complete sale', error);
-      notify.error(getErrorMessage(error, 'Payment could not be completed. No sale was recorded. Review the order and try again.'));
+      setSaleCompletionError(getErrorMessage(
+        error,
+        'The sale result could not be confirmed. Your order is still here; try again to safely retrieve the completed sale or finish it without creating a duplicate.'
+      ));
     } finally {
       saleSubmissionInFlightRef.current = false;
       setIsProcessingSale(false);
@@ -671,6 +688,8 @@ const PointOfSale = () => {
                 </div>
 
                 {isInsufficient && <div className="insufficient-alert"><span>!</span><div><strong>Insufficient Amount</strong><p>Please enter the amount received.{tenderedAmount ? ` ${money(remainingAmount)} more is required.` : ''}</p></div></div>}
+
+                {saleCompletionError && <SystemState state="error" compact className="payment-completion-state" title="Sale result could not be confirmed" message={saleCompletionError} actionLabel={!isInsufficient ? 'Try again' : undefined} onAction={!isInsufficient ? completeSale : undefined} />}
 
                 <div className="payment-section-divider" />
 

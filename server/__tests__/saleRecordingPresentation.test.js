@@ -9,12 +9,13 @@ jest.mock('../models/AuditLog', () => ({
 
 const User = require('../models/User');
 const AuditLog = require('../models/AuditLog');
+const Sale = require('../models/Sale');
 const {
   normalizeCustomerLabel,
   isAnonymousCustomer,
   enrichSalesWithRecordedCashiers
 } = require('../utils/salePresentation');
-const { _test } = require('../controllers/salesController');
+const { completeSale, _test } = require('../controllers/salesController');
 const { _test: cashTest } = require('../controllers/cashController');
 
 const queryResult = (result) => ({
@@ -97,5 +98,54 @@ describe('sale recording presentation', () => {
       _id: saleId,
       processedBy: 'Ana Garcia'
     }]);
+  });
+
+  test('returns the original sale when a POS completion retry reuses its request key', async () => {
+    const existingSale = { _id: '507f1f77bcf86cd799439012', clientRequestId: 'sale-request-12345678' };
+    const findSale = jest.spyOn(Sale, 'findOne').mockResolvedValue(existingSale);
+    const response = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis()
+    };
+
+    try {
+      await completeSale({
+        body: { clientRequestId: existingSale.clientRequestId },
+        user: { effectiveUserId: '507f1f77bcf86cd799439011' }
+      }, response, jest.fn());
+    } finally {
+      findSale.mockRestore();
+    }
+
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.json).toHaveBeenCalledWith(expect.objectContaining({
+      success: true,
+      duplicate: true,
+      sale: existingSale
+    }));
+  });
+
+  test('returns a safe recovery message instead of a vague server error', async () => {
+    const findSale = jest.spyOn(Sale, 'findOne').mockRejectedValue(new Error('temporary database failure'));
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const response = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis()
+    };
+
+    try {
+      await completeSale({
+        body: { clientRequestId: 'sale-request-87654321' },
+        user: { effectiveUserId: '507f1f77bcf86cd799439011' }
+      }, response, jest.fn());
+    } finally {
+      findSale.mockRestore();
+      consoleError.mockRestore();
+    }
+
+    expect(response.status).toHaveBeenCalledWith(500);
+    expect(response.json).toHaveBeenCalledWith({
+      message: 'The sale result could not be confirmed. Keep this order and try again; the same request will not create a duplicate sale.'
+    });
   });
 });

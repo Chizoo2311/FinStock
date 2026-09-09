@@ -1468,8 +1468,10 @@ const processSaleReturn = async (req, res, next) => {
 
 const completeSale = async (req, res, next) => {
   let session;
+  let sale;
+  let transactionCommitted = false;
+  const clientRequestId = String(req.body?.clientRequestId || '').trim();
   try {
-    const clientRequestId = String(req.body?.clientRequestId || '').trim();
     if (clientRequestId) {
       const existingSale = await Sale.findOne({
         userId: req.user.effectiveUserId,
@@ -1486,7 +1488,6 @@ const completeSale = async (req, res, next) => {
     }
 
     session = await mongoose.startSession();
-    let sale;
     await session.withTransaction(async () => {
       sale = await processSale(req, session);
       await logAudit({
@@ -1498,6 +1499,7 @@ const completeSale = async (req, res, next) => {
       });
       await publishDiscountAuditEvents(req, sale, session);
     });
+    transactionCommitted = true;
     await invalidateSalesCache(req.user.effectiveUserId);
     logSuspicious(req, 'sensitive_action', 'sale_create', {
       entityId: sale?._id?.toString?.() || null,
@@ -1514,18 +1516,23 @@ const completeSale = async (req, res, next) => {
     if (error instanceof SaleError) {
       return res.status(error.status).json({ message: error.message });
     }
-    if (error?.code === 11000 && req.body?.clientRequestId) {
-      const existingSale = await Sale.findOne({
-        userId: req.user.effectiveUserId,
-        clientRequestId: req.body.clientRequestId
-      });
-      if (existingSale) {
-        return res.status(200).json({
-          success: true,
-          duplicate: true,
-          message: 'This sale was already completed',
-          sale: existingSale
+    if (clientRequestId && (transactionCommitted || error?.code === 11000)) {
+      try {
+        const existingSale = await Sale.findOne({
+          userId: req.user.effectiveUserId,
+          clientRequestId
         });
+        if (existingSale) {
+          return res.status(200).json({
+            success: true,
+            duplicate: true,
+            recovered: transactionCommitted,
+            message: 'This sale was already completed',
+            sale: existingSale
+          });
+        }
+      } catch (recoveryError) {
+        console.error('Unable to reconcile a sale completion result:', recoveryError);
       }
     }
     const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
@@ -1534,8 +1541,10 @@ const completeSale = async (req, res, next) => {
         message: 'Sales are temporarily unavailable because safe transaction processing is not ready. No sale was recorded. Try again later.'
       });
     }
-
-    next(error);
+    console.error('Sale completion failed:', error);
+    return res.status(500).json({
+      message: 'The sale result could not be confirmed. Keep this order and try again; the same request will not create a duplicate sale.'
+    });
   } finally {
     if (session) {
       session.endSession();
