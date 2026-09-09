@@ -243,7 +243,7 @@ const OwnerSales = () => {
     : isPointOfSaleRoute
       ? 'Search products, build orders, and complete sales'
       : isTransactionsRoute
-        ? 'View and manage all sales transactions'
+        ? 'View and manage recorded sales and exchange transactions'
         : isItemReplacementRoute
           ? 'Track, manage, and analyze item replacements'
           : isPaymentsRoute

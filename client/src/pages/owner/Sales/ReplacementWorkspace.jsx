@@ -35,6 +35,7 @@ import { notify } from '../../../services/notify';
 import SystemState, { ProcessingButton, TableStateRow } from '../../../components/SystemState';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
+import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
 import '../CSS/ReplacementWorkspace.css';
 
 const STEPS = [
@@ -912,36 +913,12 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
 
 // The receipt only presents the settlement the completion already recorded. It
 // never calls the API, so printing and reprinting cannot duplicate inventory,
-// payments, cash ledger entries, or sales.
-const receiptLines = (replacement) => {
-  const lines = replacement?.items || [];
-  const build = (item, exchanged) => {
-    const quantity = Number((exchanged ? item.exchangeQuantity : item.quantity) || item.quantity || 0);
-    const price = Number((exchanged ? item.exchangePrice : item.price) || 0);
-    return {
-      key: `${exchanged ? 'replacement' : 'original'}-${item.originalLineIndex}`,
-      name: exchanged ? (item.exchangeName || productName(item)) : productName(item),
-      quantity,
-      price,
-      total: price * quantity
-    };
-  };
-  const original = lines.map((item) => build(item, false));
-  const replacementItems = lines.map((item) => build(item, item.resolution === 'exchange'));
-  const sum = (rows) => rows.reduce((total, row) => total + row.total, 0);
-  return { original, replacementItems, originalValue: sum(original), replacementValue: sum(replacementItems) };
-};
-
+// payments, cash ledger entries, or sales. The line and settlement derivation
+// is shared with the Transactions exchange view.
 export const ReplacementReceipt = ({ replacement, onClose }) => {
   const receiptBodyRef = useRef(null);
-  const { original, replacementItems, originalValue, replacementValue } = useMemo(() => receiptLines(replacement), [replacement]);
-  const settlement = replacement.settlementRecord;
-  const difference = Number(replacement.priceDifference || 0);
-  const direction = settlement?.direction || (difference > 0 ? 'payment' : difference < 0 ? 'refund' : '');
-  const settlementAmount = Number(settlement?.amount ?? Math.abs(difference));
-  const settlementLabel = direction === 'payment'
-    ? 'Additional Amount Paid by Customer'
-    : direction === 'refund' ? 'Amount Returned to Customer' : 'No Price Difference';
+  const { original, replacementItems, originalValue, replacementValue } = useMemo(() => exchangeReceiptLines(replacement), [replacement]);
+  const { difference, direction, amount: settlementAmount, settlementLabel } = exchangeSettlement(replacement);
 
   const printReceipt = () => {
     if (!receiptBodyRef.current) return;

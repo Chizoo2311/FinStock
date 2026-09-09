@@ -1582,3 +1582,37 @@
     justify-content: center;
   }
 }
+
+/* Transaction type badge. Built from the same pill vocabulary as the existing
+   status badges so sales and exchanges read as one system. */
+.transactions-table .txn-type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.transactions-table .txn-type-badge svg { flex: 0 0 auto; }
+.transactions-table .txn-type-sale { border-color: #cfe0f5; background: #eef4fd; color: #1a4f92; }
+.transactions-table .txn-type-exchange { border-color: #d9d3ef; background: #f2effc; color: #57429c; }
+
+/* An exchange amount is a settlement, so its direction is tinted rather than
+   reading as sales revenue. */
+.transactions-table .total-amount.amount-in { color: #0c7a52; }
+.transactions-table .total-amount.amount-out { color: #b4303f; }
+.transactions-table .total-amount.amount-flat { color: #5b6f8c; }
+
+/* Section label inside the exchange receipt body. */
+.receipt-section-label {
+  margin: 2px 0 8px;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}

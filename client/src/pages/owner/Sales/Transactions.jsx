@@ -11,15 +11,95 @@ import {
   DollarSign,
   Activity,
   Printer,
+  RefreshCcw,
+  Tag,
   ChevronDown
 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import '../CSS/Transactions.css';
-import { salesAPI } from '../../../services/api';
+import { salesAPI, replacementAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
+import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
+
+// The customer-facing exchange receipt. It reuses the POS receipt-* classes so
+// the existing 58mm print routine renders it without a second print system,
+// and it reads purely from the completed replacement - opening or printing it
+// creates no cash, inventory, sale, or transaction record.
+const ExchangeReceiptBody = ({ transaction }) => {
+  const replacement = transaction.replacement || {};
+  const { original, replacementItems, originalValue, replacementValue } = exchangeReceiptLines(replacement);
+  const { amount, resultLabel } = exchangeSettlement(replacement);
+  const money = (value) => `₱${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const lineRows = (lines) => lines.map((line) => (
+    <div key={line.key} className="receipt-item">
+      <div>
+        <div className="receipt-item-name">{line.name}</div>
+        <div className="receipt-item-sub">{line.quantity} × {money(line.price)}</div>
+      </div>
+      <div className="receipt-item-right"><strong>{money(line.total)}</strong></div>
+    </div>
+  ));
+
+  return (
+    <>
+      <div className="receipt-brand">
+        <div className="receipt-brand-title">David's Home Finishing Center</div>
+        <div className="receipt-brand-subtitle">Replacement / Exchange Receipt</div>
+      </div>
+
+      <div className="receipt-divider" />
+
+      <div className="receipt-meta">
+        <div className="receipt-value">{transaction.code}</div>
+        <div className="receipt-muted">{transaction.date} at {transaction.time}</div>
+      </div>
+
+      <div className="receipt-divider dashed" />
+
+      <div className="receipt-row">
+        <span>Original Transaction</span>
+        <span>{transaction.originalTransactionCode || 'Not recorded'}</span>
+      </div>
+
+      <div className="receipt-divider dashed" />
+
+      <div className="receipt-section-label">RETURNED ITEM(S)</div>
+      <div className="receipt-items">{lineRows(original)}</div>
+
+      <div className="receipt-divider dashed" />
+
+      <div className="receipt-section-label">REPLACEMENT ITEM(S)</div>
+      <div className="receipt-items">{lineRows(replacementItems)}</div>
+
+      <div className="receipt-divider dashed" />
+
+      <div className="receipt-totals">
+        <div className="receipt-row">
+          <span>Returned Item Value</span>
+          <span>{money(originalValue)}</span>
+        </div>
+        <div className="receipt-row">
+          <span>Replacement Item Value</span>
+          <span>{money(replacementValue)}</span>
+        </div>
+        <div className="receipt-row total">
+          <span>{resultLabel}</span>
+          <span>{money(amount)}</span>
+        </div>
+      </div>
+
+      <div className="receipt-divider dashed" />
+
+      <div className="receipt-footer-note">
+        <div>Thank you for your continued trust!</div>
+        <div>This serves as your official replacement receipt.</div>
+      </div>
+    </>
+  );
+};
 
 const Transactions = ({ setHeaderActions }) => {
   const location = useLocation();
@@ -30,6 +110,9 @@ const Transactions = ({ setHeaderActions }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [dateFilter, setDateFilter] = useState('today');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [showTypeDD, setShowTypeDD] = useState(false);
+  const [exchanges, setExchanges] = useState([]);
   const [visibleTransactionCount, setVisibleTransactionCount] = useState(10);
   const [showStatusDD, setShowStatusDD] = useState(false);
   const [showDateDD, setShowDateDD] = useState(false);
@@ -87,6 +170,7 @@ const Transactions = ({ setHeaderActions }) => {
         .receipt-row.highlight { color: #000 !important; font-weight: 800 !important; }
         .receipt-inline-divider { border-top: 1px dashed #777; margin: 5px 0 1px; }
         .receipt-footer-note { text-align: center; font-size: 10px; color: #000 !important; font-weight: 700 !important; margin-top: 8px; }
+        .receipt-section-label { font-size: 11px; font-weight: 900 !important; color: #000 !important; margin: 2px 0 5px; letter-spacing: .03em; }
       </style>
       </head><body>${content.innerHTML}</body></html>
     `);
@@ -106,6 +190,12 @@ const Transactions = ({ setHeaderActions }) => {
     return status || 'Completed';
   };
 
+  const typeFilterOptions = [
+    { value: 'all', label: 'All Types' },
+    { value: 'sale', label: 'POS Sales' },
+    { value: 'exchange', label: 'Item Exchanges' }
+  ];
+
   const dateFilterOptions = [
     { value: 'today', label: 'Today' },
     { value: 'last-7', label: 'Last 7 Days' },
@@ -118,8 +208,18 @@ const Transactions = ({ setHeaderActions }) => {
     setIsLoading(true);
     setLoadError('');
     try {
-      const data = await salesAPI.getAll();
+      // Completed replacements are a separate record type, never Sales, so they
+      // are fetched alongside rather than derived from the sales list. A user
+      // without the Item Replacement permission gets a rejection here; the page
+      // then simply shows POS sales instead of failing.
+      const [data, exchangeResult] = await Promise.all([
+        salesAPI.getAll(),
+        replacementAPI.list({ status: 'Completed', limit: 100 })
+          .then((response) => response?.replacements || [])
+          .catch(() => null)
+      ]);
       setTransactions(data || []);
+      setExchanges(exchangeResult || []);
     } catch (error) {
       console.error('Failed to load transactions', error);
       setLoadError(getErrorMessage(error, 'Transactions could not be loaded. Check your connection and try again.'));
@@ -208,14 +308,40 @@ const Transactions = ({ setHeaderActions }) => {
       statusNormalized: String(displayStatus).toLowerCase().replace(/\s+/g, '-'),
       itemsList: Array.isArray(t.items) ? t.items : [],
       rawReplacementItems: Array.isArray(t.replacementItems) ? t.replacementItems : [],
-      rawIssuedReplacementItems: Array.isArray(t.issuedReplacementItems) ? t.issuedReplacementItems : []
+      rawIssuedReplacementItems: Array.isArray(t.issuedReplacementItems) ? t.issuedReplacementItems : [],
+      kind: 'sale'
     };
   });
 
+  // A completed replacement is history, not a sale: its Amount is only the cash
+  // settlement, so merchandise value can never reach a revenue figure here.
+  const mappedExchanges = exchanges.map((replacement) => {
+    const dateObj = replacement.completedAt ? new Date(replacement.completedAt) : null;
+    const { signedAmount } = exchangeSettlement(replacement);
+    return {
+      id: String(replacement._id || ''),
+      code: replacement.code,
+      dateObj,
+      date: dateObj ? dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-',
+      time: dateObj ? dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '-',
+      customer: replacement.originalSale?.customerLabel || replacement.originalSale?.customerName?.trim() || 'N/A',
+      items: Array.isArray(replacement.items) ? replacement.items.length : 0,
+      total: signedAmount,
+      status: 'Completed',
+      statusNormalized: 'completed',
+      kind: 'exchange',
+      originalTransactionCode: replacement.originalSale?.transactionNumber || '',
+      replacement
+    };
+  });
+
+  const allRecords = [...mappedTransactions, ...mappedExchanges]
+    .sort((a, b) => (b.dateObj?.getTime() || 0) - (a.dateObj?.getTime() || 0));
+
   useEffect(() => {
     const transactionId = new URLSearchParams(location.search).get('transaction');
-    if (!transactionId || !mappedTransactions.length) return;
-    const match = mappedTransactions.find((transaction) => (
+    if (!transactionId || !allRecords.length) return;
+    const match = allRecords.find((transaction) => (
       transaction.id === transactionId || transaction.code.toLowerCase() === transactionId.toLowerCase()
     ));
     if (match) {
@@ -223,9 +349,9 @@ const Transactions = ({ setHeaderActions }) => {
       setSearchQuery(match.code);
       setSelectedTransaction(match);
     }
-    // The mapped records change only when the loaded source transaction list changes.
+    // The mapped records change only when the loaded source lists change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search, transactions]);
+  }, [location.search, transactions, exchanges]);
 
   const isReplacementTransaction = (transaction) => (
     (Array.isArray(transaction.rawReplacementItems) && transaction.rawReplacementItems.length > 0)
@@ -244,32 +370,38 @@ const Transactions = ({ setHeaderActions }) => {
   const tomorrow = new Date(todayStart);
   tomorrow.setDate(tomorrow.getDate() + 1);
 
-  const todayTransactions = mappedTransactions.filter(t => t.dateObj && t.dateObj >= todayStart && t.dateObj < tomorrow);
-  const todayRevenueTransactions = todayTransactions.filter(isRevenueTransaction);
+  const todayRecords = allRecords.filter(t => t.dateObj && t.dateObj >= todayStart && t.dateObj < tomorrow);
+  // Collected total and average stay sales-only. An exchange never represents
+  // new revenue, so folding its merchandise value in here would double-count
+  // the original sale.
+  const todayRevenueTransactions = todayRecords.filter(t => t.kind === 'sale' && isRevenueTransaction(t));
   const totalRevenue = todayRevenueTransactions.reduce((sum, t) => sum + t.total, 0);
   const avgTransaction = totalRevenue / todayRevenueTransactions.length || 0;
-  const completedCount = mappedTransactions.filter(isRevenueTransaction).length;
-  const completionRate = mappedTransactions.length ? Math.round((completedCount / mappedTransactions.length) * 100) : 0;
+  const todayExchangeCount = todayRecords.filter(t => t.kind === 'exchange').length;
+  const completedCount = allRecords.filter(t => t.kind === 'exchange' || isRevenueTransaction(t)).length;
+  const completionRate = allRecords.length ? Math.round((completedCount / allRecords.length) * 100) : 0;
 
   // Filter transactions
-  const filteredTransactions = mappedTransactions.filter(transaction => {
+  const filteredTransactions = allRecords.filter(transaction => {
     const query = searchQuery.toLowerCase();
     const matchesSearch =
       transaction.id.toLowerCase().includes(query) ||
       (transaction.code || '').toLowerCase().includes(query) ||
+      (transaction.originalTransactionCode || '').toLowerCase().includes(query) ||
       transaction.customer.toLowerCase().includes(query);
+    const matchesType = typeFilter === 'all' || transaction.kind === typeFilter;
     const matchesStatus = statusFilter === 'all' || transaction.statusNormalized === String(statusFilter).toLowerCase().replace(/\s+/g, '-');
     const matchesDate =
       !transaction.dateObj ||
       (!rangeStart && !rangeEnd) ||
       (rangeStart && rangeEnd && transaction.dateObj >= rangeStart && transaction.dateObj <= rangeEnd);
-    return matchesSearch && matchesStatus && matchesDate;
+    return matchesSearch && matchesType && matchesStatus && matchesDate;
   });
   const visibleTransactions = filteredTransactions.slice(0, visibleTransactionCount);
 
   useEffect(() => {
     setVisibleTransactionCount(10);
-  }, [searchQuery, statusFilter, dateFilter]);
+  }, [searchQuery, statusFilter, dateFilter, typeFilter]);
 
   const viewTransaction = (transaction) => {
     setSelectedTransaction(transaction);
@@ -285,6 +417,9 @@ const Transactions = ({ setHeaderActions }) => {
       return;
     }
     const headers = [
+      'Reference',
+      'Type',
+      'Original Transaction',
       'Transaction ID',
       'Date',
       'Time',
@@ -307,6 +442,9 @@ const Transactions = ({ setHeaderActions }) => {
       'Notes'
     ];
     const rows = filteredTransactions.map(t => ([
+      t.code,
+      t.kind === 'exchange' ? 'Item Exchange' : 'POS Sale',
+      t.originalTransactionCode || '',
       t.id,
       t.date,
       t.time,
@@ -315,7 +453,7 @@ const Transactions = ({ setHeaderActions }) => {
       `"${(t.customerPhone || '').toString().replace(/"/g, '""')}"`,
       `"${(t.customerAddress || '').toString().replace(/"/g, '""')}"`,
       t.items,
-      t.subtotal,
+      t.kind === 'exchange' ? '' : t.subtotal,
       t.discountType,
       t.discountValue,
       t.discountAmount,
@@ -338,6 +476,16 @@ const Transactions = ({ setHeaderActions }) => {
     URL.revokeObjectURL(url);
   };
 
+  // POS sales show their final total; exchanges show only the signed settlement.
+  const formatAmount = (transaction) => {
+    const value = Number(transaction.total || 0);
+    const money = Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (transaction.kind !== 'exchange') return `₱${money}`;
+    if (value > 0) return `+₱${money}`;
+    if (value < 0) return `-₱${money}`;
+    return `₱${money}`;
+  };
+
   const formatCustomerDisplay = (customer) => {
     const name = String(customer || '').trim();
     return name || 'N/A';
@@ -351,6 +499,7 @@ const Transactions = ({ setHeaderActions }) => {
   const closeAllDropdowns = () => {
     setShowStatusDD(false);
     setShowDateDD(false);
+    setShowTypeDD(false);
   };
 
   useEffect(() => {
@@ -404,7 +553,7 @@ const Transactions = ({ setHeaderActions }) => {
             <div className="transactions-stat-content">
               <div className="transactions-stat-label">Today's Collected Total</div>
               <div className="transactions-stat-value">₱{totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-              <div className="transactions-stat-description">From {todayTransactions.length} transactions</div>
+              <div className="transactions-stat-description">From {todayRevenueTransactions.length} POS sale{todayRevenueTransactions.length === 1 ? '' : 's'}{todayExchangeCount ? ` · ${todayExchangeCount} exchange${todayExchangeCount === 1 ? '' : 's'} excluded` : ''}</div>
             </div>
             <div className="transactions-stat-icon icon-primary">
               <DollarSign size={24} />
@@ -416,7 +565,7 @@ const Transactions = ({ setHeaderActions }) => {
           <div className="transactions-stat-content-wrapper">
             <div className="transactions-stat-content">
               <div className="transactions-stat-label">Total Transactions</div>
-              <div className="transactions-stat-value">{mappedTransactions.length}</div>
+              <div className="transactions-stat-value">{allRecords.length}</div>
               <div className="transactions-stat-description">All time</div>
             </div>
             <div className="transactions-stat-icon icon-secondary">
@@ -428,9 +577,9 @@ const Transactions = ({ setHeaderActions }) => {
         <div className="transactions-stat-card">
           <div className="transactions-stat-content-wrapper">
             <div className="transactions-stat-content">
-              <div className="transactions-stat-label">Avg. Final Total</div>
+              <div className="transactions-stat-label">Avg. Sale Total</div>
               <div className="transactions-stat-value">₱{avgTransaction.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-              <div className="transactions-stat-description">Today's average</div>
+              <div className="transactions-stat-description">Today's POS sales average</div>
             </div>
             <div className="transactions-stat-icon icon-tertiary">
               <TrendingUp size={24} />
@@ -480,10 +629,40 @@ const Transactions = ({ setHeaderActions }) => {
               <div className="filters-group">
               <div className="filter-dropdown-container">
                 <button
+                  className={`filter-dropdown-btn ${typeFilter !== 'all' || showTypeDD ? 'active' : ''}`}
+                  onClick={() => {
+                    setShowTypeDD(!showTypeDD);
+                    setShowDateDD(false);
+                    setShowStatusDD(false);
+                  }}
+                >
+                  <Tag size={16} />
+                  <span>{typeFilterOptions.find((option) => option.value === typeFilter)?.label || 'All Types'}</span>
+                  <ChevronDown size={16} className="chevron-icon" />
+                </button>
+                {showTypeDD && (
+                  <div className="filter-dropdown-menu">
+                    {typeFilterOptions.map((option) => (
+                      <button
+                        key={option.value}
+                        className={`filter-dropdown-item ${typeFilter === option.value ? 'active' : ''}`}
+                        onClick={() => { setTypeFilter(option.value); setShowTypeDD(false); }}
+                      >
+                        <span>{option.label}</span>
+                        {typeFilter === option.value && <span className="checkmark">✓</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="filter-dropdown-container">
+                <button
                   className={`filter-dropdown-btn ${dateFilter !== 'today' || showDateDD ? 'active' : ''}`}
                   onClick={() => {
                     setShowDateDD(!showDateDD);
                     setShowStatusDD(false);
+                    setShowTypeDD(false);
                   }}
                 >
                   <Calendar size={16} />
@@ -515,6 +694,7 @@ const Transactions = ({ setHeaderActions }) => {
                   onClick={() => {
                     setShowStatusDD(!showStatusDD);
                     setShowDateDD(false);
+                    setShowTypeDD(false);
                   }}
                 >
                   <span>{getStatusLabel()}</span>
@@ -543,11 +723,12 @@ const Transactions = ({ setHeaderActions }) => {
           <table className="transactions-table">
             <thead>
               <tr>
-                <th>Transaction ID</th>
+                <th>Reference</th>
+                <th>Type</th>
                 <th>Date & Time</th>
                 <th>Customer</th>
                 <th>Items</th>
-                <th>Final Total</th>
+                <th>Amount</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -560,6 +741,12 @@ const Transactions = ({ setHeaderActions }) => {
                       <span className="transaction-id">{transaction.code}</span>
                     </td>
                     <td>
+                      <span className={`txn-type-badge txn-type-${transaction.kind}`}>
+                        {transaction.kind === 'exchange' ? <RefreshCcw size={13} /> : <ShoppingBag size={13} />}
+                        {transaction.kind === 'exchange' ? 'Item Exchange' : 'POS Sale'}
+                      </span>
+                    </td>
+                    <td>
                       <div className="date-time">
                         <span className="date">{transaction.date}</span>
                         <span className="time">{transaction.time}</span>
@@ -570,7 +757,9 @@ const Transactions = ({ setHeaderActions }) => {
                       <span className="items-count">{transaction.items} items</span>
                     </td>
                     <td>
-                      <span className="total-amount">₱{transaction.total.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                      <span className={`total-amount ${transaction.kind === 'exchange' ? (transaction.total > 0 ? 'amount-in' : transaction.total < 0 ? 'amount-out' : 'amount-flat') : ''}`}>
+                        {formatAmount(transaction)}
+                      </span>
                     </td>
                     <td>
                       <span className={`status-badge status-${transaction.status.toLowerCase().replace(' ', '-')}`}>
@@ -592,13 +781,13 @@ const Transactions = ({ setHeaderActions }) => {
                 ))
               ) : (
                 <TableStateRow
-                  colSpan={7}
+                  colSpan={8}
                   state="empty"
                   icon={Receipt}
-                  title={transactions.length ? 'No transactions match these filters' : 'No transactions yet'}
-                  message={transactions.length ? 'Clear the search and filters or select a different date range.' : 'Completed sales will appear here with their saved payment totals.'}
-                  actionLabel={transactions.length ? 'Clear filters' : undefined}
-                  onAction={transactions.length ? () => { setSearchQuery(''); setStatusFilter('all'); setDateFilter('all'); } : undefined}
+                  title={allRecords.length ? 'No transactions match these filters' : 'No transactions recorded yet'}
+                  message={allRecords.length ? 'Clear the search and filters or select a different date range.' : 'Completed sales and completed item exchanges will appear here.'}
+                  actionLabel={allRecords.length ? 'Clear filters' : undefined}
+                  onAction={allRecords.length ? () => { setSearchQuery(''); setStatusFilter('all'); setDateFilter('all'); setTypeFilter('all'); } : undefined}
                   actionIcon={X}
                 />
               )}
@@ -641,9 +830,9 @@ const Transactions = ({ setHeaderActions }) => {
             <div className="modal-header">
               <div className="modal-title-section">
                 <div className="modal-icon">
-                  <Receipt size={22} />
+                  {selectedTransaction.kind === 'exchange' ? <RefreshCcw size={22} /> : <Receipt size={22} />}
                 </div>
-                <h2>Transaction Details</h2>
+                <h2>{selectedTransaction.kind === 'exchange' ? 'Exchange Details' : 'Transaction Details'}</h2>
               </div>
               <button className="modal-close-btn5" onClick={closeModal} title="Close">
                 <X size={20} />
@@ -651,6 +840,7 @@ const Transactions = ({ setHeaderActions }) => {
             </div>
 
             <div className="modal-body" ref={transReceiptRef}>
+              {selectedTransaction.kind === 'exchange' ? <ExchangeReceiptBody transaction={selectedTransaction} /> : <>
               <div className="receipt-brand">
                 <div className="receipt-brand-title">David's Home Finishing Center</div>
                 <div className="receipt-brand-subtitle">Official Receipt</div>
@@ -766,7 +956,7 @@ const Transactions = ({ setHeaderActions }) => {
                 <div>Thank you for shopping!</div>
                 <div>This serves as your official receipt.</div>
               </div>
-
+              </>}
             </div>
 
             <div className="modal-footer">
