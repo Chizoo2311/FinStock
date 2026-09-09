@@ -308,6 +308,12 @@ const Dashboard = () => {
   // Section-level failures: one dead source greys out its own card instead of
   // blanking the dashboard or silently rendering a misleading zero.
   const [sectionErrors, setSectionErrors] = useState({});
+  // Mount, the 30s poll, tab focus, and route re-entry can each trigger a load
+  // independently, so more than one can be in flight at once. Without this,
+  // whichever call happens to resolve LAST wins and overwrites state — even
+  // if it started earlier and its data is now stale. Only the most recently
+  // started call is allowed to apply its result.
+  const dashboardRequestRef = useRef(0);
   const [salesPeriod, setSalesPeriod] = useState('7d');
 
   // Every source is fetched only when the signed-in user may see that module,
@@ -323,6 +329,8 @@ const Dashboard = () => {
   };
 
   const loadDashboardData = async ({ silent = false } = {}) => {
+    const requestId = ++dashboardRequestRef.current;
+    const isCurrent = () => requestId === dashboardRequestRef.current;
     if (!silent) setDashboardLoading(true);
     setDashboardError('');
     const skipped = Symbol('skipped');
@@ -330,7 +338,13 @@ const Dashboard = () => {
     try {
       const results = await Promise.allSettled([
         guarded(sources.inventory, () => productAPI.getAll()),
-        guarded(sources.sales, () => salesAPI.getAll()),
+        // The dashboard's own figures never look back further than the 30-day
+        // period's trend comparison (60 days) or month-to-date Top Products
+        // (<=31 days) — see `overview` below. Without this bound, the API
+        // returns the account's ENTIRE sale history on every load, including
+        // every 30s poll, which is what was making the dashboard slow to load
+        // as sales accumulate over time.
+        guarded(sources.sales, () => salesAPI.getAll({ startDate: shiftedBusinessKey(-62) })),
         guarded(sources.procurement, () => procurementAPI.getPurchaseOrders()),
         guarded(sources.procurement, () => procurementAPI.getReceivings()),
         guarded(sources.replacements, () => replacementAPI.list({ limit: 100 }).then((r) => r?.replacements || [])),
@@ -338,6 +352,11 @@ const Dashboard = () => {
         guarded(sources.cash, () => cashAPI.getSummary({})),
         guarded(sources.inventory, () => stockAPI.getAll({ limit: 100 }))
       ]);
+      // A newer load may have already started and finished while this one was
+      // still in flight (poll + focus + route re-entry can all fire close
+      // together). Applying this result now would overwrite fresher data with
+      // stale data, so bail out silently instead.
+      if (!isCurrent()) return;
       const [
         productsRes, salesRes, purchaseOrdersRes, receivingsRes,
         replacementsRes, activityRes, cashRes, movementsRes
@@ -384,8 +403,19 @@ const Dashboard = () => {
         setDashboardError(`${getErrorMessage(firstFailure?.reason, 'Some dashboard data could not be loaded.')} Unavailable: ${failedLabels.join(', ')}.`);
       }
     } catch (error) {
+      if (!isCurrent()) return;
       setDashboardError(getErrorMessage(error, 'Dashboard data could not be loaded. Check your connection and try again.'));
     } finally {
+      // Deliberately not gated on isCurrent(): this call is the only one that
+      // ever set the loading flag true (every other trigger — poll, focus,
+      // retries — passes silent: true), so it must be the one to clear it
+      // regardless of whether a faster later call has since superseded its
+      // data. Gating this on isCurrent() was the bug: if a silent call (which
+      // never touches the flag) resolved first and became "current", this
+      // call would see isCurrent() === false and skip clearing it, leaving
+      // the dashboard stuck on the loading skeleton — most noticeably right
+      // after login, when a focus/visibilitychange event tends to fire
+      // moments after the initial mount fetch starts.
       if (!silent) setDashboardLoading(false);
     }
   };
@@ -396,8 +426,12 @@ const Dashboard = () => {
   }, []);
 
   useEffect(() => {
+    // Skip the tick while the tab is hidden — nothing to show the user right
+    // now, and the focus/visibilitychange effect below already refreshes the
+    // moment the tab becomes visible again, so a background tab isn't left
+    // polling every 30s for a screen no one is looking at.
     const intervalId = setInterval(() => {
-      loadDashboardData({ silent: true });
+      if (document.visibilityState === 'visible') loadDashboardData({ silent: true });
     }, 30000);
     return () => clearInterval(intervalId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -923,7 +957,7 @@ const Dashboard = () => {
               title="Some dashboard widgets could not be refreshed"
               message={dashboardError}
               actionLabel="Retry dashboard"
-              onAction={() => loadDashboardData()}
+              onAction={() => loadDashboardData({ silent: true })}
             />
           )}
 
@@ -970,7 +1004,7 @@ const Dashboard = () => {
                   </div>
                 </div>
                 {sectionErrors.sales ? (
-                  <SystemState state="error" compact title="Unable to load sales data" message="Sales figures could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
+                  <SystemState state="error" compact title="Unable to load sales data" message="Sales figures could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData({ silent: true })} />
                 ) : overview.periodHasSales ? (
                   <>
                     <div className="dash-chart">
@@ -1054,7 +1088,7 @@ const Dashboard = () => {
                   )}
                 </div>
                 {sectionErrors.inventory ? (
-                  <SystemState state="error" compact title="Unable to load inventory" message="Stock status could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
+                  <SystemState state="error" compact title="Unable to load inventory" message="Stock status could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData({ silent: true })} />
                 ) : overview.products.length ? (
                   <>
                     <div className="dash-inventory-body">
@@ -1184,7 +1218,7 @@ const Dashboard = () => {
                   <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/sales/sales-reports')}>View all</button>
                 </div>
                 {sectionErrors.sales ? (
-                  <SystemState state="error" compact title="Unable to load sales data" message="Product sales could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
+                  <SystemState state="error" compact title="Unable to load sales data" message="Product sales could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData({ silent: true })} />
                 ) : overview.topProducts.length ? (
                   <ol className="dash-top-list">
                     {overview.topProducts.map((product, index) => (
@@ -1247,7 +1281,7 @@ const Dashboard = () => {
               )}
             </div>
             {sectionErrors.activity ? (
-              <SystemState state="error" compact title="Unable to load activity" message="System activity could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
+              <SystemState state="error" compact title="Unable to load activity" message="System activity could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData({ silent: true })} />
             ) : overview.activity.length ? (
               <ul className="dash-activity-strip">
                 {overview.activity.map((entry) => {

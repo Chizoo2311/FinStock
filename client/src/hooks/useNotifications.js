@@ -7,7 +7,15 @@ import {
 } from '../utils/notificationSync';
 
 const EMPTY_COUNTS = { all: 0, inventory: 0, sales: 0, system: 0, archived: 0 };
-const LIVE_REFRESH_MS = 5000;
+// Any action this tab takes already triggers an immediate refresh via
+// NOTIFICATION_SYNC_EVENT (see services/api.js), and returning to the tab
+// refreshes on focus/visibilitychange below. This interval only needs to
+// catch changes made elsewhere (another tab, another user, a server-side
+// event like a delivery becoming due) while this tab sits idle, so it does
+// not need to be this frequent — 5s meant every open owner page (this hook
+// runs inside NotificationBell, mounted on every one of them) was polling
+// 12x/minute continuously, including while backgrounded.
+const LIVE_REFRESH_MS = 20000;
 
 export const useNotifications = (filters = {}) => {
   const navigate = useNavigate();
@@ -55,7 +63,15 @@ export const useNotifications = (filters = {}) => {
     } catch (loadError) {
       if (sequence === requestSequence.current) setError(loadError);
     } finally {
-      if (sequence === requestSequence.current) setLoading(false);
+      // Not gated on sequence being current: this is the only call that ever
+      // set loading true (every other trigger passes quiet: true), so it must
+      // be the one to clear it even if a quiet call — the 5s/20s poll, a
+      // focus event, another tab's storage event — resolves first and
+      // becomes current. Gating this on sequence would risk `loading` getting
+      // stuck true forever whenever that happens, most noticeably right after
+      // login when a focus/visibilitychange event tends to fire moments after
+      // this hook's own initial load starts.
+      if (!quiet) setLoading(false);
     }
   }, [actor, archived, category, limit, page, range, search, unread]);
 
@@ -68,7 +84,13 @@ export const useNotifications = (filters = {}) => {
     const onStorage = (event) => {
       if (event.key === NOTIFICATION_SYNC_STORAGE_KEY) refresh();
     };
-    const interval = window.setInterval(refresh, LIVE_REFRESH_MS);
+    // Skip the tick while the tab is hidden — there's nothing to show the
+    // user right now, and it would just be a wasted request; focus/
+    // visibilitychange below already refreshes the moment it becomes visible.
+    const pollIfVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    const interval = window.setInterval(pollIfVisible, LIVE_REFRESH_MS);
     window.addEventListener(NOTIFICATION_SYNC_EVENT, refresh);
     window.addEventListener('focus', refresh);
     window.addEventListener('storage', onStorage);

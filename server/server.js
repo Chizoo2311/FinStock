@@ -282,6 +282,24 @@ mongoose.connection.once('open', async () => {
   }
 });
 
+// `disconnected`/`error` fire on ordinary transient blips (replica-set
+// stepdown, brief network hiccups) that the MongoDB driver recovers from on
+// its own. Previously only these two handlers existed, so `isDatabaseReady`
+// latched to false permanently after the FIRST blip of a server's lifetime —
+// every request after that returned 503 "Database unavailable" until the
+// process was manually restarted, even though Mongo had long since
+// reconnected. `connected`/`reconnected` must flip the flag back so the app
+// recovers on its own once the driver does.
+mongoose.connection.on('connected', () => {
+  isDatabaseReady = true;
+  logger.info('MongoDB connected');
+});
+
+mongoose.connection.on('reconnected', () => {
+  isDatabaseReady = true;
+  logger.info('MongoDB reconnected');
+});
+
 mongoose.connection.on('disconnected', () => {
   isDatabaseReady = false;
   logger.warn('MongoDB disconnected');

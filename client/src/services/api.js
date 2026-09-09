@@ -50,6 +50,22 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+// A transient read failure (server still warming up its DB connection, a
+// dropped connection, one slow/failed round trip) shouldn't surface as an
+// error if a couple of quick retries would have succeeded. This only retries
+// safe, idempotent GET requests, and only for failures that are plausibly
+// temporary — never for 4xx (auth/validation/permission) responses, which are
+// real and retrying them would just repeat the same rejection.
+const RETRYABLE_STATUS = new Set([502, 503, 504]);
+const MAX_GET_RETRIES = 2;
+const isRetryableFailure = (error) => {
+  const method = String(error.config?.method || 'get').toLowerCase();
+  if (method !== 'get') return false;
+  if (!error.response) return true; // network error / timeout / no response at all
+  return RETRYABLE_STATUS.has(error.response.status);
+};
+const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
 // Handle response errors
 api.interceptors.response.use(
   (response) => {
@@ -70,6 +86,17 @@ api.interceptors.response.use(
         originalRequest.headers['x-csrf-token'] = csrfToken;
       }
       return api(originalRequest);
+    }
+    if (isRetryableFailure(error)) {
+      const attempt = originalRequest._retryCount || 0;
+      if (attempt < MAX_GET_RETRIES) {
+        originalRequest._retryCount = attempt + 1;
+        await delay(400 * 2 ** attempt); // 400ms, then 800ms
+        if (import.meta.env.DEV) {
+          console.warn(`[api] retrying ${originalRequest.url} (attempt ${attempt + 1}/${MAX_GET_RETRIES}) after`, error.response?.status || error.code || error.message);
+        }
+        return api(originalRequest);
+      }
     }
     const status = error.response?.status;
     const responseMessage = String(error.response?.data?.message || '');

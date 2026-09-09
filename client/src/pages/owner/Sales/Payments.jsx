@@ -1,4 +1,4 @@
-import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowDownLeft, ArrowRight, ArrowUpRight, Banknote, BarChart3,
   CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
@@ -126,6 +126,10 @@ const Payments = ({ setHeaderActions }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  // The debounced filter-change load and the 60s/focus poll can overlap; this
+  // guards against the older of the two resolving second and overwriting
+  // newer data (see load() below).
+  const loadRequestRef = useRef(0);
   const [tab, setTab] = useState('ledger');
   const [preset, setPreset] = useState('today');
   const [startDate, setStartDate] = useState('');
@@ -192,6 +196,7 @@ const Payments = ({ setHeaderActions }) => {
   const periodParams = useMemo(() => ({ preset, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}) }), [endDate, preset, startDate]);
 
   const load = useCallback(async (mode = 'initial') => {
+    const requestId = ++loadRequestRef.current;
     try {
       if (mode === 'initial') setLoading(true);
       if (mode === 'refresh') setRefreshing(true);
@@ -201,14 +206,26 @@ const Payments = ({ setHeaderActions }) => {
         cashAPI.getReconciliations(periodParams),
         cashAPI.getReconciliations({ preset: 'today' })
       ]);
+      // A later call (e.g. a poll tick firing while a filter-change load is
+      // still in flight) may have already applied its own, newer result.
+      if (requestId !== loadRequestRef.current) return;
       setSummary(data);
       setReconciliations(history);
       setTodayReconciliation(today[0] || null);
     } catch (requestError) {
+      if (requestId !== loadRequestRef.current) return;
       setError(getErrorMessage(requestError, 'Payments & Cash records could not be loaded.'));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      // Not gated on requestId being current: this call is the only one of
+      // its mode in flight to have set its own flag true (only 'initial' sets
+      // loading, only 'refresh' sets refreshing), so it must be the one to
+      // clear that flag even if a call of the OTHER mode resolved first and
+      // became current. Gating on requestId here would let a same-page
+      // version of the Dashboard bug happen: a 'refresh' tick racing ahead of
+      // the page's own 'initial' load could leave `loading` stuck true and
+      // the page pinned on its loading skeleton indefinitely.
+      if (mode === 'initial') setLoading(false);
+      if (mode === 'refresh') setRefreshing(false);
     }
   }, [params, periodParams]);
 
