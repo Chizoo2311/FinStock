@@ -26,6 +26,10 @@ const {
   normalizeItemCondition,
   buildReplacementPolicySnapshot
 } = require('../utils/replacementPolicy');
+const {
+  normalizeCustomerLabel,
+  enrichSalesWithRecordedCashiers
+} = require('../utils/salePresentation');
 
 // ===== CONSTANTS =====
 const FORECAST_LOOKBACK_DAYS = 120;
@@ -184,8 +188,6 @@ const getActorDisplayName = async (req) => {
     || req?.user?.ownerName
     || ''
   ).trim();
-  if (requestName) return requestName;
-
   const requestEmail = String(
     req?.user?.email
     || req?.user?.ownerEmailAddress
@@ -196,7 +198,9 @@ const getActorDisplayName = async (req) => {
   try {
     const actorId = req?.user?.id || req?.user?._id || null;
     if (actorId) {
-      const actor = await User.findById(actorId).lean();
+      const actor = await User.findById(actorId)
+        .select('fullName ownerEmailAddress businessEmail')
+        .lean();
       const actorName = String(actor?.fullName || '').trim();
       if (actorName) return actorName;
       const actorEmail = String(actor?.ownerEmailAddress || actor?.businessEmail || '').trim().toLowerCase();
@@ -206,7 +210,7 @@ const getActorDisplayName = async (req) => {
     console.error('Failed to resolve sales actor display name:', error);
   }
 
-  return requestEmail || 'N/A';
+  return requestName || requestEmail || 'N/A';
 };
 
 const isPrivilegedReplacementActor = (req) => ['admin', 'owner'].includes(String(req?.user?.role || '').toLowerCase());
@@ -364,7 +368,7 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
   return new Sale({
     clientRequestId: payload.clientRequestId || undefined,
     items: saleItems,
-    customerName: payload.customerName?.trim() || '',
+    customerName: normalizeCustomerLabel(payload.customerName),
     customerEmail: payload.customerEmail?.trim()?.toLowerCase() || '',
     customerPhone: String(payload.customerPhone || '').trim(),
     customerAddress: String(payload.customerAddress || '').trim(),
@@ -625,7 +629,7 @@ const buildReceiptEmailHtml = (sale) => {
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Amount Tendered</span><strong>PHP ${Number(sale.amountTendered || 0).toFixed(2)}</strong></div>
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#16a34a;"><span>Change</span><strong>PHP ${Number(sale.changeAmount || 0).toFixed(2)}</strong></div>
             <div style="border-top:1px dashed #cbd5e1;margin:8px 0 2px;"></div>
-            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Customer Name</span><strong>${sale.customerName || 'Walk-in Customer'}</strong></div>
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Customer Name</span><strong>${normalizeCustomerLabel(sale.customerName)}</strong></div>
             ${sale.customerPhone ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Contact Number</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerPhone}</strong></div>` : ''}
             ${sale.customerEmail ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Email</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerEmail}</strong></div>` : ''}
             ${sale.customerAddress ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Delivery Address</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerAddress}</strong></div>` : ''}
@@ -682,7 +686,7 @@ const buildReceiptEmailText = (sale, transactionCode) => {
     `Amount Tendered: PHP ${Number(sale.amountTendered || 0).toFixed(2)}`,
     `Change: PHP ${Number(sale.changeAmount || 0).toFixed(2)}`,
     '',
-    `Customer Name: ${sale.customerName || 'Walk-in Customer'}`
+    `Customer Name: ${normalizeCustomerLabel(sale.customerName)}`
   );
 
   if (sale.customerPhone) lines.push(`Contact Number: ${sale.customerPhone}`);
@@ -701,6 +705,7 @@ const processSale = async (req, session) => {
   if (items.length === 0) {
     throw new SaleError('No sale items provided', 400);
   }
+  const actorDisplayName = await getActorDisplayName(req);
 
   const productIds = items.map((i) => i.productId);
   const products = await Product.find({
@@ -751,7 +756,7 @@ const processSale = async (req, session) => {
     items,
     req.body,
     req.user.effectiveUserId,
-    req.user.fullName || req.user.name || req.user.email || 'Unknown user'
+    actorDisplayName
   );
   if (session) {
     await sale.save({ session });
@@ -806,17 +811,17 @@ const publishSaleNotifications = async (req, sale) => {
     relatedModule: 'Transactions',
     severity: 'success',
     title: sale.paymentMethod === 'Cash' ? 'Cash Sale Completed' : 'Sale Completed',
-    description: `${sale.customerName?.trim() || 'Walk-in Customer'} completed a ${formatMoney(sale.total)} ${String(sale.paymentMethod || 'cash').toLowerCase()} sale.`,
+    description: `${normalizeCustomerLabel(sale.customerName)} completed a ${formatMoney(sale.total)} ${String(sale.paymentMethod || 'cash').toLowerCase()} sale.`,
     route: `/owner/sales/transactions?transaction=${encodeURIComponent(sale._id)}`,
     actionRoute: `/owner/sales/transactions?transaction=${encodeURIComponent(sale._id)}`,
     actionLabel: 'View transaction',
     entityType: 'Sale',
     entityId: String(sale._id),
     reference: `TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()}`,
-    context: sale.customerName?.trim() || 'Walk-in Customer',
+    context: normalizeCustomerLabel(sale.customerName),
     ...actorFromRequest(req),
     metadata: {
-      customer: sale.customerName?.trim() || 'Walk-in Customer',
+      customer: normalizeCustomerLabel(sale.customerName),
       amount: Number(sale.total || 0),
       paymentMethod: sale.paymentMethod || 'Cash',
       itemCount: (sale.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0)
@@ -921,7 +926,8 @@ const getAllSales = async (req, res, next) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    const enrichedSales = (await enrichSalesWithReturnActors(sales, req.user.effectiveUserId)).map((sale) => ({
+    const salesWithReturnActors = await enrichSalesWithReturnActors(sales, req.user.effectiveUserId);
+    const enrichedSales = (await enrichSalesWithRecordedCashiers(salesWithReturnActors, req.user.effectiveUserId)).map((sale) => ({
       ...sale,
       replacementPolicy: buildReplacementPresentation(sale)
     }));
@@ -956,7 +962,8 @@ const getSale = async (req, res, next) => {
       return res.status(404).json({ message: 'Sale not found' });
     }
 
-    return res.json({ success: true, sale: { ...sale, replacementPolicy: buildReplacementPresentation(sale) } });
+    const [enrichedSale] = await enrichSalesWithRecordedCashiers([sale], req.user.effectiveUserId);
+    return res.json({ success: true, sale: { ...enrichedSale, replacementPolicy: buildReplacementPresentation(enrichedSale) } });
   } catch (error) {
     next(error);
   }
@@ -1547,7 +1554,11 @@ module.exports = {
   rejectSaleReturn,
   cancelSaleReturn,
   processSaleReturn,
-  completeSale
+  completeSale,
+  _test: {
+    getActorDisplayName,
+    buildSale
+  }
 };
 
 

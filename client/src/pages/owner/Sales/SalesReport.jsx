@@ -994,7 +994,7 @@ const SalesReport = ({ setHeaderActions }) => {
           code: `TXN-${rawId.slice(-4).toUpperCase() || '0000'}`,
           dateLabel: dateObj ? dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '-',
           timeLabel: dateObj ? dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '-',
-          customer: sale.customerName?.trim() || '',
+          customer: sale.customerName?.trim() || 'N/A',
           items: Array.isArray(sale.items) ? sale.items.length : 0,
           subtotal: Number(sale.subtotal || sale.total) || 0,
           taxableAmount: Number(sale.taxableAmount ?? Math.max(0, Number(sale.subtotal || sale.total || 0) - Number(sale.discountAmount || 0))) || 0,

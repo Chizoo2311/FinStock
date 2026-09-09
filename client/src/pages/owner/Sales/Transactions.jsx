@@ -187,7 +187,7 @@ const Transactions = ({ setHeaderActions }) => {
       dateObj,
       date: dateObj ? dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-',
       time: dateObj ? dateObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '-',
-      customer: t.customerName?.trim() || '',
+      customer: t.customerName?.trim() || 'N/A',
       customerEmail: t.customerEmail?.trim() || '',
       customerPhone: t.customerPhone?.trim() || '',
       customerAddress: t.customerAddress?.trim() || '',

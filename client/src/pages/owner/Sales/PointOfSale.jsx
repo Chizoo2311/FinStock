@@ -748,7 +748,7 @@ const PointOfSale = () => {
                 <div className="receipt-row"><span>Amount Tendered</span><span>{money(completedSale.amountTendered || receiptMeta.tendered)}</span></div>
                 <div className="receipt-row highlight"><span>Change</span><span>{money(completedSale.changeAmount || receiptMeta.change)}</span></div>
                 <div className="receipt-inline-divider" />
-                <div className="receipt-row"><span>Customer Name</span><span>{completedSale.customerName || 'Walk-in Customer'}</span></div>
+                <div className="receipt-row"><span>Customer Name</span><span>{completedSale.customerName?.trim() || 'N/A'}</span></div>
                 {(completedSale.customerPhone || receiptMeta.customerPhone) && <div className="receipt-row"><span>Contact Number</span><span>{completedSale.customerPhone || receiptMeta.customerPhone}</span></div>}
                 {(completedSale.customerEmail || receiptMeta.customerEmail) && <div className="receipt-row"><span>Email</span><span>{completedSale.customerEmail || receiptMeta.customerEmail}</span></div>}
                 {(completedSale.customerAddress || receiptMeta.customerAddress) && <div className="receipt-row"><span>Delivery Address</span><span>{completedSale.customerAddress || receiptMeta.customerAddress}</span></div>}

@@ -124,7 +124,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
             replacementQuantity: item.quantity || 0,
             replacementValue: item.total || 0,
             replacementStatus: sale.issuedReplacementItems?.some(ir => ir.sku === item.sku) ? 'Issued' : 'Pending',
-            customerName: sale.customerName || 'Unknown',
+            customerName: sale.customerName?.trim() || 'N/A',
             category: item.category || matchedProduct?.category || 'Other',
             returnReason: sale.returnReason || '-',
           };
@@ -1053,7 +1053,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
                   </div>
                   <div className="mobile-detail-row">
                     <span className="mobile-detail-label">Customer</span>
-                    <span className="mobile-detail-value">{entry.customerName || 'Unknown'}</span>
+                    <span className="mobile-detail-value">{entry.customerName || 'N/A'}</span>
                   </div>
                 </div>
               </div>

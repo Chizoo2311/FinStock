@@ -23,6 +23,10 @@ const {
   normalizeVerificationMethod,
   buildReplacementPolicySnapshot
 } = require('../utils/replacementPolicy');
+const {
+  normalizeCustomerLabel,
+  enrichSalesWithRecordedCashiers
+} = require('../utils/salePresentation');
 
 const RETURN_HANDLING_OPTIONS = [
   'Return to Sellable Stock',
@@ -77,7 +81,7 @@ const buildInventoryPlan = (items = []) => ({
 const notifyReplacementStatus = async (req, item, status, detail, severity = 'success') => {
   const sale = await Sale.findOne({ _id: item.sale, userId: item.userId }).select('customerName createdAt').lean();
   const code = replacementCode(item);
-  const customer = String(sale?.customerName || '').trim() || 'Walk-in Customer';
+  const customer = normalizeCustomerLabel(sale?.customerName);
   const normalizedStatus = String(status || '').toLowerCase();
   const titleByStatus = {
     approved: 'Item Replacement Approved',
@@ -157,7 +161,8 @@ const record = async (req, id, session) => {
 
 const present = async (input) => {
   const result = input?.toObject ? input.toObject() : { ...input };
-  const sale = await Sale.findOne({ _id: result.sale, userId: result.userId }).lean();
+  const rawSale = await Sale.findOne({ _id: result.sale, userId: result.userId }).lean();
+  const [sale] = await enrichSalesWithRecordedCashiers(rawSale ? [rawSale] : [], result.userId);
   const productIds = [
     ...(result.items || []).flatMap((line) => [line.product, line.exchangeProduct]),
     ...(sale?.items || []).map((line) => line.product)
@@ -193,7 +198,7 @@ const present = async (input) => {
       ...sale,
       items: originalItems,
       transactionNumber: transactionCode(sale),
-      customerLabel: String(sale.customerName || '').trim() || 'Walk-in Customer',
+      customerLabel: normalizeCustomerLabel(sale.customerName),
       paymentMethod: sale.paymentMethod || 'Cash'
     } : null
   };
@@ -368,7 +373,7 @@ exports.findTransactions = handle(async (req, res) => {
     { $match: match },
     { $addFields: {
       transactionNumber: { $concat: ['TXN-', { $dateToString: { date: '$createdAt', format: '%Y', timezone: timeZone } }, '-', { $toUpper: { $substrBytes: [{ $toString: '$_id' }, 20, 4] } }] },
-      customerLabel: { $cond: [{ $eq: [{ $ifNull: ['$customerName', ''] }, ''] }, 'Walk-in Customer', '$customerName'] }
+      customerLabel: { $cond: [{ $eq: [{ $trim: { input: { $ifNull: ['$customerName', ''] } } }, ''] }, 'N/A', '$customerName'] }
     } }
   ];
   if (search) {
@@ -384,8 +389,9 @@ exports.findTransactions = handle(async (req, res) => {
   );
   const [result] = await Sale.aggregate(pipeline);
   const reportDate = req.query.reportedDate ? getBusinessDayBoundsFromKey(req.query.reportedDate)?.start : new Date();
+  const salesWithCashiers = await enrichSalesWithRecordedCashiers(result.rows, req.user.effectiveUserId);
   res.json({
-    sales: result.rows.map((sale) => ({
+    sales: salesWithCashiers.map((sale) => ({
       ...sale,
       paymentMethod: sale.paymentMethod || 'Cash',
       policy: buildReplacementPolicySnapshot({ sale, requestDate: reportDate })
@@ -397,8 +403,9 @@ exports.findTransactions = handle(async (req, res) => {
 });
 
 exports.transactionItems = handle(async (req, res) => {
-  const sale = await Sale.findOne({ _id: req.params.id, userId: req.user.effectiveUserId }).lean();
-  if (!sale) fail('Original transaction not found', 404);
+  const rawSale = await Sale.findOne({ _id: req.params.id, userId: req.user.effectiveUserId }).lean();
+  if (!rawSale) fail('Original transaction not found', 404);
+  const [sale] = await enrichSalesWithRecordedCashiers([rawSale], req.user.effectiveUserId);
   if (!['Completed', 'Returned', 'Partial Return'].includes(sale.status)) fail('Only completed transactions can be used for an item replacement');
   const { completed, reserved } = await quantities(sale);
   const products = await Product.find({ _id: { $in: sale.items.map((item) => item.product) }, userId: req.user.effectiveUserId })
@@ -408,7 +415,7 @@ exports.transactionItems = handle(async (req, res) => {
     sale: {
       ...sale,
       transactionNumber: transactionCode(sale),
-      customerLabel: String(sale.customerName || '').trim() || 'Walk-in Customer',
+      customerLabel: normalizeCustomerLabel(sale.customerName),
       paymentMethod: sale.paymentMethod || 'Cash'
     },
     items: sale.items.map((item, index) => {
@@ -441,25 +448,52 @@ exports.products = handle(async (req, res) => {
 exports.preview = handle(async (req, res) => res.json({ replacement: await present(await quote(req)) }));
 
 exports.create = handle(async (req, res) => {
-  const created = await inTransaction(async (session) => {
-    const data = await quote(req, session, true);
-    const [replacement] = await Replacement.create([{
-      ...data,
-      activity: [activity(req, 'Request submitted'), activity(req, 'Purchase verified', data.verificationMethod)]
-    }], { session });
-    await AuditLog.create([{
-      ownerId: String(req.user.effectiveUserId),
-      actorId: String(req.user.email || req.user.id || ''),
-      actor: actor(req),
-      entity: 'Replacement',
-      action: 'RequestSubmitted',
-      details: JSON.stringify({ replacementId: replacement._id, saleId: replacement.sale })
-    }], { session });
-    return replacement;
-  });
+  const clientRequestId = String(req.body?.clientRequestId || '').trim();
+  if (clientRequestId.length > 128) fail('The replacement request key is invalid');
+  if (clientRequestId) {
+    const existing = await Replacement.findOne({ userId: req.user.effectiveUserId, clientRequestId });
+    if (existing) return res.status(200).json({ replacement: await present(existing), duplicate: true });
+  }
+
+  let created;
+  let duplicateInTransaction = false;
+  try {
+    created = await inTransaction(async (session) => {
+      duplicateInTransaction = false;
+      if (clientRequestId) {
+        const existing = await Replacement.findOne({ userId: req.user.effectiveUserId, clientRequestId }).session(session);
+        if (existing) {
+          duplicateInTransaction = true;
+          return existing;
+        }
+      }
+      const data = await quote(req, session, true);
+      const [replacement] = await Replacement.create([{
+        ...data,
+        clientRequestId: clientRequestId || undefined,
+        activity: [activity(req, 'Request submitted'), activity(req, 'Purchase verified', data.verificationMethod)]
+      }], { session });
+      await AuditLog.create([{
+        ownerId: String(req.user.effectiveUserId),
+        actorId: String(req.user.email || req.user.id || ''),
+        actor: actor(req),
+        entity: 'Replacement',
+        action: 'RequestSubmitted',
+        details: JSON.stringify({ replacementId: replacement._id, saleId: replacement.sale, clientRequestId })
+      }], { session });
+      return replacement;
+    });
+  } catch (error) {
+    if (error?.code === 11000 && clientRequestId) {
+      const existing = await Replacement.findOne({ userId: req.user.effectiveUserId, clientRequestId });
+      if (existing) return res.status(200).json({ replacement: await present(existing), duplicate: true });
+    }
+    throw error;
+  }
+  if (duplicateInTransaction) return res.status(200).json({ replacement: await present(created), duplicate: true });
   const originalSale = await Sale.findOne({ _id: created.sale, userId: created.userId }).select('customerName createdAt').lean();
   const code = replacementCode(created);
-  const customer = String(originalSale?.customerName || '').trim() || 'Walk-in Customer';
+  const customer = normalizeCustomerLabel(originalSale?.customerName);
   const route = `/owner/sales/returns-refunds?replacement=${encodeURIComponent(created._id)}`;
   await createForAuthorizedUsers({
     ownerId: req.user.effectiveUserId,

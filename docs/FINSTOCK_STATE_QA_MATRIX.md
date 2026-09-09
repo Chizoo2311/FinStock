@@ -17,9 +17,9 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 | Purchase orders | PO number and impact confirmed | No POs vs filters; supplier/product picker guidance | Safe create/load errors | Guarded submit | Duplicate submission, archived supplier | Clear filters/create PO/manage supplier or products | Yes | S + A; M pending |
 | Receiving | Receiving/PO/stock impact confirmed | No receipts vs search; fully received state | No-change transaction failure | Guarded submit | Over-receipt, stale PO, duplicate click | Clear search/view POs; atomic/idempotent retry | Yes | S + A; M pending |
 | Inventory reports / insights | Report data shown after load | Full-section ungenerated insight state; contextual table/chart states | Retryable report error | Skeleton; full-section insight generation state | Partial source data, extreme values, constrained layouts | Clear report filters/regenerate/change range | Yes | S; M pending |
-| Point of sale | Transaction reference and effects | Empty cart; catalog missing vs no matches | No-sale-recorded message | Checkout guarded synchronously | Insufficient stock, duplicate finalize | Clear filters/open Product Catalog; cart retained | Yes | S + A; M pending |
-| Transactions | Transaction list/detail | No transactions vs no matches; missing line items | Full/partial safe error | Skeleton | Missing linked record | Retry/clear filters | Yes | S; M pending |
-| Item replacements | Replacement reference/status | No requests vs no matches; transaction/detail context | Form/list errors retain data | Guarded existing workflow | Original sale/status/stock conflicts | Retry/new replacement/clear filters | Yes | S + A; M pending |
+| Point of sale | Transaction reference and effects; unnamed customer shown as N/A; authenticated account recorded as cashier | Empty cart; catalog missing vs no matches | No-sale-recorded message | Checkout guarded synchronously | Insufficient stock, duplicate finalize | Clear filters/open Product Catalog; cart retained | Yes | S + A; M pending |
+| Transactions | Transaction list/detail with N/A for an unnamed customer and the recording account as cashier | No transactions vs no matches; missing line items | Full/partial safe error | Skeleton | Missing linked record or legacy cashier audit | Retry/clear filters | Yes | S + A; M pending |
+| Item replacements | Replacement reference/status; original transaction excludes payment method and identifies customer/cashier | No requests vs no matches; no transaction lines; no replaceable quantity | Safe inline workflow/list errors retain data | Shared processing control and synchronous duplicate guard | Typed quantity min/max, fully replaced/reserved lines, original sale/status/stock conflicts | Stable request key; retry/change transaction/new replacement/clear filters | Yes | S + A; M pending |
 | Payments and cash | Existing balance/action confirmations | Ledger, cash-sale, adjustment, chart, and reconciliation states | Safe retryable load/action errors | Shared skeleton and existing busy states | Count difference and invalid amount | Clear filters/add adjustment/retry/reconciliation | Yes | S + A; M pending |
 | Sales reports / insights | Loaded/exported report | Full-section ungenerated insight state; contextual tables/charts/details | Retryable report error | Skeleton; full-section insight generation state | No completed sales, custom ranges, constrained layouts | Reset insight filter/regenerate/change range | Yes | S; M pending |
 | Notifications page | Action confirmation | No history vs no filter matches; detail selection prompt | Safe full/partial error | Shared processing state | Background refresh failure | Retry/clear filters | Yes | S + A; M pending |
@@ -34,7 +34,7 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 
 - Client ESLint: passed with no errors or warnings.
 - Client production build: passed.
-- Server automated tests: 15 suites / 73 tests passed, including stock quantity, adjustment direction, and transaction-unavailable safety checks.
+- Server automated tests: 16 suites / 79 tests passed, including replacement request-key uniqueness, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
 - Manual browser scenarios: pending. Prioritize POS duplicate submission, receiving rollback, stock conflict, session expiry, offline reconnect, permission denial, and narrow-screen modal/table behavior.
 
 ## Empty-state design verification (2026-09-08)
@@ -51,3 +51,22 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Client lint and production build passed.
 - Server automated tests passed: 15 suites / 73 tests. No API, calculation, record, report data, permission, notification, audit, or business write path changed in this layout-only update.
 - Manual scenarios pending: verify both insight cards before generation and while generating at desktop, tablet, mobile, and 200% zoom widths.
+
+## POS customer and cashier attribution verification (2026-09-09)
+
+- New POS sales persist `N/A` when Customer Name is blank and preserve anonymous/walk-in cash analytics classification.
+- New sale records use the authenticated account's current full name for Cashier. Legacy sales with an empty cashier recover the account name from their atomic sale-create audit when that audit is available.
+- Item Replacements no longer displays Payment Method in transaction details, selected-transaction summaries, review, or saved-request details.
+- Compact Item Replacements quantity labels consistently use the `Qty: 5` format across transaction, approval, and fulfillment views.
+- Client ESLint and production build passed. The build retains the existing chunk-size and SweetAlert mixed-import warnings.
+- Server automated tests passed: 16 suites / 78 tests.
+- Manual scenarios pending: complete a POS sale with and without a customer name under owner and staff accounts; reopen both new and legacy transactions in Item Replacements; verify a legacy record without a matching create audit remains explicitly `Not recorded`; and check the revised fact grids at desktop, mobile, and 200% zoom widths.
+
+## Item replacement selection and quantity verification (2026-09-09)
+
+- Available affected items can be selected or cleared from either the checkbox or non-control area of the row. Fully replaced or actively reserved quantities stay unavailable and now explain why.
+- Replacement quantity uses the POS-style segmented minus/input/plus control. It accepts typed whole numbers, clamps values to the authoritative available quantity, and keeps required/minimum/maximum feedback beside the affected line.
+- Empty, loading, validation, request, offline/session, and recovery messages render inside the replacement dialog. The Set Reason and Resolution validation no longer depends on a toast behind the modal.
+- Footer Cancel/Back and Next controls share dimensions across wizard steps, and the Set Reason and Resolution pill keeps a single-line label with a constrained-layout fallback.
+- Replacement create retries reuse a per-attempt request key; the server returns the original replacement for duplicate delivery, protected by an owner-scoped unique index. Stock, movements, cash settlement, reports, notifications, and audit semantics are otherwise unchanged.
+- Automated verification: client lint/build and server replacement/full suites. Manual scenarios pending: select/unselect mixed-availability lines; type blank, zero, above-maximum, and large quantities; retry after offline/session/stale failures; double-click every Next/Submit entry point; and check desktop, tablet, mobile, 200% zoom, long product names, and keyboard navigation.

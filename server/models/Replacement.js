@@ -12,6 +12,7 @@ itemSchema.add({
   returnHandling: String, returnRemarks: String
 });
 const schema = new mongoose.Schema({
+  clientRequestId: { type: String, trim: true, maxlength: 128, default: undefined },
   sale: { type: mongoose.Schema.Types.ObjectId, ref: 'Sale', required: true },
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   status: { type: String, enum: ['Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'], default: 'Pending' },
@@ -35,5 +36,9 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, optimisticConcurrency: true });
 schema.index({ userId: 1, createdAt: -1 });
 schema.index({ sale: 1, status: 1 });
+schema.index(
+  { userId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }
+);
 schema.index({ legacySale: 1 }, { unique: true, sparse: true });
 module.exports = mongoose.model('Replacement', schema);

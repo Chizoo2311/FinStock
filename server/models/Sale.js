@@ -101,7 +101,8 @@ const saleSchema = new mongoose.Schema({
   },
   customerName: {
     type: String,
-    default: ''
+    default: 'N/A',
+    trim: true
   },
   customerEmail: {
     type: String,

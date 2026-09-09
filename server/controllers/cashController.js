@@ -20,6 +20,11 @@ const {
   reconciliationStatus,
   roundCurrency
 } = require('../utils/cashAccounting');
+const {
+  normalizeCustomerLabel,
+  isAnonymousCustomer,
+  enrichSalesWithRecordedCashiers
+} = require('../utils/salePresentation');
 
 const getActorLabel = (req) => (
   String(
@@ -79,7 +84,7 @@ const buildSalesActivity = (sales, search = '') => {
     .map((sale) => {
       const idText = String(sale?._id || '');
       const transactionNo = `TXN-${String(sale?.createdAt ? new Date(sale.createdAt).getFullYear() : new Date().getFullYear())}-${idText.slice(-4).toUpperCase() || '0000'}`;
-      const customer = String(sale?.customerName || '').trim() || 'Walk-in Customer';
+      const customer = normalizeCustomerLabel(sale?.customerName);
       return {
         id: idText,
         transactionNo,
@@ -115,8 +120,8 @@ const buildSalesActivity = (sales, search = '') => {
 const buildSalesAnalytics = (sales = [], timeZone = getBusinessTimeZone()) => {
   const completed = sales.filter(isCashSale);
   const totalCashSales = roundCurrency(completed.reduce((sum, sale) => sum + Number(sale?.total || 0), 0));
-  const walkIn = completed.filter((sale) => !String(sale?.customerName || '').trim());
-  const customer = completed.filter((sale) => String(sale?.customerName || '').trim());
+  const walkIn = completed.filter((sale) => isAnonymousCustomer(sale?.customerName));
+  const customer = completed.filter((sale) => !isAnonymousCustomer(sale?.customerName));
   const totalItems = completed.reduce((sum, sale) => (
     sum + (sale?.items || []).reduce((lineSum, item) => lineSum + Number(item?.quantity || 0), 0)
   ), 0);
@@ -185,7 +190,7 @@ const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, 
         dateTime: sale.createdAt,
         reference: `TXN-${new Date(sale.createdAt || Date.now()).getFullYear()}-${String(sale._id || '').slice(-4).toUpperCase() || '0000'}`,
         type: 'Cash Sale',
-        description: String(sale.customerName || '').trim() || 'Walk-in Customer',
+        description: normalizeCustomerLabel(sale.customerName),
         cashIn: roundCurrency(sale.total || 0),
         cashOut: 0,
         businessDate: getBusinessDateKey(sale.createdAt, timeZone),
@@ -550,6 +555,7 @@ const getCashSummary = async (req, res, next) => {
         processedAt: { $gte: todayBounds.start, $lt: now }
       }).lean()
     ]);
+    const salesWithCashiers = await enrichSalesWithRecordedCashiers(sales, req.user.effectiveUserId);
 
     const periodPosition = calculateDrawerPosition({ sales, adjustments, settlements });
     const currentPosition = calculateDrawerPosition({
@@ -561,7 +567,7 @@ const getCashSummary = async (req, res, next) => {
 
     const searchValue = String(req.query?.search || '').trim().toLowerCase();
     const cashierValue = String(req.query?.cashier || '').trim().toLowerCase();
-    const matchingSales = sales.filter((sale) => {
+    const matchingSales = salesWithCashiers.filter((sale) => {
       if (cashierValue && String(sale?.processedBy || '').trim().toLowerCase() !== cashierValue) return false;
       if (!searchValue) return true;
       const idText = String(sale?._id || '');
@@ -602,7 +608,7 @@ const getCashSummary = async (req, res, next) => {
       periodOpenings.push({ ...currentOpening, businessDayStart: todayBounds.start });
     }
     const ledger = buildLedger({
-      sales,
+      sales: salesWithCashiers,
       adjustments,
       settlements,
       openingEntries: periodOpenings,
@@ -653,7 +659,7 @@ const getCashSummary = async (req, res, next) => {
         lastAdjustment: adjustmentHistory[0] || null
       },
       filterOptions: {
-        cashiers: [...new Set(sales.map((sale) => String(sale?.processedBy || '').trim()).filter(Boolean))].sort(),
+        cashiers: [...new Set(salesWithCashiers.map((sale) => String(sale?.processedBy || '').trim()).filter(Boolean))].sort(),
         adjusters: [...new Set(adjustments.map((adjustment) => String(adjustment?.adjustedBy || '').trim()).filter(Boolean))].sort()
       },
       salesActivity,
@@ -704,14 +710,15 @@ const getLinkableTransactions = async (req, res, next) => {
       .limit(search ? 100 : limit)
       .select('_id createdAt customerName total status processedBy paymentMethod')
       .lean();
-    const transactions = candidates.map((sale) => {
+    const candidatesWithCashiers = await enrichSalesWithRecordedCashiers(candidates, req.user.effectiveUserId);
+    const transactions = candidatesWithCashiers.map((sale) => {
       const id = String(sale?._id || '');
       const year = sale?.createdAt ? new Date(sale.createdAt).getFullYear() : new Date().getFullYear();
       return {
         id,
         transactionCode: `TXN-${year}-${id.slice(-4).toUpperCase() || '0000'}`,
         dateTime: sale?.createdAt || null,
-        customer: String(sale?.customerName || '').trim() || 'Walk-in Customer',
+        customer: normalizeCustomerLabel(sale?.customerName),
         total: roundCurrency(sale?.total || 0),
         status: sale?.status || 'Completed',
         processedBy: sale?.processedBy || '',
@@ -981,6 +988,7 @@ module.exports = {
   createCashReconciliation,
   _test: {
     buildLedger,
-    getBusinessDayPosition
+    getBusinessDayPosition,
+    buildSalesAnalytics
   }
 };

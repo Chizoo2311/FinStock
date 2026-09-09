@@ -1,4 +1,5 @@
 const ExchangeSettlement = require('../models/ExchangeSettlement');
+const Replacement = require('../models/Replacement');
 const { _test } = require('../controllers/replacementController');
 
 describe('replacement workflow invariants', () => {
@@ -40,5 +41,14 @@ describe('replacement workflow invariants', () => {
     const replacementIndex = ExchangeSettlement.schema.indexes()
       .find(([keys]) => keys.replacement === 1);
     expect(replacementIndex?.[1]?.unique).toBe(true);
+  });
+
+  test('enforces one replacement create result per owner request key', () => {
+    const requestIndex = Replacement.schema.indexes()
+      .find(([keys]) => keys.userId === 1 && keys.clientRequestId === 1);
+    expect(requestIndex?.[1]).toMatchObject({
+      unique: true,
+      partialFilterExpression: { clientRequestId: { $type: 'string' } }
+    });
   });
 });
