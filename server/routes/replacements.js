@@ -16,6 +16,11 @@ const replacementWriteLimiter = rateLimit({
 });
 
 const id = z.string().regex(/^[0-9a-fA-F]{24}$/);
+const deliveryContact = {
+  deliveryAddress: z.string().trim().max(300).optional(),
+  deliveryContactPerson: z.string().trim().max(120).optional(),
+  deliveryContactNumber: z.string().trim().max(30).optional()
+};
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(
   (value) => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value,
   'Enter a valid calendar date'
@@ -65,7 +70,8 @@ router.post('/:id/reject', replacementWriteLimiter, validateParams(params), vali
 router.post('/:id/schedule', replacementWriteLimiter, validateParams(params), validateBody(z.object({
   fulfillmentMethod: z.enum(['Release Now', 'Customer Pickup', 'Delivery']),
   scheduledDeliveryDate: date.optional(),
-  deliveryNotes: z.string().trim().max(500).optional()
+  deliveryNotes: z.string().trim().max(500).optional(),
+  ...deliveryContact
 }).strict()), controller.schedule);
 
 // Kept only as an explicit guard for stale clients. Exchange money is generated
@@ -75,6 +81,7 @@ router.post('/:id/complete', replacementWriteLimiter, validateParams(params), va
   fulfillmentMethod: z.enum(['Release Now', 'Customer Pickup', 'Delivery']).optional(),
   scheduledDeliveryDate: date.optional(),
   deliveryNotes: z.string().trim().max(500).optional(),
+  ...deliveryContact,
   settlementMethod: z.literal('Cash').optional(),
   returns: z.array(z.object({
     originalLineIndex: z.number().int().nonnegative(),

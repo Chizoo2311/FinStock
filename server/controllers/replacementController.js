@@ -288,8 +288,12 @@ const quote = async (req, session, lock = false) => {
       if (!product || product.archived || String(product._id) === String(original.product)) {
         fail('Choose a different active product from the catalog');
       }
-      if (!Number.isInteger(input.exchangeQuantity) || input.exchangeQuantity !== input.quantity) {
-        fail('Exchange quantity must match the requested replacement quantity');
+      // An exchange may swap one item for a different number of another
+      // product, so the exchange quantity is independent of the returned
+      // quantity and only has to be a positive whole number the catalog can
+      // actually release.
+      if (!Number.isInteger(input.exchangeQuantity) || input.exchangeQuantity < 1) {
+        fail('Enter a whole exchange quantity of at least 1');
       }
       const exchangeKey = String(product._id);
       const totalExchangeQuantity = (exchangeDemand.get(exchangeKey) || 0) + input.exchangeQuantity;
@@ -593,6 +597,26 @@ exports.reject = handle(async (req, res) => {
   res.json({ replacement: await present(item) });
 });
 
+// A delivery has to reach a named person at an address, so those details are
+// required whenever the fulfilment method is Delivery and cleared otherwise.
+const resolveDeliveryContact = (body, replacement, fulfillmentMethod) => {
+  if (fulfillmentMethod !== 'Delivery') {
+    return { deliveryAddress: '', deliveryContactPerson: '', deliveryContactNumber: '' };
+  }
+  const contact = {
+    deliveryAddress: String(body.deliveryAddress ?? replacement.deliveryAddress ?? '').trim(),
+    deliveryContactPerson: String(body.deliveryContactPerson ?? replacement.deliveryContactPerson ?? '').trim(),
+    deliveryContactNumber: String(body.deliveryContactNumber ?? replacement.deliveryContactNumber ?? '').trim()
+  };
+  if (!contact.deliveryAddress) fail('Enter the delivery address for this replacement');
+  if (!contact.deliveryContactPerson) fail('Enter the contact person for this delivery');
+  if (!contact.deliveryContactNumber) fail('Enter the contact number for this delivery');
+  return contact;
+};
+const applyDeliveryContact = (replacement, body, fulfillmentMethod) => {
+  Object.assign(replacement, resolveDeliveryContact(body, replacement, fulfillmentMethod));
+};
+
 exports.schedule = handle(async (req, res) => {
   const item = await inTransaction(async (session) => {
     const replacement = await record(req, req.params.id, session);
@@ -606,6 +630,7 @@ exports.schedule = handle(async (req, res) => {
       fail('Choose today or a future replacement delivery date');
     }
     replacement.deliveryNotes = req.body.deliveryNotes || '';
+    applyDeliveryContact(replacement, req.body, replacement.fulfillmentMethod);
     replacement.activity.push(activity(req, 'Fulfillment scheduled', replacement.fulfillmentMethod));
     await replacement.save({ session });
     await AuditLog.create([{
@@ -640,6 +665,9 @@ exports.complete = handle(async (req, res) => {
         fail('Schedule the delivery now, then complete the replacement after the delivery is released');
       }
     }
+    // Resolved before any stock or settlement write so a missing delivery
+    // contact is rejected without rolling back inventory work.
+    const deliveryContact = resolveDeliveryContact(req.body, item, fulfillmentMethod);
 
     const returns = Array.isArray(req.body.returns) ? req.body.returns : [];
     const movements = [];
@@ -756,6 +784,7 @@ exports.complete = handle(async (req, res) => {
     item.fulfillmentMethod = fulfillmentMethod;
     item.scheduledDeliveryDate = scheduledDeliveryDate;
     item.deliveryNotes = req.body.deliveryNotes || item.deliveryNotes || '';
+    Object.assign(item, deliveryContact);
     item.status = 'Completed';
     item.completedAt = new Date();
     item.activity.push(activity(req, 'Replacement completed', fulfillmentMethod));
@@ -850,5 +879,6 @@ exports._test = {
   availableReplacementQuantity,
   settlementForDifference,
   buildInventoryPlan,
+  resolveDeliveryContact,
   RETURN_HANDLING_OPTIONS
 };

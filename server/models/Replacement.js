@@ -30,6 +30,9 @@ const schema = new mongoose.Schema({
   cashAdjustment: { type: mongoose.Schema.Types.ObjectId, ref: 'CashAdjustment' },
   fulfillmentMethod: { type: String, enum: ['Release Now', 'Customer Pickup', 'Delivery'], default: 'Release Now' },
   scheduledDeliveryDate: Date, deliveryNotes: String, approvedAt: Date, completedAt: Date,
+  deliveryAddress: { type: String, default: '' },
+  deliveryContactPerson: { type: String, default: '' },
+  deliveryContactNumber: { type: String, default: '' },
   approvalRemarks: String, rejectionReason: String,
   activity: [{ action: String, actor: String, at: { type: Date, default: Date.now }, remarks: String }],
   legacySale: { type: mongoose.Schema.Types.ObjectId, ref: 'Sale' }

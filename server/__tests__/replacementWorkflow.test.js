@@ -53,6 +53,51 @@ describe('replacement workflow invariants', () => {
     });
   });
 
+  test('accepts an exchange quantity that differs from the returned quantity', () => {
+    const result = routeTest.replacementRequest.safeParse({
+      saleId: '64b000000000000000000001',
+      issueReportedDate: '2026-09-09',
+      verificationMethod: 'Original Receipt Presented',
+      items: [{
+        originalLineIndex: 0,
+        quantity: 1,
+        reason: 'Damaged Item',
+        resolution: 'exchange',
+        exchangeProduct: '64b000000000000000000002',
+        exchangeQuantity: 12
+      }]
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  test('requires the full delivery contact only when the method is Delivery', () => {
+    const body = {
+      deliveryAddress: '12 Mabini St, Barangay Uno, Angeles City',
+      deliveryContactPerson: 'Ana Reyes',
+      deliveryContactNumber: '0917 000 0000'
+    };
+    expect(_test.resolveDeliveryContact(body, {}, 'Delivery')).toEqual(body);
+    expect(_test.resolveDeliveryContact({}, {}, 'Customer Pickup')).toEqual({
+      deliveryAddress: '',
+      deliveryContactPerson: '',
+      deliveryContactNumber: ''
+    });
+    expect(() => _test.resolveDeliveryContact({ ...body, deliveryAddress: '  ' }, {}, 'Delivery'))
+      .toThrow('Enter the delivery address for this replacement');
+    expect(() => _test.resolveDeliveryContact({ ...body, deliveryContactNumber: '' }, {}, 'Delivery'))
+      .toThrow('Enter the contact number for this delivery');
+  });
+
+  test('a completion reuses the contact already stored by scheduling', () => {
+    const stored = {
+      deliveryAddress: '9 Rizal Ave, Barangay Dos, Angeles City',
+      deliveryContactPerson: 'Ben Cruz',
+      deliveryContactNumber: '0918 111 1111'
+    };
+    expect(_test.resolveDeliveryContact({}, stored, 'Delivery')).toEqual(stored);
+  });
+
   test('accepts the idempotency key sent by replacement create retries', () => {
     const result = routeTest.replacementRequest.safeParse({
       clientRequestId: 'replacement-12345678',

@@ -21,15 +21,16 @@ describe('replacement policy', () => {
     expect(policy.daysElapsed).toBe(1);
   });
 
-  test('blocks a visible tile issue reported after delivery day', () => {
+  test('tiles use the same 7-day window as every other category', () => {
     const policy = buildReplacementPolicySnapshot({
       sale: { createdAt: new Date('2026-09-01T04:00:00.000Z'), deliveryDate: new Date('2026-09-01T04:00:00.000Z') },
       requestDate: new Date('2026-09-02T04:00:00.000Z'),
       selectedItems: [{ category: 'Tiles', reason: 'Visible Damage Upon Delivery' }]
     });
     expect(policy.withinReplacementPeriod).toBe(true);
-    expect(policy.eligible).toBe(false);
-    expect(policy.lateTileDamageReport).toBe(true);
+    expect(policy.eligible).toBe(true);
+    expect(policy.lateTileDamageReport).toBe(false);
+    expect(policy.applicableReplacementRule).toBe('Standard 7-calendar-day replacement period');
   });
 
   test('persists the exact supported verification labels', () => {
