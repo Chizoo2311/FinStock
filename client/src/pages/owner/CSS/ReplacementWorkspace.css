@@ -453,10 +453,31 @@
 
 .ir-details-modal { width: min(1320px, calc(100vw - 40px)); height: min(92vh, 940px); min-height: 620px; }
 .ir-details-title-row { display: flex; align-items: center; gap: 12px; }
-.ir-details-body { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 12px; padding: 13px 18px; overflow: hidden; background: #fbfdff; }
+.ir-details-body { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 402px; gap: 12px; padding: 13px 18px; overflow: hidden; background: #fbfdff; }
 .ir-details-body > main,
 .ir-details-side { min-width: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
 .ir-details-side > .ir-policy-panel { flex: 0 0 auto; }
+/* The aside stacks several panels, so each one sizes to its own content. The
+   shared .ir-side-panel height:100% is meant for the single-panel workflow
+   aside and would otherwise make every panel full-height and clip the rest. */
+.ir-details-side > .ir-side-panel { height: auto; max-height: none; flex: 0 0 auto; }
+/* Trimmed padding and row spacing so the whole column normally fits without
+   scrolling, while staying readable. */
+.ir-details-side > :is(.ir-side-panel, .ir-financial-card) { padding: 14px; }
+.ir-details-side .ir-summary-list { margin-top: 8px; }
+.ir-details-side .ir-summary-list > div { padding: 4px 0; }
+.ir-details-side .ir-verification-result { margin-top: 10px; padding: 9px 10px; }
+.ir-details-side .ir-money-row { margin-top: 10px; }
+.ir-details-side .ir-money-result { margin-top: 8px; }
+.ir-details-side .ir-auto-note { margin-top: 8px; padding: 9px 10px; }
+/* Three fact columns inside a side panel wrap into unreadable stacks, so the
+   compact policy panel lists them as label/value rows instead. */
+.ir-policy-panel.compact .ir-policy-facts { grid-template-columns: 1fr; }
+.ir-policy-panel.compact .ir-policy-facts > div { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 2px 14px; padding: 9px 13px; border-right: 0; }
+.ir-policy-panel.compact .ir-policy-facts > div + div { border-top: 1px solid #dce8e3; }
+.ir-policy-panel.compact .ir-policy-facts strong,
+.ir-policy-panel.compact .ir-policy-facts small { text-align: right; }
+.ir-policy-panel.compact .ir-policy-facts small { grid-column: 2; }
 .ir-pending-items { display: grid; gap: 9px; padding: 11px; }
 .ir-pending-items article { padding: 10px; border: 1px solid #dce6f1; border-radius: 9px; background: #fbfdff; }
 .ir-pending-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin-top: 10px; padding-top: 9px; border-top: 1px solid #e2eaf3; }
@@ -778,6 +799,7 @@
   .ir-workflow-modal { width: calc(100vw - 32px); height: min(800px, calc(100vh - 64px)); }
   .ir-workflow-body,
   .ir-workflow-body.step-5 { grid-template-columns: minmax(0, 1fr) 290px; }
+  .ir-details-body { grid-template-columns: minmax(0, 1fr) 340px; }
   .ir-transaction-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ir-filter-actions { grid-column: auto; }
   .ir-review-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
