@@ -31,8 +31,8 @@
 }
 
 .ir-workflow-modal {
-  width: min(1240px, calc(100vw - 48px));
-  height: min(760px, calc(100vh - 80px));
+  width: min(1380px, calc(100vw - 40px));
+  height: min(800px, calc(100vh - 64px));
   transform: translateY(-4px);
 }
 
@@ -202,11 +202,11 @@
 .ir-card-title h3 { margin: 0; color: #0a2855; font-size: 15px; }
 .ir-card-title p { margin: 4px 0 0; color: #7184a0; font-size: 11px; }
 .ir-table-scroll { overflow-x: auto; }
-.ir-data-table { width: 100%; min-width: 780px; border-collapse: collapse; }
+.ir-data-table { width: 100%; min-width: 0; border-collapse: collapse; }
 .ir-data-table thead { background: #f4f7fb; }
 .ir-data-table th { padding: 10px 11px; border-block: 1px solid #dce6f0; color: #64799a; font-size: 10px; font-weight: 700; letter-spacing: .01em; text-align: left; }
 .ir-data-table td { padding: 10px 11px; border-bottom: 1px solid #e1e9f2; color: #17345c; font-size: 11.5px; vertical-align: middle; }
-.ir-workflow-body.step-1 .ir-data-table { min-width: 700px; }
+.ir-workflow-body.step-1 .ir-data-table { min-width: 660px; }
 .ir-workflow-body.step-1 .ir-table-scroll { flex: 1 1 auto; min-height: 132px; margin-inline: 10px; overflow: auto; border: 1px solid #dce6f0; border-radius: 9px; scrollbar-width: thin; scrollbar-color: #b7c8dc transparent; }
 .ir-workflow-body.step-1 .ir-pagination,
 .ir-workflow-body.step-1 .ir-warning-note { flex: 0 0 auto; }
@@ -262,7 +262,24 @@
    its rules with a box-shadow instead. */
 .ir-items-table-card .ir-data-table thead th { position: sticky; top: 0; z-index: 1; background: #f4f7fb; box-shadow: inset 0 1px 0 #dce6f0, inset 0 -1px 0 #dce6f0; }
 .ir-items-table-card > .ir-items-total { flex: 0 0 auto; border-top: 1px solid #e1e9f2; }
-.ir-items-table { min-width: 940px; }
+/* Fixed columns keep every header readable inside the widened modal instead of
+   pushing the table into a sideways scroll. */
+.ir-items-table { min-width: 0; table-layout: fixed; }
+.ir-items-table :is(th, td):nth-child(1) { width: 44px; }
+.ir-items-table :is(th, td):nth-child(3) { width: 96px; }
+.ir-items-table :is(th, td):nth-child(4) { width: 104px; }
+.ir-items-table :is(th, td):nth-child(5) { width: 126px; }
+.ir-items-table :is(th, td):nth-child(6) { width: 106px; }
+.ir-items-table :is(th, td):nth-child(7) { width: 216px; }
+.ir-review-table { table-layout: fixed; }
+.ir-review-table :is(th, td):nth-child(2),
+.ir-review-table :is(th, td):nth-child(3) { width: 106px; }
+.ir-review-table :is(th, td):nth-child(4) { width: 168px; }
+.ir-review-table :is(th, td):nth-child(5) { width: 176px; }
+.ir-review-table :is(th, td):nth-child(6) { width: 232px; }
+.ir-data-table :is(th, td) { overflow-wrap: anywhere; }
+.ir-table-product > div { min-width: 0; }
+.ir-table-product strong { overflow-wrap: anywhere; }
 .ir-items-table tbody tr.unavailable { background: #f8fafc; cursor: not-allowed; }
 .ir-items-table tbody tr.unavailable:hover { background: #f8fafc; }
 .ir-items-table tbody tr.unavailable > td { color: #8291a5; }
@@ -434,7 +451,7 @@
 .ir-workflow-state.system-state--compact .system-state__actions { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
 .ir-workflow-state.system-state--compact .system-state__action { white-space: nowrap; }
 
-.ir-details-modal { width: min(1180px, calc(100vw - 32px)); height: min(90vh, 900px); min-height: 620px; }
+.ir-details-modal { width: min(1320px, calc(100vw - 40px)); height: min(92vh, 940px); min-height: 620px; }
 .ir-details-title-row { display: flex; align-items: center; gap: 12px; }
 .ir-details-body { min-height: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 12px; padding: 13px 18px; overflow: hidden; background: #fbfdff; }
 .ir-details-body > main,
@@ -630,7 +647,7 @@
 }
 
 .ir-action-backdrop { position: fixed; inset: 0; z-index: 12020; display: grid; place-items: center; padding: 18px; background: rgba(5, 17, 33, .62); backdrop-filter: blur(2px); }
-.ir-action-dialog { width: min(600px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 48px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #ccd9e8; border-radius: 14px; background: #fff; box-shadow: 0 24px 70px rgba(2, 12, 27, .32); }
+.ir-action-dialog { width: min(880px, calc(100vw - 40px)); max-height: min(720px, calc(100vh - 48px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #ccd9e8; border-radius: 14px; background: #fff; box-shadow: 0 24px 70px rgba(2, 12, 27, .32); }
 .ir-action-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; padding: 14px 18px 12px; border-bottom: 1px solid #dce5ee; }
 .ir-action-dialog header h2 { margin: 0; color: #092858; font-size: 17px; }
 .ir-action-dialog header p { margin: 4px 0 0; color: #70839e; font-size: 10.5px; }
@@ -665,6 +682,54 @@
 .ir-settlement-confirm > div { display: grid; gap: 4px; }
 .ir-settlement-confirm strong { font-size: 11px; }
 .ir-settlement-confirm span { color: #86642f; font-size: 9px; line-height: 1.45; }
+
+/* A booked delivery is shown as a read-only summary so completing it never
+   reopens the scheduling form. */
+.ir-delivery-summary { padding: 12px; border: 1px solid #c6dcf8; border-radius: 9px; background: #f3f8ff; }
+.ir-delivery-summary dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin: 0; }
+.ir-delivery-summary dl > div { display: grid; gap: 3px; min-width: 0; }
+.ir-delivery-summary dl > div.wide { grid-column: 1 / -1; }
+.ir-delivery-summary dt { color: #6b80a0; font-size: 9.5px; }
+.ir-delivery-summary dd { margin: 0; color: #123660; font-size: 11.5px; font-weight: 600; overflow-wrap: anywhere; }
+.ir-delivery-summary > p { margin: 11px 0 0; padding-top: 10px; border-top: 1px solid #d3e3f7; color: #1768bd; font-size: 10.5px; line-height: 1.5; }
+.ir-delivery-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+.ir-delivery-chip.scheduled { background: #eaf2fd; color: #12539f; }
+.ir-delivery-chip.ready-to-complete { background: #fff4e3; color: #a05c09; }
+.ir-delivery-chip.delivered { background: #e8f7f0; color: #087954; }
+.ir-segmented button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Internal replacement report. Wider than the customer receipt because it
+   carries the full audit detail, and printed on A4 rather than a till roll. */
+.ir-report-layer { position: fixed; inset: 0; z-index: 12030; display: grid; place-items: center; padding: 20px; box-sizing: border-box; background: rgba(5, 17, 33, .62); backdrop-filter: blur(3px); }
+.ir-report-modal { width: min(880px, calc(100vw - 32px)); max-height: calc(100vh - 40px); box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #ccd9e8; border-radius: 14px; background: #fff; color: #10233d; box-shadow: 0 24px 70px rgba(2, 12, 27, .32); }
+.ir-report-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 15px 20px; flex: 0 0 auto; border-bottom: 1px solid #e5edf6; background: #f8fbff; }
+.ir-report-header-copy { display: flex; align-items: center; gap: 12px; }
+.ir-report-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: #e3edfb; color: #12539f; }
+.ir-report-header h2 { margin: 0; color: #082d62; font-size: 18px; font-weight: 700; }
+.ir-report-header p { margin: 3px 0 0; color: #63799b; font-size: 11px; }
+.ir-report-close { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #63799b; cursor: pointer; }
+.ir-report-close:hover { background: #eaf1f9; color: #082d62; }
+.ir-report-body { min-height: 0; flex: 1; padding: 18px 22px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #b7c8dc #eef3f9; }
+.ir-report-body > .ir-report-title { display: grid; gap: 3px; justify-items: center; text-align: center; }
+.ir-report-title strong { color: #082d62; font-size: 16px; font-weight: 700; }
+.ir-report-title span { color: #63799b; font-size: 11.5px; }
+.ir-report-section { margin-top: 18px; }
+.ir-report-section > h4 { margin: 0 0 8px; padding-bottom: 5px; border-bottom: 1px solid #dbe6f2; color: #12539f; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.ir-report-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 16px; margin: 0; }
+.ir-report-facts > div { min-width: 0; display: grid; gap: 3px; }
+.ir-report-facts > div.wide { grid-column: 1 / -1; }
+.ir-report-facts dt { color: #6b80a0; font-size: 9.5px; }
+.ir-report-facts dd { margin: 0; color: #102f5b; font-size: 11.5px; font-weight: 600; overflow-wrap: anywhere; }
+.ir-report-line { margin-top: 9px; padding: 11px; border: 1px solid #dbe5ef; border-radius: 9px; background: #fbfdff; }
+.ir-report-line-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; color: #082d62; font-size: 12.5px; font-weight: 700; }
+.ir-report-chip { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: #eaf2fd; color: #12539f; font-size: 9.5px; font-weight: 700; }
+.ir-report-money { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; margin-bottom: 11px; }
+.ir-report-money > span:nth-child(odd) { color: #4a6288; font-size: 11.5px; }
+.ir-report-money > span:nth-child(even) { color: #102f5b; font-size: 12px; font-weight: 700; text-align: right; }
+.ir-report-money > .net { padding-top: 8px; border-top: 1px solid #dbe6f2; color: #082d62 !important; font-size: 12.5px !important; font-weight: 800 !important; }
+.ir-report-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px; flex: 0 0 auto; border-top: 1px solid #e5edf6; background: #f8fbff; }
+.ir-report-footer .ir-primary-button,
+.ir-report-footer .ir-secondary-button { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; border-radius: 999px !important; font-size: 13px; cursor: pointer; }
 
 /* Customer-facing replacement receipt. Mirrors the POS receipt dialog: centred
    over a dimmed page, scrollable body, close icon, and a print action pinned to
@@ -710,7 +775,7 @@
 .ir-receipt-print:hover { border-color: #a9c2dd; background: #f2f6fa; }
 
 @media (max-width: 1100px) {
-  .ir-workflow-modal { width: calc(100vw - 48px); height: min(760px, calc(100vh - 80px)); }
+  .ir-workflow-modal { width: calc(100vw - 32px); height: min(800px, calc(100vh - 64px)); }
   .ir-workflow-body,
   .ir-workflow-body.step-5 { grid-template-columns: minmax(0, 1fr) 290px; }
   .ir-transaction-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }

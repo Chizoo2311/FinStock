@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   FileCheck2,
   FileSearch,
+  FileText,
   Info,
   Minus,
   Package,
@@ -139,6 +140,17 @@ const exchangeQuantityFor = (detail, item) => {
 };
 const itemCount = (sale) => Array.isArray(sale?.items) ? sale.items.length : 0;
 const isEligible = (sale) => Boolean(sale?.policy?.eligible);
+// Scheduling persists both the method and the date, so those stored fields are
+// the source of truth for "this delivery is already booked" — no extra flag.
+const deliveryDateKey = (replacement) => (replacement?.scheduledDeliveryDate
+  ? businessDate(new Date(replacement.scheduledDeliveryDate))
+  : '');
+const isDeliveryScheduled = (replacement) => replacement?.fulfillmentMethod === 'Delivery' && Boolean(deliveryDateKey(replacement));
+const deliveryStatus = (replacement) => {
+  if (!isDeliveryScheduled(replacement)) return '';
+  if (replacement.status === 'Completed') return 'Delivered';
+  return deliveryDateKey(replacement) > businessDate() ? 'Scheduled' : 'Ready to Complete';
+};
 
 const ProductThumb = ({ item, exchange = false }) => {
   const source = exchange ? item?.exchangeImage : item?.image;
@@ -807,7 +819,20 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
   }));
   const [returns, setReturns] = useState(() => Object.fromEntries(replacement.items.filter((item) => item.resolution !== 'shortage').map((item) => [item.originalLineIndex, { physicalReturn: false, handling: '', remarks: '' }])));
   const [busy, setBusy] = useState(false);
-  const title = action === 'approve' ? 'Approve Replacement Request' : action === 'reject' ? 'Reject Replacement Request' : 'Complete Replacement / Exchange';
+  const scheduled = isDeliveryScheduled(replacement);
+  const scheduling = action === 'schedule';
+  // A booked delivery is read-only here, unless it predates the contact fields
+  // and still needs them captured before completion.
+  const contactComplete = Boolean(replacement.deliveryAddress && replacement.deliveryContactPerson && replacement.deliveryContactNumber);
+  const lockedDelivery = scheduled && !scheduling && contactComplete;
+  // A delivery that is already on the calendar is never rescheduled from the
+  // completion dialog, so completing it can no longer loop back into the
+  // scheduling branch below.
+  const willSchedule = scheduling || (!scheduled && fulfillmentMethod === 'Delivery' && scheduledDeliveryDate > businessDate());
+  const awaitingDelivery = !scheduling && scheduled && deliveryDateKey(replacement) > businessDate();
+  const title = action === 'approve' ? 'Approve Replacement Request'
+    : action === 'reject' ? 'Reject Replacement Request'
+      : scheduling ? 'Reschedule Replacement Delivery' : 'Complete Replacement / Exchange';
 
   const save = async () => {
     try {
@@ -833,10 +858,13 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
         deliveryContactPerson: delivery.deliveryContactPerson.trim(),
         deliveryContactNumber: delivery.deliveryContactNumber.trim()
       } : {};
-      if (fulfillmentMethod === 'Delivery' && scheduledDeliveryDate > businessDate()) {
+      if (willSchedule) {
         const result = await replacementAPI.action(replacement._id, 'schedule', { fulfillmentMethod, scheduledDeliveryDate, deliveryNotes: deliveryNotes.trim(), ...deliveryFields });
-        notify.success(`Delivery for ${replacement.code} was scheduled.`);
+        notify.success(`Delivery for ${replacement.code} is scheduled for ${dateLabel(result.scheduledDeliveryDate)}. Complete the replacement once it has been delivered.`);
         return onSaved(result);
+      }
+      if (awaitingDelivery) {
+        return notify.warning(`This delivery is scheduled for ${dateLabel(replacement.scheduledDeliveryDate)}. Complete the replacement on or after that date, or reschedule it.`);
       }
       for (const item of replacement.items.filter((line) => line.resolution !== 'shortage')) {
         const entry = returns[item.originalLineIndex];
@@ -862,21 +890,24 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
   return <div className="ir-action-backdrop" onMouseDown={onClose}><section className="ir-action-dialog" onMouseDown={(event) => event.stopPropagation()}><header><div><h2>{title}</h2><p>{replacement.code} · {replacement.originalSale?.transactionNumber}</p></div><button type="button" onClick={onClose}><X size={19} /></button></header><div className="ir-action-body">
     {action === 'approve' && <><div className="ir-decision-summary">{replacement.items.map((item) => <div key={item.originalLineIndex}><ProductThumb item={item} /><div><strong>{productName(item)} · Qty: {item.quantity}</strong><span>{item.reason} · {RESOLUTION_LABELS[item.resolution]}</span><small>{replacement.verificationMethod} · {replacement.policy?.status}</small></div></div>)}</div>{replacement.priceDifference !== 0 && <FinancialSummary items={replacement.items} difference={replacement.priceDifference} compact />}<label className="ir-field"><span>Approval Remarks <small>(optional)</small></span><textarea className="owner-notes-field" rows="3" maxLength="500" value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Add remarks for the approval record..." /></label></>}
     {action === 'reject' && <label className="ir-field"><span>Rejection Reason <b>*</b></span><textarea rows="4" maxLength="500" value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="Explain why this request is being rejected..." /></label>}
-    {action === 'complete' && <><div className="ir-completion-lines">{replacement.items.map((item) => <section key={item.originalLineIndex}>
+    {(action === 'complete' || scheduling) && <>{!scheduling && <div className="ir-completion-lines">{replacement.items.map((item) => <section key={item.originalLineIndex}>
       <div className="ir-table-product"><ProductThumb item={item} /><div><strong>{productName(item)}</strong><span>{RESOLUTION_LABELS[item.resolution]} · Qty: {item.quantity}</span></div></div>
       {item.resolution === 'same' && <div className="ir-exchange-release"><span>Replacement Product</span><strong>{productName(item)} · Qty: {item.quantity}</strong><small>Stock available: {item.currentStock}</small></div>}
       {item.resolution === 'exchange' && <div className="ir-exchange-release"><span>Exchange Product</span><strong>{item.exchangeName} · Qty: {item.exchangeQuantity}</strong><small>Stock available: {item.exchangeStock} · Settlement: {replacement.settlementStatus}</small></div>}
       {item.resolution === 'shortage' ? <div className="ir-shortage-release"><span>Missing Quantity</span><strong>{item.quantity}</strong><span>Quantity Released</span><strong>{item.quantity}</strong></div> : <div className="ir-return-question"><label><input type="checkbox" checked={returns[item.originalLineIndex]?.physicalReturn || false} onChange={(event) => setReturns((current) => ({ ...current, [item.originalLineIndex]: { ...current[item.originalLineIndex], physicalReturn: event.target.checked, handling: '', remarks: '' } }))} />A physical item is being returned</label>{returns[item.originalLineIndex]?.physicalReturn && <><label className="ir-field"><span>What should happen to the returned item?</span><select value={returns[item.originalLineIndex]?.handling || ''} onChange={(event) => setReturns((current) => ({ ...current, [item.originalLineIndex]: { ...current[item.originalLineIndex], handling: event.target.value } }))}><option value="">Select handling</option>{RETURN_HANDLING.map((option) => <option key={option}>{option}</option>)}</select></label>{returns[item.originalLineIndex]?.handling === 'Other' && <label className="ir-field"><span>Handling Remarks <b>*</b></span><textarea className="owner-notes-field" rows="2" value={returns[item.originalLineIndex]?.remarks || ''} onChange={(event) => setReturns((current) => ({ ...current, [item.originalLineIndex]: { ...current[item.originalLineIndex], remarks: event.target.value } }))} /></label>}</>}</div>}
-    </section>)}</div>
-      <div className="ir-fulfillment-block"><h3><Truck size={18} />Fulfillment</h3><div className="ir-segmented">{['Release Now', 'Customer Pickup', 'Delivery'].map((method) => <button type="button" className={fulfillmentMethod === method ? 'active' : ''} onClick={() => setFulfillmentMethod(method)} key={method}>{method}</button>)}</div>{fulfillmentMethod === 'Delivery' && <div className="ir-delivery-fields">
+    </section>)}</div>}
+      <div className="ir-fulfillment-block"><h3><Truck size={18} />Fulfillment</h3>{!scheduling && <div className="ir-segmented">{['Release Now', 'Customer Pickup', 'Delivery'].map((method) => <button type="button" className={fulfillmentMethod === method ? 'active' : ''} disabled={scheduled} onClick={() => setFulfillmentMethod(method)} key={method}>{method}</button>)}</div>}
+      {lockedDelivery
+        ? <div className="ir-delivery-summary"><dl><div><dt>Fulfillment Method</dt><dd>Delivery</dd></div><div><dt>Scheduled Delivery Date</dt><dd>{dateLabel(replacement.scheduledDeliveryDate)}</dd></div><div><dt>Delivery Status</dt><dd><span className={`ir-delivery-chip ${deliveryStatus(replacement).toLowerCase().replaceAll(' ', '-')}`}>{deliveryStatus(replacement)}</span></dd></div><div><dt>Contact Person</dt><dd>{replacement.deliveryContactPerson || 'Not recorded'}</dd></div><div><dt>Contact Number</dt><dd>{replacement.deliveryContactNumber || 'Not recorded'}</dd></div><div className="wide"><dt>Delivery Address</dt><dd>{replacement.deliveryAddress || 'Not recorded'}</dd></div>{replacement.deliveryNotes && <div className="wide"><dt>Delivery Notes</dt><dd>{replacement.deliveryNotes}</dd></div>}</dl><p>{awaitingDelivery ? `This delivery is already scheduled. Complete the replacement on or after ${dateLabel(replacement.scheduledDeliveryDate)}, or use Reschedule Delivery to move it.` : 'The scheduled delivery date has arrived. Completing now releases the stock and records any settlement.'}</p></div>
+        : fulfillmentMethod === 'Delivery' && <div className="ir-delivery-fields">
         <label className="ir-field"><span>Scheduled Replacement Delivery Date <b>*</b></span><input type="date" min={businessDate()} value={scheduledDeliveryDate} onChange={(event) => setScheduledDeliveryDate(event.target.value)} /></label>
         <label className="ir-field"><span>Contact Person <b>*</b></span><input value={delivery.deliveryContactPerson} maxLength="120" onChange={(event) => setDelivery((current) => ({ ...current, deliveryContactPerson: event.target.value }))} placeholder="Who will receive the delivery" /></label>
         <label className="ir-field"><span>Contact Number <b>*</b></span><input value={delivery.deliveryContactNumber} maxLength="30" inputMode="tel" onChange={(event) => setDelivery((current) => ({ ...current, deliveryContactNumber: event.target.value }))} placeholder="e.g. 0917 000 0000" /></label>
         <label className="ir-field wide"><span>Delivery Address <b>*</b></span><input value={delivery.deliveryAddress} maxLength="300" onChange={(event) => setDelivery((current) => ({ ...current, deliveryAddress: event.target.value }))} placeholder="House/Unit, Street, Barangay, City" /></label>
         <label className="ir-field wide"><span>Delivery Notes</span><textarea className="owner-notes-field" rows="2" value={deliveryNotes} maxLength="500" onChange={(event) => setDeliveryNotes(event.target.value)} placeholder="Optional delivery instructions" /></label>
       </div>}</div>
-      {replacement.priceDifference !== 0 && <div className="ir-settlement-confirm"><CircleDollarSign size={20} /><div><strong>{replacement.priceDifference > 0 ? `Collect ${currency(replacement.priceDifference)} from the customer` : `Return ${currency(Math.abs(replacement.priceDifference))} to the customer`}</strong><span>Method: Cash. Completion automatically creates one {replacement.priceDifference > 0 ? 'Exchange Payment' : 'Exchange Refund'} in Payments &amp; Cash. Do not use Adjust Cash.</span></div></div>}</>}
-  </div><footer><button type="button" className="ir-secondary-button" onClick={onClose}>Cancel</button><button type="button" className={`ir-primary-button ${action === 'reject' ? 'danger' : ''}`} disabled={busy} onClick={save}>{busy ? 'Please wait...' : action === 'approve' ? 'Approve Request' : action === 'reject' ? 'Reject Request' : fulfillmentMethod === 'Delivery' && scheduledDeliveryDate > businessDate() ? 'Schedule Delivery' : 'Complete Replacement'}</button></footer></section></div>;
+      {!scheduling && replacement.priceDifference !== 0 && <div className="ir-settlement-confirm"><CircleDollarSign size={20} /><div><strong>{replacement.priceDifference > 0 ? `Collect ${currency(replacement.priceDifference)} from the customer` : `Return ${currency(Math.abs(replacement.priceDifference))} to the customer`}</strong><span>Method: Cash. Completion automatically creates one {replacement.priceDifference > 0 ? 'Exchange Payment' : 'Exchange Refund'} in Payments &amp; Cash. Do not use Adjust Cash.</span></div></div>}</>}
+  </div><footer><button type="button" className="ir-secondary-button" onClick={onClose}>Cancel</button><button type="button" className={`ir-primary-button ${action === 'reject' ? 'danger' : ''}`} disabled={busy || awaitingDelivery} title={awaitingDelivery ? `Available on ${dateLabel(replacement.scheduledDeliveryDate)}` : ''} onClick={save}>{busy ? 'Please wait...' : action === 'approve' ? 'Approve Request' : action === 'reject' ? 'Reject Request' : scheduling ? 'Reschedule Delivery' : willSchedule ? 'Schedule Delivery' : 'Complete Replacement'}</button></footer></section></div>;
 };
 
 // The receipt only presents the settlement the completion already recorded. It
@@ -970,9 +1001,167 @@ export const ReplacementReceipt = ({ replacement, onClose }) => {
   </div>;
 };
 
+// The internal counterpart to the customer receipt. Every value is read from
+// the persisted record so the report, Payments & Cash, and the receipt cannot
+// disagree, and each section renders only when that scenario applies.
+const activityEntry = (replacement, action) => (replacement.activity || []).find((entry) => entry.action === action);
+
+export const ReplacementReport = ({ replacement, onClose }) => {
+  const reportBodyRef = useRef(null);
+  const sale = replacement.originalSale || {};
+  const items = replacement.items || [];
+  const exchangeLines = items.filter((item) => item.resolution === 'exchange');
+  const returnedLines = items.filter((item) => item.physicalReturn && item.resolution !== 'shortage');
+  const difference = Number(replacement.priceDifference || 0);
+  const settlement = replacement.settlementRecord;
+  const originalValue = items.reduce((total, item) => total + Number(item.price || 0) * Number(item.quantity || 0), 0);
+  const replacementValue = items.reduce((total, item) => {
+    const exchanged = item.resolution === 'exchange';
+    return total + Number((exchanged ? item.exchangePrice : item.price) || 0) * Number((exchanged ? item.exchangeQuantity : item.quantity) || item.quantity || 0);
+  }, 0);
+  const approval = activityEntry(replacement, 'Approved');
+  const rejection = activityEntry(replacement, 'Rejected');
+  const scheduledEntry = activityEntry(replacement, 'Fulfillment scheduled');
+  const completedEntry = activityEntry(replacement, 'Replacement completed');
+  const scheduled = isDeliveryScheduled(replacement);
+
+  const printReport = () => {
+    if (!reportBodyRef.current) return;
+    const printWindow = window.open('', '_blank', 'width=900,height=1000');
+    if (!printWindow) {
+      notify.error('Pop-up blocked. Please allow pop-ups for this site.');
+      return;
+    }
+    printWindow.document.write(`<!doctype html><html><head><title>${replacement.code} Replacement Report</title><style>
+      @page{size:A4 portrait;margin:14mm}*{box-sizing:border-box}body{margin:0;font:11px/1.45 Arial,Helvetica,sans-serif;color:#10233d}
+      .ir-report-title{text-align:center;margin-bottom:14px}.ir-report-title strong{display:block;font-size:16px}.ir-report-title span{display:block;font-size:11px}
+      .ir-report-section{margin-top:14px;page-break-inside:avoid}
+      .ir-report-section > h4{margin:0 0 6px;padding-bottom:3px;border-bottom:1px solid #10233d;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+      .ir-report-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 14px}
+      .ir-report-facts > div{display:block}.ir-report-facts dt,.ir-report-facts span{display:block;font-size:9px;color:#4a5c73}.ir-report-facts dd,.ir-report-facts strong{display:block;margin:0;font-size:11px;font-weight:700}
+      .ir-report-facts .wide{grid-column:1 / -1}
+      .ir-report-line{margin-top:6px;padding:6px 8px;border:1px solid #b9c6d6}
+      .ir-report-line-head{display:flex;justify-content:space-between;gap:10px;font-weight:700;margin-bottom:4px}
+      .ir-report-chip{display:inline-block;padding:1px 6px;border:1px solid #10233d;font-size:9px}
+      .ir-report-money{display:grid;grid-template-columns:1fr auto;gap:4px}
+      .ir-report-money > span:nth-child(even){text-align:right;font-weight:700}
+      .ir-report-money .net{border-top:1px solid #10233d;padding-top:4px;font-weight:800}
+      .ir-report-footer{display:none}
+    </style></head><body>${reportBodyRef.current.innerHTML}</body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
+  };
+
+  return <div className="ir-report-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="ir-report-modal" role="dialog" aria-modal="true" aria-labelledby="ir-report-title" onMouseDown={(event) => event.stopPropagation()}>
+      <header className="ir-report-header">
+        <div className="ir-report-header-copy"><span className="ir-report-icon"><FileText size={20} /></span><div><h2 id="ir-report-title">Replacement Report</h2><p>{replacement.code} · Internal business document</p></div></div>
+        <button type="button" className="ir-report-close" onClick={onClose} aria-label="Close replacement report"><X size={20} /></button>
+      </header>
+      <div className="ir-report-body" ref={reportBodyRef}>
+        <div className="ir-report-title"><strong>David&apos;s Home Finishing Center</strong><span>Item Replacement Report — Internal Use Only</span></div>
+
+        <section className="ir-report-section"><h4>Request Summary</h4><dl className="ir-report-facts">
+          <div><dt>Replacement ID</dt><dd>{replacement.code}</dd></div>
+          <div><dt>Original Transaction ID</dt><dd>{sale.transactionNumber || 'Not recorded'}</dd></div>
+          <div><dt>Status</dt><dd>{replacement.status}</dd></div>
+          <div><dt>Issue Reported</dt><dd>{dateLabel(replacement.issueReportedDate)}</dd></div>
+          <div><dt>Request Date</dt><dd>{dateTimeLabel(replacement.createdAt)}</dd></div>
+          {replacement.approvedAt && <div><dt>Approval Date</dt><dd>{dateTimeLabel(replacement.approvedAt)}</dd></div>}
+          {replacement.completedAt && <div><dt>Completion Date</dt><dd>{dateTimeLabel(replacement.completedAt)}</dd></div>}
+          {scheduled && <div><dt>Scheduled Delivery Date</dt><dd>{dateLabel(replacement.scheduledDeliveryDate)}</dd></div>}
+        </dl></section>
+
+        <section className="ir-report-section"><h4>Affected Items ({items.length})</h4>{items.map((item) => {
+          const exchanged = item.resolution === 'exchange';
+          const lineDifference = Number(item.priceDifference || 0);
+          return <div className="ir-report-line" key={item.originalLineIndex}>
+            <div className="ir-report-line-head"><span>{productName(item)}</span><span className="ir-report-chip">{RESOLUTION_LABELS[item.resolution]}</span></div>
+            <dl className="ir-report-facts">
+              <div><dt>SKU</dt><dd>{item.sku || '—'}</dd></div>
+              <div><dt>Quantity Purchased</dt><dd>{item.quantityPurchased ?? '—'}</dd></div>
+              <div><dt>Replacement Quantity</dt><dd>{item.quantity}</dd></div>
+              <div><dt>Original Unit Price</dt><dd>{currency(item.price)}</dd></div>
+              <div><dt>Original Eligible Value</dt><dd>{currency(Number(item.price || 0) * Number(item.quantity || 0))}</dd></div>
+              <div><dt>Replacement Reason</dt><dd>{item.reason}</dd></div>
+              {exchanged && <><div><dt>Exchange Product</dt><dd>{item.exchangeName} ({item.exchangeSku || '—'})</dd></div>
+                <div><dt>Exchange Quantity</dt><dd>{item.exchangeQuantity}</dd></div>
+                <div><dt>Exchange Unit Price</dt><dd>{currency(item.exchangePrice)}</dd></div>
+                <div><dt>Exchange Value</dt><dd>{currency(Number(item.exchangePrice || 0) * Number(item.exchangeQuantity || 0))}</dd></div>
+                <div><dt>Line Difference</dt><dd>{lineDifference === 0 ? 'No difference' : `${lineDifference > 0 ? 'Customer pays' : 'Due to customer'} ${currency(Math.abs(lineDifference))}`}</dd></div></>}
+              {item.physicalReturn && item.resolution !== 'shortage' && <div><dt>Returned Item Handling</dt><dd>{item.returnHandling || 'Not recorded'}</dd></div>}
+              {item.remarks && <div className="wide"><dt>Item Remarks</dt><dd>{item.remarks}</dd></div>}
+              {item.returnRemarks && <div className="wide"><dt>Return Handling Remarks</dt><dd>{item.returnRemarks}</dd></div>}
+            </dl>
+          </div>;
+        })}</section>
+
+        {exchangeLines.length > 0 && <section className="ir-report-section"><h4>Financial Settlement</h4><div className="ir-report-money">
+          <span>Original Eligible Value</span><span>{currency(originalValue)}</span>
+          <span>Replacement Value</span><span>{currency(replacementValue)}</span>
+          <span className="net">{difference > 0 ? 'Final Net Difference — Customer Pays' : difference < 0 ? 'Final Net Difference — Amount Due to Customer' : 'Final Net Difference'}</span><span className="net">{difference === 0 ? 'No price difference' : currency(Math.abs(difference))}</span>
+        </div><dl className="ir-report-facts">
+          <div><dt>Settlement Status</dt><dd>{replacement.settlementStatus}</dd></div>
+          {settlement && <><div><dt>Settlement Activity</dt><dd>{settlement.activity}</dd></div>
+            <div><dt>Settlement Amount</dt><dd>{currency(settlement.amount)}</dd></div>
+            <div><dt>Payment Method</dt><dd>{settlement.paymentMethod}</dd></div>
+            <div><dt>Processed At</dt><dd>{dateTimeLabel(settlement.processedAt)}</dd></div>
+            <div><dt>Settlement Reference</dt><dd>{settlement.replacementCode || replacement.code}</dd></div></>}
+        </dl></section>}
+
+        <section className="ir-report-section"><h4>Proof of Purchase</h4><dl className="ir-report-facts">
+          <div><dt>Status</dt><dd>{replacement.purchaseVerified ? 'Verified' : 'Not verified'}</dd></div>
+          <div><dt>Verification Method</dt><dd>{replacement.verificationMethod}</dd></div>
+        </dl></section>
+
+        <section className="ir-report-section"><h4>Policy &amp; Eligibility</h4><dl className="ir-report-facts">
+          <div><dt>Replacement Period</dt><dd>{replacement.policy?.replacementWindowDays || 7} calendar days</dd></div>
+          <div><dt>Reference Date</dt><dd>{replacement.policy?.basedOn || 'Original Transaction Date'}{replacement.policy?.replacementStartDate ? ` · ${dateLabel(replacement.policy.replacementStartDate)}` : ''}</dd></div>
+          <div><dt>Days Elapsed</dt><dd>{replacement.policy?.daysElapsed == null ? 'Not available' : `${replacement.policy.daysElapsed} day(s)`}</dd></div>
+          <div className="wide"><dt>Eligibility</dt><dd>{replacement.policy?.status}</dd></div>
+        </dl></section>
+
+        {replacement.status === 'Rejected'
+          ? <section className="ir-report-section"><h4>Rejection</h4><dl className="ir-report-facts">
+            <div><dt>Rejected By</dt><dd>{rejection?.actor || 'Not recorded'}</dd></div>
+            <div><dt>Rejected At</dt><dd>{dateTimeLabel(rejection?.at)}</dd></div>
+            <div className="wide"><dt>Rejection Reason</dt><dd>{replacement.rejectionReason || 'Not recorded'}</dd></div>
+          </dl></section>
+          : replacement.approvedAt && <section className="ir-report-section"><h4>Approval</h4><dl className="ir-report-facts">
+            <div><dt>Approved By</dt><dd>{approval?.actor || 'Not recorded'}</dd></div>
+            <div><dt>Approved At</dt><dd>{dateTimeLabel(replacement.approvedAt)}</dd></div>
+            {replacement.approvalRemarks && <div className="wide"><dt>Approval Remarks</dt><dd>{replacement.approvalRemarks}</dd></div>}
+          </dl></section>}
+
+        {replacement.fulfillmentMethod && (replacement.status === 'Completed' || scheduled) && <section className="ir-report-section"><h4>Fulfillment</h4><dl className="ir-report-facts">
+          <div><dt>Fulfillment Method</dt><dd>{replacement.fulfillmentMethod}</dd></div>
+          {scheduled && <><div><dt>Scheduled Delivery Date</dt><dd>{dateLabel(replacement.scheduledDeliveryDate)}</dd></div>
+            <div><dt>Delivery Status</dt><dd>{deliveryStatus(replacement)}</dd></div>
+            <div><dt>Scheduled At</dt><dd>{dateTimeLabel(scheduledEntry?.at)}</dd></div>
+            <div><dt>Contact Person</dt><dd>{replacement.deliveryContactPerson || 'Not recorded'}</dd></div>
+            <div><dt>Contact Number</dt><dd>{replacement.deliveryContactNumber || 'Not recorded'}</dd></div>
+            <div className="wide"><dt>Delivery Address</dt><dd>{replacement.deliveryAddress || 'Not recorded'}</dd></div>
+            {replacement.deliveryNotes && <div className="wide"><dt>Delivery Notes</dt><dd>{replacement.deliveryNotes}</dd></div>}</>}
+          {replacement.status === 'Completed' && <div><dt>{replacement.fulfillmentMethod === 'Delivery' ? 'Delivered / Fulfilled At' : replacement.fulfillmentMethod === 'Customer Pickup' ? 'Pickup Completed At' : 'Released At'}</dt><dd>{dateTimeLabel(replacement.completedAt)}</dd></div>}
+          {replacement.status === 'Completed' && <div><dt>Completed By</dt><dd>{completedEntry?.actor || 'Not recorded'}</dd></div>}
+        </dl></section>}
+
+        {returnedLines.length > 0 && <section className="ir-report-section"><h4>Returned Item Handling</h4><dl className="ir-report-facts">
+          {returnedLines.map((item) => <div className="wide" key={item.originalLineIndex}><dt>{productName(item)} · Qty {item.quantity}</dt><dd>{item.returnHandling || 'Not recorded'}{item.returnRemarks ? ` — ${item.returnRemarks}` : ''}</dd></div>)}
+        </dl></section>}
+
+        {replacement.customerNotes && <section className="ir-report-section"><h4>Customer Notes</h4><dl className="ir-report-facts"><div className="wide"><dd>{replacement.customerNotes}</dd></div></dl></section>}
+      </div>
+      <footer className="ir-report-footer"><button type="button" className="ir-secondary-button" onClick={onClose}>Close</button><button type="button" className="ir-primary-button" onClick={printReport}><Printer size={17} />Print Report</button></footer>
+    </section>
+  </div>;
+};
+
 export const ReplacementDetails = ({ replacement, onClose, onChanged }) => {
   const [action, setAction] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const sale = replacement.originalSale || {};
   return <div className="ir-workflow-backdrop" onMouseDown={onClose}><section className="ir-details-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
     <header className="ir-details-header"><div><div className="ir-details-title-row"><h1>{replacement.code}</h1><StatusBadge status={replacement.status === 'Pending' ? 'Pending Approval' : replacement.status} /></div><p>Item replacement for {sale.transactionNumber}</p></div><button type="button" className="ir-icon-button" onClick={onClose}><X size={22} /></button></header>
@@ -981,8 +1170,8 @@ export const ReplacementDetails = ({ replacement, onClose, onChanged }) => {
       <section className="ir-review-section"><div className="ir-review-title"><Package size={18} /><h3>Affected Items ({replacement.items.length})</h3></div><div className="ir-pending-items">{replacement.items.map((item) => <article key={item.originalLineIndex}><div className="ir-table-product"><ProductThumb item={item} /><div><strong>{productName(item)}</strong><span>SKU: {item.sku} · Qty: {item.quantity}</span></div></div><div className="ir-pending-grid"><div><span>Reason</span><strong>{item.reason}</strong></div><div><span>Resolution</span><strong>{RESOLUTION_LABELS[item.resolution]}</strong></div>{item.resolution === 'exchange' && <div><span>Exchange Product</span><strong>{item.exchangeName} · {currency(item.exchangePrice)}</strong></div>}<div><span>Eligibility</span><strong className="ir-success-text">{replacement.policy?.status}</strong></div>{item.remarks && <div className="wide"><span>Item Remarks</span><strong>{item.remarks}</strong></div>}</div></article>)}</div></section>
       {replacement.customerNotes && <section className="ir-review-section"><div className="ir-review-title"><UserRound size={18} /><h3>Customer Notes</h3></div><p className="ir-note-copy">{replacement.customerNotes}</p></section>}
       {replacement.status === 'Rejected' && <section className="ir-review-section"><div className="ir-review-title"><AlertCircle size={18} /><h3>Rejection Reason</h3></div><p className="ir-note-copy">{replacement.rejectionReason}</p></section>}
-    </main><aside className="ir-details-side"><section className="ir-side-panel"><h3><FileCheck2 size={18} />Purchase Verification</h3><div className="ir-verification-result"><CheckCircle2 size={22} /><div><strong>Verified</strong><span>{replacement.verificationMethod}</span></div></div><dl className="ir-summary-list"><div><dt>Reported</dt><dd>{dateLabel(replacement.issueReportedDate)}</dd></div><div><dt>Requested</dt><dd>{dateTimeLabel(replacement.createdAt)}</dd></div></dl></section><PolicyPanel policy={replacement.policy} compact />{replacement.priceDifference !== 0 && <FinancialSummary items={replacement.items} difference={replacement.priceDifference} compact />}{replacement.fulfillmentMethod === 'Delivery' && replacement.deliveryAddress && <section className="ir-side-panel"><h3><Truck size={18} />Delivery Details</h3><dl className="ir-summary-list"><div><dt>Scheduled</dt><dd>{dateLabel(replacement.scheduledDeliveryDate, 'Not scheduled')}</dd></div><div><dt>Contact Person</dt><dd>{replacement.deliveryContactPerson || 'Not recorded'}</dd></div><div><dt>Contact Number</dt><dd>{replacement.deliveryContactNumber || 'Not recorded'}</dd></div><div><dt>Address</dt><dd>{replacement.deliveryAddress}</dd></div>{replacement.deliveryNotes && <div><dt>Notes</dt><dd>{replacement.deliveryNotes}</dd></div>}</dl></section>}{replacement.status === 'Completed' && replacement.settlementRecord && <section className="ir-side-panel"><h3><CircleDollarSign size={18} />Settlement Recorded</h3><dl className="ir-summary-list"><div><dt>Activity</dt><dd>{replacement.settlementRecord.activity}</dd></div><div><dt>Amount</dt><dd>{currency(replacement.settlementRecord.amount)}</dd></div><div><dt>Method</dt><dd>{replacement.settlementRecord.paymentMethod}</dd></div><div><dt>Processed</dt><dd>{dateTimeLabel(replacement.settlementRecord.processedAt)}</dd></div></dl></section>}</aside></div>
-    <footer className="ir-details-footer"><button type="button" className="ir-secondary-button" onClick={onClose}>Close</button>{replacement.status === 'Pending' && <><button type="button" className="ir-secondary-button danger-text" onClick={() => setAction('reject')}>Reject</button><button type="button" className="ir-primary-button" onClick={() => setAction('approve')}><CheckCircle2 size={17} />Approve</button></>}{replacement.status === 'Approved' && <button type="button" className="ir-primary-button" onClick={() => setAction('complete')}><RefreshCcw size={17} />Complete Replacement</button>}{replacement.status === 'Completed' && <button type="button" className="ir-primary-button" onClick={() => setReceipt(replacement)}><Printer size={17} />Print Replacement Receipt</button>}</footer>
+    </main><aside className="ir-details-side"><section className="ir-side-panel"><h3><FileCheck2 size={18} />Purchase Verification</h3><div className="ir-verification-result"><CheckCircle2 size={22} /><div><strong>Verified</strong><span>{replacement.verificationMethod}</span></div></div><dl className="ir-summary-list"><div><dt>Reported</dt><dd>{dateLabel(replacement.issueReportedDate)}</dd></div><div><dt>Requested</dt><dd>{dateTimeLabel(replacement.createdAt)}</dd></div></dl></section><PolicyPanel policy={replacement.policy} compact />{replacement.priceDifference !== 0 && <FinancialSummary items={replacement.items} difference={replacement.priceDifference} compact />}{isDeliveryScheduled(replacement) && <section className="ir-side-panel"><h3><Truck size={18} />Fulfillment</h3><dl className="ir-summary-list"><div><dt>Method</dt><dd>Delivery</dd></div><div><dt>Scheduled Delivery Date</dt><dd>{dateLabel(replacement.scheduledDeliveryDate)}</dd></div><div><dt>Delivery Status</dt><dd><span className={`ir-delivery-chip ${deliveryStatus(replacement).toLowerCase().replaceAll(' ', '-')}`}>{deliveryStatus(replacement)}</span></dd></div><div><dt>Contact Person</dt><dd>{replacement.deliveryContactPerson || 'Not recorded'}</dd></div><div><dt>Contact Number</dt><dd>{replacement.deliveryContactNumber || 'Not recorded'}</dd></div><div><dt>Address</dt><dd>{replacement.deliveryAddress || 'Not recorded'}</dd></div>{replacement.deliveryNotes && <div><dt>Notes</dt><dd>{replacement.deliveryNotes}</dd></div>}</dl></section>}{replacement.fulfillmentMethod && replacement.fulfillmentMethod !== 'Delivery' && replacement.status === 'Completed' && <section className="ir-side-panel"><h3><Truck size={18} />Fulfillment</h3><dl className="ir-summary-list"><div><dt>Method</dt><dd>{replacement.fulfillmentMethod}</dd></div><div><dt>{replacement.fulfillmentMethod === 'Customer Pickup' ? 'Pickup Completed' : 'Released'}</dt><dd>{dateTimeLabel(replacement.completedAt)}</dd></div></dl></section>}{replacement.status === 'Completed' && replacement.settlementRecord && <section className="ir-side-panel"><h3><CircleDollarSign size={18} />Settlement Recorded</h3><dl className="ir-summary-list"><div><dt>Activity</dt><dd>{replacement.settlementRecord.activity}</dd></div><div><dt>Amount</dt><dd>{currency(replacement.settlementRecord.amount)}</dd></div><div><dt>Method</dt><dd>{replacement.settlementRecord.paymentMethod}</dd></div><div><dt>Processed</dt><dd>{dateTimeLabel(replacement.settlementRecord.processedAt)}</dd></div></dl></section>}</aside></div>
+    <footer className="ir-details-footer"><button type="button" className="ir-secondary-button" onClick={onClose}>Close</button><button type="button" className="ir-secondary-button" onClick={() => setReportOpen(true)}><FileText size={17} />Replacement Report</button>{replacement.status === 'Pending' && <><button type="button" className="ir-secondary-button danger-text" onClick={() => setAction('reject')}>Reject</button><button type="button" className="ir-primary-button" onClick={() => setAction('approve')}><CheckCircle2 size={17} />Approve</button></>}{replacement.status === 'Approved' && <>{isDeliveryScheduled(replacement) && <button type="button" className="ir-secondary-button" onClick={() => setAction('schedule')}><CalendarDays size={17} />Reschedule Delivery</button>}<button type="button" className="ir-primary-button" onClick={() => setAction('complete')}><RefreshCcw size={17} />Complete Replacement</button></>}{replacement.status === 'Completed' && <button type="button" className="ir-primary-button" onClick={() => setReceipt(replacement)}><Printer size={17} />Print Replacement Receipt</button>}</footer>
     {action && <ActionDialog action={action} replacement={replacement} onClose={() => setAction('')} onSaved={(updated) => {
       setAction('');
       onChanged(updated);
@@ -992,5 +1181,6 @@ export const ReplacementDetails = ({ replacement, onClose, onChanged }) => {
       if (updated?.status === 'Completed') setReceipt(updated);
     }} />}
     {receipt && <ReplacementReceipt replacement={receipt} onClose={() => setReceipt(null)} />}
+    {reportOpen && <ReplacementReport replacement={replacement} onClose={() => setReportOpen(false)} />}
   </section></div>;
 };
