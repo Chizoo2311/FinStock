@@ -1241,7 +1241,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       <strong>{bucket.count}</strong>
                     </div>
                     <div className="sales-demand-track">
-                      <i style={{ width: `${Math.max(8, (bucket.count / maxDemandBucketCount) * 100)}%` }} />
+                      <i style={{ width: bucket.count > 0 ? `${Math.max(8, (bucket.count / maxDemandBucketCount) * 100)}%` : 0 }} />
                     </div>
                   </button>
                 ))}

@@ -6086,6 +6086,13 @@
   white-space: nowrap;
 }
 
+/* Match the Sales Reports insight modal width; the unscoped `.insight-modal`
+   760px rule in SalesReport.css otherwise wins on cascade order and narrows it. */
+.inventory-reports-container .insight-modal.insight-modal-showcase {
+  width: min(920px, 96vw);
+  max-width: min(920px, 96vw);
+}
+
 .inventory-reports-container .insight-modal-showcase {
   border-radius: 18px !important;
   clip-path: inset(0 round 18px);

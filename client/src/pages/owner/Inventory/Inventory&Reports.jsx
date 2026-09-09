@@ -1970,7 +1970,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                       <td className="text-right">
                         <div className="ir-value-share-cell">
                           <div className="ir-value-share-bar">
-                            <span style={{ width: `${Math.max(4, Math.min(100, item.share))}%` }} />
+                            <span style={{ width: item.share > 0 ? `${Math.max(4, Math.min(100, item.share))}%` : 0 }} />
                           </div>
                           <strong>{item.share.toFixed(1)}%</strong>
                         </div>
@@ -2202,7 +2202,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                         <strong>{bucket.count}</strong>
                       </div>
                       <div className="sales-demand-track">
-                        <i style={{ width: `${Math.max(8, (bucket.count / maxRiskBucketCount) * 100)}%` }} />
+                        <i style={{ width: bucket.count > 0 ? `${Math.max(8, (bucket.count / maxRiskBucketCount) * 100)}%` : 0 }} />
                       </div>
                     </button>
                   ))}
