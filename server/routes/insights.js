@@ -5,10 +5,11 @@ const Product = require('../models/Product');
 const { generateSalesTrend, calculateInventoryRisk } = require('../utils/forecasting');
 const router = express.Router();
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || '').trim();
+const genAI = GEMINI_API_KEY ? new GoogleGenerativeAI(GEMINI_API_KEY) : null;
 
-const GEMINI_RETRY_DELAYS_MS = [600, 1400, 2800];
-const GEMINI_REQUEST_TIMEOUT_MS = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS) || 45000;
+const GEMINI_RETRY_DELAYS_MS = process.env.VERCEL ? [] : [500, 1000];
+const GEMINI_REQUEST_TIMEOUT_MS = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS) || (process.env.VERCEL ? 5000 : 10000);
 
 // --- NEW: Strict JSON Schema Definition ---
 const forecastSchema = {
@@ -585,17 +586,6 @@ router.post('/generate', async (req, res) => {
       }
     });
 
-    const model = genAI.getGenerativeModel({
-      model: "gemini-3.6-flash",
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: forecastSchema, // <-- Applied here
-        temperature: 0, 
-        topK: 1,
-        topP: 0.1
-      }
-    });
-
     const isSalesReport = type === 'sales';
     const thresholdRules = isSalesReport
       ? `
@@ -663,6 +653,23 @@ router.post('/generate', async (req, res) => {
     let usedFallback = false;
 
     try {
+      if (!genAI) {
+        const error = new Error('GEMINI_API_KEY is not configured.');
+        error.code = 'GEMINI_API_KEY_MISSING';
+        throw error;
+      }
+
+      const model = genAI.getGenerativeModel({
+        model: "gemini-3.6-flash",
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: forecastSchema, // <-- Applied here
+          temperature: 0, 
+          topK: 1,
+          topP: 0.1
+        }
+      });
+
       const result = await generateContentWithRetry(model, prompt);
       parsedData = JSON.parse(result.response.text());
     } catch (geminiError) {

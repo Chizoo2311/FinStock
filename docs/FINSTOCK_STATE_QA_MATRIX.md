@@ -43,6 +43,20 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Server automated tests: 16 suites / 82 tests passed, including replacement request-key schema/uniqueness, POS retry recovery and safe failure messaging, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
 - Manual browser scenarios: pending. Prioritize replacement/POS duplicate submission and response-loss recovery, receiving rollback, stock conflict, session expiry, offline reconnect, permission denial, and narrow-screen modal/table behavior.
 
+## User credential email link verification (2026-09-10)
+
+- New staff account credential emails now fall back to the Vercel login URL when `SYSTEM_LOGIN_URL` is not configured.
+- If `SYSTEM_LOGIN_URL` is configured in Vercel, that environment value still controls the email link and must be set to the active production login route.
+- Automated verification: server controller syntax check passed. Manual scenario pending: create a staff account in localhost and Vercel after SMTP credentials are corrected, then verify the email "Login here" link opens the Vercel `/login` page.
+
+## Sales insight timeout recovery verification (2026-09-10)
+
+- Sales insight generation now gives Gemini a shorter bounded window before returning the existing local forecast fallback, keeping the response inside the client request window.
+- The client uses a longer timeout for insight generation than ordinary API calls, and Sales Report chart wrappers now keep stable minimum dimensions during responsive layout changes.
+- Sales insight table columns now use the same bounded, compact scroll contract as Inventory Reports so wide screens do not spread the prioritization columns apart unnecessarily.
+- Inventory and Sales insight generation now skip directly to local forecast fallback when `GEMINI_API_KEY` is missing and use a shorter default Gemini wait on Vercel before falling back.
+- Automated verification: server route syntax check, client production build, forced missing-key fallback smoke test, and forced Gemini-timeout fallback smoke test passed. Manual scenario pending: generate Sales and Inventory Insights on Vercel with normal network and no completed sales; confirm fallback insight data or a clear empty/error state appears without a browser timeout.
+
 ## Empty-state design verification (2026-09-08)
 
 - Shared full, compact, table-row, and inline empty-state treatments implemented across all routed owner modules.

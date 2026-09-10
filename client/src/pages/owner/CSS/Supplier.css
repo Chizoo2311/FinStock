@@ -6678,3 +6678,79 @@
     padding: 0 8px !important;
   }
 }
+
+/* Supply & Procurement header actions. Keep Export and the primary action on
+   one clean row on desktop/tablet, then let the shared mobile header place
+   Export between the title and notifications. */
+#root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-right {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 22px !important;
+}
+
+#root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-action-slot {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+#root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-export {
+  flex: 0 0 58px !important;
+  width: 58px !important;
+  height: 58px !important;
+  min-width: 58px !important;
+  min-height: 58px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-primary {
+  flex: 0 0 auto !important;
+  min-width: 190px !important;
+  height: 58px !important;
+  margin: 0 !important;
+  padding: 0 28px !important;
+  border-radius: 999px !important;
+}
+
+@media (max-width: 1100px) and (min-width: 768px) {
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-areas: "title actions" !important;
+    align-items: center !important;
+    gap: 18px !important;
+    min-height: 0 !important;
+  }
+
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-left {
+    grid-area: title !important;
+    min-width: 0 !important;
+  }
+
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-right {
+    grid-area: actions !important;
+    display: flex !important;
+  }
+
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .account-profile {
+    max-width: 240px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-action-slot,
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-export,
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-primary {
+    margin: 0 !important;
+  }
+
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-primary {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 54px !important;
+    height: 54px !important;
+    justify-content: center !important;
+  }
+}

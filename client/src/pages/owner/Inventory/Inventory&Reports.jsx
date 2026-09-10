@@ -984,7 +984,8 @@ const InventoryReports = ({ setHeaderActions }) => {
       setInsightPriorityFilter('all');
     } catch (error) {
       console.error("AI Insight Error:", error);
-      setForecastError('Failed to generate insights. Please check your connection and try again.');
+      const message = getErrorMessage(error, 'Failed to generate insights. Please check your connection and try again.');
+      setForecastError(message);
       setForecastData(null);
     } finally {
       setForecastLoading(false);

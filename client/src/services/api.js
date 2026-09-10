@@ -18,6 +18,7 @@ const API_URL = buildApiUrl(import.meta.env.VITE_API_URL)
     ? `${window.location.origin}/api`
     : 'http://localhost:5000/api');
 const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS) || 30000;
+const INSIGHTS_TIMEOUT_MS = Number(import.meta.env.VITE_INSIGHTS_TIMEOUT_MS) || 45000;
 
 // Create axios instance
 const api = axios.create({
@@ -469,7 +470,7 @@ export const procurementAPI = {
 // AI Insights API Integration
 export const insightsAPI = {
   generate: async (payload) => {
-    const response = await api.post('/insights/generate', payload);
+    const response = await api.post('/insights/generate', payload, { timeout: INSIGHTS_TIMEOUT_MS });
     return response.data;
   }
 };

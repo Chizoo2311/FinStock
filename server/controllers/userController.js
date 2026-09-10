@@ -140,7 +140,7 @@ const createUser = async (req, res, next) => {
 
     // Send email with credentials
     const { sendUserCredentialsEmail } = require('../utils/mailer');
-    const loginUrl = process.env.SYSTEM_LOGIN_URL || 'https://finstock-zjzh.onrender.com/login';
+    const loginUrl = process.env.SYSTEM_LOGIN_URL || 'https://fin-stock-six.vercel.app/login';
     const subject = 'Your Account Has Been Created - David Home Finishing Center';
     const html = `
       <div style="font-family:system-ui,Segoe UI,Roboto,Arial">

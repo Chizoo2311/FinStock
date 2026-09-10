@@ -2337,3 +2337,132 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Canonical Staff Accounts table layout. On roomy screens the table must fill
+   the card; constrained screens keep the familiar table UI and scroll inside
+   the table wrapper only. */
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-section {
+  overflow: hidden;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-section-header {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  align-self: center !important;
+  width: auto !important;
+  max-width: 100% !important;
+  flex: 0 1 auto !important;
+  gap: 12px !important;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .um-search-wrapper {
+  flex: 0 1 300px !important;
+  width: 300px !important;
+  min-width: 260px !important;
+  max-width: 300px !important;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdowns {
+  display: flex !important;
+  gap: 12px !important;
+  width: auto !important;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdown-btn {
+  min-width: 188px !important;
+  border-radius: 999px !important;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  border-top: 0;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table {
+  width: 100% !important;
+  min-width: 1120px !important;
+  table-layout: fixed !important;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table th:nth-child(1),
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table td:nth-child(1) {
+  width: 30%;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table th:nth-child(2),
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table td:nth-child(2) {
+  width: 15%;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table th:nth-child(3),
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table td:nth-child(3) {
+  width: 14%;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table th:nth-child(4),
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table td:nth-child(4) {
+  width: 12%;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table th:nth-child(5),
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table td:nth-child(5) {
+  width: 12%;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table th:nth-child(6),
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table td:nth-child(6) {
+  width: 12%;
+}
+
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table th:nth-child(7),
+#root .dashboard-container .main-content:has(.um-stats-grid) .um-table td:nth-child(7) {
+  width: 5%;
+}
+
+@media (max-width: 1180px) {
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-section-header {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(168px, 0.55fr) minmax(168px, 0.55fr);
+    width: 100% !important;
+    justify-content: stretch !important;
+  }
+
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .um-search-wrapper,
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdowns,
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdown-container,
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdown-btn {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdowns {
+    display: contents !important;
+  }
+}
+
+@media (max-width: 767px) {
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-table {
+    width: max-content !important;
+    min-width: 900px !important;
+  }
+}

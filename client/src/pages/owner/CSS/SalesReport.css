@@ -4317,10 +4317,19 @@
 .summary-category-chart {
   width: 100%;
   min-width: 0;
-  min-height: 1px;
+  min-height: 280px;
   max-width: 100%;
   box-sizing: border-box;
   position: relative;
+}
+
+.summary-trend-chart .recharts-responsive-container,
+.summary-category-chart .recharts-responsive-container,
+.product-revenue-chart .recharts-responsive-container,
+.replacement-activity-chart .recharts-responsive-container,
+.cash-activity-chart .recharts-responsive-container {
+  min-width: 1px;
+  min-height: 1px;
 }
 
 .sales-report-container .sales-summary-panel .summary-trend-chart {
@@ -4867,6 +4876,73 @@
     width: min(480px, calc(100vw - 24px));
     padding: 16px;
   }
+}
+
+/* Sales insight table should follow the compact Inventory Reports rhythm. */
+.sales-report-container .sales-insight-table-panel .reports-table-wrapper {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table {
+  width: 100% !important;
+  min-width: 1060px !important;
+  max-width: none;
+  table-layout: fixed !important;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table th,
+.sales-report-container .sales-insight-table-panel .sales-insight-table td {
+  padding: 14px 16px !important;
+  box-sizing: border-box;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table th:nth-child(1),
+.sales-report-container .sales-insight-table-panel .sales-insight-table td:nth-child(1) {
+  width: 24%;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table th:nth-child(2),
+.sales-report-container .sales-insight-table-panel .sales-insight-table td:nth-child(2) {
+  width: 13%;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table th:nth-child(3),
+.sales-report-container .sales-insight-table-panel .sales-insight-table td:nth-child(3) {
+  width: 12%;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table th:nth-child(4),
+.sales-report-container .sales-insight-table-panel .sales-insight-table td:nth-child(4) {
+  width: 10%;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table th:nth-child(5),
+.sales-report-container .sales-insight-table-panel .sales-insight-table td:nth-child(5) {
+  width: 12%;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table th:nth-child(6),
+.sales-report-container .sales-insight-table-panel .sales-insight-table td:nth-child(6) {
+  width: 24%;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-table th:nth-child(7),
+.sales-report-container .sales-insight-table-panel .sales-insight-table td:nth-child(7) {
+  width: 5%;
+  text-align: center;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-confidence {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sales-report-container .sales-insight-table-panel .sales-insight-row-action {
+  max-width: 100%;
+  text-align: left;
 }
 
 /* Final compact table pass for every Summary Report table. */
