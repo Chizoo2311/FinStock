@@ -1,0 +1,79 @@
+/* Shared mobile header layout for every owner module that exposes Export. */
+@media (max-width: 767px) {
+  .main-content:has(.owner-export-icon-btn) > .header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 42px 42px 42px !important;
+    grid-template-areas:
+      "title export bell profile"
+      "actions actions actions actions" !important;
+    gap: 10px 8px !important;
+    min-height: 0 !important;
+    padding: 14px 16px 16px !important;
+    align-items: start !important;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .header-left {
+    grid-area: title !important;
+    min-width: 0 !important;
+    gap: 8px !important;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .header-left > div {
+    min-width: 0 !important;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .header-title {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 18px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .header-subtitle {
+    display: none !important;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .header-right {
+    display: contents !important;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .header-action-slot,
+  .main-content:has(.owner-export-icon-btn) > .header .sales-header-actions,
+  .main-content:has(.owner-export-icon-btn) > .header .pc-header-actions,
+  .main-content:has(.owner-export-icon-btn) > .header .catalog-header-actions,
+  .main-content:has(.owner-export-icon-btn) > .header .stock-header-actions {
+    display: contents !important;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .live-notification-root {
+    grid-area: bell !important;
+    min-width: 42px;
+    justify-self: center;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .account-profile {
+    grid-area: profile !important;
+    width: 42px !important;
+    min-width: 42px !important;
+    justify-self: end;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .owner-export-icon-btn {
+    grid-area: export !important;
+    display: inline-flex !important;
+    width: 42px !important;
+    min-width: 42px !important;
+    min-height: 42px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    font-size: 0 !important;
+  }
+
+  .main-content:has(.owner-export-icon-btn) > .header .sales-report-header-dropdown {
+    grid-area: actions !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+}

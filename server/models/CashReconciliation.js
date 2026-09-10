@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 
 const cashReconciliationSchema = new mongoose.Schema({
+  lateOfflineSalesTotal: { type: Number, default: 0 },
+  lateOfflineSalesCount: { type: Number, default: 0 },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

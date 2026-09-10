@@ -3,6 +3,7 @@
   background: #f5faff;
   color: #0a2857;
   font-size: 15px;
+  overflow-x: hidden;
 }
 
 .notifications-page *,
@@ -176,6 +177,7 @@
 .notifications-filter-top {
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
 }
 
 .notifications-category-tabs {
@@ -183,6 +185,7 @@
   min-width: 0;
   max-width: 100%;
   flex: 0 1 auto;
+  flex: 0 0 auto;
   gap: 3px;
   padding: 4px;
   border-radius: 999px;
@@ -191,10 +194,15 @@
   overflow-x: auto;
   white-space: nowrap;
   scrollbar-width: none;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
 
 .notifications-category-tabs::-webkit-scrollbar {
   display: none;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 .notification-tab {
@@ -1010,5 +1018,13 @@
     align-self: flex-end;
     max-width: 100%;
     overflow-x: auto;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  .notifications-pagination nav::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
   }
 }

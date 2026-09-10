@@ -29,6 +29,7 @@ import AccountProfile from '../../../components/AccountProfile';
 import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
 import { useSidebarCollapse } from '../../../hooks/useSidebarCollapse';
 import '../CSS/CSS.css';
+import '../CSS/ExportResponsive.css';
 
 import PointOfSale from './PointOfSale';
 import Transactions from './Transactions';

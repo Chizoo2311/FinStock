@@ -320,7 +320,7 @@ const buildReplacementLineItems = async (sale, rawItems) => {
 const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
   const saleItems = items.map((item) => {
     const product = productsMap.get(item.productId.toString());
-    const price = Number(product.price || 0);
+    const price = Number(payload.authorizedOfflinePrices?.[item.productId.toString()] ?? product.price ?? 0);
     const total = price * item.quantity;
     return {
       product: product._id,
@@ -357,6 +357,10 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
     total
   } = pricing;
   const hasTenderedAmount = payload.amountTendered !== undefined && payload.amountTendered !== null && payload.amountTendered !== '';
+  if (payload.offlineOccurredAt && (!hasTenderedAmount || !Number.isFinite(payload.amountTendered)
+    || roundCurrency(payload.offlineTotal) !== total)) {
+    throw new SaleError('Offline payment totals need review. No server records were changed; keep the local receipt and contact the owner.', 409);
+  }
   const amountTendered = hasTenderedAmount
     ? roundCurrency(Math.max(0, Number(payload.amountTendered || 0)))
     : total;
@@ -366,6 +370,7 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
   const changeAmount = roundCurrency(Math.max(0, amountTendered - total));
 
   return new Sale({
+    ...(payload.offlineOccurredAt ? { createdAt: new Date(payload.offlineOccurredAt), offlineOccurredAt: new Date(payload.offlineOccurredAt), syncedAt: new Date() } : {}),
     clientRequestId: payload.clientRequestId || undefined,
     items: saleItems,
     customerName: normalizeCustomerLabel(payload.customerName),
@@ -699,8 +704,16 @@ const buildReceiptEmailText = (sale, transactionCode) => {
   return lines.join('\n');
 };
 
-// Helper function to process sale (shared between create and fallback handling)
+// Called only within the sale completion transaction.
 const processSale = async (req, session) => {
+  if (!session) throw new SaleError('Safe sale processing is unavailable. No sale was recorded.', 503);
+  if (req.body.offlineCatalog || req.body.offlineOccurredAt) {
+    try {
+      req.body.authorizedOfflinePrices = require('../utils/offlinePos').verifyOfflineSale(req.body, req.user);
+    } catch {
+      throw new SaleError('Offline sale needs review: authorization, sale time, or payment details could not be verified. No server records were changed. Keep the local sale and contact the owner.', 409);
+    }
+  }
   const items = normalizeItems(req.body.items);
   if (items.length === 0) {
     throw new SaleError('No sale items provided', 400);
@@ -789,6 +802,12 @@ const processSale = async (req, session) => {
   }
 
   sale.$locals.notificationInventoryChanges = inventoryStateChanges;
+  if (sale.offlineOccurredAt) {
+    const { getBusinessDateKey } = require('../utils/businessTime');
+    await require('../models/CashReconciliation').updateOne({
+      userId: req.user.effectiveUserId, businessDate: getBusinessDateKey(sale.createdAt)
+    }, { $inc: { lateOfflineSalesTotal: sale.total, lateOfflineSalesCount: 1 } }, { session });
+  }
   return sale;
 };
 
@@ -1538,7 +1557,8 @@ const completeSale = async (req, res, next) => {
     const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
     if (isTxnError) {
       return res.status(503).json({
-        message: 'Sales are temporarily unavailable because safe transaction processing is not ready. No sale was recorded. Try again later.'
+        code: 'SALE_TRANSACTIONS_UNAVAILABLE',
+        message: 'The server database is not configured for safe sale transactions. No sale was recorded. Ask the administrator to enable replica-set transactions, then retry sync.'
       });
     }
     console.error('Sale completion failed:', error);
@@ -1554,6 +1574,14 @@ const completeSale = async (req, res, next) => {
 
 // ===== EXPORTS =====
 module.exports = {
+  getOfflineCatalog: async (req, res, next) => {
+    try {
+      const products = await Product.find({ userId: req.user.effectiveUserId, archived: false })
+        .select('_id name sku category price stock productImages').lean();
+      res.set('Cache-Control', 'no-store');
+      res.json(require('../utils/offlinePos').issueCatalog(products, req.user));
+    } catch (error) { next(error); }
+  },
   getAllSales,
   getSale,
   emailSaleReceipt,

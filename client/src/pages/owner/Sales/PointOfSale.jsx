@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownAZ, ArrowRight, Banknote, CheckCircle, CreditCard, Eye, Mail, MapPin,
+  ArrowDownAZ, ArrowRight, Banknote, CheckCircle, ChevronDown, CreditCard, Eye, Mail, MapPin,
   LoaderCircle, Minus, Package, Phone, Plus, Printer, Receipt, Search, ShoppingCart, Tag,
   Trash2, User, WalletCards, X
 } from 'lucide-react';
@@ -8,7 +8,10 @@ import { useNavigate } from 'react-router-dom';
 import '../CSS/CSS.css';
 import '../CSS/PointOfSale.css';
 import SystemState from '../../../components/SystemState';
-import { productAPI, salesAPI } from '../../../services/api';
+import { salesAPI } from '../../../services/api';
+import { availableProducts, offlineScope, pendingSales, preparePos, readPos, saveOfflineSale, syncPos } from '../../../services/offlinePos';
+import { useAsyncAction } from '../../../hooks/useAsyncAction';
+import '../CSS/OfflinePos.css';
 import { confirmAction, notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import {
@@ -43,6 +46,7 @@ const PointOfSale = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [sortOrder, setSortOrder] = useState('name-asc');
+  const [showSortDropdown, setShowSortDropdown] = useState(false);
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -66,19 +70,43 @@ const PointOfSale = () => {
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
-  const [completedSale, setCompletedSale] = useState(null);
+  const [receiptSale, setCompletedSale] = useState(null);
   const [receiptMeta, setReceiptMeta] = useState({});
 
   const posReceiptRef = useRef(null);
   const posContainerRef = useRef(null);
+  const sortDropdownRef = useRef(null);
   const productRequestRef = useRef(0);
   const saleRequestKeyRef = useRef(null);
   const saleSubmissionInFlightRef = useRef(false);
   const navigate = useNavigate();
   const currentUser = useMemo(getStoredUser, []);
+  const scope = offlineScope(currentUser);
+  const [offlineState, setOfflineState] = useState({ catalog: null, sales: [] });
+  const completedSale = offlineState.sales.find((entry) => entry.payload.clientRequestId === receiptSale?.clientRequestId)?.receipt || receiptSale;
+  const [connected, setConnected] = useState(navigator.onLine);
+  const [syncMessage, setSyncMessage] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [shellReady, setShellReady] = useState(Boolean(navigator.serviceWorker?.controller));
+  const [visibleDeviceSales, setVisibleDeviceSales] = useState(100);
+  const pendingDeviceSales = pendingSales(offlineState);
+  const { processing: syncing, run: runSync } = useAsyncAction();
   const canApplyDiscount = currentUser?.role === 'admin'
     || currentUser?.role === 'owner'
     || Boolean(currentUser?.permissions?.applySaleDiscount);
+
+  useEffect(() => {
+    if (!showSortDropdown) return undefined;
+
+    const handleOutsidePointerDown = (event) => {
+      if (!sortDropdownRef.current?.contains(event.target)) {
+        setShowSortDropdown(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [showSortDropdown]);
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(products.map((product) => product.category).filter(Boolean)))],
@@ -143,20 +171,71 @@ const PointOfSale = () => {
     setIsLoading(true);
     setProductLoadError('');
     try {
-      const data = await productAPI.getAll();
+      let state;
+      try { state = await preparePos(scope); setSyncMessage(''); }
+      catch (error) {
+        state = await readPos(scope);
+        if (!state.catalog || error.response?.status === 401 || error.response?.status === 403) throw error;
+        setSyncMessage('Using saved products. Server could not be reached; check sync status.');
+      }
       if (requestId !== productRequestRef.current) return false;
-      setProducts(data || []);
+      setOfflineState(state);
+      setProducts(availableProducts(state));
+      if (!state.catalog) throw new Error('Connect once to prepare this device for offline cash sales.');
       return true;
     } catch (error) {
       console.error('Failed to load products for POS', error);
       if (requestId !== productRequestRef.current) return false;
-      setProducts([]);
-      setProductLoadError('The inventory service did not return the product list. Check your connection, then try again.');
+      setProductLoadError(getErrorMessage(error, 'Connect once and retry to prepare products for offline sales.'));
       return false;
     } finally {
       if (requestId === productRequestRef.current) setIsLoading(false);
     }
+  }, [scope]);
+
+  const synchronize = useCallback(() => runSync(async () => {
+    try {
+      const state = await syncPos(scope);
+      setOfflineState(state);
+      setProducts(availableProducts(state));
+      const pending = pendingSales(state);
+      setSyncMessage(pending.length ? pending[0].error || '' : '');
+      if (!pending.length) await loadProducts();
+    } catch (error) {
+      setSyncMessage(getErrorMessage(error, 'Sync could not finish. Saved sales remain on this device; retry.'));
+    }
+  }), [scope, runSync, loadProducts]);
+
+  useEffect(() => {
+    const expired = () => setSessionExpired(true);
+    const ready = () => setShellReady(Boolean(navigator.serviceWorker?.controller));
+    window.addEventListener('finstock:pos-session-expired', expired);
+    navigator.serviceWorker?.addEventListener('controllerchange', ready);
+    return () => {
+      window.removeEventListener('finstock:pos-session-expired', expired);
+      navigator.serviceWorker?.removeEventListener('controllerchange', ready);
+    };
   }, []);
+
+  useEffect(() => {
+    const refresh = () => readPos(scope).then((state) => {
+      setOfflineState(state);
+      setProducts(availableProducts(state));
+    }).catch(() => setSyncMessage('Device storage could not be read. Retry before accepting payment.'));
+    const online = () => { setConnected(true); synchronize(); };
+    const offline = () => setConnected(false);
+    const timer = window.setInterval(() => { if (navigator.onLine) synchronize(); }, 30000);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
+    window.addEventListener('finstock:offline-pos', refresh);
+    synchronize();
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('finstock:offline-pos', refresh);
+    };
+  }, [scope, synchronize]);
 
   useEffect(() => {
     loadProducts();
@@ -316,6 +395,10 @@ const PointOfSale = () => {
   };
 
   const openDiscountModal = () => {
+    if (!connected || pendingSales(offlineState).length) {
+      notify.info('Discounts require a connection and all device sales to be synced.');
+      return;
+    }
     setDiscountTypeDraft(discount?.type || 'percent');
     setDiscountValueDraft(discount ? String(discount.value) : '');
     setDiscountError('');
@@ -393,6 +476,7 @@ const PointOfSale = () => {
 
   const completeSale = async () => {
     if (saleSubmissionInFlightRef.current) return;
+    if (sessionExpired) { setSaleCompletionError('Sign in again before accepting another payment. Saved device sales are preserved.'); return; }
     if (!validateCustomerDetails()) return;
     if (!tenderedAmount || !Number.isFinite(tenderedValue) || tenderedValue < pricing.total) {
       notify.error(`Insufficient amount. Remaining: ${money(remainingAmount)}.`);
@@ -418,6 +502,15 @@ const PointOfSale = () => {
         discountEvents
       };
       let sale;
+      if (!discount && !discountEvents.length) {
+        sale = await saveOfflineSale(scope, salePayload, {
+          ...pricing, amountTendered: tenderedValue, changeAmount,
+          customerName, customerEmail, customerPhone, customerAddress,
+          items: cart.map((item) => ({ product: item._id, name: item.name, sku: item.sku, price: item.price, quantity: item.quantity, total: item.price * item.quantity }))
+        });
+        synchronize();
+      } else {
+      if (!navigator.onLine || pendingSales(offlineState).length) throw new Error('Discounted sales require a connection and all pending sales synced. Keep this order and reconnect.');
       try {
         sale = await salesAPI.complete(salePayload);
       } catch (firstError) {
@@ -426,6 +519,7 @@ const PointOfSale = () => {
         // A timeout or 5xx can happen after the database commits. Retrying the
         // same request key retrieves that sale instead of creating another one.
         sale = await salesAPI.complete(salePayload);
+      }
       }
       setCompletedSale(sale);
       setReceiptMeta({
@@ -439,14 +533,25 @@ const PointOfSale = () => {
       setIsPaymentModalOpen(false);
       setIsReceiptOpen(true);
       resetOrder();
-      notify.success(`Sale ${`TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()}`} was completed.`);
-      const inventoryRefreshed = await loadProducts();
+      notify.success(sale.pendingSync ? `Cash sale ${sale.clientRequestId} saved on this device — pending sync.` : `Sale TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()} was completed.`);
+      let inventoryRefreshed = true;
+      if (sale.pendingSync) {
+        try {
+          const state = await readPos(scope);
+          setOfflineState(state);
+          setProducts(availableProducts(state));
+        } catch {
+          setProductLoadError('The sale was saved, but device stock could not be refreshed. Retry before accepting another payment.');
+        }
+      } else {
+        inventoryRefreshed = await loadProducts();
+      }
       if (!inventoryRefreshed) {
         notify.warning('The sale was saved, but current inventory could not be refreshed. Use Retry in the product panel before starting the next order.');
       }
     } catch (error) {
       console.error('Failed to complete sale', error);
-      setSaleCompletionError(getErrorMessage(
+      setSaleCompletionError(!error.response && !error.isAxiosError ? error.message : getErrorMessage(
         error,
         'The sale result could not be confirmed. Your order is still here; try again to safely retrieve the completed sale or finish it without creating a duplicate.'
       ));
@@ -500,6 +605,30 @@ const PointOfSale = () => {
   return (
     <div ref={posContainerRef} className={`pos-container ${isPosFullscreen ? 'pos-container-fullscreen' : ''}`}>
       <section className="pos-catalog-panel">
+        {(!connected || pendingDeviceSales.length > 0 || sessionExpired || syncMessage) && (
+          <aside className="offline-pos-panel" aria-live="polite">
+            <div className="offline-pos-summary">
+              <div className="offline-pos-status">
+                <strong>{!connected ? 'Offline' : syncing && pendingDeviceSales.length ? 'Syncing sales...' : syncMessage ? 'Sync needs attention' : 'Sales waiting to sync'}</strong>
+                <span>{pendingDeviceSales.length ? `${pendingDeviceSales.length} pending · ${money(pendingDeviceSales.reduce((sum, entry) => sum + entry.receipt.total, 0))}` : !connected ? 'Cash sales save on this device.' : 'Check connection and retry.'}</span>
+              </div>
+              {connected && !sessionExpired && <button type="button" disabled={syncing || isProcessingSale} onClick={synchronize}>{syncing ? 'Syncing...' : 'Sync now'}</button>}
+            </div>
+            {!connected && !shellReady && <span className="offline-pos-warning">Keep this tab open. Offline reload is not ready.</span>}
+            {!connected && (!offlineState.catalog || Date.now() > offlineState.catalog.validUntil) && <span className="offline-pos-warning">Reconnect to prepare products before accepting payment.</span>}
+            {sessionExpired && <SystemState state="error" compact title="Sign in to sync" message="Saved sales are preserved." actionLabel="Sign in" onAction={() => navigate('/login?reason=session-expired')} />}
+            {(pendingDeviceSales.length > 0 || syncMessage) && <details>
+              <summary>{syncMessage ? 'View sync details' : 'View pending sales'}</summary>
+              {syncMessage && <p className="offline-pos-warning">{syncMessage}</p>}
+              {[...pendingDeviceSales].reverse().slice(0, visibleDeviceSales).map((entry) => <div className="offline-pos-sale" key={entry.payload.clientRequestId}>
+                <span>{entry.payload.clientRequestId} · {money(entry.receipt.total)} · {entry.status === 'review' ? 'Needs review' : 'Pending'}</span>
+                {entry.error && entry.error !== syncMessage && <span>{entry.error}</span>}
+                <button type="button" onClick={() => { setCompletedSale(entry.receipt); setReceiptMeta({}); setIsReceiptOpen(true); }}>View receipt</button>
+              </div>)}
+              {pendingDeviceSales.length > visibleDeviceSales && <button type="button" onClick={() => setVisibleDeviceSales((count) => count + 100)}>Show more</button>}
+            </details>}
+          </aside>
+        )}
         <div className="pos-toolbar">
           <div className="pos-search-bar">
             <Search size={19} className="search-icon" />
@@ -507,14 +636,43 @@ const PointOfSale = () => {
               onChange={(event) => setSearchQuery(sanitizeSearchInput(event.target.value))}
               className="pos-search-input" maxLength={SEARCH_MAX_LENGTH} />
           </div>
-          <label className="pos-sort-control">
+          <div className={`pos-sort-control ${showSortDropdown ? 'active' : ''}`} ref={sortDropdownRef}>
             <ArrowDownAZ size={18} />
-            <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} aria-label="Sort products">
-              <option value="name-asc">Name A–Z</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
-            </select>
-          </label>
+            <button
+              type="button"
+              className="pos-sort-trigger"
+              onClick={() => setShowSortDropdown((open) => !open)}
+              aria-haspopup="listbox"
+              aria-expanded={showSortDropdown}
+            >
+              <span>{sortOrder === 'name-asc' ? 'Name A–Z' : sortOrder === 'price-asc' ? 'Price: Low to High' : 'Price: High to Low'}</span>
+              <ChevronDown size={16} className="pos-sort-chevron" />
+            </button>
+            {showSortDropdown && (
+              <div className="pos-sort-menu" role="listbox" aria-label="Sort products">
+                {[
+                  ['name-asc', 'Name A–Z'],
+                  ['price-asc', 'Price: Low to High'],
+                  ['price-desc', 'Price: High to Low']
+                ].map(([value, label]) => (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={sortOrder === value}
+                    key={value}
+                    className={`pos-sort-option ${sortOrder === value ? 'active' : ''}`}
+                    onClick={() => {
+                      setSortOrder(value);
+                      setShowSortDropdown(false);
+                    }}
+                  >
+                    {sortOrder === value && <span className="pos-sort-check">✓</span>}
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="category-filters" aria-label="Product categories">
@@ -749,9 +907,10 @@ const PointOfSale = () => {
           <section className="transaction-modal pos-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
             <div className="modal-header"><div className="modal-title-section"><div className="modal-icon receipt-icon"><CheckCircle size={22} /></div><h2 id="receipt-title">Payment Successful</h2></div><button type="button" className="modal-close-btn5" onClick={() => setIsReceiptOpen(false)} title="Close"><X size={20} /></button></div>
             <div className="modal-body" ref={posReceiptRef}>
-              <div className="receipt-brand"><div className="receipt-brand-title">David's Home Finishing Center</div><div className="receipt-brand-subtitle">Official Receipt</div></div>
+              <div className="receipt-brand"><div className="receipt-brand-title">David's Home Finishing Center</div><div className="receipt-brand-subtitle">{completedSale.pendingSync ? 'Cash received — pending sync' : 'Official Receipt'}</div></div>
+              {completedSale.clientRequestId && <div className="receipt-meta">Device reference: {completedSale.clientRequestId}</div>}
               <div className="receipt-divider" />
-              <div className="receipt-meta"><div className="receipt-value">{`TXN-${new Date(completedSale.createdAt || Date.now()).getFullYear()}-${String(completedSale._id || '').slice(-4).toUpperCase()}`}</div><div className="receipt-muted">{new Date(completedSale.createdAt || Date.now()).toLocaleString()}</div></div>
+              <div className="receipt-meta"><div className="receipt-value">{completedSale.pendingSync ? 'Pending server reference' : `TXN-${new Date(completedSale.createdAt || Date.now()).getFullYear()}-${String(completedSale._id || '').slice(-4).toUpperCase()}`}</div><div className="receipt-muted">{new Date(completedSale.createdAt || Date.now()).toLocaleString()}</div></div>
               <div className="receipt-divider dashed" />
               <div className="receipt-items">{completedSale.items?.map((item) => <div key={`${item.product}-${item.sku}`} className="receipt-item"><div><div className="receipt-item-name">{item.name}</div><div className="receipt-item-sub">{item.quantity} × {money(item.price)}</div></div><div className="receipt-item-right"><strong>{money(item.total)}</strong></div></div>)}</div>
               <div className="receipt-divider dashed" />
@@ -772,7 +931,7 @@ const PointOfSale = () => {
                 {(completedSale.customerEmail || receiptMeta.customerEmail) && <div className="receipt-row"><span>Email</span><span>{completedSale.customerEmail || receiptMeta.customerEmail}</span></div>}
                 {(completedSale.customerAddress || receiptMeta.customerAddress) && <div className="receipt-row"><span>Delivery Address</span><span>{completedSale.customerAddress || receiptMeta.customerAddress}</span></div>}
               </div>
-              <div className="receipt-divider dashed" /><div className="receipt-footer-note"><div>Thank you for shopping!</div><div>This serves as your official receipt.</div></div>
+              <div className="receipt-divider dashed" /><div className="receipt-footer-note"><div>Thank you for shopping!</div><div>{completedSale.pendingSync ? 'Saved on the cashier device. Server confirmation pending.' : 'This serves as your official receipt.'}</div></div>
             </div>
             <div className="modal-footer"><button type="button" className="modal-action-btn secondary" onClick={handlePrintReceipt}><Printer size={16} />Print Receipt</button></div>
           </section>

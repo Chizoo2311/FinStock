@@ -1817,7 +1817,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
               />
             ) : (
               <div>
-                <table className="st-table">
+                <div className="st-table-scroll">
+                  <table className="st-table">
                   <thead>
                     <tr>
                       <th>Supplier</th>
@@ -1938,7 +1939,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                  </table>
+                </div>
               <div className="st-pagination">
                 <span className="st-pagination-info">
                   Showing {visibleSuppliers.length} of {filteredSuppliers.length} suppliers
@@ -2106,7 +2108,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
               />
               ) : (
               <div>
-                <table className="st-table">
+                <div className="st-table-scroll">
+                  <table className="st-table">
                   <thead>
                     <tr>
                       <th>PO Number</th>
@@ -2263,8 +2266,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-                <div className="st-pagination">
+                  </table>
+                </div>
+              <div className="st-pagination">
                   <span className="st-pagination-info">
                     Showing {visiblePurchaseOrders.length} of {filteredPurchaseOrders.length} purchase orders
                   </span>
@@ -2328,7 +2332,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
               />
             ) : (
             <div>
-              <table className="st-table">
+              <div className="st-table-scroll">
+                <table className="st-table">
                 <thead>
                   <tr>
                     <th>PO Number</th>
@@ -2365,7 +2370,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                </table>
+              </div>
               <div className="st-pagination">
                 <span className="st-pagination-info">
                   Showing {visibleReceivingHistory.length} of {filteredReceivingHistory.length} receiving records

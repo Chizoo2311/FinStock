@@ -112,6 +112,10 @@ api.interceptors.response.use(
         if (currentPath.startsWith('/owner/')) {
           sessionStorage.setItem('finstock:return-to', currentPath);
         }
+        if (window.location.pathname.includes('/point-of-sale')) {
+          window.dispatchEvent(new Event('finstock:pos-session-expired'));
+          return Promise.reject(error);
+        }
         if (!window.location.pathname.startsWith('/login')) {
           window.location.assign('/login?reason=session-expired');
         }
@@ -264,6 +268,7 @@ export const replacementAPI = {
   action: async (id, action, payload = {}) => (await api.post(`/sales/replacements/${id}/${action}`, payload)).data.replacement
 };
 export const salesAPI = {
+  offlineCatalog: async () => (await api.get('/sales/offline-catalog', { timeout: 10000 })).data,
   getAll: async (params) => {
     const response = await api.get('/sales', { params });
     return response.data.sales || [];

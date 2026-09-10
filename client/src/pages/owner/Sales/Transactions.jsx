@@ -135,39 +135,41 @@ const Transactions = ({ setHeaderActions }) => {
         html, body { width: 58mm; margin: 0; background: #fff; }
         body {
           font-family: Consolas, 'Courier New', monospace;
-          padding: 2mm 2mm 10mm;
+          width: 48mm;
+          margin: 0 auto;
+          padding: 2mm 1mm 10mm;
           color: #000 !important;
           font-size: 11px;
-          font-weight: 850;
+          font-weight: 600;
           line-height: 1.32;
           -webkit-print-color-adjust: exact;
           print-color-adjust: exact;
           text-rendering: geometricPrecision;
-          -webkit-text-stroke: 0.16px #000;
+          -webkit-text-stroke: 0.08px #000;
         }
         .modal-body, .modal-body * {
           color: #000 !important;
-          font-weight: 850 !important;
+          font-weight: 600 !important;
           text-shadow: none !important;
         }
         .receipt-brand { text-align: center; margin-bottom: 8px; }
         .receipt-brand-title { font-size: 13px; font-weight: 900 !important; line-height: 1.2; color: #000 !important; }
-        .receipt-brand-subtitle { font-size: 10px; color: #000 !important; font-weight: 800 !important; margin-top: 2px; }
+        .receipt-brand-subtitle { font-family: inherit; font-size: 10px; color: #000 !important; font-weight: 500 !important; margin-top: 2px; }
         .receipt-divider { border-top: 1px dashed #000; margin: 7px 0; }
         .receipt-divider.dashed { border-top-style: dashed; }
         .receipt-meta { text-align: center; margin-bottom: 4px; }
         .receipt-value { font-size: 11px; font-weight: 700 !important; color: #000 !important; }
-        .receipt-muted { font-size: 10px; color: #000 !important; font-weight: 800 !important; }
+        .receipt-muted { font-size: 10px; color: #000 !important; font-weight: 500 !important; }
         .receipt-items { display: flex; flex-direction: column; gap: 6px; }
-        .receipt-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; border-bottom: 1px dashed #777; padding-bottom: 6px; break-inside: avoid; color: #000; }
+        .receipt-item { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 2px; border-bottom: 1px dashed #777; padding-bottom: 6px; break-inside: avoid; color: #000; }
         .receipt-item-name { font-size: 11px; font-weight: 700 !important; overflow-wrap: anywhere; color: #000 !important; }
-        .receipt-item-sub { font-size: 10px; color: #000 !important; font-weight: 800 !important; }
-        .receipt-item-right { text-align: right; white-space: nowrap; font-size: 11px; font-weight: 700 !important; color: #000 !important; }
+        .receipt-item-sub { font-size: 10px; color: #000 !important; font-weight: 500 !important; }
+        .receipt-item-right { text-align: right; white-space: nowrap; font-size: 11px; font-weight: 600 !important; color: #000 !important; }
         .receipt-totals, .receipt-payment { display: flex; flex-direction: column; gap: 4px; }
-        .receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; font-size: 11px; color: #000 !important; font-weight: 700 !important; }
+        .receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 2px; font-size: 11px; color: #000 !important; font-weight: 500 !important; }
         .receipt-row span:last-child { text-align: right; overflow-wrap: anywhere; }
         .receipt-row.total { font-size: 13px; font-weight: 900 !important; color: #000 !important; padding-top: 5px; border-top: 1px solid #000; }
-        .receipt-row.highlight { color: #000 !important; font-weight: 800 !important; }
+        .receipt-row.highlight { color: #000 !important; font-weight: 600 !important; }
         .receipt-inline-divider { border-top: 1px dashed #777; margin: 5px 0 1px; }
         .receipt-footer-note { text-align: center; font-size: 10px; color: #000 !important; font-weight: 700 !important; margin-top: 8px; }
         .receipt-section-label { font-size: 11px; font-weight: 900 !important; color: #000 !important; margin: 2px 0 5px; letter-spacing: .03em; }

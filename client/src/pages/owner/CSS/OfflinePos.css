@@ -1,0 +1,11 @@
+.offline-pos-panel { display: flex; flex-direction: column; flex-shrink: 0; gap: 6px; padding: 10px 12px; border: 1px solid #e2d5ae; border-radius: 10px; background: #fffbeb; color: #0f172a; font-size: 12px; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; }
+.offline-pos-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.offline-pos-status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.offline-pos-status strong { font-size: 13px; }
+.offline-pos-status span { color: #475569; }
+.offline-pos-warning { margin: 0; color: #854d0e; }
+.offline-pos-panel summary { width: fit-content; cursor: pointer; color: #475569; }
+.offline-pos-panel button { align-self: flex-start; padding: 8px 12px; border: 1px solid #94a3b8; border-radius: 6px; background: white; cursor: pointer; }
+.offline-pos-panel button:disabled { opacity: .6; cursor: wait; }
+.offline-pos-panel details { max-height: 220px; overflow: auto; }
+.offline-pos-sale { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid #cbd5e1; }

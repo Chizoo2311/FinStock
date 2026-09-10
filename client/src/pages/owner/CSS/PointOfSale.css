@@ -2769,7 +2769,8 @@
 
 .receipt-brand-subtitle {
   font-size: 13px;
-  color: #475569;
+  color: #64748b;
+  font-weight: 400;
 }
 
 .receipt-divider {
@@ -2796,8 +2797,8 @@
 
 .receipt-muted {
   font-size: 12px;
-  color: #111827;
-  font-weight: 600;
+  color: #64748b;
+  font-weight: 400;
 }
 
 .receipt-items {
@@ -2827,15 +2828,15 @@
 
 .receipt-item-sub {
   font-size: 12px;
-  color: #111827;
-  font-weight: 600;
+  color: #64748b;
+  font-weight: 400;
 }
 
 .receipt-item-right {
   text-align: right;
   font-size: 13px;
-  color: #111827;
-  font-weight: 600;
+  color: #475569;
+  font-weight: 500;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2857,8 +2858,8 @@
   align-items: flex-start;
   gap: 12px;
   font-size: 13px;
-  color: #111827;
-  font-weight: 600;
+  color: #475569;
+  font-weight: 500;
 }
 
 .receipt-row span:first-child {
@@ -2869,7 +2870,7 @@
   min-width: 0;
   text-align: right;
   overflow-wrap: anywhere;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .receipt-row.discount {
@@ -2901,8 +2902,8 @@
 .receipt-footer-note {
   text-align: center;
   font-size: 12px;
-  color: #111827;
-  font-weight: 600;
+  color: #64748b;
+  font-weight: 400;
   line-height: 1.5;
 }
 
@@ -3696,6 +3697,145 @@
 #root .dashboard-container .pos-container .pos-right .quantity-controls .qty-input-box::-webkit-outer-spin-button {
   margin: 0;
   -webkit-appearance: none;
+}
+
+/* Keep the POS search inside its panel and match Product Catalog filter states. */
+#root .dashboard-container .pos-container .pos-toolbar,
+#root .dashboard-container .pos-container .pos-search-bar {
+  min-width: 0;
+}
+
+#root .dashboard-container .pos-container .pos-search-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #dbe4ef;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #10213d;
+}
+
+#root .dashboard-container .pos-container .pos-search-input:hover,
+#root .dashboard-container .pos-container .pos-sort-control:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+#root .dashboard-container .pos-container .pos-search-input:focus,
+#root .dashboard-container .pos-container .pos-sort-control:focus-within {
+  outline: none;
+  border-color: #2f3fb8;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(47, 63, 184, 0.12);
+}
+
+#root .dashboard-container .pos-container .pos-sort-control {
+  position: relative;
+  min-width: 182px;
+  box-sizing: border-box;
+  border: 1px solid #dbe4ef;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #10213d;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+#root .dashboard-container .pos-container .pos-sort-control.active {
+  border-color: #2f3fb8;
+  background: #eef2ff;
+  color: #1f3bb9;
+}
+
+#root .dashboard-container .pos-container .pos-sort-trigger {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+#root .dashboard-container .pos-container .pos-sort-trigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#root .dashboard-container .pos-container .pos-sort-chevron {
+  flex: 0 0 auto;
+}
+
+#root .dashboard-container .pos-container .pos-sort-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  padding: 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 10px 10px -5px rgba(15, 23, 42, 0.06);
+}
+
+#root .dashboard-container .pos-container .pos-sort-option {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #10213d;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#root .dashboard-container .pos-container .pos-sort-option:hover {
+  background: #f8fafc;
+}
+
+#root .dashboard-container .pos-container .pos-sort-option.active {
+  background: #eef2ff;
+  color: #1f3bb9;
+  font-weight: 600;
+}
+
+#root .dashboard-container .pos-container .pos-sort-check {
+  width: 14px;
+  color: #2f3fb8;
+  font-weight: 700;
+}
+
+#root .dashboard-container .pos-container .category-filters .category-btn:hover {
+  border-color: #cbd5e1 !important;
+  background: #f8fafc !important;
+  color: #10213d !important;
+}
+
+@media (max-width: 900px) {
+  #root .dashboard-container .pos-container .pos-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root .dashboard-container .pos-container .pos-sort-control {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 /* Complete Payment dialog — reference-matched desktop composition. */

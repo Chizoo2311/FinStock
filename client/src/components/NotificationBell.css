@@ -119,9 +119,16 @@
   overflow-x: auto;
   border-bottom: 1px solid #e2eaf3;
   scrollbar-width: none;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
 
 .live-notification-tabs::-webkit-scrollbar { display: none; }
+.live-notification-tabs::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
 
 .live-notification-tab {
   min-height: 32px;

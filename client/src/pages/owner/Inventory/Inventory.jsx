@@ -31,6 +31,7 @@ import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
 import { useSidebarCollapse } from '../../../hooks/useSidebarCollapse';
 import '../CSS/CSS.css';
 import '../CSS/Inventory.css';
+import '../CSS/ExportResponsive.css';
 
 // Import child components
 import ProductCatalog from './ProductCatalog';
@@ -364,7 +365,11 @@ const OwnerInventory = () => {
             </div>
           </div>
           <div className="header-right">
-            {(isProductCatalogPage || isStockManagementPage || isInventoryStatusPage || isSupplyProcurementPage || isInventoryReportsPage) && inventoryHeaderActions}
+            {(isProductCatalogPage || isStockManagementPage || isInventoryStatusPage || isSupplyProcurementPage || isInventoryReportsPage) && (
+              <div className={`header-action-slot ${isProductCatalogPage ? 'product-catalog-actions-slot' : ''} ${isStockManagementPage ? 'stock-management-actions-slot' : ''} ${isInventoryStatusPage ? 'inventory-status-actions-slot' : ''} ${isSupplyProcurementPage ? 'supply-procurement-actions-slot' : ''}`}>
+                {inventoryHeaderActions}
+              </div>
+            )}
             <NotificationBell />
             
             <AccountProfile
