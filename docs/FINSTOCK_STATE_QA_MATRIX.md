@@ -19,7 +19,7 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 | Product catalog | Product action confirmation | No products vs no matches; contextual wizard states | Contained load/mutation message | Table skeleton, guarded save | Archived/stale record, long data | Retry/clear filters/add product; preserve form | Yes | S; M pending |
 | Stock management | Product and movement identified | No movements vs no matches; searchable picker state | Safe atomic failure message | Skeleton and guarded adjustment | Duplicate click, stale stock, negative stock | Stable request key; clear filters/record stock/refresh conflict | Yes | S + A; M pending |
 | Inventory status | Accurate stock summaries | Full no-inventory/no-match panel plus compact mobile state | Partial/full source warning | Skeleton | Sales source unavailable | Clear filters or open Product Catalog | Yes | S; M pending |
-| Suppliers | Supplier action confirmation | No suppliers vs no search matches | Existing recoverable errors | Existing guarded actions | Archived supplier | Clear search/add supplier/restore/retry | Yes | S; M pending |
+| Suppliers | Supplier action confirmation | No suppliers vs no search matches | Existing recoverable errors | Existing guarded actions | Archived supplier; aligned add/edit forms at constrained widths | Clear search/add supplier/restore/retry | Yes | S; M pending |
 | Purchase orders | PO number and impact confirmed | No POs vs filters; supplier/product picker guidance | Safe create/load errors | Guarded submit | Duplicate submission, archived supplier | Clear filters/create PO/manage supplier or products | Yes | S + A; M pending |
 | Receiving | Receiving/PO/stock impact confirmed | No receipts vs search; fully received state | No-change transaction failure | Guarded submit | Over-receipt, stale PO, duplicate click | Clear search/view POs; atomic/idempotent retry | Yes | S + A; M pending |
 | Inventory reports / insights | Report data shown after load | Full-section ungenerated insight state; contextual table/chart states | Retryable report error | Skeleton; full-section insight generation state | Partial source data, extreme values, constrained layouts, consistent scrollable tables | Clear report filters/regenerate/change range | Yes | S; M pending |
@@ -40,8 +40,19 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 
 - Client ESLint: passed with no errors or warnings.
 - Client production build: passed.
-- Server automated tests: 16 suites / 82 tests passed, including replacement request-key schema/uniqueness, POS retry recovery and safe failure messaging, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
+- Server automated tests: 17 suites / 97 tests passed, including replacement request-key schema/uniqueness, POS retry recovery and safe failure messaging, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
 - Manual browser scenarios: pending. Prioritize replacement/POS duplicate submission and response-loss recovery, receiving rollback, stock conflict, session expiry, offline reconnect, permission denial, and narrow-screen modal/table behavior.
+
+## Supplier form modal layout verification (2026-09-11)
+
+- Edit Supplier now shares Add Supplier's wider two-column desktop layout, responsive single-column fallback, multiline address field, category selection count and guidance, and optional-notes character counter.
+- Supplier Information now uses a wider bounded desktop dialog, retains its responsive viewport sizing and header X dismissal, and removes the redundant footer Close action.
+- Supplier detail, Add Supplier, and Save Changes primary actions use the same primary-blue pill treatment with normal-weight text; the detail action remains compact and the form actions retain their larger submit sizing.
+- Supplier row actions now render above the horizontal table scroller and choose an available viewport direction, preventing the menu header and actions from being clipped while preserving constrained-width table scrolling.
+- Supplier initials and the All Suppliers count use fixed equal dimensions and circular presentation across desktop and constrained table layouts.
+- Existing edit prefilling, validation, category management, cancellation, submission, and amber edit treatment remain unchanged. No supplier API, record, report, permission, notification, audit, inventory, or financial write path changed.
+- Automated verification: client ESLint and production build passed; all 17 server suites / 97 tests passed. The build retains the existing SweetAlert mixed-import and large-chunk warnings.
+- Manual scenarios pending: compare Add and Edit at desktop, tablet, mobile, and 200% zoom; verify long supplier/address/note values, many custom categories, keyboard navigation, validation failures with retained input, cancel/close, and successful saves.
 
 ## User credential email link verification (2026-09-10)
 

@@ -144,9 +144,12 @@ const createPurchaseOrder = async (req, res, next) => {
     if (!poNumber) {
       poNumber = generatePoNumber();
     }
+    const { actorId, actorName } = actorFromRequest(req);
     const purchaseOrderPayload = {
       clientRequestId: clientRequestId || undefined,
       userId,
+      createdByName: actorName,
+      createdById: actorId,
       poNumber,
       supplier,
       supplierId: selectedSupplier._id,

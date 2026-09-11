@@ -656,6 +656,39 @@
   margin: 0;
 }
 
+/* Wider, not taller: the extra supplier fields are absorbed by a second column
+   rather than by more rows. */
+.supplier-management-page .sv-detail-modal.po-detail-modal {
+  width: min(880px, calc(100vw - 32px)) !important;
+  max-width: min(880px, calc(100vw - 32px)) !important;
+  max-height: min(84vh, 760px) !important;
+}
+
+.supplier-management-page .po-detail-modal .sv-detail-info-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.supplier-management-page .po-detail-modal .sv-detail-info-content {
+  min-width: 0;
+}
+
+.supplier-management-page .po-detail-modal .sv-detail-info-email {
+  overflow-wrap: break-word;
+}
+
+.supplier-management-page .po-detail-modal .sv-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+}
+
+@media (max-width: 720px) {
+  .supplier-management-page .po-detail-modal .sv-detail-info-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .supplier-management-page .po-detail-modal .sv-detail-footer {
   justify-content: flex-end;
 }
@@ -2607,26 +2640,13 @@
   font-weight: 500;
 }
 
-.receive-item-qty-input input {
-  width: 64px;
-  padding: 4px 8px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font-size: 0.85rem;
-  text-align: center;
-  background: #fff;
-  transition: border-color 0.15s;
+.supplier-management-page .receive-item-qty-input .po-reference-qty:has(input:disabled) {
+  border-color: #dde5ee;
+  background: #f5f7fa;
 }
 
-.receive-item-qty-input input:focus {
-  outline: none;
-  border-color: #f59e0b;
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15);
-}
-
-.receive-item-qty-input input:disabled {
-  background: #f3f4f6;
-  color: #9ca3af;
+.supplier-management-page .receive-item-qty-input .po-reference-qty input:disabled {
+  color: #9fb0c9;
   cursor: not-allowed;
 }
 
@@ -3356,6 +3376,11 @@
   animation: svDetailSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.supplier-management-page .receive-po-modal {
+  max-width: 880px;
+  max-height: 76vh;
+}
+
 .sa-modal-header {
   display: flex;
   justify-content: space-between;
@@ -3848,6 +3873,119 @@
   pointer-events: none;
 }
 
+/* Supplier forms: company/contact on the left, categories/notes on the right,
+   with the footer spanning both. */
+.supplier-management-page .sa-modal.supplier-form-modal {
+  width: min(960px, calc(100vw - 32px)) !important;
+  max-width: min(960px, calc(100vw - 32px)) !important;
+  max-height: min(82vh, 700px) !important;
+}
+
+.supplier-management-page .supplier-form-modal .sa-modal-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 22px;
+  align-items: start;
+}
+
+.supplier-management-page .supplier-form-modal .sa-modal-column {
+  min-width: 0;
+}
+
+.supplier-management-page .supplier-form-modal .sa-modal-column + .sa-modal-column {
+  padding-left: 22px;
+  border-left: 1px solid #e6edf6;
+}
+
+.supplier-management-page .supplier-form-modal .sa-section-label-split {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.supplier-management-page .supplier-form-modal .sa-section-label-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.supplier-management-page .supplier-form-modal .sa-section-label-split .sa-category-count {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef3fa;
+  color: #5a6d8d;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.supplier-management-page .supplier-form-modal .sa-section-hint {
+  margin: 2px 0 10px 22px;
+  color: #6b7c99;
+  font-size: 12.5px;
+}
+
+.supplier-management-page .supplier-form-modal .sa-categories-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.supplier-management-page .supplier-form-modal .sa-category-chip {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.supplier-management-page .supplier-form-modal .sa-address-wrap {
+  align-items: flex-start;
+}
+
+.supplier-management-page .supplier-form-modal .sa-address-wrap .sa-input-icon {
+  top: 14px;
+}
+
+.supplier-management-page .supplier-form-modal .sa-address-input {
+  min-height: 88px;
+  padding: 12px 14px 12px 40px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.supplier-management-page .supplier-form-modal .sa-notes-field {
+  position: relative;
+}
+
+.supplier-management-page .supplier-form-modal .sa-notes-count {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  color: #7d8fab;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.supplier-management-page .supplier-form-modal .sa-notes-field textarea {
+  padding-bottom: 26px;
+}
+
+@media (max-width: 900px) {
+  .supplier-management-page .supplier-form-modal .sa-modal-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .supplier-management-page .supplier-form-modal .sa-modal-column + .sa-modal-column {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .supplier-management-page .supplier-form-modal .sa-categories-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .sa-categories-grid {
   display: flex;
   flex-wrap: wrap;
@@ -3970,6 +4108,20 @@
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
 }
 
+.supplier-management-page .sa-other-category-input {
+  height: 38px !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.supplier-management-page .sa-other-category-input:focus {
+  outline: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
 .sa-other-category-input {
   flex: 1 1 auto;
   min-width: 0;
@@ -4004,7 +4156,7 @@
   background: #21466f;
   color: #fff;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   cursor: pointer;
   transition: background 0.15s, transform 0.15s;
   white-space: nowrap;
@@ -4228,15 +4380,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
-  height: 28px;
-  padding: 0 10px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
   background: #eef2ff;
   color: #1e3a8a;
   font-size: 14px;
   font-weight: 700;
-  border-radius: 999px;
+  border-radius: 50%;
   line-height: 1;
+  flex: 0 0 32px;
 }
 
 .st-table-card .search-wrapper {
@@ -4541,7 +4695,7 @@
 .st-supplier-avatar {
   width: 38px;
   height: 38px;
-  border-radius: 10px;
+  border-radius: 50%;
   background: linear-gradient(135deg, #3b82f6, #6366f1);
   color: #fff;
   display: flex;
@@ -4996,10 +5150,11 @@
   overflow-y: auto !important;
 }
 
-.supplier-management-page .st-table .um-user-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+.um-user-menu.supplier-table-action-menu {
+  position: fixed;
+  top: auto;
+  right: auto;
+  bottom: auto;
   width: min(250px, calc(100vw - 32px));
   max-height: min(280px, calc(100vh - 32px));
   overflow-x: hidden;
@@ -5011,17 +5166,16 @@
   box-shadow: 0 18px 36px rgba(15, 23, 42, 0.16);
 }
 
-.supplier-management-page .st-table .st-row:nth-last-child(-n + 3) .um-user-menu {
-  top: auto;
-  bottom: calc(100% + 8px);
+.um-user-menu.supplier-table-action-menu-open-up {
+  transform-origin: bottom right;
 }
 
-.supplier-management-page .st-table .um-user-menu-header {
+.supplier-table-action-menu .um-user-menu-header {
   padding: 12px 16px 8px;
   border-bottom: 1px solid #edf2f7;
 }
 
-.supplier-management-page .st-table .um-user-menu-label {
+.supplier-table-action-menu .um-user-menu-label {
   color: #8793a6;
   font-size: 11px;
   font-weight: 700;
@@ -5029,7 +5183,7 @@
   text-transform: uppercase;
 }
 
-.supplier-management-page .st-table .um-user-menu-item {
+.supplier-table-action-menu .um-user-menu-item {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -5042,17 +5196,17 @@
   cursor: pointer;
 }
 
-.supplier-management-page .st-table .um-user-menu-item:hover {
+.supplier-table-action-menu .um-user-menu-item:hover {
   background: #f8fafc;
 }
 
-.supplier-management-page .st-table .um-user-menu-divider {
+.supplier-table-action-menu .um-user-menu-divider {
   height: 1px;
   margin: 4px 10px;
   background: #edf2f7;
 }
 
-.supplier-management-page .st-table .um-user-menu-icon {
+.supplier-table-action-menu .um-user-menu-icon {
   width: 30px;
   height: 30px;
   border-radius: 999px;
@@ -5062,40 +5216,40 @@
   flex-shrink: 0;
 }
 
-.supplier-management-page .st-table .um-user-menu-icon.view {
+.supplier-table-action-menu .um-user-menu-icon.view {
   background: #eff6ff;
   color: #2563eb;
 }
 
-.supplier-management-page .st-table .um-user-menu-icon.edit {
+.supplier-table-action-menu .um-user-menu-icon.edit {
   background: #fffbeb;
   color: #d97706;
 }
 
-.supplier-management-page .st-table .um-user-menu-icon.danger {
+.supplier-table-action-menu .um-user-menu-icon.danger {
   background: #fef2f2;
   color: #dc2626;
 }
 
-.supplier-management-page .st-table .um-user-menu-icon.success {
+.supplier-table-action-menu .um-user-menu-icon.success {
   background: #ecfdf5;
   color: #16a34a;
 }
 
-.supplier-management-page .st-table .um-user-menu-text {
+.supplier-table-action-menu .um-user-menu-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-.supplier-management-page .st-table .um-user-menu-text strong {
+.supplier-table-action-menu .um-user-menu-text strong {
   color: #071a38;
   font-size: 14px;
   font-weight: 600;
 }
 
-.supplier-management-page .st-table .um-user-menu-text small {
+.supplier-table-action-menu .um-user-menu-text small {
   color: #66758c;
   font-size: 12px;
   font-weight: 400;
@@ -5529,6 +5683,11 @@
   overflow: hidden;
 }
 
+.supplier-management-page .sv-detail-modal.supplier-detail-modal {
+  width: min(900px, calc(100vw - 32px)) !important;
+  max-width: min(900px, calc(100vw - 32px)) !important;
+}
+
 .supplier-management-page .sv-detail-header {
   padding: 18px 24px !important;
   background: #fafcfe !important;
@@ -5754,6 +5913,11 @@
     width: calc(100vw - 20px) !important;
     max-height: calc(100vh - 20px) !important;
     border-radius: 18px !important;
+  }
+
+  .supplier-management-page .sv-detail-modal.supplier-detail-modal {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
   }
 
   .supplier-management-page .sv-detail-header {
@@ -6091,13 +6255,17 @@
 }
 
 .supplier-management-page .create-po-modal .sa-modal-header-left { gap: 14px; }
-.supplier-management-page .create-po-modal .sa-modal-icon {
-  width: 50px;
-  height: 50px;
+.supplier-management-page .create-po-modal .sa-modal-icon,
+.supplier-management-page .supplier-form-modal .sa-modal-icon {
+  width: 46px;
+  height: 46px;
   border-radius: 12px;
-  background: linear-gradient(145deg, #1682f6, #3262e8);
-  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.2);
+  background: #e8f1fd;
+  color: #1d6fd0;
+  box-shadow: none;
 }
+.supplier-management-page .supplier-form-modal .sa-modal-icon svg { width: 22px; height: 22px; }
+.supplier-management-page .supplier-form-modal .sa-modal-icon-edit { color: #fff; }
 .supplier-management-page .create-po-modal .sa-modal-icon svg { width: 23px; height: 23px; }
 .supplier-management-page .create-po-modal .sa-modal-title {
   margin-bottom: 4px;
@@ -6596,6 +6764,33 @@
 .supplier-management-page .po-reference-date-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 .supplier-management-page .po-reference-date-grid label > span,
 .supplier-management-page .po-reference-notes > span { display: block; margin-bottom: 8px; color: #5a6d8d; font-size: 14px; font-weight: 700; }
+.supplier-management-page .po-date-field {
+  display: block;
+  width: 100%;
+  height: 46px;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid #cad9e9;
+  border-radius: 999px;
+  background: #fff;
+  color: #0d1c40;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.supplier-management-page .po-date-field:focus {
+  outline: none;
+  border-color: #9ec4ef;
+  box-shadow: 0 0 0 3px rgba(36, 79, 128, 0.1);
+}
+.supplier-management-page .po-date-field::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.65;
+}
+.supplier-management-page .po-date-field::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+
 .supplier-management-page .po-reference-date-grid label > div {
   position: relative;
   display: flex;
@@ -6936,4 +7131,193 @@
     height: 54px !important;
     justify-content: center !important;
   }
+}
+
+/* ===================================
+   MODAL ACTION PILLS
+   One treatment for Cancel / Back / Edit / Next / Submit, taking its shape from
+   the status pills: soft tinted fill, a 1px border in the same hue, coloured
+   text, fully rounded, regular weight. Role is carried by hue rather than by a
+   solid navy block. Scoped to this module.
+
+   The prefix has to reach (1,3,1) to out-rank the shared
+   `#root .dashboard-container :is(button.sa-btn-submit, ...)` primary rule in
+   CSS.css, which forces a solid fill with !important.
+   =================================== */
+#root .dashboard-container .supplier-management-page :is(
+  button.po-reference-secondary,
+  button.sa-btn-cancel,
+  button.sv-detail-close-btn
+) {
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding: 0 var(--owner-control-padding-x) !important;
+  font-size: 14px !important;
+  border: 1px solid var(--owner-secondary-border) !important;
+  border-radius: 999px !important;
+  background: var(--owner-secondary-bg) !important;
+  color: var(--owner-secondary-text) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container .supplier-management-page :is(
+  button.po-reference-secondary,
+  button.sa-btn-cancel,
+  button.sv-detail-close-btn
+):hover:not(:disabled) {
+  border-color: var(--owner-control-border-strong) !important;
+  background: var(--owner-secondary-bg-hover) !important;
+  color: #31435c !important;
+}
+
+#root .dashboard-container .supplier-management-page button.sa-other-category-add {
+  border: 1px solid var(--owner-primary-border) !important;
+  border-radius: 999px !important;
+  background: var(--owner-primary-bg) !important;
+  color: var(--owner-primary-text) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container .supplier-management-page :is(
+  button.po-reference-primary,
+  button.sa-btn-submit,
+  button.sv-detail-edit-btn
+) {
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding: 0 var(--owner-control-padding-x) !important;
+  font-size: 14px !important;
+  border: 1px solid var(--owner-primary-border) !important;
+  border-radius: 999px !important;
+  background: var(--owner-primary-bg) !important;
+  color: var(--owner-primary-text) !important;
+  font-weight: 500 !important;
+  box-shadow: var(--owner-primary-shadow) !important;
+}
+
+#root .dashboard-container .supplier-management-page .supplier-detail-modal button.sv-detail-edit-btn {
+  min-height: 38px !important;
+  padding: 0 14px !important;
+  gap: 6px;
+  border: 1px solid var(--primary-blue, #122e8f) !important;
+  border-radius: 999px !important;
+  background: var(--primary-blue, #122e8f) !important;
+  color: #fff !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container .supplier-management-page .supplier-detail-modal button.sv-detail-edit-btn:hover:not(:disabled) {
+  border-color: var(--primary-blue-dark, #01216a) !important;
+  background: var(--primary-blue-dark, #01216a) !important;
+  color: #fff !important;
+}
+
+#root .dashboard-container .supplier-management-page .supplier-detail-modal button.sv-detail-edit-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.supplier-management-page .po-reference-card-title button {
+  border: 1px solid #b9d9fb !important;
+  border-radius: 999px !important;
+  background: #e8f2ff !important;
+  color: #0a67cd !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container .supplier-management-page :is(
+  button.po-reference-primary,
+  button.sa-btn-submit,
+  button.sv-detail-edit-btn,
+  button.sa-other-category-add
+):hover:not(:disabled) {
+  border-color: var(--owner-primary-bg-hover) !important;
+  background: var(--owner-primary-bg-hover) !important;
+  color: var(--owner-primary-text) !important;
+  transform: none !important;
+}
+
+.supplier-management-page .po-reference-card-title button:hover {
+  border-color: #9ecafa !important;
+  background: #dbeaff !important;
+  color: #0857ac !important;
+}
+
+#root .dashboard-container .supplier-management-page :is(
+  button.po-reference-primary,
+  button.po-reference-secondary,
+  button.sa-btn-submit,
+  button.sa-btn-cancel,
+  button.sv-detail-edit-btn,
+  button.sv-detail-close-btn,
+  button.sa-other-category-add
+):disabled {
+  border-color: #e3e9f1 !important;
+  background: #f2f5f9 !important;
+  color: #a6b3c6 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+}
+
+/* Icons ride the button's text colour rather than their own. */
+#root .dashboard-container .supplier-management-page :is(
+  button.po-reference-primary,
+  button.po-reference-secondary,
+  button.sa-btn-submit,
+  button.sa-btn-cancel,
+  button.sv-detail-edit-btn,
+  button.sv-detail-close-btn,
+  button.sa-other-category-add,
+  .po-reference-card-title button
+) svg {
+  color: currentColor !important;
+  stroke: currentColor !important;
+}
+
+/* `.sa-btn-submit` is listed in the shared primary rule alongside selectors as
+   deep as `.pc-simple-modal footer button.primary`, which pushes that rule to
+   (1,3,2). Qualifying with the enclosing `.sa-modal` reaches (1,4,1), which
+   out-ranks it on class count. */
+#root .dashboard-container .supplier-management-page .sa-modal button.sa-btn-submit {
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding: 0 var(--owner-control-padding-x) !important;
+  font-size: 14px !important;
+  border: 1px solid var(--owner-primary-border) !important;
+  border-radius: 999px !important;
+  background: var(--owner-primary-bg) !important;
+  color: var(--owner-primary-text) !important;
+  font-weight: 500 !important;
+  box-shadow: var(--owner-primary-shadow) !important;
+}
+
+#root .dashboard-container .supplier-management-page .sa-modal button.sa-btn-submit:hover:not(:disabled) {
+  border-color: var(--owner-primary-bg-hover) !important;
+  background: var(--owner-primary-bg-hover) !important;
+  color: var(--owner-primary-text) !important;
+  transform: none !important;
+}
+
+#root .dashboard-container .supplier-management-page .sa-modal.supplier-form-modal button.sa-btn-submit {
+  border-color: var(--primary-blue, #122e8f) !important;
+  background: var(--primary-blue, #122e8f) !important;
+  color: #fff !important;
+  font-weight: 400 !important;
+}
+
+#root .dashboard-container .supplier-management-page .sa-modal.supplier-form-modal button.sa-btn-submit:hover:not(:disabled) {
+  border-color: var(--primary-blue-dark, #01216a) !important;
+  background: var(--primary-blue-dark, #01216a) !important;
+  color: #fff !important;
+}
+
+#root .dashboard-container .supplier-management-page .sa-modal button.sa-btn-submit:disabled {
+  border-color: #e3e9f1 !important;
+  background: #f2f5f9 !important;
+  color: #a6b3c6 !important;
 }

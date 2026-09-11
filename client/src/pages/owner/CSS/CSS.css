@@ -3011,7 +3011,10 @@
 }
 
 /* Shared owner controls */
-.dashboard-container {
+/* The notifications page routes outside the dashboard shell, so it needs the
+   same token scope for the shared button rules to resolve. */
+.dashboard-container,
+.notifications-page {
   --owner-control-radius: 999px;
   --owner-control-radius-textarea: 22px;
   --owner-control-height: 46px;
@@ -3028,10 +3031,10 @@
   --owner-primary-border: var(--primary-blue);
   --owner-primary-text: #ffffff;
   --owner-primary-shadow: 0 12px 24px -18px rgba(18, 46, 143, 0.65);
-  --owner-secondary-bg: #ffffff;
-  --owner-secondary-bg-hover: #f7fafd;
-  --owner-secondary-border: #d6e1ee;
-  --owner-secondary-text: #16324f;
+  --owner-secondary-bg: #eef2f7;
+  --owner-secondary-bg-hover: #e4eaf3;
+  --owner-secondary-border: #d6dfeb;
+  --owner-secondary-text: #46586f;
   --owner-danger-bg: #fff6f5;
   --owner-danger-bg-hover: #ffeaea;
   --owner-danger-border: #f3c3bf;
@@ -3137,13 +3140,18 @@
   .modal-action-btn.primary,
   .category-btn.active
 ) {
-  min-height: var(--owner-control-height);
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  font-size: 14px !important;
   padding-left: var(--owner-control-padding-x) !important;
   padding-right: var(--owner-control-padding-x) !important;
   border: 1px solid var(--owner-primary-border) !important;
   border-radius: var(--owner-control-radius) !important;
   background: var(--owner-primary-bg) !important;
   color: var(--owner-primary-text) !important;
+  font-weight: 500 !important;
   box-shadow: var(--owner-primary-shadow) !important;
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
 }
@@ -3195,13 +3203,18 @@
   .transactions-container .date-range-btn,
   .pos-modal .filter-dropdown-btn
 ) {
-  min-height: var(--owner-control-height);
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  font-size: 14px !important;
   padding-left: var(--owner-control-padding-x) !important;
   padding-right: var(--owner-control-padding-x) !important;
   border: 1px solid var(--owner-secondary-border) !important;
   border-radius: var(--owner-control-radius) !important;
   background: var(--owner-secondary-bg) !important;
   color: var(--owner-secondary-text) !important;
+  font-weight: 500 !important;
   box-shadow: none !important;
   transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease !important;
 }
@@ -3231,15 +3244,26 @@
 .dashboard-container :is(
   .settings-hub-danger-btn,
   .modal-action-btn.danger,
-  .clear-order-btn
+  .clear-order-btn,
+  .pos-btn.danger,
+  .ir-primary-button.danger,
+  .ir-secondary-button.danger
+), .notifications-page :is(
+  .notification-detail-actions button.danger,
+  .notification-action-grid button.danger
 ) {
-  min-height: var(--owner-control-height);
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  font-size: 14px !important;
   padding-left: var(--owner-control-padding-x) !important;
   padding-right: var(--owner-control-padding-x) !important;
   border: 1px solid var(--owner-danger-border) !important;
   border-radius: var(--owner-control-radius) !important;
   background: var(--owner-danger-bg) !important;
   color: var(--owner-danger-text) !important;
+  font-weight: 500 !important;
   box-shadow: none !important;
 }
 
@@ -3389,9 +3413,15 @@
 
 /* Payments uses its own header class, so bind it to the same navigation navy too. */
 #root .dashboard-container .pc-header-primary {
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding: 0 var(--owner-control-padding-x) !important;
+  font-size: 14px !important;
   border-color: var(--primary-blue) !important;
   background: var(--primary-blue) !important;
   color: #ffffff !important;
+  border-radius: var(--owner-control-radius) !important;
+  font-weight: 500 !important;
   box-shadow: var(--owner-primary-shadow) !important;
 }
 
@@ -3433,9 +3463,15 @@
   button.forecast-btn:not(.ghost),
   .notification-detail-actions button.primary
 ) {
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding: 0 var(--owner-control-padding-x) !important;
+  font-size: 14px !important;
   border-color: var(--primary-blue) !important;
   background: var(--primary-blue) !important;
   color: #ffffff !important;
+  border-radius: var(--owner-control-radius) !important;
+  font-weight: 500 !important;
   box-shadow: var(--owner-primary-shadow) !important;
 }
 
@@ -4034,3 +4070,130 @@
 #root .dashboard-container .dashboard-content .dash-period button { border-radius: 9px !important; }
 #root .dashboard-container .dashboard-content .dash-ops-row { border-radius: 6px !important; }
 #root .dashboard-container .dashboard-content :is(.dash-card-link, .dash-ops-link) { border-radius: 0 !important; }
+
+/* ===================================
+   SECONDARY / DISMISS ACTIONS — ALL MODULES
+   The module-level cancel and back buttons are not in the shared secondary
+   list above, so they kept their own white fills and bold weights. This gives
+   them the same tinted pill, leaving primary as the only dark control.
+   =================================== */
+#root .dashboard-container :is(
+  button.cancel-btn,
+  button.form-btn-secondary,
+  button.ir-secondary-button:not(.danger-text),
+  button.um-btn-secondary,
+  button.sa-btn-cancel,
+  button.sv-detail-close-btn,
+  button.po-reference-secondary,
+  button.pcm-back,
+  button.pcm-cancel,
+  button.pc-header-secondary,
+  button.action-secondary,
+  button.back-button
+) {
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding: 0 var(--owner-control-padding-x) !important;
+  font-size: 14px !important;
+  border: 1px solid var(--owner-secondary-border) !important;
+  border-radius: var(--owner-control-radius) !important;
+  background: var(--owner-secondary-bg) !important;
+  color: var(--owner-secondary-text) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container :is(
+  button.cancel-btn,
+  button.form-btn-secondary,
+  button.ir-secondary-button:not(.danger-text),
+  button.um-btn-secondary,
+  button.sa-btn-cancel,
+  button.sv-detail-close-btn,
+  button.po-reference-secondary,
+  button.pcm-back,
+  button.pcm-cancel,
+  button.pc-header-secondary,
+  button.action-secondary,
+  button.back-button
+):hover:not(:disabled) {
+  border-color: var(--owner-control-border-strong) !important;
+  background: var(--owner-secondary-bg-hover) !important;
+  color: #31435c !important;
+}
+
+#root .dashboard-container :is(
+  button.cancel-btn,
+  button.form-btn-secondary,
+  button.ir-secondary-button,
+  button.um-btn-secondary,
+  button.sa-btn-cancel,
+  button.sv-detail-close-btn,
+  button.po-reference-secondary,
+  button.pcm-back,
+  button.pcm-cancel,
+  button.pc-header-secondary,
+  button.action-secondary,
+  button.back-button
+):disabled {
+  border-color: #e3e9f1 !important;
+  background: #f2f5f9 !important;
+  color: #a6b3c6 !important;
+  cursor: not-allowed !important;
+}
+
+/* ===================================
+   NOTIFICATIONS PAGE
+   /owner/notifications renders outside the .dashboard-container shell, so the
+   shared primary and secondary rules above never reach it. Mirror them here so
+   its actions match every other module.
+   =================================== */
+#root .notifications-page :is(
+  .notification-detail-actions button.primary,
+  .notification-action-grid button.primary
+) {
+  min-height: var(--owner-control-height);
+  border: 1px solid var(--owner-primary-border) !important;
+  border-radius: var(--owner-control-radius) !important;
+  background: var(--owner-primary-bg) !important;
+  color: var(--owner-primary-text) !important;
+  font-weight: 500 !important;
+  box-shadow: var(--owner-primary-shadow) !important;
+}
+
+#root .notifications-page :is(
+  .notification-detail-actions button.primary,
+  .notification-action-grid button.primary
+):hover:not(:disabled) {
+  border-color: var(--owner-primary-bg-hover) !important;
+  background: var(--owner-primary-bg-hover) !important;
+}
+
+#root .notifications-page :is(
+  button.notifications-back-dashboard,
+  button.notifications-mark-all,
+  .notification-detail-actions button:not(.primary):not(.danger),
+  .notification-action-grid button:not(.primary):not(.danger)
+) {
+  height: auto !important;
+  min-height: var(--owner-control-height) !important;
+  padding: 0 var(--owner-control-padding-x) !important;
+  font-size: 14px !important;
+  border: 1px solid var(--owner-secondary-border) !important;
+  border-radius: var(--owner-control-radius) !important;
+  background: var(--owner-secondary-bg) !important;
+  color: var(--owner-secondary-text) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+#root .notifications-page :is(
+  button.notifications-back-dashboard,
+  button.notifications-mark-all,
+  .notification-detail-actions button:not(.primary):not(.danger),
+  .notification-action-grid button:not(.primary):not(.danger)
+):hover:not(:disabled) {
+  border-color: var(--owner-control-border-strong) !important;
+  background: var(--owner-secondary-bg-hover) !important;
+  color: #31435c !important;
+}

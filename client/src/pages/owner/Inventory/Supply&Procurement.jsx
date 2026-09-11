@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search,
   Plus,
@@ -116,6 +117,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [activeMenu, setActiveMenu] = useState(null);
+  const [supplierMenuPosition, setSupplierMenuPosition] = useState(null);
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -349,6 +351,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const categoryPickerOptions = [...categoryOptions, OTHER_CATEGORY_OPTION];
 
   const supplierMenuRefs = useRef({});
+  const supplierMenuPortalRef = useRef(null);
 
   // Calculate statistics
   const stats = {
@@ -399,8 +402,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
   useEffect(() => {
     const handleClickOutside = (e) => {
       const supplierContains = Object.values(supplierMenuRefs.current || {}).some(r => r && r.contains(e.target));
-      if (!supplierContains) {
+      const supplierMenuContains = supplierMenuPortalRef.current?.contains(e.target);
+      if (!supplierContains && !supplierMenuContains) {
         setActiveMenu(null);
+        setSupplierMenuPosition(null);
       }
       if (poMenuRef.current && !poMenuRef.current.contains(e.target)) {
         setPoActionMenu(null);
@@ -409,6 +414,23 @@ const SupplierManagement = ({ setHeaderActions }) => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!activeMenu) return undefined;
+
+    const closeSupplierMenu = (event) => {
+      if (event.type === 'scroll' && supplierMenuPortalRef.current?.contains(event.target)) return;
+      setActiveMenu(null);
+      setSupplierMenuPosition(null);
+    };
+
+    window.addEventListener('resize', closeSupplierMenu);
+    window.addEventListener('scroll', closeSupplierMenu, true);
+    return () => {
+      window.removeEventListener('resize', closeSupplierMenu);
+      window.removeEventListener('scroll', closeSupplierMenu, true);
+    };
+  }, [activeMenu]);
 
   // Handle modal open/close for body scroll
   useEffect(() => {
@@ -599,12 +621,37 @@ const SupplierManagement = ({ setHeaderActions }) => {
     return () => document.removeEventListener('mousedown', handleClickOutsideDropdowns);
   }, []);
 
-  const toggleSupplierActionMenu = (supplierId) => {
+  const toggleSupplierActionMenu = (supplierId, trigger) => {
     if (activeMenu === supplierId) {
       setActiveMenu(null);
+      setSupplierMenuPosition(null);
       return;
     }
+
+    const rect = trigger.getBoundingClientRect();
+    const viewportMargin = 12;
+    const menuGap = 8;
+    const preferredHeight = 280;
+    const width = Math.min(280, window.innerWidth - (viewportMargin * 2));
+    const spaceAbove = rect.top - viewportMargin - menuGap;
+    const spaceBelow = window.innerHeight - rect.bottom - viewportMargin - menuGap;
+    const openUp = spaceBelow < preferredHeight && spaceAbove > spaceBelow;
+    const availableHeight = openUp ? spaceAbove : spaceBelow;
+    const left = Math.max(
+      viewportMargin,
+      Math.min(rect.right - width, window.innerWidth - viewportMargin - width)
+    );
+
     setPoActionMenu(null);
+    setSupplierMenuPosition({
+      left,
+      width,
+      maxHeight: Math.max(80, Math.min(preferredHeight, availableHeight)),
+      openUp,
+      verticalOffset: openUp
+        ? window.innerHeight - rect.top + menuGap
+        : rect.bottom + menuGap,
+    });
     setActiveMenu(supplierId);
   };
 
@@ -1127,20 +1174,27 @@ const SupplierManagement = ({ setHeaderActions }) => {
     return raw === '' ? '' : String(getPOQuantity(raw));
   };
 
-  // A transparent date input only opens its picker from the narrow native
-  // indicator, so drive it from the whole pill instead.
-  const handleOpenPODatePicker = (event) => {
-    const input = event.currentTarget.querySelector('input.po-date-native');
-    if (!input) return;
-    if (typeof input.showPicker === 'function') {
-      try {
-        input.showPicker();
-        return;
-      } catch {
-        // Blocked or already open - fall through to focusing the field.
-      }
+  const handleReceiveQtyInput = (item, rawValue) => {
+    const digits = String(rawValue).replace(/[^0-9]/g, '').slice(0, 6);
+    if (digits === '') {
+      setReceiveQuantities((prev) => ({ ...prev, [item.productId]: '' }));
+      return;
     }
-    input.focus();
+    const quantity = Math.min(Math.max(1, parseInt(digits, 10) || 1), item.remainingQty);
+    setReceiveQuantities((prev) => ({ ...prev, [item.productId]: quantity }));
+  };
+
+  const handleAdjustReceiveQty = (item, adjustment) => {
+    setReceiveQuantities((prev) => {
+      const current = Math.min(Math.max(1, Number(prev[item.productId]) || 1), item.remainingQty);
+      return { ...prev, [item.productId]: Math.min(Math.max(1, current + adjustment), item.remainingQty) };
+    });
+  };
+
+  const handleReceiveQtyBlur = (item) => {
+    setReceiveQuantities((prev) => (
+      prev[item.productId] === '' ? { ...prev, [item.productId]: 1 } : prev
+    ));
   };
 
   const handleUnitCostChange = (productId, value) => {
@@ -1963,23 +2017,35 @@ const SupplierManagement = ({ setHeaderActions }) => {
                             className={`um-more-btn ${activeMenu === supplier._id ? 'active' : ''}`}
                             aria-haspopup="menu"
                             aria-expanded={activeMenu === supplier._id}
-                            onClick={() => toggleSupplierActionMenu(supplier._id)}
+                            onClick={(event) => toggleSupplierActionMenu(supplier._id, event.currentTarget)}
                           >
                             <MoreHorizontal size={20} />
                           </button>
-                          {activeMenu === supplier._id && (
-                            <div className="um-user-menu">
+                          {activeMenu === supplier._id && supplierMenuPosition && createPortal(
+                            <div
+                              ref={supplierMenuPortalRef}
+                              className={`um-user-menu supplier-table-action-menu ${supplierMenuPosition.openUp ? 'supplier-table-action-menu-open-up' : ''}`}
+                              role="menu"
+                              style={{
+                                left: `${supplierMenuPosition.left}px`,
+                                width: `${supplierMenuPosition.width}px`,
+                                maxHeight: `${supplierMenuPosition.maxHeight}px`,
+                                ...(supplierMenuPosition.openUp
+                                  ? { bottom: `${supplierMenuPosition.verticalOffset}px` }
+                                  : { top: `${supplierMenuPosition.verticalOffset}px` }),
+                              }}
+                            >
                               <div className="um-user-menu-header">
                                 <span className="um-user-menu-label">Quick Actions</span>
                               </div>
-                              <button className="um-user-menu-item" onClick={() => { handleViewDetails(supplier._id); setActiveMenu(null); }}>
+                              <button type="button" role="menuitem" className="um-user-menu-item" onClick={() => { handleViewDetails(supplier._id); setActiveMenu(null); }}>
                                 <span className="um-user-menu-icon view"><Eye size={14} /></span>
                                 <span className="um-user-menu-text">
                                   <strong>View Details</strong>
                                   <small>Inspect supplier information</small>
                                 </span>
                               </button>
-                              <button className="um-user-menu-item" onClick={() => { handleEditSupplier(supplier._id); setActiveMenu(null); }}>
+                              <button type="button" role="menuitem" className="um-user-menu-item" onClick={() => { handleEditSupplier(supplier._id); setActiveMenu(null); }}>
                                 <span className="um-user-menu-icon edit"><Edit size={14} /></span>
                                 <span className="um-user-menu-text">
                                   <strong>Edit Supplier</strong>
@@ -1987,7 +2053,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                 </span>
                               </button>
                               <div className="um-user-menu-divider" />
-                              <button className={`um-user-menu-item ${supplier.status === 'Active' ? 'danger' : ''}`} onClick={() => { handleDeactivateSupplier(supplier._id, supplier.company); setActiveMenu(null); }}>
+                              <button type="button" role="menuitem" className={`um-user-menu-item ${supplier.status === 'Active' ? 'danger' : ''}`} onClick={() => { handleDeactivateSupplier(supplier._id, supplier.company); setActiveMenu(null); }}>
                                 <span className={`um-user-menu-icon ${supplier.status === 'Active' ? 'danger' : 'success'}`}>
                                   {supplier.status === 'Active' ? <UserX size={14} /> : <UserCheck size={14} />}
                                 </span>
@@ -1996,14 +2062,24 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                   <small>{supplier.status === 'Active' ? 'Disable this supplier' : 'Enable this supplier'}</small>
                                 </span>
                               </button>
-                              <button className="um-user-menu-item danger" onClick={() => handleArchiveSupplier(supplier._id, supplier.company)}>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="um-user-menu-item danger"
+                                onClick={() => {
+                                  setActiveMenu(null);
+                                  setSupplierMenuPosition(null);
+                                  handleArchiveSupplier(supplier._id, supplier.company);
+                                }}
+                              >
                                 <span className="um-user-menu-icon danger"><Archive size={14} /></span>
                                 <span className="um-user-menu-text">
                                   <strong>Archive Supplier</strong>
                                   <small>Move this supplier to archive</small>
                                 </span>
                               </button>
-                            </div>
+                            </div>,
+                            document.body
                           )}
                         </div>
                       </td>
@@ -2513,7 +2589,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       {/* View Details Modal */}
       {showViewModal && selectedSupplier && (
         <div className="um-modal-overlay" onClick={() => setShowViewModal(false)}>
-          <div className="sv-detail-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="sv-detail-modal supplier-detail-modal" onClick={(e) => e.stopPropagation()}>
             <div className="sa-modal-header sv-detail-header">
               <div className="sa-modal-header-left sv-detail-header-left">
                 <div className="sv-detail-avatar">
@@ -2640,9 +2716,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <Edit size={16} />
                 Edit Supplier
               </button>
-              <button type="button" className="sv-detail-close-btn" onClick={() => setShowViewModal(false)}>
-                Close
-              </button>
             </div>
           </div>
         </div>
@@ -2651,7 +2724,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       {/* Edit Supplier Modal */}
       {showEditModal && selectedSupplier && (
         <div className="um-modal-overlay" onClick={handleCloseEditModal}>
-          <div className="sa-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="sa-modal supplier-form-modal edit-supplier-modal" onClick={(e) => e.stopPropagation()}>
             {/* Header with icon */}
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">
@@ -2673,6 +2746,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
             </div>
 
             <form onSubmit={handleEditSubmit} className="sa-modal-body">
+              <div className="sa-modal-columns">
+                <div className="sa-modal-column">
               {/* Company Section */}
               <div className="sa-section">
                 <div className="sa-section-label">
@@ -2768,13 +2843,13 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
                 <div className="sa-form-group">
                   <label className="sa-form-label">Address</label>
-                  <div className="sa-input-wrap">
+                  <div className="sa-input-wrap sa-address-wrap">
                     <MapPin size={16} className="sa-input-icon" />
-                    <input
-                      type="text"
+                    <textarea
                       name="address"
-                      className="sa-form-input has-icon"
+                      className="sa-form-input has-icon sa-address-input"
                       placeholder="Enter full address"
+                      rows={3}
                       value={formData.address}
                       onChange={handleInputChange}
                       maxLength={SUPPLIER_FIELD_LIMITS.address}
@@ -2782,13 +2857,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   </div>
                 </div>
               </div>
+                </div>
 
+                <div className="sa-modal-column">
               {/* Categories Section */}
               <div className="sa-section">
-                <div className="sa-section-label">
-                  <Tag size={14} />
-                  <span>Supplied Categories <span className="sa-required">*</span></span>
+                <div className="sa-section-label sa-section-label-split">
+                  <span className="sa-section-label-main">
+                    <Tag size={14} />
+                    <span>Supplied Categories <span className="sa-required">*</span></span>
+                  </span>
+                  <span className="sa-category-count">
+                    {formData.categories.length}/{categoryPickerOptions.length} selected
+                  </span>
                 </div>
+                <p className="sa-section-hint">Select the product categories this supplier provides.</p>
                 <div className="sa-categories-wrap">
                   <label className="sa-category-select-all">
                     <input
@@ -2809,7 +2892,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       }}
                     />
                     <span>Select All</span>
-                    <span className="sa-category-count">{formData.categories.length}/{categoryPickerOptions.length}</span>
                   </label>
                   <div className="sa-categories-grid">
                     {categoryPickerOptions.map((category) => (
@@ -2889,18 +2971,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
               <div className="sa-section">
                 <div className="sa-section-label">
                   <FileText size={14} />
-                  <span>Additional Notes</span>
+                  <span>Additional Notes (Optional)</span>
                 </div>
-                <div className="sa-form-group">
+                <div className="sa-form-group sa-notes-field">
                   <textarea
                     name="notes"
                     className="sa-form-textarea supplier-notes-field owner-notes-field"
-                    placeholder="Additional notes about this supplier..."
+                    placeholder="Add any notes, payment terms, or other details..."
                     rows={3}
                     value={formData.notes}
                     onChange={handleInputChange}
                     maxLength={SUPPLIER_FIELD_LIMITS.notes}
                   />
+                  <small className="sa-notes-count">{formData.notes.length}/{SUPPLIER_FIELD_LIMITS.notes}</small>
+                </div>
+              </div>
                 </div>
               </div>
 
@@ -2922,7 +3007,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       {/* Add Supplier Modal */}
       {showAddUserModal && (
         <div className="um-modal-overlay" onClick={handleCloseModal}>
-          <div className="sa-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="sa-modal supplier-form-modal add-supplier-modal" onClick={(e) => e.stopPropagation()}>
             {/* Header with icon */}
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">
@@ -2944,6 +3029,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
             </div>
 
             <form onSubmit={handleSubmit} className="sa-modal-body">
+             <div className="sa-modal-columns">
+              <div className="sa-modal-column">
               {/* Company Section */}
               <div className="sa-section">
                 <div className="sa-section-label">
@@ -3039,13 +3126,13 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
                 <div className="sa-form-group">
                   <label className="sa-form-label">Address</label>
-                  <div className="sa-input-wrap">
+                  <div className="sa-input-wrap sa-address-wrap">
                     <MapPin size={16} className="sa-input-icon" />
-                    <input
-                      type="text"
+                    <textarea
                       name="address"
-                      className="sa-form-input has-icon"
+                      className="sa-form-input has-icon sa-address-input"
                       placeholder="Enter full address"
+                      rows={3}
                       value={formData.address}
                       onChange={handleInputChange}
                       maxLength={SUPPLIER_FIELD_LIMITS.address}
@@ -3053,13 +3140,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   </div>
                 </div>
               </div>
+              </div>
 
+              <div className="sa-modal-column">
               {/* Categories Section */}
               <div className="sa-section">
-                <div className="sa-section-label">
-                  <Tag size={14} />
-                  <span>Supplied Categories <span className="sa-required">*</span></span>
+                <div className="sa-section-label sa-section-label-split">
+                  <span className="sa-section-label-main">
+                    <Tag size={14} />
+                    <span>Supplied Categories <span className="sa-required">*</span></span>
+                  </span>
+                  <span className="sa-category-count">
+                    {formData.categories.length}/{categoryPickerOptions.length} selected
+                  </span>
                 </div>
+                <p className="sa-section-hint">Select the product categories this supplier provides.</p>
                 <div className="sa-categories-wrap">
                   <label className="sa-category-select-all">
                     <input
@@ -3080,7 +3175,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       }}
                     />
                     <span>Select All</span>
-                    <span className="sa-category-count">{formData.categories.length}/{categoryPickerOptions.length}</span>
                   </label>
                   <div className="sa-categories-grid">
                     {categoryPickerOptions.map((category) => (
@@ -3160,20 +3254,23 @@ const SupplierManagement = ({ setHeaderActions }) => {
               <div className="sa-section">
                 <div className="sa-section-label">
                   <FileText size={14} />
-                  <span>Additional Notes</span>
+                  <span>Additional Notes (Optional)</span>
                 </div>
-                <div className="sa-form-group">
+                <div className="sa-form-group sa-notes-field">
                   <textarea
                     name="notes"
                     className="sa-form-textarea supplier-notes-field owner-notes-field"
-                    placeholder="Additional notes about this supplier..."
+                    placeholder="Add any notes, payment terms, or other details..."
                     rows={3}
                     value={formData.notes}
                     onChange={handleInputChange}
                     maxLength={SUPPLIER_FIELD_LIMITS.notes}
                   />
+                  <small className="sa-notes-count">{formData.notes.length}/{SUPPLIER_FIELD_LIMITS.notes}</small>
                 </div>
               </div>
+              </div>
+             </div>
 
               {/* Footer */}
               <div className="sa-modal-footer">
@@ -3222,23 +3319,70 @@ const SupplierManagement = ({ setHeaderActions }) => {
             {/* Body */}
             <div className="sv-detail-body">
               {/* Supplier Info */}
-              <div className="sv-detail-section">
-                <h3 className="sv-detail-section-title">
-                  <Building2 size={16} />
-                  Supplier
-                </h3>
-                <div className="sv-detail-info-grid">
-                  <div className="sv-detail-info-card">
-                    <div className="sv-detail-info-icon contact">
+              {(() => {
+                const poSupplier = suppliers.find((supplier) => (
+                  (selectedPO.supplierId && String(supplier._id) === String(selectedPO.supplierId))
+                  || supplier.company === selectedPO.supplier
+                ));
+                const poSupplierProducts = poSupplier
+                  ? products.filter((product) => getProductSupplierAssociation(product, poSupplier))
+                  : [];
+                return (
+                  <div className="sv-detail-section">
+                    <h3 className="sv-detail-section-title">
                       <Building2 size={16} />
-                    </div>
-                    <div className="sv-detail-info-content">
-                      <span className="sv-detail-info-label">Supplier Name</span>
-                      <span className="sv-detail-info-value">{selectedPO.supplier}</span>
+                      Supplier
+                    </h3>
+                    <div className="sv-detail-info-grid">
+                      <div className="sv-detail-info-card">
+                        <div className="sv-detail-info-icon contact">
+                          <Building2 size={16} />
+                        </div>
+                        <div className="sv-detail-info-content">
+                          <span className="sv-detail-info-label">Supplier Name</span>
+                          <span className="sv-detail-info-value">{selectedPO.supplier}</span>
+                        </div>
+                      </div>
+                      <div className="sv-detail-info-card">
+                        <div className="sv-detail-info-icon contact">
+                          <User size={16} />
+                        </div>
+                        <div className="sv-detail-info-content">
+                          <span className="sv-detail-info-label">Contact Person</span>
+                          <span className="sv-detail-info-value">{poSupplier?.contactPerson || '—'}</span>
+                        </div>
+                      </div>
+                      <div className="sv-detail-info-card">
+                        <div className="sv-detail-info-icon phone">
+                          <Phone size={16} />
+                        </div>
+                        <div className="sv-detail-info-content">
+                          <span className="sv-detail-info-label">Contact Number</span>
+                          <span className="sv-detail-info-value">{poSupplier?.phone || '—'}</span>
+                        </div>
+                      </div>
+                      <div className="sv-detail-info-card">
+                        <div className="sv-detail-info-icon email">
+                          <Mail size={16} />
+                        </div>
+                        <div className="sv-detail-info-content">
+                          <span className="sv-detail-info-label">Email</span>
+                          <span className="sv-detail-info-value sv-detail-info-email">{poSupplier?.email ? renderEmailValue(poSupplier.email) : '—'}</span>
+                        </div>
+                      </div>
+                      <div className="sv-detail-info-card">
+                        <div className="sv-detail-info-icon contact">
+                          <Package size={16} />
+                        </div>
+                        <div className="sv-detail-info-content">
+                          <span className="sv-detail-info-label">Products</span>
+                          <span className="sv-detail-info-value">{poSupplier ? `${poSupplierProducts.length} associated product${poSupplierProducts.length === 1 ? '' : 's'}` : '—'}</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Order Info */}
               <div className="sv-detail-section">
@@ -3318,14 +3462,17 @@ const SupplierManagement = ({ setHeaderActions }) => {
               )}
 
               {/* Meta info */}
-              {selectedPO.createdAt && (
+              {(selectedPO.createdAt || selectedPO.createdByName) && (
                 <div className="sv-detail-section">
                   <h3 className="sv-detail-section-title">
                     <Clock size={16} />
                     Record Info
                   </h3>
                   <div className="sv-detail-meta">
-                    <span>Created: {new Date(selectedPO.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                    {selectedPO.createdAt && (
+                      <span>Created: {new Date(selectedPO.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                    )}
+                    <span>Ordered by: {selectedPO.createdByName || 'Not recorded'}</span>
                   </div>
                 </div>
               )}
@@ -3565,7 +3712,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       <section className="po-reference-order-info">
                         <h3>Order Information</h3>
                         <div className="po-reference-date-grid">
-                          <label><span>Expected Delivery Date <b>*</b></span><div onClick={handleOpenPODatePicker}><Calendar size={18} /><span className="po-date-display">{formatPODate(poForm.expectedDelivery)}</span><ChevronDown size={17} className="po-date-caret" /><input className="po-date-native" type="date" value={poForm.expectedDelivery} min={todayDateString} onChange={(event) => setPoForm((prev) => ({ ...prev, expectedDelivery: event.target.value }))} aria-label="Expected delivery date" /></div></label>
+                          <label><span>Expected Delivery Date <b>*</b></span><input className="po-date-field" type="date" value={poForm.expectedDelivery} min={todayDateString} onChange={(event) => setPoForm((prev) => ({ ...prev, expectedDelivery: event.target.value }))} aria-label="Expected delivery date" /></label>
                           <label><span>PO Date <b>*</b></span><div className="is-readonly"><Calendar size={18} /><span className="po-date-display">{formatPODate(todayDateString)}</span><ChevronDown size={17} className="po-date-caret" /></div><small>(Auto-generated based on today&apos;s date)</small></label>
                         </div>
                       </section>
@@ -3618,7 +3765,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       {showReceiveModal && (
         <div className="um-modal-overlay" onClick={handleCloseReceiveModal}>
-          <div className="sa-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="sa-modal receive-po-modal" onClick={(e) => e.stopPropagation()}>
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">
                 <div className="sa-modal-icon">
@@ -3927,15 +4074,33 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                   <span className="receive-item-ordered">Remaining: {item.remainingQty}</span>
                                 <div className="receive-item-qty-input">
                                   <label>Recv:</label>
-                                  <input
-                                    type="number"
-                                    min="1"
-                                    max={item.remainingQty}
-                                    value={receiveQuantities[item.productId] || ''}
-                                    onChange={(e) => { const v = e.target.value === '' ? '' : Math.min(Math.max(parseInt(e.target.value) || 1, 1), item.remainingQty); setReceiveQuantities((prev) => ({ ...prev, [item.productId]: v })); }}
-                                    disabled={!receiveChecked[item.productId]}
-                                    placeholder="0"
-                                  />
+                                  <div className="po-reference-qty">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAdjustReceiveQty(item, -1)}
+                                      disabled={!receiveChecked[item.productId] || (Number(receiveQuantities[item.productId]) || 1) <= 1}
+                                      aria-label={`Decrease received quantity for ${item.productName}`}
+                                    >
+                                      <Minus size={16} />
+                                    </button>
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      value={receiveQuantities[item.productId] ?? ''}
+                                      onChange={(event) => handleReceiveQtyInput(item, event.target.value)}
+                                      onBlur={() => handleReceiveQtyBlur(item)}
+                                      disabled={!receiveChecked[item.productId]}
+                                      aria-label={`Received quantity for ${item.productName}`}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAdjustReceiveQty(item, 1)}
+                                      disabled={!receiveChecked[item.productId] || (Number(receiveQuantities[item.productId]) || 0) >= item.remainingQty}
+                                      aria-label={`Increase received quantity for ${item.productName}`}
+                                    >
+                                      <Plus size={17} />
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
                             </div>

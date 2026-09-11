@@ -55,6 +55,12 @@ const purchaseOrderSchema = new mongoose.Schema(
     actualReceivedDate: {
       type: Date
     },
+    // Who raised the order. The audit log already records this, but reading it
+    // back per-PO would need a second lookup just to label the details modal,
+    // so the name is denormalised onto the record. Orders created before this
+    // field existed simply have no value.
+    createdByName: { type: String, trim: true, default: '' },
+    createdById: { type: String, trim: true, default: '' },
     archived: { type: Boolean, default: false },
     archivedAt: { type: Date, default: null },
     archivedBy: { type: String, default: '' },
