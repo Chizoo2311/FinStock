@@ -40,6 +40,7 @@ import {
   Pencil,
   PackageOpen,
   ArrowUpDown,
+  ArrowRight,
 } from 'lucide-react';
 import '../CSS/Supplier.css';
 import '../CSS/UserManagement.css';
@@ -82,6 +83,12 @@ const getPOUnitCost = (product, supplier, unitCosts) => {
   return getSupplierUnitCost(product, supplier);
 };
 const getPOQuantity = (value) => Math.min(Math.max(1, Number(value) || 1), 99999);
+const renderEmailValue = (email) => {
+  if (!email) return '—';
+  const at = email.indexOf('@');
+  if (at === -1) return email;
+  return <>{email.slice(0, at + 1)}<wbr />{email.slice(at + 1)}</>;
+};
 const formatPODate = (value) => {
   if (!value) return 'Not set';
   const parsed = new Date(`${value}T00:00:00`);
@@ -144,6 +151,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [showSupplierDropdown, setShowSupplierDropdown] = useState(false);
   const [supplierSearchQuery, setSupplierSearchQuery] = useState('');
   const supplierDropdownRef = useRef(null);
+  const [showPoCategoryDropdown, setShowPoCategoryDropdown] = useState(false);
+  const poCategoryDropdownRef = useRef(null);
   const handledCreatePORequestRef = useRef('');
   const handledNotificationRouteRef = useRef('');
   const poRequestKeyRef = useRef(null);
@@ -557,6 +566,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
       }
       if (supplierDropdownRef.current && !supplierDropdownRef.current.contains(e.target)) {
         setShowSupplierDropdown(false);
+      }
+      if (poCategoryDropdownRef.current && !poCategoryDropdownRef.current.contains(e.target)) {
+        setShowPoCategoryDropdown(false);
       }
       if (poStatusFilterRef.current && !poStatusFilterRef.current.contains(e.target)) {
         setShowPoStatusFilter(false);
@@ -1078,6 +1090,59 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setProductQuantities((prev) => ({ ...prev, [productId]: qty }));
   };
 
+  // The PO quantity cell is a text field, so keep raw digits while the user types
+  // and only clamp once there is something to clamp. Typing into an unselected
+  // row selects it, mirroring what the plus button already does.
+  const handlePOQuantityInput = (product, rawValue) => {
+    const digits = String(rawValue).replace(/[^0-9]/g, '').slice(0, 5);
+    const isSelected = selectedProducts.some((item) => item._id === product._id);
+
+    if (digits === '') {
+      if (isSelected) setProductQuantities((prev) => ({ ...prev, [product._id]: '' }));
+      return;
+    }
+
+    const quantity = Math.min(Math.max(1, parseInt(digits, 10) || 1), 99999);
+
+    if (!isSelected) {
+      setSelectedProducts((prev) => (prev.some((item) => item._id === product._id) ? prev : [...prev, product]));
+      setProductUnitCosts((costs) => ({
+        ...costs,
+        [product._id]: getSupplierUnitCost(product, suppliers.find((supplier) => supplier._id === poForm.supplierId))
+      }));
+    }
+
+    setProductQuantities((prev) => ({ ...prev, [product._id]: quantity }));
+  };
+
+  // An emptied quantity field must not leave the row at "" when focus moves on.
+  const handlePOQuantityBlur = (product) => {
+    if (productQuantities[product._id] !== '') return;
+    setProductQuantities((prev) => ({ ...prev, [product._id]: 1 }));
+  };
+
+  const getPOQuantityFieldValue = (product, isSelected) => {
+    if (!isSelected) return '0';
+    const raw = productQuantities[product._id];
+    return raw === '' ? '' : String(getPOQuantity(raw));
+  };
+
+  // A transparent date input only opens its picker from the narrow native
+  // indicator, so drive it from the whole pill instead.
+  const handleOpenPODatePicker = (event) => {
+    const input = event.currentTarget.querySelector('input.po-date-native');
+    if (!input) return;
+    if (typeof input.showPicker === 'function') {
+      try {
+        input.showPicker();
+        return;
+      } catch {
+        // Blocked or already open - fall through to focusing the field.
+      }
+    }
+    input.focus();
+  };
+
   const handleUnitCostChange = (productId, value) => {
     if (value === '') {
       setProductUnitCosts((prev) => ({ ...prev, [productId]: '' }));
@@ -1346,6 +1411,12 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const allVisiblePOProductsSelected = displayedPOProducts.length > 0
     && displayedPOProducts.every((product) => selectedProducts.some((item) => item._id === product._id));
+  const handleClearPOSelection = () => {
+    setSelectedProducts([]);
+    setProductQuantities({});
+    setProductUnitCosts({});
+  };
+
   const handleToggleAllPOProducts = () => {
     const visibleIds = new Set(displayedPOProducts.map((product) => product._id));
     if (allVisiblePOProductsSelected) {
@@ -3292,13 +3363,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   </p>
                 </div>
               </div>
-              {poStep === 1 && (
-                <div className="po-reference-stepper in-header" aria-label="Purchase order progress">
-                  <div className="po-reference-step active"><span>1</span><strong>Supplier &amp; Products</strong></div>
-                  <div className="po-reference-line" />
-                  <div className="po-reference-step"><span>2</span><strong>Order Details &amp; Review</strong></div>
-                </div>
-              )}
+              <div className="po-reference-stepper in-header" aria-label="Purchase order progress">
+                {poStep === 1 ? (
+                  <>
+                    <div className="po-reference-step active"><span>1</span><strong>Supplier &amp; Products</strong></div>
+                    <div className="po-reference-line" />
+                    <div className="po-reference-step"><span>2</span><strong>Order Details &amp; Review</strong></div>
+                  </>
+                ) : (
+                  <>
+                    <div className="po-reference-step complete"><span><Check size={16} /></span><strong>Supplier &amp; Products</strong></div>
+                    <div className="po-reference-line complete" />
+                    <div className="po-reference-step active"><span>2</span><strong>Order Details &amp; Review</strong></div>
+                  </>
+                )}
+              </div>
               <button 
                 className="modal-close-btn5"
                 onClick={handleCloseCreatePOModal}
@@ -3308,14 +3387,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <X size={20} />
               </button>
             </div>
-
-            {poStep === 2 && (
-              <div className="po-reference-stepper below-header" aria-label="Purchase order progress">
-                <div className="po-reference-step complete"><span><Check size={17} /></span><strong>Supplier &amp; Products</strong></div>
-                <div className="po-reference-line complete" />
-                <div className="po-reference-step active"><span>2</span><strong>Order Details &amp; Review</strong></div>
-              </div>
-            )}
 
             <form className="po-reference-form" onSubmit={poStep === 1 ? (event) => { event.preventDefault(); handlePONext(); } : handleCreatePO}>
               {poStep === 1 ? (
@@ -3369,26 +3440,50 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           )}
                         </div>
                       </div>
-                      <div className={`po-reference-supplier-facts ${selectedSupplierObj ? 'has-supplier' : ''}`}>
-                        <dl>
-                          <div><dt>Contact Person</dt><dd>{selectedSupplierObj?.contactPerson || '—'}</dd></div>
-                          <div><dt>Contact Number</dt><dd>{selectedSupplierObj?.phone || '—'}</dd></div>
-                          <div><dt>Email</dt><dd>{selectedSupplierObj?.email || '—'}</dd></div>
-                          <div><dt>Products</dt><dd>{selectedSupplierObj ? `${supplierProducts.length} associated product${supplierProducts.length === 1 ? '' : 's'}` : '—'}</dd></div>
-                        </dl>
-                      </div>
+                      <aside className="po-reference-supplier-note">
+                        <span className="po-reference-note-icon"><Building2 size={20} /></span>
+                        <div>
+                          <strong>Products from this supplier</strong>
+                          <p>{selectedSupplierObj ? `Only products supplied by ${selectedSupplierObj.company} are shown.` : 'Only products supplied by the selected supplier are shown.'}</p>
+                        </div>
+                      </aside>
                     </section>
 
                     <section className="po-reference-product-layout">
                       <div className="po-reference-products-panel">
                         <div className="po-reference-products-toolbar">
-                          <div>
-                            <h3>Products from this supplier</h3>
-                            <p>{selectedSupplierObj ? `Only products supplied by ${selectedSupplierObj.company} are shown.` : 'Only products supplied by the selected supplier are shown.'}</p>
-                          </div>
+                          <h3>Select Products</h3>
                           <div className="po-reference-filters">
                             <label className="po-reference-search"><Search size={18} /><input type="text" placeholder="Search product name or SKU..." value={productSearchQuery} onChange={(event) => setProductSearchQuery(sanitizeSearchInput(event.target.value))} maxLength={SEARCH_MAX_LENGTH} /></label>
-                            <label className="po-reference-category"><select value={poCategoryFilter} onChange={(event) => setPoCategoryFilter(event.target.value)}>{poCategoryOptions.map((category) => <option key={category}>{category}</option>)}</select><ChevronDown size={17} /></label>
+                            <div className="filter-dropdown-container po-reference-category" ref={poCategoryDropdownRef}>
+                              <button
+                                type="button"
+                                className={`filter-dropdown-btn ${showPoCategoryDropdown ? 'active' : ''}`}
+                                onClick={() => setShowPoCategoryDropdown((open) => !open)}
+                                aria-haspopup="listbox"
+                                aria-expanded={showPoCategoryDropdown}
+                              >
+                                <span>{poCategoryFilter}</span>
+                                <ChevronDown size={17} className="chevron-icon" />
+                              </button>
+                              {showPoCategoryDropdown && (
+                                <div className="filter-dropdown-menu po-category-dropdown" role="listbox">
+                                  {poCategoryOptions.map((category) => (
+                                    <button
+                                      type="button"
+                                      key={category}
+                                      role="option"
+                                      aria-selected={poCategoryFilter === category}
+                                      className={`filter-dropdown-item ${poCategoryFilter === category ? 'active' : ''}`}
+                                      onClick={() => { setPoCategoryFilter(category); setShowPoCategoryDropdown(false); }}
+                                    >
+                                      <span>{category}</span>
+                                      {poCategoryFilter === category && <Check size={16} />}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                         <div className="po-reference-product-table">
@@ -3404,7 +3499,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           <div className="po-reference-product-body">
                             {displayedPOProducts.length ? displayedPOProducts.map((product) => {
                               const isSelected = selectedProducts.some((item) => item._id === product._id);
-                              const quantity = isSelected ? getPOQuantity(productQuantities[product._id]) : 0;
                               return (
                                 <div key={product._id} className={`po-reference-product-row ${isSelected ? 'selected' : ''}`}>
                                   <input type="checkbox" checked={isSelected} onChange={() => handleToggleProduct(product)} aria-label={`Select ${product.name}`} />
@@ -3415,7 +3509,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                   <strong>₱{formatPOMoney(getSupplierUnitCost(product, selectedSupplierObj))}</strong>
                                   <div className="po-reference-qty">
                                     <button type="button" onClick={() => handleAdjustPOQuantity(product, -1)} disabled={!isSelected} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button>
-                                    <span>{quantity}</span>
+                                    <input type="text" inputMode="numeric" value={getPOQuantityFieldValue(product, isSelected)} onChange={(event) => handlePOQuantityInput(product, event.target.value)} onBlur={() => handlePOQuantityBlur(product)} aria-label={`Order quantity for ${product.name}`} />
                                     <button type="button" onClick={() => handleAdjustPOQuantity(product, 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={17} /></button>
                                   </div>
                                 </div>
@@ -3433,24 +3527,30 @@ const SupplierManagement = ({ setHeaderActions }) => {
                               />
                             )}
                           </div>
+                          {displayedPOProducts.length > 0 && (
+                            <div className="po-reference-table-footer">
+                              <span>{selectedProducts.length} product{selectedProducts.length === 1 ? '' : 's'} selected</span>
+                              <button type="button" onClick={handleClearPOSelection} disabled={!selectedProducts.length}>Clear selection</button>
+                            </div>
+                          )}
                         </div>
                       </div>
 
                       <aside className="po-reference-side">
                         <div className="po-reference-summary-card">
-                          <h3>Order Summary</h3>
+                          <div className="po-reference-card-title"><ClipboardList size={20} /><h3>Order Summary</h3></div>
                           <dl><div><dt>Products selected</dt><dd>{selectedProducts.length}</dd></div><div><dt>Total units</dt><dd>{selectedProducts.reduce((sum, product) => sum + getPOQuantity(productQuantities[product._id]), 0)}</dd></div></dl>
                           <div className="po-reference-estimate"><span>Estimated PO Total</span><strong>₱{formatPOMoney(calculatedPOTotal)}</strong></div>
                         </div>
                         <div className="po-reference-help-card">
                           <Info size={23} />
                           <div><strong>{selectedSupplierObj ? "Can't find a product?" : 'No products showing?'}</strong><p>{selectedSupplierObj ? "The product you're looking for may not be linked to this supplier yet. You can add or manage products in the Product Catalog." : 'Make sure a supplier is selected. Only products associated with the selected supplier will appear here.'}</p></div>
-                          <button type="button" onClick={() => navigate('/owner/inventory/product-catalog')}>Go to Product Catalog <ChevronRight size={17} /></button>
+                          <button type="button" onClick={() => navigate('/owner/inventory/product-catalog')}>Go to Product Catalog <span className="po-reference-pill-arrow"><ArrowRight size={15} /></span></button>
                         </div>
                       </aside>
                     </section>
                   </div>
-                  <div className="po-reference-footer"><button type="button" className="po-reference-secondary" onClick={handleCloseCreatePOModal}>Cancel</button><button type="submit" className="po-reference-primary" disabled={!selectedSupplierObj || selectedProducts.length === 0}>Next: Order Details &amp; Review <ChevronRight size={17} /></button></div>
+                  <div className="po-reference-footer"><button type="button" className="po-reference-secondary" onClick={handleCloseCreatePOModal}>Cancel</button><button type="submit" className="po-reference-primary" disabled={!selectedSupplierObj || selectedProducts.length === 0}>Next <ChevronRight size={17} /></button></div>
                 </>
               ) : (
                 <>
@@ -3459,8 +3559,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       <section className="po-reference-order-info">
                         <h3>Order Information</h3>
                         <div className="po-reference-date-grid">
-                          <label><span>Expected Delivery Date <b>*</b></span><div><Calendar size={19} /><span className="po-date-display">{formatPODate(poForm.expectedDelivery)}</span><input className="po-date-native" type="date" value={poForm.expectedDelivery} min={todayDateString} onChange={(event) => setPoForm((prev) => ({ ...prev, expectedDelivery: event.target.value }))} aria-label="Expected delivery date" /></div></label>
-                          <label><span>PO Date <b>*</b></span><div><Calendar size={19} /><span className="po-date-display">{formatPODate(todayDateString)}</span></div><small>(Auto-generated based on today&apos;s date)</small></label>
+                          <label><span>Expected Delivery Date <b>*</b></span><div onClick={handleOpenPODatePicker}><Calendar size={18} /><span className="po-date-display">{formatPODate(poForm.expectedDelivery)}</span><ChevronDown size={17} className="po-date-caret" /><input className="po-date-native" type="date" value={poForm.expectedDelivery} min={todayDateString} onChange={(event) => setPoForm((prev) => ({ ...prev, expectedDelivery: event.target.value }))} aria-label="Expected delivery date" /></div></label>
+                          <label><span>PO Date <b>*</b></span><div className="is-readonly"><Calendar size={18} /><span className="po-date-display">{formatPODate(todayDateString)}</span><ChevronDown size={17} className="po-date-caret" /></div><small>(Auto-generated based on today&apos;s date)</small></label>
                         </div>
                       </section>
                       <section className="po-reference-items-section">
@@ -3473,7 +3573,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                             return (
                               <div key={product._id} className="po-reference-review-row">
                                 <strong>{product.name}</strong><span>{product.sku || '—'}</span><span>{product.category || '—'}</span>
-                                <div className="po-reference-qty"><button type="button" onClick={() => handleAdjustPOQuantity(product, -1)}><Minus size={16} /></button><span>{quantity}</span><button type="button" onClick={() => handleAdjustPOQuantity(product, 1)}><Plus size={17} /></button></div>
+                                <div className="po-reference-qty"><button type="button" onClick={() => handleAdjustPOQuantity(product, -1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={16} /></button><input type="text" inputMode="numeric" value={getPOQuantityFieldValue(product, true)} onChange={(event) => handlePOQuantityInput(product, event.target.value)} onBlur={() => handlePOQuantityBlur(product)} aria-label={`Quantity for ${product.name}`} /><button type="button" onClick={() => handleAdjustPOQuantity(product, 1)} aria-label={`Increase ${product.name} quantity`}><Plus size={17} /></button></div>
                                 <input type="number" min="0" step="0.01" value={productUnitCosts[product._id] ?? getSupplierUnitCost(product, selectedSupplierObj)} onChange={(event) => handleUnitCostChange(product._id, event.target.value)} aria-label={`Unit cost for ${product.name}`} />
                                 <strong>₱{formatPOMoney(quantity * unitCost)}</strong>
                                 <button type="button" className="po-reference-delete" onClick={() => handleToggleProduct(product)} aria-label={`Remove ${product.name}`}><Trash2 size={18} /></button>
@@ -3484,19 +3584,19 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           )}
                         </div>
                       </section>
-                      <label className="po-reference-notes"><span>Notes (Optional)</span><textarea placeholder="Add purchase order or delivery instructions..." value={poForm.notes} onChange={(event) => setPoForm((prev) => ({ ...prev, notes: event.target.value.slice(0, 500) }))} maxLength={500} /><small>{poForm.notes.length}/500</small></label>
+                      <label className="po-reference-notes"><span>Notes (Optional)</span><div className="po-reference-notes-field"><textarea placeholder="Add notes, instructions, or other details..." value={poForm.notes} onChange={(event) => setPoForm((prev) => ({ ...prev, notes: event.target.value.slice(0, 500) }))} maxLength={500} /><small>{poForm.notes.length}/500</small></div></label>
                     </main>
 
                     <aside className="po-reference-review-side">
+                      <div className="po-reference-final-summary">
+                        <div className="po-reference-card-title"><ClipboardList size={20} /><h3>Purchase Order Summary</h3></div>
+                        <dl><div><dt>Products selected</dt><dd>{selectedProducts.length}</dd></div><div><dt>Total units</dt><dd>{selectedProducts.reduce((sum, product) => sum + getPOQuantity(productQuantities[product._id]), 0)}</dd></div></dl>
+                        <div className="po-reference-estimate"><span>Estimated PO Total</span><strong>₱{formatPOMoney(calculatedPOTotal)}</strong></div>
+                      </div>
                       <div className="po-reference-supplier-card">
                         <div className="po-reference-card-title"><h3>Supplier Information</h3><button type="button" onClick={() => setPoStep(1)}><Pencil size={16} /> Edit</button></div>
                         {selectedProducts.length > 0 && <strong className="po-reference-supplier-name">{selectedSupplierObj?.company || 'No supplier selected'}</strong>}
-                        <dl>{selectedProducts.length === 0 && <div><dt>Supplier Name</dt><dd>{selectedSupplierObj?.company || '—'}</dd></div>}<div><dt>Contact Person</dt><dd>{selectedSupplierObj?.contactPerson || '—'}</dd></div><div><dt>Contact Number</dt><dd>{selectedSupplierObj?.phone || '—'}</dd></div><div><dt>Email</dt><dd>{selectedSupplierObj?.email || '—'}</dd></div><div><dt>Products</dt><dd>{supplierProducts.length} associated product{supplierProducts.length === 1 ? '' : 's'}</dd></div></dl>
-                      </div>
-                      <div className="po-reference-final-summary">
-                        <div className="po-reference-card-title"><ClipboardList size={22} /><h3>Purchase Order Summary</h3></div>
-                        <dl><div><dt>Products selected</dt><dd>{selectedProducts.length}</dd></div><div><dt>Total units</dt><dd>{selectedProducts.reduce((sum, product) => sum + getPOQuantity(productQuantities[product._id]), 0)}</dd></div><div className="subtotal"><dt>Subtotal</dt><dd>₱{formatPOMoney(calculatedPOTotal)}</dd></div></dl>
-                        <div className="po-reference-final-total"><span>Total PO Amount</span><strong>₱{formatPOMoney(calculatedPOTotal)}</strong></div>
+                        <dl>{selectedProducts.length === 0 && <div><dt>Supplier Name</dt><dd>{selectedSupplierObj?.company || '—'}</dd></div>}<div><dt>Contact Person</dt><dd>{selectedSupplierObj?.contactPerson || '—'}</dd></div><div><dt>Contact Number</dt><dd>{selectedSupplierObj?.phone || '—'}</dd></div><div><dt>Email</dt><dd>{renderEmailValue(selectedSupplierObj?.email)}</dd></div><div><dt>Products</dt><dd>{supplierProducts.length} associated product{supplierProducts.length === 1 ? '' : 's'}</dd></div></dl>
                       </div>
                     </aside>
                   </div>

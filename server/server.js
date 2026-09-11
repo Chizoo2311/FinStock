@@ -252,6 +252,31 @@ const connectToDatabase = async () => {
   });
   isDatabaseReady = true;
   logger.info('MongoDB Connected');
+  await warnIfTransactionsUnavailable();
+};
+
+// Purchase orders, receiving, sales, stock movements and replacements all wrap
+// their writes in `session.withTransaction(...)` so inventory and cash can
+// never be left half-written. That requires a replica set (or mongos) — on a
+// standalone mongod every one of those writes fails with "Transaction numbers
+// are only allowed on a replica set member or mongos" and the controllers
+// correctly refuse with a 503. Surfacing it here means the operator finds out
+// at boot instead of when a user clicks Create Purchase Order.
+const warnIfTransactionsUnavailable = async () => {
+  try {
+    const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+    const supportsTransactions = Boolean(hello.setName) || hello.msg === 'isdbgrid';
+    if (supportsTransactions) return;
+    logger.error(
+      'MongoDB is running as a STANDALONE, so multi-document transactions are unavailable. ' +
+      'Creating purchase orders, receiving stock, recording sales, stock movements and replacements ' +
+      'will be refused with a 503 until this is fixed. Convert the server to a single-node replica ' +
+      'set: add a "replication: replSetName: rs0" block to mongod.cfg, restart the MongoDB service, ' +
+      'then run rs.initiate() once. See docs/mongodb-replica-set.md.'
+    );
+  } catch (err) {
+    logger.warn(`Could not determine MongoDB transaction support: ${err.message}`);
+  }
 };
 
 mongoose.connection.once('open', async () => {
