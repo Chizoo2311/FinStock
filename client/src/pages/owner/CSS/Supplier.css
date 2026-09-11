@@ -6782,22 +6782,24 @@
   border-radius: 12px !important;
 }
 
-/* Match the inventory status segmented tabs while allowing long labels to wrap. */
+/* Match the inventory status segmented tabs while allowing long labels to wrap.
+   .inventory-tab sizes itself to its label (flex: 0 0 auto) inside a
+   fit-content bar, so these do the same in every state. Sizing the tabs only
+   on :hover/:focus/:active made the hovered tab balloon across the bar. */
 .supplier-management-page .sp-tabs {
   display: flex !important;
   align-items: center !important;
-  justify-content: stretch !important;
+  justify-content: flex-start !important;
   flex-wrap: nowrap !important;
   gap: 4px !important;
   flex: 0 0 auto !important;
-  width: 100% !important;
+  width: fit-content !important;
   max-width: 100% !important;
-  min-height: 56px;
   box-sizing: border-box;
   padding: 4px !important;
   margin: 0 0 24px !important;
   border: 0 !important;
-  border-radius: 32px !important;
+  border-radius: 999px !important;
   background: #eef3f8 !important;
   box-shadow: inset 0 0 0 1px rgba(219, 228, 239, 0.8) !important;
   overflow-x: auto !important;
@@ -6809,12 +6811,12 @@
   display: none;
 }
 
-.supplier-management-page .sp-tab,
-.supplier-management-page .sp-tab:is(:hover, :focus, :focus-visible, :active) {
+.supplier-management-page .sp-tabs .sp-tab,
+.supplier-management-page .sp-tabs .sp-tab:is(:hover, :focus, :focus-visible, :active) {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  flex: 1 1 0 !important;
+  flex: 0 0 auto !important;
   min-width: 0 !important;
   min-height: 36px !important;
   height: 36px !important;
@@ -6852,8 +6854,8 @@
     border-radius: 32px !important;
   }
 
-  .supplier-management-page .sp-tab,
-  .supplier-management-page .sp-tab:is(:hover, :focus, :focus-visible, :active) {
+  .supplier-management-page .sp-tabs .sp-tab,
+  .supplier-management-page .sp-tabs .sp-tab:is(:hover, :focus, :focus-visible, :active) {
     flex: 1 1 0 !important;
     min-width: 0 !important;
     padding: 0 8px !important;
