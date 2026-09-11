@@ -5319,6 +5319,173 @@
   box-sizing: border-box !important;
 }
 
+/* Keep the header from squeezing the title and actions together on tablets. */
+@media (max-width: 1100px) {
+  .supply-procurement-main > .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42px minmax(190px, 240px);
+    grid-template-areas:
+      "title bell profile"
+      "actions actions actions";
+    gap: 10px 14px;
+    min-height: 0;
+    padding: 16px 24px 16px;
+    align-items: start;
+  }
+
+  .supply-procurement-main > .header .header-left {
+    grid-area: title;
+    min-width: 0;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .supply-procurement-main > .header .header-left > div {
+    min-width: 0;
+  }
+
+  .supply-procurement-main > .header .header-title {
+    overflow: hidden;
+    font-size: 24px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .supply-procurement-main > .header .header-right {
+    display: contents;
+  }
+
+  .supply-procurement-main > .header .header-right > .live-notification-root {
+    grid-area: bell;
+    min-width: 42px;
+  }
+
+  .supply-procurement-main > .header .header-right > .account-profile {
+    grid-area: profile;
+    min-width: 0;
+    justify-self: stretch;
+  }
+
+  .supply-procurement-main > .header .supply-procurement-actions-slot {
+    display: flex;
+    grid-area: actions;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .supply-procurement-main > .header .supply-procurement-actions-slot > * {
+    min-height: 44px;
+  }
+
+  .supply-procurement-main > .header .supply-procurement-actions-slot .supply-header-primary {
+    width: auto;
+    max-width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Keep the page header compact on phones; only the table content should scroll. */
+@media (max-width: 767px) {
+  .supply-procurement-main > .header {
+    grid-template-columns: minmax(0, 1fr) 42px 42px;
+    gap: 8px 12px;
+    min-height: 0;
+    padding: 12px 16px 16px;
+  }
+
+  .supply-procurement-main > .header .header-title {
+    overflow: hidden;
+    font-size: 18px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .supply-procurement-main > .header .header-subtitle {
+    display: none;
+  }
+
+  .supply-procurement-main > .header .supply-procurement-actions-slot .supply-header-export {
+    display: none;
+  }
+
+  .supply-procurement-main > .header .supply-procurement-actions-slot .supply-header-primary {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Search sizing is desktop-only. The mobile controls must be allowed to shrink. */
+@media (max-width: 1200px) {
+  .supplier-management-page .st-table-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .supplier-management-page .st-table-header-left {
+    min-width: 0;
+  }
+
+  .supplier-management-page .po-table-controls,
+  .supplier-management-page .po-table-controls .search-wrapper,
+  .supplier-management-page .po-table-controls .filter-dropdown-container,
+  .supplier-management-page .po-table-controls .filter-dropdown-btn {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  .supplier-management-page .po-table-controls {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex: 0 0 auto;
+  }
+
+  .supplier-management-page .po-table-controls .search-wrapper {
+    flex: 0 0 auto !important;
+    height: auto !important;
+  }
+
+  .supplier-management-page .st-table-card {
+    overflow: visible !important;
+  }
+
+  .supplier-management-page .st-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .supplier-management-page .st-table-scroll .st-table {
+    width: max-content;
+    min-width: 820px;
+  }
+}
+
+@media (max-width: 640px) {
+  .supplier-management-page .st-table-header {
+    padding: 18px 16px 16px;
+  }
+
+  .supplier-management-page .st-table-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .supplier-management-page .st-table-scroll .st-table {
+    min-width: 760px;
+  }
+}
+
 .supplier-management-page :is(table th, .supplier-table th, .st-table th, .sp-po-table th) {
   color: #66758c;
   font-size: 12px;
@@ -6564,63 +6731,6 @@
   .supplier-management-page .po-reference-footer > .po-reference-primary { flex: 1; }
 }
 
-/* Final Supply & Procurement segmented tabs */
-.supplier-management-page .sp-tabs {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  flex: 0 0 auto !important;
-  flex-wrap: nowrap !important;
-  gap: 3px !important;
-  width: fit-content !important;
-  min-width: 0 !important;
-  max-width: 100% !important;
-  padding: 4px !important;
-  margin: 0 0 24px !important;
-  border: 0 !important;
-  border-radius: 999px !important;
-  background: #eef3f8 !important;
-  box-shadow: inset 0 0 0 1px rgba(219, 228, 239, 0.8) !important;
-  overflow-x: auto !important;
-  white-space: nowrap !important;
-}
-
-.supplier-management-page .sp-tab,
-.supplier-management-page .sp-tab:is(:hover, :focus, :focus-visible, :active) {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  flex: 0 0 auto !important;
-  min-width: 0 !important;
-  min-height: 36px !important;
-  height: 36px !important;
-  padding: 0 18px !important;
-  border: 0 !important;
-  border-radius: 999px !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: #53657d !important;
-  font-size: 14px !important;
-  font-weight: 500 !important;
-  line-height: 1 !important;
-  letter-spacing: 0 !important;
-  white-space: nowrap !important;
-  transform: none !important;
-  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
-}
-
-.supplier-management-page .sp-tabs .sp-tab:hover {
-  background: rgba(255, 255, 255, 0.62) !important;
-  color: #10213d !important;
-}
-
-.supplier-management-page .sp-tabs .sp-tab.active,
-.supplier-management-page .sp-tabs .sp-tab.active:is(:hover, :focus, :focus-visible, :active) {
-  background: #ffffff !important;
-  color: #071b39 !important;
-  box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
-}
-
 /* Purchase Order filters aligned with the rest of the owner module filters */
 .supplier-management-page .po-table-controls {
   gap: 12px !important;
@@ -6670,4 +6780,158 @@
 .supplier-management-page .po-table-controls .po-filter-dropdown {
   min-width: 200px !important;
   border-radius: 12px !important;
+}
+
+/* Match the inventory status segmented tabs while allowing long labels to wrap. */
+.supplier-management-page .sp-tabs {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: stretch !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 4px !important;
+  margin: 0 0 24px !important;
+  border: 0 !important;
+  border-radius: 32px !important;
+  background: #eef3f8 !important;
+  box-shadow: inset 0 0 0 1px rgba(219, 228, 239, 0.8) !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none;
+}
+
+.supplier-management-page .sp-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.supplier-management-page .sp-tab,
+.supplier-management-page .sp-tab:is(:hover, :focus, :focus-visible, :active) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 16px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #53657d !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+  transform: none !important;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.supplier-management-page .sp-tabs .sp-tab:hover {
+  background: rgba(255, 255, 255, 0.62) !important;
+  color: #10213d !important;
+}
+
+.supplier-management-page .sp-tabs .sp-tab.active,
+.supplier-management-page .sp-tabs .sp-tab.active:is(:hover, :focus, :focus-visible, :active) {
+  background: #ffffff !important;
+  color: #071b39 !important;
+  box-shadow: 0 2px 8px rgba(15, 35, 64, 0.07) !important;
+}
+
+@media (max-width: 640px) {
+  .supplier-management-page .sp-tabs {
+    gap: 4px !important;
+    min-height: 56px !important;
+    border-radius: 32px !important;
+  }
+
+  .supplier-management-page .sp-tab,
+  .supplier-management-page .sp-tab:is(:hover, :focus, :focus-visible, :active) {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    padding: 0 8px !important;
+  }
+}
+
+/* Supply & Procurement header actions. Keep Export and the primary action on
+   one clean row on desktop/tablet, then let the shared mobile header place
+   Export between the title and notifications. */
+#root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-right {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 22px !important;
+}
+
+#root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-action-slot {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+#root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-export {
+  flex: 0 0 58px !important;
+  width: 58px !important;
+  height: 58px !important;
+  min-width: 58px !important;
+  min-height: 58px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-primary {
+  flex: 0 0 auto !important;
+  min-width: 190px !important;
+  height: 58px !important;
+  margin: 0 !important;
+  padding: 0 28px !important;
+  border-radius: 999px !important;
+}
+
+@media (max-width: 1100px) and (min-width: 768px) {
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-areas: "title actions" !important;
+    align-items: center !important;
+    gap: 18px !important;
+    min-height: 0 !important;
+  }
+
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-left {
+    grid-area: title !important;
+    min-width: 0 !important;
+  }
+
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-right {
+    grid-area: actions !important;
+    display: flex !important;
+  }
+
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .account-profile {
+    max-width: 240px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .header-action-slot,
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-export,
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-primary {
+    margin: 0 !important;
+  }
+
+  #root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-primary {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 54px !important;
+    height: 54px !important;
+    justify-content: center !important;
+  }
 }

@@ -2,6 +2,12 @@
 
 This is a living feature inventory. Update the affected rows in every change.
 
+POS compact status: the notice is hidden when online with no pending sales, session error or sync error. Offline/pending states show a short status and pending count/amount; sync diagnostics and pending receipt recovery are collapsed. Background polling does not display an empty syncing banner. Successful sync clears the notice. Catalog-empty/error states continue using the product panel. Browser checks for reconnect, narrow layout and expanded receipt recovery remain manual.
+
+Offline sync diagnostic update: HTTP 503 transaction-configuration errors retain pending receipts/request IDs and display a safe actionable server message. Automated queue regression covers this recovery path. Administrator service setup and actual delivery of the cashier's existing queue require local runtime/browser verification; do not infer sync success from Wi-Fi or a connected database health response.
+
+2026-09-10 runtime follow-up: local replica-set setup completed; primary readiness and a read-only transaction passed. Both reported pending sales reached the database with their original request IDs (PHP 312.48 and PHP 480.48). Browser pending-status/receipt presentation and physical printer checks remain manual.
+
 Test notation: **S** = client lint/production build, **A** = automated server test suite, **M** = manual scenario. “M pending” is intentional and must not be represented as a passed interaction test.
 
 | Module / feature | Success | Empty | Error | Processing | Edge case | Recovery | Implemented | Tested |
@@ -17,10 +23,10 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 | Purchase orders | PO number and impact confirmed | No POs vs filters; supplier/product picker guidance | Safe create/load errors | Guarded submit | Duplicate submission, archived supplier | Clear filters/create PO/manage supplier or products | Yes | S + A; M pending |
 | Receiving | Receiving/PO/stock impact confirmed | No receipts vs search; fully received state | No-change transaction failure | Guarded submit | Over-receipt, stale PO, duplicate click | Clear search/view POs; atomic/idempotent retry | Yes | S + A; M pending |
 | Inventory reports / insights | Report data shown after load | Full-section ungenerated insight state; contextual table/chart states | Retryable report error | Skeleton; full-section insight generation state | Partial source data, extreme values, constrained layouts, consistent scrollable tables | Clear report filters/regenerate/change range | Yes | S; M pending |
-| Point of sale | Transaction reference and effects; unnamed customer shown as N/A; authenticated account recorded as cashier | Empty cart; catalog missing vs no matches | Inline safe result-not-confirmed message | Checkout guarded synchronously | Insufficient stock, transient response failure, duplicate finalize | Stable-key automatic reconciliation; clear filters/open Product Catalog; cart retained | Yes | S + A; M pending |
+| Point of sale / offline cash | Durable local receipt with pending status; server-confirmed receipt after sync; separate pending cash total | Empty cart, unprepared catalog, no products vs no matches, no device sales | Cart preserved on storage failure; queued paid sales retained on sync error; known expired session blocks payments | Synchronous checkout guard, device lock, sync busy state | Signed 24-hour prices, no offline discounts, stale stock, response loss, multi-tab clicks, storage failure, delayed/cross-day sync, constrained panel | Same request ID retries, Sync now, receipt reopening, owner conflict review; production app shell cache | Yes | S + A; M pending; see OFFLINE_POS.md |
 | Transactions | Transaction list/detail with N/A for an unnamed customer and the recording account as cashier | No transactions vs no matches; missing line items | Full/partial safe error | Skeleton | Missing linked record or legacy cashier audit | Retry/clear filters | Yes | S + A; M pending |
 | Item replacements | Replacement reference/status; original transaction excludes payment method and identifies customer/cashier | No requests vs no matches; no transaction lines; no replaceable quantity | Safe inline workflow/list errors retain data | Shared processing control and synchronous duplicate guard | Typed quantity min/max, fully replaced/reserved lines, scrollable constrained tables, original sale/status/stock conflicts | Stable request key accepted by client/server; retry/change transaction/new replacement/clear filters | Yes | S + A; M pending |
-| Payments and cash | Existing balance/action confirmations | Ledger, cash-sale, adjustment, chart, and reconciliation states | Safe retryable load/action errors | Shared skeleton and existing busy states | Count difference and invalid amount | Clear filters/add adjustment/retry/reconciliation | Yes | S + A; M pending |
+| Payments and cash | Existing balance/action confirmations; synced offline sales use original business date | Ledger, cash-sale, adjustment, chart, and reconciliation states | Safe retryable load/action errors | Shared skeleton and existing busy states | Count difference, invalid amount, late offline sales flag finalized counts for review while preserving original count | Sync device sales before counting; review updated ledger for late arrivals; clear filters/add adjustment/retry | Yes | S + A; late-sync M pending |
 | Sales reports / insights | Loaded/exported report | Full-section ungenerated insight state; contextual tables/charts/details | Retryable report error | Skeleton; full-section insight generation state | No completed sales, custom ranges, constrained layouts, consistent scrollable tables | Reset insight filter/regenerate/change range | Yes | S; M pending |
 | Notifications page | Action confirmation | No history vs no filter matches; detail selection prompt | Safe full/partial error | Shared processing state | Background refresh failure | Retry/clear filters | Yes | S + A; M pending |
 | Notification bell | Unread state updates | Compact contextual no-notifications state | Compact shared load failure | Compact shared processing state | Polling/focus refresh failure | Retry | Yes | S; M pending |
@@ -36,6 +42,20 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Client production build: passed.
 - Server automated tests: 16 suites / 82 tests passed, including replacement request-key schema/uniqueness, POS retry recovery and safe failure messaging, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
 - Manual browser scenarios: pending. Prioritize replacement/POS duplicate submission and response-loss recovery, receiving rollback, stock conflict, session expiry, offline reconnect, permission denial, and narrow-screen modal/table behavior.
+
+## User credential email link verification (2026-09-10)
+
+- New staff account credential emails now fall back to the Vercel login URL when `SYSTEM_LOGIN_URL` is not configured.
+- If `SYSTEM_LOGIN_URL` is configured in Vercel, that environment value still controls the email link and must be set to the active production login route.
+- Automated verification: server controller syntax check passed. Manual scenario pending: create a staff account in localhost and Vercel after SMTP credentials are corrected, then verify the email "Login here" link opens the Vercel `/login` page.
+
+## Sales insight timeout recovery verification (2026-09-10)
+
+- Sales insight generation now gives Gemini a shorter bounded window before returning the existing local forecast fallback, keeping the response inside the client request window.
+- The client uses a longer timeout for insight generation than ordinary API calls, and Sales Report chart wrappers now keep stable minimum dimensions during responsive layout changes.
+- Sales insight table columns now use the same bounded, compact scroll contract as Inventory Reports so wide screens do not spread the prioritization columns apart unnecessarily.
+- Inventory and Sales insight generation now skip directly to local forecast fallback when `GEMINI_API_KEY` is missing and use a shorter default Gemini wait on Vercel before falling back.
+- Automated verification: server route syntax check, client production build, forced missing-key fallback smoke test, and forced Gemini-timeout fallback smoke test passed. Manual scenario pending: generate Sales and Inventory Insights on Vercel with normal network and no completed sales; confirm fallback insight data or a clear empty/error state appears without a browser timeout.
 
 ## Empty-state design verification (2026-09-08)
 

@@ -436,3 +436,266 @@
   .pcm-footer { padding: 10px 13px; }
   .pcm-next { min-width: 0; }
 }
+
+/* Responsive contract for Payments & Cash. Keep the page and header inside the
+   available content width; only the wide data tables may scroll horizontally. */
+.main-content:has(.pc-page) {
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.main-content:has(.pc-page) > .header {
+  min-width: 0;
+}
+
+.pc-page,
+.pc-tabs-row,
+.pc-filter-card,
+.pc-filter-form,
+.pc-table-card,
+.pc-sales-layout,
+.pc-reconciliation-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.pc-page {
+  overflow: visible;
+}
+
+.pc-tabs-row {
+  overflow: hidden;
+}
+
+.pc-tabs {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pc-table-scroll {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.pc-table {
+  width: max-content;
+  min-width: 850px;
+}
+
+.pc-table.ledger-table {
+  min-width: 1160px;
+}
+
+@media (max-width: 1100px) {
+  .main-content:has(.pc-page) > .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42px minmax(190px, 240px);
+    grid-template-areas:
+      "title bell profile"
+      "actions actions actions";
+    align-items: start;
+    gap: 10px 14px;
+    min-height: 0;
+    padding: 16px 24px;
+  }
+
+  .main-content:has(.pc-page) > .header .header-left {
+    grid-area: title;
+    min-width: 0;
+    gap: 12px;
+  }
+
+  .main-content:has(.pc-page) > .header .header-left > div {
+    min-width: 0;
+  }
+
+  .main-content:has(.pc-page) > .header .header-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .main-content:has(.pc-page) > .header .header-right {
+    display: contents;
+  }
+
+  .main-content:has(.pc-page) > .header .live-notification-root {
+    grid-area: bell;
+    justify-self: center;
+  }
+
+  .main-content:has(.pc-page) > .header .account-profile {
+    grid-area: profile;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .main-content:has(.pc-page) > .header .pc-header-actions {
+    grid-area: actions;
+    min-width: 0;
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .pc-filter-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .pc-date-field,
+  .pc-select-field {
+    width: 100%;
+    min-width: 0;
+    flex-basis: auto;
+  }
+
+  .pc-search-field {
+    min-width: 0;
+    grid-column: 1 / -1;
+  }
+
+  .pc-search-button,
+  .pc-clear-button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pc-filter-form > .pc-search-button,
+  .pc-filter-form > .pc-clear-button {
+    min-height: 46px;
+  }
+
+  .pc-table-header,
+  .pc-reconciliation-card > header {
+    align-items: flex-start;
+  }
+
+  .pc-table-tools {
+    flex-wrap: wrap;
+  }
+
+  .pc-reconciliation-body {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .main-content:has(.pc-page) > .header {
+    grid-template-columns: minmax(0, 1fr) 42px 42px;
+    grid-template-areas:
+      "title bell profile"
+      "actions actions actions";
+    gap: 10px 8px;
+    padding: 14px 16px 16px;
+  }
+
+  .main-content:has(.pc-page) > .header .header-title {
+    font-size: 18px;
+  }
+
+  .main-content:has(.pc-page) > .header .header-subtitle {
+    display: none;
+  }
+
+  .main-content:has(.pc-page) > .header .account-profile {
+    width: 42px;
+    justify-self: end;
+  }
+
+  .main-content:has(.pc-page) > .header .pc-header-actions {
+    justify-content: stretch;
+  }
+
+  .pc-header-actions {
+    gap: 8px;
+  }
+
+  .pc-header-secondary {
+    width: 42px;
+    min-width: 42px;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .pc-header-primary {
+    width: 100%;
+    min-width: 0;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
+  .pc-page {
+    gap: 12px;
+    padding: 12px 12px 20px;
+  }
+
+  .pc-tabs-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pc-tabs {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .pc-tab {
+    min-width: 112px;
+    flex: 0 0 auto;
+  }
+
+  .pc-period-pill {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .pc-filter-top {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pc-quick-filters,
+  .pc-quick-options {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .pc-filter-form {
+    grid-template-columns: 1fr;
+  }
+
+  .pc-search-field {
+    grid-column: auto;
+  }
+
+  .pc-table-header,
+  .pc-table-footer,
+  .pc-reconciliation-card > header {
+    flex-direction: column;
+  }
+
+  .pc-table-tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pc-recon-values {
+    grid-template-columns: 1fr;
+  }
+
+  .pc-recon-values > div {
+    border-top: 1px solid var(--pc-line);
+    border-left: 0;
+  }
+
+  .pc-recon-values > div:first-child {
+    border-top: 0;
+  }
+}

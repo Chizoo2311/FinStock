@@ -18,6 +18,7 @@ const API_URL = buildApiUrl(import.meta.env.VITE_API_URL)
     ? `${window.location.origin}/api`
     : 'http://localhost:5000/api');
 const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS) || 30000;
+const INSIGHTS_TIMEOUT_MS = Number(import.meta.env.VITE_INSIGHTS_TIMEOUT_MS) || 45000;
 
 // Create axios instance
 const api = axios.create({
@@ -111,6 +112,10 @@ api.interceptors.response.use(
         const currentPath = `${window.location.pathname}${window.location.search}`;
         if (currentPath.startsWith('/owner/')) {
           sessionStorage.setItem('finstock:return-to', currentPath);
+        }
+        if (window.location.pathname.includes('/point-of-sale')) {
+          window.dispatchEvent(new Event('finstock:pos-session-expired'));
+          return Promise.reject(error);
         }
         if (!window.location.pathname.startsWith('/login')) {
           window.location.assign('/login?reason=session-expired');
@@ -264,6 +269,7 @@ export const replacementAPI = {
   action: async (id, action, payload = {}) => (await api.post(`/sales/replacements/${id}/${action}`, payload)).data.replacement
 };
 export const salesAPI = {
+  offlineCatalog: async () => (await api.get('/sales/offline-catalog', { timeout: 10000 })).data,
   getAll: async (params) => {
     const response = await api.get('/sales', { params });
     return response.data.sales || [];
@@ -464,7 +470,7 @@ export const procurementAPI = {
 // AI Insights API Integration
 export const insightsAPI = {
   generate: async (payload) => {
-    const response = await api.post('/insights/generate', payload);
+    const response = await api.post('/insights/generate', payload, { timeout: INSIGHTS_TIMEOUT_MS });
     return response.data;
   }
 };

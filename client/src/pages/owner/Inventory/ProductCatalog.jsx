@@ -2458,7 +2458,8 @@ return (
               </div>
             </div>
             {/* TABLE */}
-            <table className="products-table">
+            <div className="products-table-scroll">
+              <table className="products-table">
               <thead>
                 <tr>
                   <th className="product-col">Product</th>
@@ -2560,7 +2561,8 @@ return (
                   />
                 )}
               </tbody>
-            </table>
+              </table>
+            </div>
           </div>
 
           {/* MOBILE CARD VIEW WITH INTEGRATED SEARCH AND FILTERS */}

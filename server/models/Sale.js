@@ -87,6 +87,8 @@ const replacementItemSchema = new mongoose.Schema({
 
 
 const saleSchema = new mongoose.Schema({
+  offlineOccurredAt: { type: Date, default: undefined },
+  syncedAt: { type: Date, default: undefined },
   clientRequestId: {
     type: String,
     trim: true,

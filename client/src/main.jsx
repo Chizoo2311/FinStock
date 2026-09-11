@@ -12,6 +12,12 @@ import './responsive-utilities.css'
 import './App.css'
 import './shared-pagination.css'
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/pos-sw.js').catch(() => {
+    window.dispatchEvent(new CustomEvent('finstock:offline-shell-error'));
+  });
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AppErrorBoundary>

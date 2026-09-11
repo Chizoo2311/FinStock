@@ -48,6 +48,69 @@
   flex: 0 0 auto;
 }
 
+@media (max-width: 767px) {
+  /* Match the Product Catalog mobile header without changing the stock table UI. */
+  .stock-management-main > .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42px 42px;
+    grid-template-areas:
+      "title bell profile"
+      "actions actions actions";
+    gap: 8px 12px;
+    min-height: 132px;
+    padding: 12px 16px 68px;
+    align-items: start;
+  }
+
+  .stock-management-main > .header .header-left {
+    grid-area: title;
+    min-width: 0;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .stock-management-main > .header .header-left > div {
+    min-width: 0;
+  }
+
+  .stock-management-main > .header .header-title {
+    overflow: hidden;
+    font-size: 18px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stock-management-main > .header .header-subtitle {
+    display: none;
+  }
+
+  .stock-management-main > .header .header-right {
+    display: contents;
+  }
+
+  .stock-management-main > .header .header-right > .live-notification-root {
+    grid-area: bell;
+    min-width: 42px;
+  }
+
+  .stock-management-main > .header .header-right > .account-profile {
+    grid-area: profile;
+    min-width: 42px;
+  }
+
+  .stock-management-main > .header .stock-management-actions-slot {
+    grid-area: actions;
+    width: auto;
+    min-width: 0;
+  }
+
+  .stock-management-main > .header .stock-management-actions-slot > * {
+    width: auto;
+    min-height: 44px;
+  }
+}
+
 /* ===================================
   .empty-state {
     text-align: center;
@@ -3131,6 +3194,52 @@ input[type='number'] {
   letter-spacing: 0 !important;
 }
 
+/* Final mobile override: the desktop-sized search rule above must not set height in a column layout. */
+@media (max-width: 1200px) {
+  .stock-management-container .history-actions .search-wrapper {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    flex: 0 0 auto !important;
+  }
+
+  .stock-management-container .history-actions .search-input {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+}
+
+/* Keep the stock movement table on mobile; scroll the table instead of swapping to cards. */
+@media (max-width: 1200px) {
+  .stock-management-container .history-actions .search-wrapper {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    flex: 0 0 auto;
+  }
+
+  .stock-management-container .stock-table-wrapper {
+    width: 100%;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .stock-management-container .stock-table-wrapper.desktop-view {
+    display: block !important;
+  }
+
+  .stock-management-container .stock-mobile-list.mobile-view {
+    display: none !important;
+  }
+
+  .stock-management-container .stock-table {
+    width: 100%;
+    min-width: 980px;
+  }
+}
+
 /* Final View Details notes treatment: match the textarea-style modal notes */
 .stock-management-container .sm-view-body .vd-context-card {
   margin-top: 0 !important;
@@ -3200,11 +3309,13 @@ input[type='number'] {
   font-weight: 400 !important;
 }
 
-/* Product Catalog-sized search field */
-.stock-management-container .history-actions .search-wrapper {
-  flex: 0 1 240px !important;
-  min-width: 220px !important;
-  max-width: 260px !important;
+/* Product Catalog-sized search field on desktop only. */
+@media (min-width: 1201px) {
+  .stock-management-container .history-actions .search-wrapper {
+    flex: 0 1 240px;
+    min-width: 220px;
+    max-width: 260px;
+  }
 }
 
 .stock-management-container .stock-tabs-row {

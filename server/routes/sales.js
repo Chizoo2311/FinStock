@@ -35,6 +35,9 @@ const discountEventSchema = z.object({
 });
 
 const saleCreateSchema = z.object({
+  offlineCatalog: z.string().max(2000000).optional(),
+  offlineOccurredAt: z.string().datetime().optional(),
+  offlineTotal: z.number().finite().min(0).optional(),
   clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
   items: z.array(saleItemSchema).min(1),
   customerName: z.string().optional(),
@@ -207,6 +210,7 @@ const requireDiscountPermission = (req, res, next) => {
 
 
 // COMPLETE sale route (before /:id to prevent routing conflicts)
+router.get('/offline-catalog', requireAnyPermission(['pointOfSale']), salesController.getOfflineCatalog);
 router.post('/complete', requireAnyPermission(['pointOfSale', 'transactions']), requireDiscountPermission, transactionWriteLimiter, validateBody(saleCreateSchema), salesController.completeSale);
 
 // ID-based routes (/:id patterns)

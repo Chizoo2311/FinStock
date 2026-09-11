@@ -822,6 +822,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
         </div>
 
         {/* TABLE */}
+        <div className="inventory-table-scroll">
         {activeRecords.length === 0 ? (
           <SystemState
             state="empty"
@@ -927,6 +928,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
             </tbody>
           </table>
         )}
+        </div>
       </div>
 
       <div className="mobile-view">
