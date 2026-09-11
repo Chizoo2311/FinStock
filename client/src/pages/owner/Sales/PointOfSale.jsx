@@ -54,11 +54,13 @@ const PointOfSale = () => {
   const [quantityDrafts, setQuantityDrafts] = useState({});
   const [quantityFeedback, setQuantityFeedback] = useState({});
   const [isProcessingSale, setIsProcessingSale] = useState(false);
+  const [isConfirmingSale, setIsConfirmingSale] = useState(false);
   const [saleCompletionError, setSaleCompletionError] = useState('');
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [isPosFullscreen, setIsPosFullscreen] = useState(false);
+  const [isPrintingReceipt, setIsPrintingReceipt] = useState(false);
   const [discount, setDiscount] = useState(null);
   const [discountEvents, setDiscountEvents] = useState([]);
   const [discountTypeDraft, setDiscountTypeDraft] = useState('percent');
@@ -387,7 +389,9 @@ const PointOfSale = () => {
       text: `This will remove ${cartItemCount} ${cartItemCount === 1 ? 'item' : 'items'} and reset the payment details.`,
       confirmText: 'Clear order',
       cancelText: 'Keep editing',
-      icon: 'warning'
+      icon: 'warning',
+      target: document.fullscreenElement || document.body,
+      customClass: { container: 'pos-order-confirmation' }
     });
     if (!confirmed) return;
     resetOrder();
@@ -484,6 +488,18 @@ const PointOfSale = () => {
     }
     try {
       saleSubmissionInFlightRef.current = true;
+      setIsConfirmingSale(true);
+      const confirmed = await confirmAction({
+        title: 'Complete this sale?',
+        text: `${cartItemCount} item(s) · Total: ${money(pricing.total)} · Cash received: ${money(tenderedValue)} · Change: ${money(changeAmount)}.${!navigator.onLine ? ' This cash sale will be saved on this device, pending sync.' : ''}`,
+        confirmText: 'Yes, complete sale',
+        cancelText: 'Back to payment',
+        icon: 'question',
+        target: document.fullscreenElement || document.body,
+        customClass: { container: 'pos-sale-confirmation' }
+      });
+      setIsConfirmingSale(false);
+      if (!confirmed) return;
       setIsProcessingSale(true);
       setSaleCompletionError('');
       saleRequestKeyRef.current ||= createRequestKey('sale');
@@ -557,6 +573,7 @@ const PointOfSale = () => {
       ));
     } finally {
       saleSubmissionInFlightRef.current = false;
+      setIsConfirmingSale(false);
       setIsProcessingSale(false);
     }
   };
@@ -576,21 +593,80 @@ const PointOfSale = () => {
   };
 
   const handlePrintReceipt = () => {
-    if (!posReceiptRef.current) return;
-    const printWindow = window.open('', '_blank', 'width=380,height=700');
-    if (!printWindow) {
-      notify.error('Pop-up blocked. Please allow pop-ups for this site.');
+    if (!posReceiptRef.current || isPrintingReceipt) return;
+    setIsPrintingReceipt(true);
+    const shouldRestoreFullscreen = document.fullscreenElement === posContainerRef.current || isPosFullscreen;
+    const printFrame = document.createElement('iframe');
+    printFrame.title = 'Receipt print preview';
+    printFrame.className = 'pos-print-frame';
+    document.body.appendChild(printFrame);
+    const frameWindow = printFrame.contentWindow;
+    const frameDocument = printFrame.contentDocument || frameWindow?.document;
+    if (!frameWindow || !frameDocument) {
+      printFrame.remove();
+      setIsPrintingReceipt(false);
+      notify.error('Receipt could not be prepared for printing. Please try again.');
       return;
     }
-    printWindow.document.write(`<!doctype html><html><head><title>Receipt</title><style>
-      @page{size:58mm auto;margin:0}*{box-sizing:border-box}body{width:58mm;margin:0;padding:3mm;font:11px/1.35 Consolas,monospace;color:#000}
-      .receipt-brand,.receipt-meta,.receipt-footer-note{text-align:center}.receipt-brand-title{font-size:13px;font-weight:800}.receipt-divider{border-top:1px dashed #000;margin:7px 0}
-      .receipt-item,.receipt-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:3px 0}.receipt-item-right,.receipt-row span:last-child{text-align:right}
-      .receipt-row.total{font-size:13px;font-weight:800;border-top:1px solid #000;padding-top:5px}.modal-footer{display:none}
+
+    let printCleanupStarted = false;
+    const cleanup = async () => {
+      if (printCleanupStarted) return;
+      printCleanupStarted = true;
+      window.setTimeout(() => {
+        printFrame.remove();
+        setIsPrintingReceipt(false);
+      }, 250);
+      if (!shouldRestoreFullscreen || document.fullscreenElement || !document.fullscreenEnabled || !posContainerRef.current) return;
+      try {
+        await posContainerRef.current.requestFullscreen();
+      } catch (error) {
+        console.warn('Could not restore POS fullscreen after printing', error);
+        notify.info('Print is done. Click Full View to return to fullscreen if the browser did not restore it automatically.');
+      }
+    };
+    frameWindow.addEventListener('afterprint', cleanup, { once: true });
+    frameDocument.open();
+    frameDocument.write(`<!doctype html><html><head><title>Receipt</title><style>
+      @page{size:58mm auto;margin:0}
+      *{margin:0;padding:0;box-sizing:border-box}
+      html,body{width:58mm;margin:0;background:#fff}
+      body{font-family:Consolas,'Courier New',monospace;width:48mm;margin:0 auto;padding:2mm 1mm 10mm;color:#000!important;font-size:11px;font-weight:600;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:.08px #000}
+      .modal-body,.modal-body *{color:#000!important;font-weight:600!important;text-shadow:none!important}
+      .pos-device-reference,.modal-footer{display:none!important}
+      .receipt-brand{text-align:center;margin-bottom:8px}
+      .receipt-brand-title{font-size:13px;font-weight:900!important;line-height:1.2;color:#000!important}
+      .receipt-brand-subtitle{font-family:inherit;font-size:10px;color:#000!important;font-weight:500!important;margin-top:2px}
+      .receipt-divider{border-top:1px dashed #000;margin:7px 0}
+      .receipt-divider.dashed{border-top-style:dashed}
+      .receipt-meta{text-align:center;margin-bottom:4px}
+      .receipt-value{font-size:11px;font-weight:700!important;color:#000!important}
+      .receipt-muted{font-size:10px;color:#000!important;font-weight:500!important}
+      .receipt-items{display:flex;flex-direction:column;gap:6px}
+      .receipt-item{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px;border-bottom:1px dashed #777;padding-bottom:6px;break-inside:avoid;color:#000}
+      .receipt-item-name{font-size:11px;font-weight:700!important;overflow-wrap:anywhere;color:#000!important}
+      .receipt-item-sub{font-size:10px;color:#000!important;font-weight:500!important}
+      .receipt-item-right{text-align:right;white-space:nowrap;font-size:11px;font-weight:600!important;color:#000!important}
+      .receipt-totals,.receipt-payment{display:flex;flex-direction:column;gap:4px}
+      .receipt-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px;font-size:11px;color:#000!important;font-weight:500!important}
+      .receipt-row span:last-child{text-align:right;overflow-wrap:anywhere}
+      .receipt-row.total{font-size:13px;font-weight:900!important;color:#000!important;padding-top:5px;border-top:1px solid #000}
+      .receipt-row.highlight{color:#000!important;font-weight:600!important}
+      .receipt-inline-divider{border-top:1px dashed #777;margin:5px 0 1px}
+      .receipt-footer-note{text-align:center;font-size:10px;color:#000!important;font-weight:700!important;margin-top:8px}
     </style></head><body>${posReceiptRef.current.innerHTML}</body></html>`);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
+    frameDocument.close();
+    window.setTimeout(() => {
+      try {
+        frameWindow.focus();
+        frameWindow.print();
+        window.setTimeout(cleanup, 1000);
+      } catch (error) {
+        console.error('Failed to print receipt', error);
+        cleanup();
+        notify.error('Receipt could not be printed. Please try again.');
+      }
+    }, 100);
   };
 
   const renderProductImage = (product, className = '') => (
@@ -734,9 +810,9 @@ const PointOfSale = () => {
                 const maximumReached = item.quantity >= availableStock;
                 return (
                 <article key={item._id} className={`cart-item ${feedback ? `has-quantity-${feedback.tone}` : ''}`}>
-                  <div className="cart-item-image">{renderProductImage(item, 'product-image')}</div>
                   <div className="cart-item-info">
-                    <h4 className="cart-item-name">{item.name}</h4><p className="cart-item-sku">{item.sku}</p><strong className="cart-item-price">{money(item.price)}</strong>
+                    <h4 className="cart-item-name" title={item.name}>{item.name}</h4>
+                    <div className="cart-item-meta"><p className="cart-item-sku" title={item.sku}>{item.sku}</p></div>
                     <div className="cart-quantity-block">
                       <div className="quantity-controls">
                         <button type="button" className="qty-btn" onClick={() => updateQuantity(item._id, item.quantity - 1)} disabled={item.quantity <= 1} aria-label={`Decrease ${item.name} quantity`} aria-describedby={quantityHelpId} title={item.quantity <= 1 ? 'Minimum quantity is 1. Use Remove to delete this item.' : ''}><Minus size={14} /></button>
@@ -744,10 +820,8 @@ const PointOfSale = () => {
                           className="qty-input-box" min="1" max={availableStock} inputMode="numeric" aria-label={`${item.name} quantity`} aria-describedby={quantityHelpId} aria-invalid={feedback?.tone === 'error'} />
                         <button type="button" className="qty-btn" onClick={() => updateQuantity(item._id, item.quantity + 1)} disabled={maximumReached} aria-label={`Increase ${item.name} quantity`} aria-describedby={quantityHelpId} title={maximumReached ? `Maximum reached: ${availableStock.toLocaleString()} available.` : ''}><Plus size={14} /></button>
                       </div>
-                      <p id={quantityHelpId} className={`cart-stock-guidance ${feedback?.tone || (maximumReached ? 'maximum' : '')}`} aria-live="polite">
-                        {feedback?.message || (maximumReached
-                          ? `Maximum reached · ${availableStock.toLocaleString()} available in stock.`
-                          : `${availableStock.toLocaleString()} available · Maximum quantity ${availableStock.toLocaleString()}.`)}
+                      <p id={quantityHelpId} className={`cart-stock-guidance ${feedback?.tone || ''}`} aria-live="polite">
+                        {feedback?.message || ''}
                       </p>
                     </div>
                   </div>
@@ -755,21 +829,21 @@ const PointOfSale = () => {
                   <button type="button" className="remove-btn" onClick={() => removeCartItem(item._id)} aria-label={`Remove ${item.name}`}><X size={15} /></button>
                 </article>
               );})}
+              {canApplyDiscount && (
+                <button type="button" className={`discount-trigger ${discount ? 'has-discount' : ''}`} onClick={openDiscountModal}>
+                  <Tag size={19} />
+                  <span>
+                    <strong>{discount ? `Discount (${formatDiscountLabel(discount.type, discount.value)})` : 'Add discount'}</strong>
+                    {discount && <small>Edit or remove discount</small>}
+                  </span>
+                  {discount ? <strong className="discount-trigger-amount">−{money(pricing.discountAmount)}</strong> : <ArrowRight size={18} />}
+                </button>
+              )}
             </div>
           )}
         </div>
 
         <div className="cart-checkout">
-          {canApplyDiscount && cart.length > 0 && (
-            <button type="button" className={`discount-trigger ${discount ? 'has-discount' : ''}`} onClick={openDiscountModal}>
-              <Tag size={19} />
-              <span>
-                <strong>{discount ? `Discount (${formatDiscountLabel(discount.type, discount.value)})` : 'Add discount'}</strong>
-                {discount && <small>Edit or remove discount</small>}
-              </span>
-              {discount ? <strong className="discount-trigger-amount">−{money(pricing.discountAmount)}</strong> : <ArrowRight size={18} />}
-            </button>
-          )}
           <div className="cart-totals">
             <div className="total-row"><span>Subtotal ({cartItemCount} items)</span><span>{money(pricing.subtotal)}</span></div>
             {pricing.discountAmount > 0 && <div className="total-row discount-row"><span>Discount ({formatDiscountLabel(pricing.discountType, pricing.discountValue)})</span><span>−{money(pricing.discountAmount)}</span></div>}
@@ -896,7 +970,7 @@ const PointOfSale = () => {
 
             <footer className="pos-dialog-footer payment-footer">
               <button type="button" className="pos-btn secondary" onClick={() => setIsPaymentModalOpen(false)} disabled={isProcessingSale}>Cancel</button>
-              <button type="button" className="pos-btn primary" onClick={completeSale} disabled={isProcessingSale || isInsufficient} aria-busy={isProcessingSale}>{isProcessingSale ? <><LoaderCircle className="pos-button-spinner" size={17} /> Saving sale…</> : 'Complete Sale'}</button>
+              <button type="button" className="pos-btn primary" onClick={completeSale} disabled={isConfirmingSale || isProcessingSale || isInsufficient} aria-busy={isProcessingSale}>{isProcessingSale ? <><LoaderCircle className="pos-button-spinner" size={17} /> Saving sale…</> : isConfirmingSale ? 'Awaiting confirmation…' : 'Complete Sale'}</button>
             </footer>
           </section>
         </div>
@@ -905,10 +979,10 @@ const PointOfSale = () => {
       {isReceiptOpen && completedSale && (
         <div className="pos-dialog-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsReceiptOpen(false); }}>
           <section className="transaction-modal pos-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
-            <div className="modal-header"><div className="modal-title-section"><div className="modal-icon receipt-icon"><CheckCircle size={22} /></div><h2 id="receipt-title">Payment Successful</h2></div><button type="button" className="modal-close-btn5" onClick={() => setIsReceiptOpen(false)} title="Close"><X size={20} /></button></div>
+            <div className="modal-header"><div className="modal-title-section"><div className="modal-icon receipt-icon"><CheckCircle size={22} /></div><h2 id="receipt-title">Payment Successful</h2></div><button type="button" className="modal-close-btn5" onClick={() => setIsReceiptOpen(false)} title="Close" disabled={isPrintingReceipt}><X size={20} /></button></div>
             <div className="modal-body" ref={posReceiptRef}>
               <div className="receipt-brand"><div className="receipt-brand-title">David's Home Finishing Center</div><div className="receipt-brand-subtitle">{completedSale.pendingSync ? 'Cash received — pending sync' : 'Official Receipt'}</div></div>
-              {completedSale.clientRequestId && <div className="receipt-meta">Device reference: {completedSale.clientRequestId}</div>}
+              {completedSale.pendingSync && completedSale.clientRequestId && <div className="receipt-meta pos-device-reference">Device reference: {completedSale.clientRequestId}</div>}
               <div className="receipt-divider" />
               <div className="receipt-meta"><div className="receipt-value">{completedSale.pendingSync ? 'Pending server reference' : `TXN-${new Date(completedSale.createdAt || Date.now()).getFullYear()}-${String(completedSale._id || '').slice(-4).toUpperCase()}`}</div><div className="receipt-muted">{new Date(completedSale.createdAt || Date.now()).toLocaleString()}</div></div>
               <div className="receipt-divider dashed" />
@@ -933,7 +1007,7 @@ const PointOfSale = () => {
               </div>
               <div className="receipt-divider dashed" /><div className="receipt-footer-note"><div>Thank you for shopping!</div><div>{completedSale.pendingSync ? 'Saved on the cashier device. Server confirmation pending.' : 'This serves as your official receipt.'}</div></div>
             </div>
-            <div className="modal-footer"><button type="button" className="modal-action-btn secondary" onClick={handlePrintReceipt}><Printer size={16} />Print Receipt</button></div>
+            <div className="modal-footer"><button type="button" className="modal-action-btn secondary" onClick={handlePrintReceipt} disabled={isPrintingReceipt} aria-busy={isPrintingReceipt}>{isPrintingReceipt ? <><LoaderCircle className="pos-button-spinner" size={16} />Preparing print...</> : <><Printer size={16} />Print Receipt</>}</button></div>
           </section>
         </div>
       )}

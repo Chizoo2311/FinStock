@@ -928,15 +928,27 @@ export const ReplacementReceipt = ({ replacement, onClose }) => {
       return;
     }
     printWindow.document.write(`<!doctype html><html><head><title>Replacement Receipt</title><style>
-      @page{size:58mm auto;margin:0}*{box-sizing:border-box}body{width:58mm;margin:0;padding:3mm;font:11px/1.35 Consolas,monospace;color:#000}
-      .ir-receipt-brand,.ir-receipt-meta,.ir-receipt-footer-note{text-align:center}.ir-receipt-brand strong{font-size:13px}
-      .ir-receipt-brand strong,.ir-receipt-brand span,.ir-receipt-meta strong,.ir-receipt-meta span,.ir-receipt-footer-note strong,.ir-receipt-footer-note span{display:block;font-weight:700}
+      @page{size:58mm auto;margin:0}
+      *{margin:0;padding:0;box-sizing:border-box}
+      html,body{width:58mm;margin:0;background:#fff}
+      body{font-family:Consolas,'Courier New',monospace;width:46mm;margin:0 auto;padding:2mm 0 10mm;color:#000!important;font-size:10.5px;font-weight:600;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:.08px #000}
+      .ir-receipt-body,.ir-receipt-body *{color:#000!important;text-shadow:none!important}
+      .ir-receipt-brand,.ir-receipt-meta,.ir-receipt-footer-note{text-align:center}
+      .ir-receipt-brand strong{font-size:12.5px;line-height:1.2}
+      .ir-receipt-brand strong,.ir-receipt-brand span,.ir-receipt-meta strong,.ir-receipt-meta span,.ir-receipt-footer-note strong,.ir-receipt-footer-note span{display:block;font-weight:700;overflow-wrap:anywhere}
       .ir-receipt-divider{border-top:1px dashed #000;margin:7px 0}
-      .ir-receipt-section-heading{margin:8px 0 4px;font-weight:800;text-transform:uppercase}
-      .ir-receipt-line,.ir-receipt-row,.ir-receipt-settlement{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:3px 0}
-      .ir-receipt-line span{display:block}.ir-receipt-line > strong,.ir-receipt-row > strong,.ir-receipt-settlement > strong{text-align:right}
-      .ir-receipt-settlement{border-top:1px dashed #000;padding-top:5px;font-weight:800}
-      .ir-receipt-amount{font-size:12px;font-weight:800}
+      .ir-receipt-section-heading{margin:8px 0 4px;font-size:10.5px;font-weight:900!important;text-transform:uppercase}
+      .ir-receipt-lines,.ir-receipt-totals{display:flex;flex-direction:column;gap:5px}
+      .ir-receipt-line{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px;border-bottom:1px dashed #777;padding-bottom:5px;break-inside:avoid}
+      .ir-receipt-line > div{min-width:0}
+      .ir-receipt-line span{display:block;font-size:10px;font-weight:500!important;overflow-wrap:anywhere}
+      .ir-receipt-line > div strong{display:block;font-size:10.5px;font-weight:700!important;overflow-wrap:anywhere}
+      .ir-receipt-line > strong{font-size:10.5px;font-weight:700!important;text-align:right;white-space:nowrap}
+      .ir-receipt-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px;margin:3px 0}
+      .ir-receipt-row > span{min-width:0;overflow-wrap:anywhere}
+      .ir-receipt-row > strong{text-align:right;overflow-wrap:anywhere;max-width:22mm}
+      .ir-receipt-settlement-heading{margin:8px 0 4px;font-size:10.5px;font-weight:900!important;text-transform:uppercase;overflow-wrap:anywhere}
+      .ir-receipt-amount{font-size:11.5px;font-weight:800}
     </style></head><body>${receiptBodyRef.current.innerHTML}</body></html>`);
     printWindow.document.close();
     printWindow.focus();
@@ -968,8 +980,8 @@ export const ReplacementReceipt = ({ replacement, onClose }) => {
           <div className="ir-receipt-row"><span>Replacement Item Value</span><strong>{currency(replacementValue)}</strong></div>
           <div className="ir-receipt-row"><span>Price Difference</span><strong>{currency(Math.abs(difference))}</strong></div>
         </div>
-        <div className={`ir-receipt-settlement ${direction || 'equal'}`}><span>Settlement</span><strong>{settlementLabel}</strong></div>
-        {direction && <div className="ir-receipt-row ir-receipt-amount"><span>{direction === 'refund' ? 'Amount Returned' : 'Amount Paid'}</span><strong>{currency(settlementAmount)}</strong></div>}
+        <div className={`ir-receipt-settlement-heading ${direction || 'equal'}`}>{settlementLabel}</div>
+        <div className="ir-receipt-row ir-receipt-amount"><span>{direction ? (direction === 'refund' ? 'Amount Returned' : 'Amount Paid') : 'Amount'}</span><strong>{direction ? currency(settlementAmount) : currency(0)}</strong></div>
         <div className="ir-receipt-divider" />
         <div className="ir-receipt-footer-note"><strong>Thank you for your continued trust!</strong><span>This serves as your official replacement receipt.</span></div>
       </div>

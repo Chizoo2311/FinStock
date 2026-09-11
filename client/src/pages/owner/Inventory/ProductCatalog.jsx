@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search,
   Plus,
@@ -55,7 +56,10 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ProductCatalog = ({ setHeaderActions }) => {
   const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState(null);
+  const [actionMenuPosition, setActionMenuPosition] = useState(null);
   const productMenuRefs = useRef({});
+  const productActionMenuRef = useRef(null);
+  const productActionTriggerRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState('all');
@@ -471,12 +475,35 @@ const ProductCatalog = ({ setHeaderActions }) => {
     }
   };
 
-  const toggleActionMenu = (productId) => {
+  const getActionMenuPosition = (trigger, menuEl = null) => {
+    const rect = trigger.getBoundingClientRect();
+    const margin = 12;
+    const menuWidth = Math.min(314, window.innerWidth - (margin * 2));
+    const menuHeight = menuEl?.offsetHeight || 274;
+    const left = Math.min(
+      Math.max(margin, rect.right - menuWidth),
+      window.innerWidth - menuWidth - margin
+    );
+    const hasRoomBelow = rect.bottom + menuHeight + margin <= window.innerHeight;
+    const top = hasRoomBelow
+      ? rect.bottom + 8
+      : Math.max(margin, rect.top - menuHeight - 8);
+
+    return { top, left };
+  };
+
+  const toggleActionMenu = (productId, trigger) => {
     if (openMenu === productId) {
       setOpenMenu(null);
+      setActionMenuPosition(null);
+      productActionTriggerRef.current = null;
       return;
     }
 
+    if (trigger) {
+      productActionTriggerRef.current = trigger;
+      setActionMenuPosition(getActionMenuPosition(trigger));
+    }
     setOpenMenu(productId);
   };
 
@@ -484,13 +511,56 @@ const ProductCatalog = ({ setHeaderActions }) => {
   useEffect(() => {
     const handleClickOutsideMenu = (e) => {
       if (!openMenu) return;
-      const el = productMenuRefs.current[openMenu];
-      if (el && !el.contains(e.target)) {
+      const el = productActionTriggerRef.current || productMenuRefs.current[openMenu];
+      const menuEl = productActionMenuRef.current;
+      if (el && !el.contains(e.target) && (!menuEl || !menuEl.contains(e.target))) {
         setOpenMenu(null);
+        setActionMenuPosition(null);
+        productActionTriggerRef.current = null;
       }
     };
     if (openMenu) window.addEventListener('click', handleClickOutsideMenu);
     return () => window.removeEventListener('click', handleClickOutsideMenu);
+  }, [openMenu]);
+
+  useLayoutEffect(() => {
+    if (!openMenu || !productActionTriggerRef.current || !productActionMenuRef.current) return;
+
+    setActionMenuPosition(getActionMenuPosition(
+      productActionTriggerRef.current,
+      productActionMenuRef.current
+    ));
+  }, [openMenu]);
+
+  useEffect(() => {
+    if (!openMenu) return undefined;
+
+    let frameId = null;
+    const repositionActionMenu = () => {
+      if (frameId) return;
+      frameId = window.requestAnimationFrame(() => {
+        frameId = null;
+        if (!productActionTriggerRef.current) {
+          setOpenMenu(null);
+          setActionMenuPosition(null);
+          return;
+        }
+
+        setActionMenuPosition(getActionMenuPosition(
+          productActionTriggerRef.current,
+          productActionMenuRef.current
+        ));
+      });
+    };
+
+    window.addEventListener('scroll', repositionActionMenu, true);
+    window.addEventListener('resize', repositionActionMenu);
+
+    return () => {
+      if (frameId) window.cancelAnimationFrame(frameId);
+      window.removeEventListener('scroll', repositionActionMenu, true);
+      window.removeEventListener('resize', repositionActionMenu);
+    };
   }, [openMenu]);
 
   // ===== ACTION HANDLERS =====
@@ -499,6 +569,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const handleViewProduct = (product) => {
     setViewModalProduct(product);
     setOpenMenu(null);
+    setActionMenuPosition(null);
+    productActionTriggerRef.current = null;
   };
 
   const handleCloseViewModal = () => {
@@ -507,6 +579,9 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
   // Edit Product Handler
   const handleEditProduct = (product) => {
+    setOpenMenu(null);
+    setActionMenuPosition(null);
+    productActionTriggerRef.current = null;
     setIsEditingWizard(true);
     setEditWizardProductId(product._id);
     setFormData({
@@ -579,6 +654,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
   // Archive Handler
   const handleArchiveProduct = async (product) => {
     setOpenMenu(null);
+    setActionMenuPosition(null);
+    productActionTriggerRef.current = null;
     const confirmed = await confirmAction({
       title: 'Archive product?',
       text: `${product.name} will move to Settings > Archive. You can restore it later.`,
@@ -603,6 +680,49 @@ const ProductCatalog = ({ setHeaderActions }) => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const renderProductActionMenu = (product) => {
+    if (!actionMenuPosition || typeof document === 'undefined') return null;
+
+    return createPortal(
+      <div
+        ref={productActionMenuRef}
+        className="pc-action-menu pc-action-menu-portal"
+        style={{
+          top: `${actionMenuPosition.top}px`,
+          left: `${actionMenuPosition.left}px`
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="pc-action-menu-header">
+          <span className="pc-action-menu-label">Quick Actions</span>
+        </div>
+        <button type="button" className="pc-action-menu-item" onClick={() => handleViewProduct(product)}>
+          <span className="pc-action-menu-icon view"><Eye size={16} /></span>
+          <span className="pc-action-menu-text">
+            <strong>View Details</strong>
+            <small>Inspect product information</small>
+          </span>
+        </button>
+        <button type="button" className="pc-action-menu-item" onClick={() => handleEditProduct(product)}>
+          <span className="pc-action-menu-icon edit"><Edit size={16} /></span>
+          <span className="pc-action-menu-text">
+            <strong>Edit Product</strong>
+            <small>Update fields and pricing</small>
+          </span>
+        </button>
+        <div className="pc-action-menu-divider" />
+        <button type="button" className="pc-action-menu-item danger" onClick={() => handleArchiveProduct(product)}>
+          <span className="pc-action-menu-icon danger"><Archive size={16} /></span>
+          <span className="pc-action-menu-text">
+            <strong>Archive Product</strong>
+            <small>Move this item to archive</small>
+          </span>
+        </button>
+      </div>,
+      document.body
+    );
   };
 
   // Manage variants UI removed
@@ -2196,43 +2316,12 @@ const ProductCatalog = ({ setHeaderActions }) => {
             className="product-action-menu-btn"
             onClick={(e) => {
               e.stopPropagation();
-              toggleActionMenu(product._id);
+              toggleActionMenu(product._id, e.currentTarget);
             }}
           >
             <MoreHorizontal size={20} />
           </button>
-          {openMenu === product._id && (
-            <div
-              className="pc-action-menu"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="pc-action-menu-header">
-                <span className="pc-action-menu-label">Quick Actions</span>
-              </div>
-              <button type="button" className="pc-action-menu-item" onClick={() => handleViewProduct(product)}>
-                <span className="pc-action-menu-icon view"><Eye size={16} /></span>
-                <span className="pc-action-menu-text">
-                  <strong>View Details</strong>
-                  <small>Inspect product information</small>
-                </span>
-              </button>
-              <button type="button" className="pc-action-menu-item" onClick={() => handleEditProduct(product)}>
-                <span className="pc-action-menu-icon edit"><Edit size={16} /></span>
-                <span className="pc-action-menu-text">
-                  <strong>Edit Product</strong>
-                  <small>Update fields and pricing</small>
-                </span>
-              </button>
-              <div className="pc-action-menu-divider" />
-              <button type="button" className="pc-action-menu-item danger" onClick={() => handleArchiveProduct(product)}>
-                <span className="pc-action-menu-icon danger"><Archive size={16} /></span>
-                <span className="pc-action-menu-text">
-                  <strong>Archive Product</strong>
-                  <small>Move this item to archive</small>
-                </span>
-              </button>
-            </div>
-          )}
+          {openMenu === product._id && renderProductActionMenu(product)}
         </div>
       </div>
 
@@ -2508,43 +2597,12 @@ return (
                           className="um-more-btn"
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleActionMenu(product._id);
+                            toggleActionMenu(product._id, e.currentTarget);
                           }}
                         >
                           <MoreHorizontal size={18} />
                         </button>
-                        {openMenu === product._id && (
-                          <div
-                            className="pc-action-menu"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="pc-action-menu-header">
-                              <span className="pc-action-menu-label">Quick Actions</span>
-                            </div>
-                            <button type="button" className="pc-action-menu-item" onClick={() => handleViewProduct(product)}>
-                              <span className="pc-action-menu-icon view"><Eye size={16} /></span>
-                              <span className="pc-action-menu-text">
-                                <strong>View Details</strong>
-                                <small>Inspect product information</small>
-                              </span>
-                            </button>
-                            <button type="button" className="pc-action-menu-item" onClick={() => handleEditProduct(product)}>
-                              <span className="pc-action-menu-icon edit"><Edit size={16} /></span>
-                              <span className="pc-action-menu-text">
-                                <strong>Edit Product</strong>
-                                <small>Update fields and pricing</small>
-                              </span>
-                            </button>
-                            <div className="pc-action-menu-divider" />
-                            <button type="button" className="pc-action-menu-item danger" onClick={() => handleArchiveProduct(product)}>
-                              <span className="pc-action-menu-icon danger"><Archive size={16} /></span>
-                              <span className="pc-action-menu-text">
-                                <strong>Archive Product</strong>
-                                <small>Move this item to archive</small>
-                              </span>
-                            </button>
-                          </div>
-                        )}
+                        {openMenu === product._id && renderProductActionMenu(product)}
                       </div>
                     </td>
                   </tr>

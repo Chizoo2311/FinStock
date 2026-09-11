@@ -18,7 +18,7 @@ const listQuerySchema = z.object({
 const supplierCreateSchema = z.object({
   company: z.string().min(1).max(64),
   contactPerson: z.string().trim().min(1).max(64).regex(/^[A-Za-z\s]+$/, 'Contact person must contain letters and spaces only'),
-  phone: z.string().trim().min(1).max(15).regex(/^\d+$/, 'Phone number must contain digits only'),
+  phone: z.string().trim().min(1).max(15).regex(/^\+639\d{9}$/, 'Phone number must be a valid Philippine mobile number in +639XXXXXXXXX format'),
   email: z.string().email().max(254),
   address: z.string().max(200).optional(),
   categories: z.array(z.any()).optional(),
@@ -29,7 +29,7 @@ const supplierCreateSchema = z.object({
 const supplierUpdateSchema = z.object({
   company: z.string().max(64).optional(),
   contactPerson: z.string().trim().max(64).regex(/^[A-Za-z\s]+$/, 'Contact person must contain letters and spaces only').optional(),
-  phone: z.string().trim().max(15).regex(/^\d+$/, 'Phone number must contain digits only').optional(),
+  phone: z.string().trim().max(15).regex(/^\+639\d{9}$/, 'Phone number must be a valid Philippine mobile number in +639XXXXXXXXX format').optional(),
   email: z.string().email().max(254).optional(),
   address: z.string().max(200).optional(),
   categories: z.array(z.any()).optional(),

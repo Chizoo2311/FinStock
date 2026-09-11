@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search,
@@ -117,7 +117,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [activeMenu, setActiveMenu] = useState(null);
-  const [supplierMenuPosition, setSupplierMenuPosition] = useState(null);
+  const [floatingActionMenu, setFloatingActionMenu] = useState(null);
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -139,6 +139,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [selectedReceivingReport, setSelectedReceivingReport] = useState(null);
   const [poActionMenu, setPoActionMenu] = useState(null);
   const poMenuRef = useRef(null);
+  const poMenuRefs = useRef({});
+  const floatingActionMenuRef = useRef(null);
+  const floatingActionTriggerRef = useRef(null);
   const [products, setProducts] = useState([]);
   const [selectedProducts, setSelectedProducts] = useState([]);
   const [productQuantities, setProductQuantities] = useState({});
@@ -351,7 +354,30 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const categoryPickerOptions = [...categoryOptions, OTHER_CATEGORY_OPTION];
 
   const supplierMenuRefs = useRef({});
-  const supplierMenuPortalRef = useRef(null);
+
+  const getFloatingActionMenuPosition = (trigger, menuEl = null) => {
+    const rect = trigger.getBoundingClientRect();
+    const margin = 12;
+    const menuWidth = Math.min(314, window.innerWidth - (margin * 2));
+    const menuHeight = menuEl?.offsetHeight || 274;
+    const left = Math.min(
+      Math.max(margin, rect.right - menuWidth),
+      window.innerWidth - menuWidth - margin
+    );
+    const hasRoomBelow = rect.bottom + menuHeight + margin <= window.innerHeight;
+    const top = hasRoomBelow
+      ? rect.bottom + 8
+      : Math.max(margin, rect.top - menuHeight - 8);
+
+    return { top, left };
+  };
+
+  const closeFloatingActionMenu = () => {
+    setActiveMenu(null);
+    setPoActionMenu(null);
+    setFloatingActionMenu(null);
+    floatingActionTriggerRef.current = null;
+  };
 
   // Calculate statistics
   const stats = {
@@ -401,36 +427,85 @@ const SupplierManagement = ({ setHeaderActions }) => {
   // Click outside to close menu
   useEffect(() => {
     const handleClickOutside = (e) => {
-      const supplierContains = Object.values(supplierMenuRefs.current || {}).some(r => r && r.contains(e.target));
-      const supplierMenuContains = supplierMenuPortalRef.current?.contains(e.target);
-      if (!supplierContains && !supplierMenuContains) {
-        setActiveMenu(null);
-        setSupplierMenuPosition(null);
-      }
-      if (poMenuRef.current && !poMenuRef.current.contains(e.target)) {
-        setPoActionMenu(null);
+      const menuEl = floatingActionMenuRef.current;
+      const supplierTrigger = activeMenu
+        ? floatingActionTriggerRef.current || supplierMenuRefs.current[activeMenu]
+        : null;
+      const poTrigger = poActionMenu
+        ? floatingActionTriggerRef.current || poMenuRefs.current[poActionMenu] || poMenuRef.current
+        : null;
+      const activeTrigger = supplierTrigger || poTrigger;
+
+      if (
+        activeTrigger
+        && !activeTrigger.contains(e.target)
+        && (!menuEl || !menuEl.contains(e.target))
+      ) {
+        closeFloatingActionMenu();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [activeMenu, poActionMenu]);
+
+  useLayoutEffect(() => {
+    if (!floatingActionMenu || !floatingActionTriggerRef.current || !floatingActionMenuRef.current) return;
+
+    const nextPosition = getFloatingActionMenuPosition(
+      floatingActionTriggerRef.current,
+      floatingActionMenuRef.current
+    );
+
+    setFloatingActionMenu((current) => {
+      if (
+        !current
+        || (
+          current.position?.top === nextPosition.top
+          && current.position?.left === nextPosition.left
+        )
+      ) {
+        return current;
+      }
+
+      return { ...current, position: nextPosition };
+    });
+  }, [floatingActionMenu]);
 
   useEffect(() => {
-    if (!activeMenu) return undefined;
+    if (!floatingActionMenu) return undefined;
 
-    const closeSupplierMenu = (event) => {
-      if (event.type === 'scroll' && supplierMenuPortalRef.current?.contains(event.target)) return;
-      setActiveMenu(null);
-      setSupplierMenuPosition(null);
+    let frameId = null;
+    const repositionFloatingActionMenu = () => {
+      if (frameId) return;
+      frameId = window.requestAnimationFrame(() => {
+        frameId = null;
+        if (!floatingActionTriggerRef.current) {
+          closeFloatingActionMenu();
+          return;
+        }
+
+        setFloatingActionMenu((current) => current
+          ? {
+            ...current,
+            position: getFloatingActionMenuPosition(
+              floatingActionTriggerRef.current,
+              floatingActionMenuRef.current
+            )
+          }
+          : current
+        );
+      });
     };
 
-    window.addEventListener('resize', closeSupplierMenu);
-    window.addEventListener('scroll', closeSupplierMenu, true);
+    window.addEventListener('scroll', repositionFloatingActionMenu, true);
+    window.addEventListener('resize', repositionFloatingActionMenu);
+
     return () => {
-      window.removeEventListener('resize', closeSupplierMenu);
-      window.removeEventListener('scroll', closeSupplierMenu, true);
+      if (frameId) window.cancelAnimationFrame(frameId);
+      window.removeEventListener('scroll', repositionFloatingActionMenu, true);
+      window.removeEventListener('resize', repositionFloatingActionMenu);
     };
-  }, [activeMenu]);
+  }, [floatingActionMenu]);
 
   // Handle modal open/close for body scroll
   useEffect(() => {
@@ -623,42 +698,32 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const toggleSupplierActionMenu = (supplierId, trigger) => {
     if (activeMenu === supplierId) {
-      setActiveMenu(null);
-      setSupplierMenuPosition(null);
+      closeFloatingActionMenu();
       return;
     }
-
-    const rect = trigger.getBoundingClientRect();
-    const viewportMargin = 12;
-    const menuGap = 8;
-    const preferredHeight = 280;
-    const width = Math.min(280, window.innerWidth - (viewportMargin * 2));
-    const spaceAbove = rect.top - viewportMargin - menuGap;
-    const spaceBelow = window.innerHeight - rect.bottom - viewportMargin - menuGap;
-    const openUp = spaceBelow < preferredHeight && spaceAbove > spaceBelow;
-    const availableHeight = openUp ? spaceAbove : spaceBelow;
-    const left = Math.max(
-      viewportMargin,
-      Math.min(rect.right - width, window.innerWidth - viewportMargin - width)
-    );
-
+    if (trigger) {
+      floatingActionTriggerRef.current = trigger;
+      setFloatingActionMenu({
+        type: 'supplier',
+        id: supplierId,
+        position: getFloatingActionMenuPosition(trigger)
+      });
+    }
     setPoActionMenu(null);
-    setSupplierMenuPosition({
-      left,
-      width,
-      maxHeight: Math.max(80, Math.min(preferredHeight, availableHeight)),
-      openUp,
-      verticalOffset: openUp
-        ? window.innerHeight - rect.top + menuGap
-        : rect.bottom + menuGap,
-    });
     setActiveMenu(supplierId);
   };
-
-  const togglePoActionMenu = (poId) => {
+  const togglePoActionMenu = (poId, trigger) => {
     if (poActionMenu === poId) {
-      setPoActionMenu(null);
+      closeFloatingActionMenu();
       return;
+    }
+    if (trigger) {
+      floatingActionTriggerRef.current = trigger;
+      setFloatingActionMenu({
+        type: 'po',
+        id: poId,
+        position: getFloatingActionMenuPosition(trigger)
+      });
     }
     setActiveMenu(null);
     setPoActionMenu(poId);
@@ -669,7 +734,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     const supplier = suppliers.find(s => s._id === supplierId);
     setSelectedSupplier(supplier);
     setShowViewModal(true);
-    setActiveMenu(null);
+    closeFloatingActionMenu();
   };
 
   const handleEditSupplier = (supplierId) => {
@@ -690,7 +755,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         notes: supplier.notes || '',
       });
       setShowEditModal(true);
-      setActiveMenu(null);
+      closeFloatingActionMenu();
     }
   };
 
@@ -719,7 +784,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
           console.error('Error updating supplier status:', error);
           notify.error('Failed to update supplier status. Please try again.');
         }
-        setActiveMenu(null);
+        closeFloatingActionMenu();
         setTimeout(() => setSuccessMessage(''), 3000);
       }
     }
@@ -750,9 +815,161 @@ const SupplierManagement = ({ setHeaderActions }) => {
       console.error('Error archiving supplier:', error);
       notify.error(error.response?.data?.message || 'Failed to archive supplier. Please try again.');
     } finally {
-      setActiveMenu(null);
+      closeFloatingActionMenu();
     }
   };
+
+  const renderFloatingActionMenuShell = (children) => {
+    if (!floatingActionMenu?.position || typeof document === 'undefined') return null;
+
+    return createPortal(
+      <div
+        ref={floatingActionMenuRef}
+        className="um-user-menu um-user-menu-portal"
+        style={{
+          top: `${floatingActionMenu.position.top}px`,
+          left: `${floatingActionMenu.position.left}px`
+        }}
+        onClick={(event) => event.stopPropagation()}
+      >
+        {children}
+      </div>,
+      document.body
+    );
+  };
+
+  const renderSupplierActionMenu = (supplier) => renderFloatingActionMenuShell(
+    <>
+      <div className="um-user-menu-header">
+        <span className="um-user-menu-label">Quick Actions</span>
+      </div>
+      <button className="um-user-menu-item" onClick={() => handleViewDetails(supplier._id)}>
+        <span className="um-user-menu-icon view"><Eye size={14} /></span>
+        <span className="um-user-menu-text">
+          <strong>View Details</strong>
+          <small>Inspect supplier information</small>
+        </span>
+      </button>
+      <button className="um-user-menu-item" onClick={() => handleEditSupplier(supplier._id)}>
+        <span className="um-user-menu-icon edit"><Edit size={14} /></span>
+        <span className="um-user-menu-text">
+          <strong>Edit Supplier</strong>
+          <small>Update supplier details</small>
+        </span>
+      </button>
+      <div className="um-user-menu-divider" />
+      <button className={`um-user-menu-item ${supplier.status === 'Active' ? 'danger' : ''}`} onClick={() => handleDeactivateSupplier(supplier._id, supplier.company)}>
+        <span className={`um-user-menu-icon ${supplier.status === 'Active' ? 'danger' : 'success'}`}>
+          {supplier.status === 'Active' ? <UserX size={14} /> : <UserCheck size={14} />}
+        </span>
+        <span className="um-user-menu-text">
+          <strong>{supplier.status === 'Active' ? 'Deactivate' : 'Activate'}</strong>
+          <small>{supplier.status === 'Active' ? 'Disable this supplier' : 'Enable this supplier'}</small>
+        </span>
+      </button>
+      <button className="um-user-menu-item danger" onClick={() => handleArchiveSupplier(supplier._id, supplier.company)}>
+        <span className="um-user-menu-icon danger"><Archive size={14} /></span>
+        <span className="um-user-menu-text">
+          <strong>Archive Supplier</strong>
+          <small>Move this supplier to archive</small>
+        </span>
+      </button>
+    </>
+  );
+
+  const renderPoActionMenu = (po) => renderFloatingActionMenuShell(
+    <>
+      <div className="um-user-menu-header">
+        <span className="um-user-menu-label">Quick Actions</span>
+      </div>
+      <button className="um-user-menu-item" onClick={() => { setSelectedPO(po); setShowViewPOModal(true); closeFloatingActionMenu(); }}>
+        <span className="um-user-menu-icon view"><Eye size={14} /></span>
+        <span className="um-user-menu-text">
+          <strong>View Details</strong>
+          <small>Inspect purchase order details</small>
+        </span>
+      </button>
+      {po.status !== 'Received' && po.status !== 'Cancelled' && (
+        <button
+          className="um-user-menu-item"
+          onClick={() => {
+            openReceivingForPO(po);
+            closeFloatingActionMenu();
+          }}
+        >
+          <span className="um-user-menu-icon success"><CircleCheck size={14} /></span>
+          <span className="um-user-menu-text">
+            <strong>Receive Remaining Items</strong>
+            <small>Record the delivered quantities</small>
+          </span>
+        </button>
+      )}
+      {po.status !== 'Received' && po.status !== 'Cancelled' && (
+        <button
+          className="um-user-menu-item"
+          onClick={async () => {
+            const confirmed = await confirmAction({
+              title: 'Cancel Purchase Order?',
+              text: `Are you sure you want to cancel ${po.poNumber}?`,
+              confirmText: 'Cancel PO',
+              cancelText: 'Go Back'
+            });
+            if (confirmed) {
+              try {
+                await procurementAPI.updatePurchaseOrder(po._id, { status: 'Cancelled' });
+                setPurchaseOrders((prev) => prev.map((p) => p._id === po._id ? { ...p, status: 'Cancelled' } : p));
+                notify.success(`${po.poNumber} has been cancelled.`);
+              } catch (err) {
+                console.error(err);
+                notify.error('Failed to cancel PO.');
+              }
+            }
+            closeFloatingActionMenu();
+          }}
+        >
+          <span className="um-user-menu-icon danger"><Ban size={14} /></span>
+          <span className="um-user-menu-text">
+            <strong>Cancel PO</strong>
+            <small>Stop processing this order</small>
+          </span>
+        </button>
+      )}
+      <div className="um-user-menu-divider"></div>
+      <button
+        className="um-user-menu-item danger"
+        onClick={async () => {
+          const swal = await import('sweetalert2');
+          const result = await swal.default.fire({
+            title: 'Archive purchase order?',
+            text: `Archive ${po.poNumber}? It will be removed from the active list without changing inventory.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Archive',
+            cancelButtonText: 'Cancel',
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+          });
+          if (result.isConfirmed) {
+            try {
+              await procurementAPI.deletePurchaseOrder(po._id);
+              setPurchaseOrders((prev) => prev.filter((p) => p._id !== po._id));
+              swal.default.fire('Archived!', 'Purchase order has been archived.', 'success');
+            } catch (err) {
+              console.error(err);
+              swal.default.fire('Failed', 'Failed to archive PO.', 'error');
+            }
+          }
+          closeFloatingActionMenu();
+        }}
+      >
+        <span className="um-user-menu-icon danger"><Trash2 size={14} /></span>
+        <span className="um-user-menu-text">
+          <strong>Archive PO</strong>
+          <small>Remove this order from the active list</small>
+        </span>
+      </button>
+    </>
+  );
 
   const handleCloseModal = () => {
     setShowAddUserModal(false);
@@ -1051,6 +1268,12 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const getSupplierCreateErrorMessage = (error) => {
     const apiMessage = error?.response?.data?.message;
+    const fieldErrors = error?.response?.data?.errors?.fieldErrors;
+    const firstFieldError = fieldErrors && Object.values(fieldErrors).flat().find(Boolean);
+
+    if (firstFieldError) {
+      return firstFieldError;
+    }
 
     if (apiMessage === 'Supplier email already exists') {
       return `Cannot add supplier. Email "${formData.email.trim()}" is already in use.`;
@@ -2017,70 +2240,14 @@ const SupplierManagement = ({ setHeaderActions }) => {
                             className={`um-more-btn ${activeMenu === supplier._id ? 'active' : ''}`}
                             aria-haspopup="menu"
                             aria-expanded={activeMenu === supplier._id}
-                            onClick={(event) => toggleSupplierActionMenu(supplier._id, event.currentTarget)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleSupplierActionMenu(supplier._id, event.currentTarget);
+                            }}
                           >
                             <MoreHorizontal size={20} />
                           </button>
-                          {activeMenu === supplier._id && supplierMenuPosition && createPortal(
-                            <div
-                              ref={supplierMenuPortalRef}
-                              className={`um-user-menu supplier-table-action-menu ${supplierMenuPosition.openUp ? 'supplier-table-action-menu-open-up' : ''}`}
-                              role="menu"
-                              style={{
-                                left: `${supplierMenuPosition.left}px`,
-                                width: `${supplierMenuPosition.width}px`,
-                                maxHeight: `${supplierMenuPosition.maxHeight}px`,
-                                ...(supplierMenuPosition.openUp
-                                  ? { bottom: `${supplierMenuPosition.verticalOffset}px` }
-                                  : { top: `${supplierMenuPosition.verticalOffset}px` }),
-                              }}
-                            >
-                              <div className="um-user-menu-header">
-                                <span className="um-user-menu-label">Quick Actions</span>
-                              </div>
-                              <button type="button" role="menuitem" className="um-user-menu-item" onClick={() => { handleViewDetails(supplier._id); setActiveMenu(null); }}>
-                                <span className="um-user-menu-icon view"><Eye size={14} /></span>
-                                <span className="um-user-menu-text">
-                                  <strong>View Details</strong>
-                                  <small>Inspect supplier information</small>
-                                </span>
-                              </button>
-                              <button type="button" role="menuitem" className="um-user-menu-item" onClick={() => { handleEditSupplier(supplier._id); setActiveMenu(null); }}>
-                                <span className="um-user-menu-icon edit"><Edit size={14} /></span>
-                                <span className="um-user-menu-text">
-                                  <strong>Edit Supplier</strong>
-                                  <small>Update supplier details</small>
-                                </span>
-                              </button>
-                              <div className="um-user-menu-divider" />
-                              <button type="button" role="menuitem" className={`um-user-menu-item ${supplier.status === 'Active' ? 'danger' : ''}`} onClick={() => { handleDeactivateSupplier(supplier._id, supplier.company); setActiveMenu(null); }}>
-                                <span className={`um-user-menu-icon ${supplier.status === 'Active' ? 'danger' : 'success'}`}>
-                                  {supplier.status === 'Active' ? <UserX size={14} /> : <UserCheck size={14} />}
-                                </span>
-                                <span className="um-user-menu-text">
-                                  <strong>{supplier.status === 'Active' ? 'Deactivate' : 'Activate'}</strong>
-                                  <small>{supplier.status === 'Active' ? 'Disable this supplier' : 'Enable this supplier'}</small>
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                className="um-user-menu-item danger"
-                                onClick={() => {
-                                  setActiveMenu(null);
-                                  setSupplierMenuPosition(null);
-                                  handleArchiveSupplier(supplier._id, supplier.company);
-                                }}
-                              >
-                                <span className="um-user-menu-icon danger"><Archive size={14} /></span>
-                                <span className="um-user-menu-text">
-                                  <strong>Archive Supplier</strong>
-                                  <small>Move this supplier to archive</small>
-                                </span>
-                              </button>
-                            </div>,
-                            document.body
-                          )}
+                          {activeMenu === supplier._id && renderSupplierActionMenu(supplier)}
                         </div>
                       </td>
                     </tr>
@@ -2307,107 +2474,23 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           </span>
                         </td>
                         <td>
-                          <div style={{ position: 'relative' }} ref={poActionMenu === po._id ? poMenuRef : null}>
+                          <div style={{ position: 'relative' }} ref={el => {
+                            poMenuRefs.current[po._id] = el;
+                            if (poActionMenu === po._id) poMenuRef.current = el;
+                          }}>
                             <button
                               type="button"
                               className={`um-more-btn ${poActionMenu === po._id ? 'active' : ''}`}
                               aria-haspopup="menu"
                               aria-expanded={poActionMenu === po._id}
-                              onClick={() => togglePoActionMenu(po._id)}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                togglePoActionMenu(po._id, event.currentTarget);
+                              }}
                             >
                               <MoreHorizontal size={20} />
                             </button>
-                            {poActionMenu === po._id && (
-                              <div className="um-user-menu">
-                                <div className="um-user-menu-header">
-                                  <span className="um-user-menu-label">Quick Actions</span>
-                                </div>
-                                <button className="um-user-menu-item" onClick={() => { setSelectedPO(po); setShowViewPOModal(true); setPoActionMenu(null); }}>
-                                  <span className="um-user-menu-icon view"><Eye size={14} /></span>
-                                  <span className="um-user-menu-text">
-                                    <strong>View Details</strong>
-                                    <small>Inspect purchase order details</small>
-                                  </span>
-                                </button>
-                                {po.status !== 'Received' && po.status !== 'Cancelled' && (
-                                  <button
-                                    className="um-user-menu-item"
-                                    onClick={() => {
-                                      openReceivingForPO(po);
-                                      setPoActionMenu(null);
-                                    }}
-                                  >
-                                    <span className="um-user-menu-icon success"><CircleCheck size={14} /></span>
-                                    <span className="um-user-menu-text">
-                                      <strong>Receive Remaining Items</strong>
-                                      <small>Record the delivered quantities</small>
-                                    </span>
-                                  </button>
-                                )}
-                                {po.status !== 'Received' && po.status !== 'Cancelled' && (
-                                  <button
-                                    className="um-user-menu-item"
-                                    onClick={async () => {
-                                      const confirmed = await confirmAction({
-                                        title: 'Cancel Purchase Order?',
-                                        text: `Are you sure you want to cancel ${po.poNumber}?`,
-                                        confirmText: 'Cancel PO',
-                                        cancelText: 'Go Back'
-                                      });
-                                      if (confirmed) {
-                                        try {
-                                          await procurementAPI.updatePurchaseOrder(po._id, { status: 'Cancelled' });
-                                          setPurchaseOrders((prev) => prev.map((p) => p._id === po._id ? { ...p, status: 'Cancelled' } : p));
-                                          notify.success(`${po.poNumber} has been cancelled.`);
-                                        } catch (err) { console.error(err); notify.error('Failed to cancel PO.'); }
-                                      }
-                                      setPoActionMenu(null);
-                                    }}
-                                  >
-                                    <span className="um-user-menu-icon danger"><Ban size={14} /></span>
-                                    <span className="um-user-menu-text">
-                                      <strong>Cancel PO</strong>
-                                      <small>Stop processing this order</small>
-                                    </span>
-                                  </button>
-                                )}
-                                <div className="um-user-menu-divider"></div>
-                                <button
-                                  className="um-user-menu-item danger"
-                                  onClick={async () => {
-                                    // SweetAlert confirmation
-                                    const swal = await import('sweetalert2');
-                                    const result = await swal.default.fire({
-                                      title: 'Archive purchase order?',
-                                      text: `Archive ${po.poNumber}? It will be removed from the active list without changing inventory.`,
-                                      icon: 'warning',
-                                      showCancelButton: true,
-                                      confirmButtonText: 'Archive',
-                                      cancelButtonText: 'Cancel',
-                                      confirmButtonColor: '#d33',
-                                      cancelButtonColor: '#3085d6',
-                                    });
-                                    if (result.isConfirmed) {
-                                      try {
-                                        await procurementAPI.deletePurchaseOrder(po._id);
-                                        setPurchaseOrders((prev) => prev.filter((p) => p._id !== po._id));
-                                        swal.default.fire('Archived!', 'Purchase order has been archived.', 'success');
-                                      } catch (err) {
-                                        console.error(err);
-                                        swal.default.fire('Failed', 'Failed to archive PO.', 'error');
-                                      }
-                                    }
-                                    setPoActionMenu(null);
-                                  }}
-                                >
-                                  <span className="um-user-menu-icon danger"><Trash2 size={14} /></span>
-                                  <span className="um-user-menu-text">
-                                    <strong>Archive PO</strong>
-                                    <small>Remove this order from the active list</small>
-                                  </span>
-                                </button>
-                              </div>
-                            )}
+                            {poActionMenu === po._id && renderPoActionMenu(po)}
                           </div>
                         </td>
                       </tr>

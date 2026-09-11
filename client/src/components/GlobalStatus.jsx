@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { CloudOff, RefreshCw, Wifi } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 
 const GlobalStatus = () => {
+  const { pathname } = useLocation();
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const [restored, setRestored] = useState(false);
 
@@ -27,7 +29,7 @@ const GlobalStatus = () => {
     };
   }, []);
 
-  if (online && !restored) return null;
+  if (pathname.replace(/\/+$/, '') === '/owner/sales/point-of-sale' || (online && !restored)) return null;
 
   const checkConnection = () => {
     const connected = navigator.onLine;

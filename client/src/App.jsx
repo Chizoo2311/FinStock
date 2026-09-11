@@ -1,6 +1,7 @@
 
 import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import GlobalStatus from './components/GlobalStatus.jsx';
 import LandingPage from './pages/landing page/LandingPage';
 import FeaturesPage from './pages/landing page/FeaturesPage';
 import LoginPage from './pages/login/Login';
@@ -147,6 +148,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <GlobalStatus />
       <ScrollToTop />
       <Routes>
         {/* Landing pages */}

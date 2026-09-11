@@ -2182,3 +2182,61 @@
     min-width: 1060px;
   }
 }
+
+/* Keep the Item Replacements list table spanning the full panel width. */
+#root .return-refund-container .returns-table-v2-wrapper-v2 {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+#root .return-refund-container .returns-table-v2 {
+  width: 100% !important;
+  min-width: 1060px;
+  table-layout: fixed;
+}
+
+#root .return-refund-container .returns-table-v2 th,
+#root .return-refund-container .returns-table-v2 td {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+#root .return-refund-container .returns-table-v2 th:nth-child(1),
+#root .return-refund-container .returns-table-v2 td:nth-child(1) {
+  width: 14.5%;
+}
+
+#root .return-refund-container .returns-table-v2 th:nth-child(2),
+#root .return-refund-container .returns-table-v2 td:nth-child(2) {
+  width: 16.5%;
+}
+
+#root .return-refund-container .returns-table-v2 th:nth-child(3),
+#root .return-refund-container .returns-table-v2 td:nth-child(3) {
+  width: 11%;
+}
+
+#root .return-refund-container .returns-table-v2 th:nth-child(4),
+#root .return-refund-container .returns-table-v2 td:nth-child(4) {
+  width: 10%;
+}
+
+#root .return-refund-container .returns-table-v2 th:nth-child(5),
+#root .return-refund-container .returns-table-v2 td:nth-child(5) {
+  width: 7%;
+}
+
+#root .return-refund-container .returns-table-v2 th:nth-child(6),
+#root .return-refund-container .returns-table-v2 td:nth-child(6) {
+  width: 18%;
+}
+
+#root .return-refund-container .returns-table-v2 th:nth-child(7),
+#root .return-refund-container .returns-table-v2 td:nth-child(7) {
+  width: 11%;
+}
+
+#root .return-refund-container .returns-table-v2 th:nth-child(8),
+#root .return-refund-container .returns-table-v2 td:nth-child(8) {
+  width: 12%;
+}

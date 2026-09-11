@@ -774,6 +774,7 @@
 .ir-receipt-meta span { color: #63799b; font-size: 11px; }
 .ir-receipt-divider { border-top: 1px dashed #cfdcec; margin: 11px 0; }
 .ir-receipt-section-heading { margin: 12px 0 2px; padding: 7px 11px; border-radius: 7px; background: #eaf2fd; color: #12539f; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.ir-receipt-settlement-heading { margin: 12px 0 2px; padding: 7px 11px; border-radius: 7px; background: #eaf2fd; color: #12539f; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; overflow-wrap: anywhere; }
 .ir-receipt-lines { display: grid; }
 .ir-receipt-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 9px 2px; border-bottom: 1px dashed #e2eaf3; }
 .ir-receipt-line > div { min-width: 0; display: grid; gap: 3px; }

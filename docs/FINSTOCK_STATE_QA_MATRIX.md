@@ -1,6 +1,84 @@
+## POS receipt device reference visibility (2026-09-11)
+
+- Impact: POS receipt now shows the device `clientRequestId` only while a cash sale is still saved locally with `pendingSync: true`. Online completed sales and already-synced offline receipts show the normal official receipt reference without the device recovery ID.
+- Success/error/recovery: completed online sales keep their receipt, payment summary and print flow. Pending offline sales still expose the device reference on-screen so staff can recover or review the local sale before server confirmation.
+- No mutation changes: sale creation, offline save, sync, stock reservation, cash, reports, notifications and audit paths continue unchanged; this is display-only.
+- Verification: client lint/build and server tests rerun. Manual checks remain pending for online sale receipt, pending offline receipt, synced offline receipt, print preview and physical printer output.
+
+## Shared owner action menu overflow (2026-09-11)
+
+- Impact: applied the same fixed portal action-menu behavior to User Management staff rows, Supply & Procurement supplier rows, and Supply & Procurement purchase-order rows. Quick Actions now anchors to the clicked ellipsis, can extend past scrollable table containers, and no longer creates an internal table scrollbar.
+- Success/empty/error/processing: user edit/status/archive, supplier view/edit/status/archive, and purchase-order view/receive/cancel/archive actions keep their existing confirmation, guarded mutation and recovery paths. Empty/loading/error table states are unchanged.
+- Edge cases/recovery: menus use their actual rendered height for placement, open above the clicked trigger when needed, stay within the viewport, and reposition during table/page scroll instead of disappearing immediately.
+- Verification: client lint/build and server tests rerun. Manual browser checks remain pending for User Management lower rows, supplier lower rows, PO lower rows, narrow viewport, 200% zoom, outside-click close, and scrolling while a menu is open.
+
 # FinStock state and recovery QA matrix
 
 This is a living feature inventory. Update the affected rows in every change.
+
+## Product catalog action menu overflow (2026-09-11)
+
+- Impact: product row/card action menus now render as a fixed portal overlay outside the scrollable table/card containers, so opening Quick Actions no longer increases the table height or creates an extra internal scrollbar. The menu still closes on outside click, page scroll, resize, and after View/Edit/Archive actions.
+- Success/empty/error/processing: product loading, empty states, filters, save/archive confirmation and guarded mutations continue through the existing catalog paths. This is presentation-only and does not change product, stock, supplier, report, notification or audit writes.
+- Edge cases/recovery: the menu is clamped inside the viewport using its actual rendered size, opens directly above the clicked trigger when there is not enough room below, and repositions during table/page scroll instead of closing immediately.
+- Verification: client lint/build and server tests rerun. Manual browser checks remain pending for desktop table lower rows, mobile cards, narrow viewport, 200% zoom, keyboard focus, outside-click close and scrolling while the menu is open.
+
+## Supplier create phone validation (2026-09-11)
+
+- Impact: supplier create/update route validation now accepts the same Philippine mobile format the Supply & Procurement form submits (`+639XXXXXXXXX`). Client supplier-create error handling also surfaces the first field-level validation message when the API returns a Zod validation error.
+- Success/error/recovery: valid supplier submissions no longer fail route validation because of the `+` prefix; invalid phone formats still return a clear validation message and preserve the filled supplier form for correction.
+- No mutation side effects changed: supplier duplicate checks, supplier save, audit logging, purchase orders, receiving, product supplier associations and reports continue through the existing controller/model paths.
+- Verification: supplier route validation regression added for accepted `+639...` format and rejected `09...` format; client lint/build and server tests rerun. Manual supplier add/edit in browser remains pending.
+
+## POS clear-order and receipt print fullscreen behavior (2026-09-11)
+
+- Impact: Clear Order now targets the active fullscreen POS container, so its confirmation appears above the full-view POS instead of behind it. Receipt printing now prepares a hidden in-page print frame instead of opening and immediately closing a popup window; the receipt modal stays open after printing and attempts to restore POS fullscreen if the browser exited it for print.
+- Success/empty: clearing a populated cart still requires confirmation and then resets cart, discount, customer/payment fields and sale retry state; empty carts do not show Clear Order. Receipt success modal keeps its print action and shows a preparing state while the browser print dialog is being opened.
+- Error/recovery: canceling Clear Order preserves the full order. Print preparation failure keeps the receipt open and shows a retryable error. Browser print dialogs are modal browser UI, so the app behind them cannot be clicked until the dialog is closed. If browser policy blocks fullscreen restore after print, users are told to click Full View again.
+- Processing/edge cases: duplicate receipt print clicks are disabled during print preparation. No inventory or financial mutation path changed; sales, stock, cash, reports, notifications and audit records continue through the existing checkout/sync flow.
+- Verification: client lint/build and all 17 server suites (97 tests) passed; diff whitespace check passed. Manual scenarios pending: fullscreen clear-order confirmation, print from fullscreen across target browsers, fullscreen restore after cancel/complete print dialog, repeated print, close receipt after print and physical printer output.
+
+- Follow-up print alignment: POS receipt print CSS now mirrors the Transactions receipt width, body padding, typography, row grid, divider and total styling to avoid side clipping on 58mm printers. The device request reference remains available in the on-screen POS receipt for pending/offline recovery but is hidden from the printed customer receipt. No sale, stock, cash, report, notification or audit calculations changed. Automated checks passed again; manual thermal-printer output comparison remains pending.
+
+## Item replacement receipt print alignment (2026-09-11)
+
+- Impact: replacement receipt print CSS now uses a narrower 46mm centered printable body on 58mm paper, compact receipt typography, max-content price columns and wrapping for transaction numbers, item names and settlement labels. The settlement row stacks its long value on print so "Additional Amount Paid by Customer" cannot push outside the paper edge.
+- Follow-up: removed the separate "Settlement" label from the customer replacement receipt. The settlement result now appears as its own left-aligned section heading, matching "Original Item(s)" and "Replacement Item(s)", with the amount on the row below.
+- Follow-up list layout: the Item Replacements results table now spans the full panel width instead of sizing to content, with fixed proportional columns so the Actions column reaches the right side and long values wrap inside their cells.
+- No mutation changes: replacement completion, stock release, cash settlement, replacement reports, transactions, notifications and audit details still use the existing persisted replacement record.
+- Verification: client lint/build and server tests rerun; manual thermal-printer output comparison remains pending for long transaction numbers, long item names, paid/refund/equal settlements and different driver margins.
+
+## POS discount action placement (2026-09-11)
+
+- Impact: moved the existing Add/Edit discount button from the fixed checkout summary into the scrollable cart list, directly after all selected products. One product puts it second; ten products put it eleventh. Removed its old footer margin and prevented flex shrinking. Totals and payment action retain their footer placement.
+- Success/empty: applied discount label and amount still update; the action is absent for an empty cart and users without discount permission. Error/recovery: the same discount dialog preserves draft validation and edit/remove actions. Processing: existing sale confirmation/save guards remain unchanged. Edge cases: ordering follows add/remove operations automatically and the action scrolls with long carts; offline discounted-sale restrictions remain enforced.
+- No financial mutation changes: discounts, subtotal, VAT, total, server validation, stock, cash, reports, notifications and audit continue through the existing calculation and checkout paths.
+- Verification: client lint/build and all 17 server suites (97 tests) passed; diff whitespace check passed. Build retains existing mixed-import/chunk-size warnings. Manual scenarios pending: 0/1/10 products, add/remove/reorder, applied discount edit/remove, restricted user, offline checkout, keyboard access and narrow/fullscreen scrolling.
+
+## Compact POS cart items (2026-09-11)
+
+- Final arrangement: name at the upper left and Remove at the upper right; second row uses SKU, centered quantity selector and right-aligned line total. Removed the unit-price display next to SKU. Equal flexible outer columns keep quantity centered, names reserve space for Remove, and large totals can wrap. This is presentation-only: quantities, total calculations and all downstream writes remain unchanged.
+- Final verification: client lint/build and all 17 server suites / 97 tests passed; diff whitespace check passed. Manual browser checks remain pending for the revised arrangement, long names/SKUs, large totals, narrow/fullscreen views, quantity validation and keyboard access. Existing success/empty/error/processing/recovery behavior remains intact.
+
+- Follow-up: normal cart items now use two rows: product name/line total, then SKU/unit price/quantity controls. Removed routine stock guidance, including the maximum-reached status text; quantity limits still constrain input and disable increment/decrement appropriately. Actual validation feedback expands the row only when needed, retaining its live region and accessible description references. Long names/SKUs truncate visually with full text in title attributes.
+- Follow-up verification: lint/build passed and all 97 server tests passed. Manual two-row layout, narrow screens, long values and quantity-warning checks remain pending. This presentation change adds no async operation or mutation; existing success, empty, processing and recovery behavior continues unchanged.
+
+- Impact: cart presentation only. Removed cart thumbnails, placed SKU/unit price together, reduced padding/gaps and removed minimum card height. Quantity controls and concise stock guidance share a wrapping row; line totals remain in the layout at narrow widths and long names/amounts can wrap.
+- Success/empty: adding, updating and removing items retain the existing cart totals and empty-cart action. Error/recovery: quantity corrections and stock-limit feedback remain beside the same accessible controls; entered quantity drafts retain existing recovery behavior. Processing: checkout confirmation and save guards remain intact. Edge cases: offline stock, maximum/minimum quantities and warning/error styling are preserved.
+- No write-path changes: sale pricing, inventory, movements, cash, receipts, reports, permissions, notifications and audit records continue through the existing checkout/sync flow.
+- Automated verification: client lint/build and 17 server suites (97 tests) passed. Existing build warnings concern mixed SweetAlert imports and chunk size.
+- Manual checks pending: populated/empty cart, long names/SKUs, large totals, quantity errors, offline checkout, mobile/fullscreen and 200% zoom layout.
+
+## POS checkout confirmation and offline banner (2026-09-11)
+
+- Impact: GlobalStatus now follows router navigation and hides on POS only; POS device/offline/sync feedback remains available. Checkout uses the shared confirmation dialog before creating a request key or saving a sale.
+- Write path reviewed: confirmation -> existing local IndexedDB sale/stock reservation -> sync (or direct discounted checkout) -> authorized sales endpoint -> atomic product stock, sale, stock movements, cash reconciliation and audit writes -> cache invalidation and notifications. Transactions, reports and replacement references continue to consume the same sale records; calculations and permissions are unchanged.
+- Success: explicit confirmation shows item count, total, cash received and change; saving retains the existing receipt and pending-sync/completed-sale reference.
+- Empty: empty carts cannot proceed to payment. Error/recovery: invalid customer/payment inputs retain validation; cancellation saves nothing and preserves the payment form; failed writes preserve the order and original retry key.
+- Processing: synchronous submission lock covers both confirmation and save; Complete Sale is disabled while awaiting confirmation, then shows Saving sale during the existing write operation.
+- Edge cases: shared dialog defaults focus to cancellation and supports Escape; confirmation targets the fullscreen element when present and appears above the payment dialog. Existing offline authorization, stale stock, partial response, session/permission and idempotency checks remain on the save/sync paths.
+- Automated verification: client lint and production build passed; client offline tests passed (9); server tests passed (17 suites, 97 tests). Build retains SweetAlert mixed-import and large-chunk warnings.
+- Manual scenarios pending: offline route navigation between POS and other screens; cancel/Escape then confirm checkout; rapid duplicate clicks; offline and discounted sales; session expiry/stale stock during confirmation; fullscreen, keyboard focus return, mobile, large currency values and 200% zoom. Live database side effects were not manually exercised.
 
 POS compact status: the notice is hidden when online with no pending sales, session error or sync error. Offline/pending states show a short status and pending count/amount; sync diagnostics and pending receipt recovery are collapsed. Background polling does not display an empty syncing banner. Successful sync clears the notice. Catalog-empty/error states continue using the product panel. Browser checks for reconnect, narrow layout and expanded receipt recovery remain manual.
 
@@ -131,3 +209,6 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Inventory Reports and Sales Reports now share the Stock Management table rhythm: uppercase spaced headers, 14px by 20px header padding, 16px by 20px body padding, left-aligned content, clear row dividers, and centered action controls.
 - Every report-table wrapper retains its full card width and horizontal scrolling for constrained layouts. Existing loading, empty, error, pagination, filters, report calculations, and detail actions are unchanged.
 - Manual scenarios pending: inspect every Inventory and Sales report tab with populated, empty, long-value, large-record-count, tablet, mobile, and 200% zoom states.
+
+
+

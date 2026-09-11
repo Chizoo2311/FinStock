@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Menu,
   X,
@@ -222,7 +223,8 @@ const UserManagement = () => {
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [showEditUserModal, setShowEditUserModal] = useState(false);
   const [_showAddRoleModal] = useState(false);
-  const [activeUserMenu, setActiveUserMenu] = useState(null);  
+  const [activeUserMenu, setActiveUserMenu] = useState(null);
+  const [userActionMenuPosition, setUserActionMenuPosition] = useState(null);
   // Dropdown states for custom filter-dropdown
   const [showAddRoleDD, setShowAddRoleDD] = useState(false);
   const [showEditRoleDD, setShowEditRoleDD] = useState(false);
@@ -256,6 +258,8 @@ const UserManagement = () => {
   const location = useLocation();
   const dropdownRef = useRef(null);
   const userMenuRefs = useRef({});
+  const userActionMenuRef = useRef(null);
+  const userActionTriggerRef = useRef(null);
 
   const toggleSidebar = () => setSidebarOpen(!sidebarOpen);
   const toggleDropdown = () => setDropdownOpen(!dropdownOpen);
@@ -606,7 +610,7 @@ const UserManagement = () => {
       });
       setShowEditUserModal(true);
     }
-    setActiveUserMenu(null);
+    closeUserActionMenu();
   };
 
   const handleUpdateUser = async (e) => {
@@ -724,8 +728,40 @@ const UserManagement = () => {
     }
   };
 
-  const toggleUserMenu = (userId) => {
-    setActiveUserMenu(activeUserMenu === userId ? null : userId);
+  const getFloatingActionMenuPosition = (trigger, menuEl = null) => {
+    const rect = trigger.getBoundingClientRect();
+    const margin = 12;
+    const menuWidth = Math.min(314, window.innerWidth - (margin * 2));
+    const menuHeight = menuEl?.offsetHeight || 274;
+    const left = Math.min(
+      Math.max(margin, rect.right - menuWidth),
+      window.innerWidth - menuWidth - margin
+    );
+    const hasRoomBelow = rect.bottom + menuHeight + margin <= window.innerHeight;
+    const top = hasRoomBelow
+      ? rect.bottom + 8
+      : Math.max(margin, rect.top - menuHeight - 8);
+
+    return { top, left };
+  };
+
+  const closeUserActionMenu = () => {
+    setActiveUserMenu(null);
+    setUserActionMenuPosition(null);
+    userActionTriggerRef.current = null;
+  };
+
+  const toggleUserMenu = (userId, trigger) => {
+    if (activeUserMenu === userId) {
+      closeUserActionMenu();
+      return;
+    }
+
+    if (trigger) {
+      userActionTriggerRef.current = trigger;
+      setUserActionMenuPosition(getFloatingActionMenuPosition(trigger));
+    }
+    setActiveUserMenu(userId);
   };
 
   // Function to handle Deactivate/Activate User
@@ -751,7 +787,59 @@ const UserManagement = () => {
         notify.error(err.response?.data?.message || 'Failed to update user status');
       }
     }
-    setActiveUserMenu(null);
+    closeUserActionMenu();
+  };
+
+  const renderUserActionMenu = (user) => {
+    if (!userActionMenuPosition || typeof document === 'undefined') return null;
+
+    return createPortal(
+      <div
+        ref={userActionMenuRef}
+        className="um-user-menu um-user-menu-portal"
+        style={{
+          top: `${userActionMenuPosition.top}px`,
+          left: `${userActionMenuPosition.left}px`
+        }}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="um-user-menu-header">
+          <span className="um-user-menu-label">Quick Actions</span>
+        </div>
+        <button
+          className="um-user-menu-item"
+          onClick={() => handleEditUser(user.id)}
+        >
+          <span className="um-user-menu-icon edit"><Edit size={16} /></span>
+          <span className="um-user-menu-text">
+            <strong>Edit User</strong>
+            <small>Update details and permissions</small>
+          </span>
+        </button>
+        <button
+          className="um-user-menu-item"
+          onClick={() => handleDeactivateUser(user.id)}
+        >
+          <span className={`um-user-menu-icon ${user.status === 'Active' ? 'danger' : 'success'}`}><Power size={16} /></span>
+          <span className="um-user-menu-text">
+            <strong>{user.status === 'Active' ? 'Deactivate' : 'Activate'}</strong>
+            <small>{user.status === 'Active' ? 'Disable account access' : 'Restore account access'}</small>
+          </span>
+        </button>
+        <div className="um-user-menu-divider"></div>
+        <button
+          className="um-user-menu-item danger"
+          onClick={() => handleArchiveUser(user.id)}
+        >
+          <span className="um-user-menu-icon danger"><Archive size={16} /></span>
+          <span className="um-user-menu-text">
+            <strong>Archive User</strong>
+            <small>Move this account to archive</small>
+          </span>
+        </button>
+      </div>,
+      document.body
+    );
   };
 
   const handleArchiveUser = async (userId) => {
@@ -807,11 +895,14 @@ const UserManagement = () => {
         setDropdownOpen(false);
       }
       // Close user menus when clicking outside
-      const clickedOutsideUserMenus = Object.keys(userMenuRefs.current).every(
-        key => !userMenuRefs.current[key]?.contains(event.target)
+      const menuEl = userActionMenuRef.current;
+      const triggerEl = userActionTriggerRef.current || userMenuRefs.current[activeUserMenu];
+      const clickedOutsideUserMenus = (
+        (!triggerEl || !triggerEl.contains(event.target))
+        && (!menuEl || !menuEl.contains(event.target))
       );
       if (clickedOutsideUserMenus) {
-        setActiveUserMenu(null);
+        closeUserActionMenu();
       }
     };
 
@@ -821,7 +912,7 @@ const UserManagement = () => {
         setSidebarOpen(false);
         setShowAddUserModal(false);
         setShowEditUserModal(false);
-        setActiveUserMenu(null);
+        closeUserActionMenu();
       }
     };
 
@@ -832,7 +923,46 @@ const UserManagement = () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, []);
+  }, [activeUserMenu]);
+
+  useLayoutEffect(() => {
+    if (!activeUserMenu || !userActionTriggerRef.current || !userActionMenuRef.current) return;
+
+    setUserActionMenuPosition(getFloatingActionMenuPosition(
+      userActionTriggerRef.current,
+      userActionMenuRef.current
+    ));
+  }, [activeUserMenu]);
+
+  useEffect(() => {
+    if (!activeUserMenu) return undefined;
+
+    let frameId = null;
+    const repositionUserActionMenu = () => {
+      if (frameId) return;
+      frameId = window.requestAnimationFrame(() => {
+        frameId = null;
+        if (!userActionTriggerRef.current) {
+          closeUserActionMenu();
+          return;
+        }
+
+        setUserActionMenuPosition(getFloatingActionMenuPosition(
+          userActionTriggerRef.current,
+          userActionMenuRef.current
+        ));
+      });
+    };
+
+    window.addEventListener('scroll', repositionUserActionMenu, true);
+    window.addEventListener('resize', repositionUserActionMenu);
+
+    return () => {
+      if (frameId) window.cancelAnimationFrame(frameId);
+      window.removeEventListener('scroll', repositionUserActionMenu, true);
+      window.removeEventListener('resize', repositionUserActionMenu);
+    };
+  }, [activeUserMenu]);
 
   const menuItems = [
     { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/owner/dashboard' },
@@ -1438,48 +1568,14 @@ const UserManagement = () => {
                         >
                           <button 
                             className="um-more-btn"
-                            onClick={() => toggleUserMenu(user.id)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleUserMenu(user.id, event.currentTarget);
+                            }}
                           >
                             <MoreHorizontal size={18} />
                           </button>
-                          {activeUserMenu === user.id && (
-                            <div className="um-user-menu">
-                              <div className="um-user-menu-header">
-                                <span className="um-user-menu-label">Quick Actions</span>
-                              </div>
-                              <button 
-                                className="um-user-menu-item"
-                                onClick={() => handleEditUser(user.id)}
-                              >
-                                <span className="um-user-menu-icon edit"><Edit size={16} /></span>
-                                <span className="um-user-menu-text">
-                                  <strong>Edit User</strong>
-                                  <small>Update details and permissions</small>
-                                </span>
-                              </button>
-                              <button 
-                                className="um-user-menu-item"
-                                onClick={() => handleDeactivateUser(user.id)}
-                              >
-                                <span className={`um-user-menu-icon ${user.status === 'Active' ? 'danger' : 'success'}`}><Power size={16} /></span>
-                                <span className="um-user-menu-text">
-                                  <strong>{user.status === 'Active' ? 'Deactivate' : 'Activate'}</strong>
-                                  <small>{user.status === 'Active' ? 'Disable account access' : 'Restore account access'}</small>
-                                </span>
-                              </button>
-                              <div className="um-user-menu-divider"></div>
-                              <button 
-                                className="um-user-menu-item danger"
-                                onClick={() => handleArchiveUser(user.id)}
-                              >
-                                <span className="um-user-menu-icon danger"><Archive size={16} /></span>
-                                <span className="um-user-menu-text">
-                                  <strong>Archive User</strong>
-                                  <small>Move this account to archive</small>
-                                </span>
-                              </button>
-                            </div>
-                          )}
+                          {activeUserMenu === user.id && renderUserActionMenu(user)}
                         </div>
                       </td>
                     </tr>

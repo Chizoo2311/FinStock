@@ -1284,6 +1284,17 @@
   overflow-y: auto;
 }
 
+.um-user-menu-portal {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  width: min(314px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: none;
+  overflow: visible;
+  z-index: 12000;
+}
+
 .um-user-menu.up {
   top: auto;
   bottom: calc(100% + 4px);

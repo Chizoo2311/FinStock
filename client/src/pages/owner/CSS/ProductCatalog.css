@@ -1303,6 +1303,17 @@ input[type='number'] {
   z-index: 9999;
 }
 
+.pc-action-menu-portal {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  width: min(314px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: none;
+  overflow: visible;
+  z-index: 12000;
+}
+
 .catalog-page .products-table tbody tr:nth-last-child(-n + 3) .pc-action-menu,
 .catalog-page .mobile-cards-container .mobile-product-card:nth-last-child(-n + 2) .pc-action-menu {
   top: auto;

@@ -23,12 +23,16 @@ export const confirmAction = async ({
   text = '',
   confirmText = 'Yes',
   cancelText = 'Cancel',
-  icon = 'warning'
+  icon = 'warning',
+  target = 'body',
+  customClass = {}
 } = {}) => {
   const result = await Swal.fire({
     title,
     text,
     icon,
+    target,
+    customClass,
     showCancelButton: true,
     confirmButtonText: confirmText,
     cancelButtonText: cancelText,
