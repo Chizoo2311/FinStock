@@ -104,7 +104,7 @@ curl -X POST http://localhost:5000/api/auth/request-email-otp \
 
 **2. Verify Manual OTP**
 - Check email for 6-digit code
-- Valid for 10 minutes
+- Valid for 5 minutes (see `OTP_EXPIRATION_SECONDS`)
 - Try: `/api/auth/verify-email-otp`
 
 **3. Check Email Service**

@@ -4,7 +4,10 @@ import { Eye, EyeOff, House, Mail, Lock, ShieldCheck, X } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
 import AuthShowcase from './AuthShowcase';
+import OtpVerifyPanel from './OtpVerifyPanel';
 import './Login.css';
+
+const EXPIRED_CODE_MESSAGE = 'This code has expired. Request a new code.';
 
 const getDefaultOwnerRoute = (user) => {
   const normalizedRole = String(user?.role || '').toLowerCase();
@@ -146,14 +149,36 @@ export default function LoginPage() {
   const [verificationEmail, setVerificationEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [verificationMessage, setVerificationMessage] = useState('');
+  const [verificationMessageTone, setVerificationMessageTone] = useState('info');
+  const [verificationExpiresAt, setVerificationExpiresAt] = useState(null);
   const [verifying, setVerifying] = useState(false);
   const [requiresMfa, setRequiresMfa] = useState(false);
   const [mfaEmail, setMfaEmail] = useState('');
   const [loginOtpCode, setLoginOtpCode] = useState('');
   const [mfaMessage, setMfaMessage] = useState('');
+  const [mfaMessageTone, setMfaMessageTone] = useState('info');
+  const [mfaExpiresAt, setMfaExpiresAt] = useState(null);
   const [verifyingMfa, setVerifyingMfa] = useState(false);
   const [activePolicy, setActivePolicy] = useState(null);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+
+  const showVerificationMessage = (text, tone = 'info') => {
+    setVerificationMessage(text);
+    setVerificationMessageTone(tone);
+  };
+
+  const showMfaMessage = (text, tone = 'info') => {
+    setMfaMessage(text);
+    setMfaMessageTone(tone);
+  };
+
+  // The server timestamp is authoritative; this only stops the client from
+  // spending a request on a code the backend is certain to reject.
+  const isCodeExpired = (expiresAt) => {
+    if (!expiresAt) return false;
+    const expiryMs = new Date(expiresAt).getTime();
+    return Number.isFinite(expiryMs) && expiryMs <= Date.now();
+  };
 
   useEffect(() => {
     const reason = new URLSearchParams(location.search).get('reason');
@@ -165,8 +190,19 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setVerificationMessage('');
-    setMfaMessage('');
+
+    if (requiresMfa) {
+      await handleVerifyLoginOtp();
+      return;
+    }
+
+    if (requiresVerification) {
+      await handleVerifyEmail();
+      return;
+    }
+
+    showVerificationMessage('');
+    showMfaMessage('');
 
     if (!acceptedPolicies) {
       setError('Please read and accept the Terms & Conditions and Privacy Policy before logging in.');
@@ -194,7 +230,9 @@ export default function LoginPage() {
         setRequiresMfa(true);
         setRequiresVerification(false);
         setMfaEmail(response.email || normalizedEmail);
-        setMfaMessage(response.message || 'MFA required. Enter the OTP sent to your email.');
+        setMfaExpiresAt(response.expiresAt || null);
+        setLoginOtpCode('');
+        showMfaMessage('');
         return;
       }
 
@@ -218,7 +256,9 @@ export default function LoginPage() {
         setRequiresVerification(true);
         setRequiresMfa(false);
         setVerificationEmail(data.email || normalizedEmail);
-        setVerificationMessage(data.message || 'Email not verified. OTP sent to your email.');
+        setVerificationExpiresAt(data.expiresAt || null);
+        setOtpCode('');
+        showVerificationMessage('');
         return;
       }
       if (status === 429) {
@@ -239,24 +279,31 @@ export default function LoginPage() {
   };
 
   const handleVerifyEmail = async () => {
-    setVerificationMessage('');
+    showVerificationMessage('');
+    if (isCodeExpired(verificationExpiresAt)) {
+      showVerificationMessage(EXPIRED_CODE_MESSAGE, 'error');
+      notify.warning(EXPIRED_CODE_MESSAGE);
+      return;
+    }
     if (!otpCode || otpCode.length !== 6) {
-      setVerificationMessage('Enter the 6-digit code sent to your email.');
+      showVerificationMessage('Enter the 6-digit code sent to your email.', 'error');
       notify.warning('Enter the 6-digit code sent to your email.');
       return;
     }
+    if (verifying) return;
     setVerifying(true);
     try {
       const result = await authAPI.verifyEmailOtp({
         email: (verificationEmail || email).trim().toLowerCase(),
         otp: otpCode
       });
-      setVerificationMessage(result.message || 'Email verified. You can now log in.');
+      showVerificationMessage(result.message || 'Email verified. You can now log in.');
       notify.success(result.message || 'Email verified. You can now log in.');
       setRequiresVerification(false);
       setOtpCode('');
+      setVerificationExpiresAt(null);
     } catch (err) {
-      setVerificationMessage(err.response?.data?.message || 'Failed to verify code.');
+      showVerificationMessage(err.response?.data?.message || 'Failed to verify code.', 'error');
       notify.error(err.response?.data?.message || 'Failed to verify code.');
     } finally {
       setVerifying(false);
@@ -264,24 +311,33 @@ export default function LoginPage() {
   };
 
   const handleResendOtp = async () => {
-    setVerificationMessage('');
+    showVerificationMessage('');
     try {
       const result = await authAPI.requestEmailOtp(verificationEmail || email);
-      setVerificationMessage(result.message || 'OTP sent.');
+      setVerificationExpiresAt(result.expiresAt || null);
+      showVerificationMessage(result.message || 'OTP sent.');
       notify.info(result.message || 'OTP sent.');
+      return true;
     } catch (err) {
-      setVerificationMessage(err.response?.data?.message || 'Failed to send OTP.');
+      showVerificationMessage(err.response?.data?.message || 'Failed to send OTP.', 'error');
       notify.error(err.response?.data?.message || 'Failed to send OTP.');
+      return false;
     }
   };
 
   const handleVerifyLoginOtp = async () => {
-    setMfaMessage('');
+    showMfaMessage('');
+    if (isCodeExpired(mfaExpiresAt)) {
+      showMfaMessage(EXPIRED_CODE_MESSAGE, 'error');
+      notify.warning(EXPIRED_CODE_MESSAGE);
+      return;
+    }
     if (!loginOtpCode || loginOtpCode.length !== 6) {
-      setMfaMessage('Enter the 6-digit login code sent to your email.');
+      showMfaMessage('Enter the 6-digit login code sent to your email.', 'error');
       notify.warning('Enter the 6-digit login code sent to your email.');
       return;
     }
+    if (verifyingMfa) return;
     setVerifyingMfa(true);
     try {
       const result = await authAPI.verifyLoginOtp({
@@ -290,7 +346,7 @@ export default function LoginPage() {
       });
 
       if (!result?.user) {
-        setMfaMessage('Verification succeeded but login data is missing. Please try again.');
+        showMfaMessage('Verification succeeded but login data is missing. Please try again.', 'error');
         notify.error('Verification succeeded but login data is missing. Please try again.');
         return;
       }
@@ -298,11 +354,12 @@ export default function LoginPage() {
       localStorage.setItem('user', JSON.stringify(result.user));
       setRequiresMfa(false);
       setLoginOtpCode('');
+      setMfaExpiresAt(null);
       notify.success('Login verification successful');
 
       navigate(getDefaultOwnerRoute(result.user));
     } catch (err) {
-      setMfaMessage(err.response?.data?.message || 'Failed to verify login code.');
+      showMfaMessage(err.response?.data?.message || 'Failed to verify login code.', 'error');
       notify.error(err.response?.data?.message || 'Failed to verify login code.');
     } finally {
       setVerifyingMfa(false);
@@ -310,14 +367,17 @@ export default function LoginPage() {
   };
 
   const handleResendLoginOtp = async () => {
-    setMfaMessage('');
+    showMfaMessage('');
     try {
       const result = await authAPI.requestLoginOtp(mfaEmail || email);
-      setMfaMessage(result.message || 'Login OTP sent.');
+      setMfaExpiresAt(result.expiresAt || null);
+      showMfaMessage(result.message || 'Login OTP sent.');
       notify.info(result.message || 'Login OTP sent.');
+      return true;
     } catch (err) {
-      setMfaMessage(err.response?.data?.message || 'Failed to send login OTP.');
+      showMfaMessage(err.response?.data?.message || 'Failed to send login OTP.', 'error');
       notify.error(err.response?.data?.message || 'Failed to send login OTP.');
+      return false;
     }
   };
 
@@ -330,6 +390,12 @@ export default function LoginPage() {
   };
 
   const currentPolicy = activePolicy ? policyContent[activePolicy] : null;
+
+  const submitLabel = (() => {
+    if (verifying || verifyingMfa) return 'Verifying...';
+    if (loading) return 'Logging in...';
+    return 'Log In';
+  })();
 
   useEffect(() => {
     if (!activePolicy) return undefined;
@@ -412,75 +478,37 @@ export default function LoginPage() {
             )}
 
             {requiresVerification && (
-              <div className="login-verify-box">
-                <div>{verificationMessage || 'Email verification required.'}</div>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="Enter 6-digit code"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  className="login-input"
-                />
-                <div className="login-inline-actions">
-                  <button
-                    type="button"
-                    className="login-button"
-                    onClick={handleVerifyEmail}
-                    disabled={verifying}
-                  >
-                    {verifying ? 'Verifying...' : 'Verify Email'}
-                  </button>
-                  <button
-                    type="button"
-                    className="login-social-button"
-                    onClick={handleResendOtp}
-                  >
-                    Resend Code
-                  </button>
-                </div>
-              </div>
+              <OtpVerifyPanel
+                title="Verify Your Email"
+                description="Enter the 6-digit code we sent to your email."
+                value={otpCode}
+                onChange={setOtpCode}
+                onResend={handleResendOtp}
+                expiresAt={verificationExpiresAt}
+                message={verificationMessage}
+                messageTone={verificationMessageTone}
+              />
             )}
 
             {requiresMfa && (
-              <div className="login-verify-box">
-                <div>{mfaMessage || 'MFA required. Enter your login OTP.'}</div>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="Enter 6-digit login code"
-                  value={loginOtpCode}
-                  onChange={(e) => setLoginOtpCode(e.target.value)}
-                  className="login-input"
-                />
-                <div className="login-inline-actions">
-                  <button
-                    type="button"
-                    className="login-button"
-                    onClick={handleVerifyLoginOtp}
-                    disabled={verifyingMfa}
-                  >
-                    {verifyingMfa ? 'Verifying...' : 'Verify Login Code'}
-                  </button>
-                  <button
-                    type="button"
-                    className="login-social-button"
-                    onClick={handleResendLoginOtp}
-                  >
-                    Resend Login Code
-                  </button>
-                </div>
-              </div>
+              <OtpVerifyPanel
+                title="Two-Factor Authentication"
+                description="Enter the 6-digit code we sent to your email."
+                value={loginOtpCode}
+                onChange={setLoginOtpCode}
+                onResend={handleResendLoginOtp}
+                expiresAt={mfaExpiresAt}
+                message={mfaMessage}
+                messageTone={mfaMessageTone}
+              />
             )}
 
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               className="login-button"
-              disabled={loading}
+              disabled={loading || verifying || verifyingMfa}
             >
-              {loading ? 'Logging in...' : 'Log In'}
+              {submitLabel}
             </button>
 
             <label className="login-policy-check">

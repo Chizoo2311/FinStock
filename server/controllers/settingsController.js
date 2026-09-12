@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const Settings = require('../models/Settings');
 const User = require('../models/User');
 const LoginOtp = require('../models/LoginOtp');
+const { SETTINGS_OTP_EXPIRATION_SECONDS, getOtpExpiryDate } = require('../config/otp');
 const { safeAuditLog } = require('../utils/auditLog');
 const { actorFromRequest, createForAuthorizedUsers } = require('../utils/notifications');
 const { logSuspicious } = require('../utils/suspicious');
@@ -37,7 +38,7 @@ const generateAndSendSettingsOtp = async (email) => {
 
   const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
   const otpHash = await bcrypt.hash(otpCode, 10);
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const expiresAt = getOtpExpiryDate(SETTINGS_OTP_EXPIRATION_SECONDS);
 
   await LoginOtp.deleteMany({ email: normalizedEmail, purpose: 'settings_edit' });
   await LoginOtp.create({
@@ -50,7 +51,7 @@ const generateAndSendSettingsOtp = async (email) => {
 
   try {
     const { sendOtpEmail } = require('../utils/mailer');
-    await sendOtpEmail(normalizedEmail, otpCode);
+    await sendOtpEmail(normalizedEmail, otpCode, { expiresInSeconds: SETTINGS_OTP_EXPIRATION_SECONDS });
     return { delivered: true };
   } catch (mailError) {
     return { delivered: false };

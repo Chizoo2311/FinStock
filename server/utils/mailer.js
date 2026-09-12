@@ -1,6 +1,7 @@
 const nodemailer = require('nodemailer');
 const dns = require('node:dns');
 const dnsPromises = require('node:dns').promises;
+const { OTP_EXPIRATION_SECONDS, formatOtpExpiryPhrase } = require('../config/otp');
 
 try {
   dns.setDefaultResultOrder('ipv4first');
@@ -186,21 +187,24 @@ async function sendWithConfiguredProvider(payload) {
   return sendWithSmtp(payload);
 }
 
-async function sendOtpEmail(email, code) {
+async function sendOtpEmail(email, code, { expiresInSeconds = OTP_EXPIRATION_SECONDS } = {}) {
   const subject = 'Your FinStock OTP Code';
+  const expiryPhrase = formatOtpExpiryPhrase(expiresInSeconds);
   const html = `
     <div style="font-family:system-ui,Segoe UI,Roboto,Arial">
       <h2>OTP Verification</h2>
       <p>Your One-Time Password (OTP) is:</p>
       <p style="font-size:24px;font-weight:700;letter-spacing:4px">${code}</p>
-      <p>This code will expire in 10 minutes.</p>
+      <p>This code will expire in ${expiryPhrase}.</p>
     </div>
   `;
+  const text = `Your FinStock One-Time Password (OTP) is ${code}. This code will expire in ${expiryPhrase}.`;
 
   return sendWithConfiguredProvider({
     to: email,
     subject,
-    html
+    html,
+    text
   });
 }
 

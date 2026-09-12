@@ -8,6 +8,13 @@ const LoginOtp = require('../models/LoginOtp');
 const PasswordReset = require('../models/PasswordReset');
 const RegistrationInvite = require('../models/RegistrationInvite');
 const { sendOtpEmail } = require('../utils/mailer');
+const {
+  OTP_EXPIRATION_SECONDS,
+  PASSWORD_RESET_EXPIRATION_SECONDS,
+  EXPIRED_OTP_MESSAGE,
+  getOtpExpiryDate,
+  isExpired
+} = require('../config/otp');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { blacklistToken, getToken } = require('../middleware/auth');
@@ -144,12 +151,14 @@ const findActiveOtpRecord = async (Model, email) => {
 const generateAndSendEmailOtp = async (email) => {
   const existingRecord = await findActiveOtpRecord(EmailVerification, email);
   if (existingRecord) {
-    return { delivered: true, reused: true };
+    // An active code is reused rather than reissued, so the client must count
+    // down to the original expiry instead of restarting a fresh minute.
+    return { delivered: true, reused: true, expiresAt: existingRecord.expiresAt };
   }
 
   const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
   const otpHash = await bcrypt.hash(otpCode, 10);
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const expiresAt = getOtpExpiryDate();
 
   await EmailVerification.deleteMany({ email: email.toLowerCase() });
   await EmailVerification.create({
@@ -160,20 +169,21 @@ const generateAndSendEmailOtp = async (email) => {
   });
 
   try {
-    await sendOtpEmail(email, otpCode);
-    return { delivered: true };
+    await sendOtpEmail(email, otpCode, { expiresInSeconds: OTP_EXPIRATION_SECONDS });
+    return { delivered: true, expiresAt };
   } catch (mailError) {
     logger.warn('Email verification send failed', { message: mailError.message });
     const fallbackLogged = logOtpFallback('Email verification OTP', email, otpCode, mailError);
-    return { delivered: fallbackLogged, fallbackLogged };
+    return { delivered: fallbackLogged, fallbackLogged, expiresAt };
   }
 };
 
 const generateAndSendLoginOtp = async (email) => {
   const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
   const otpHash = await bcrypt.hash(otpCode, 10);
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const expiresAt = getOtpExpiryDate();
 
+  // Any previous login code is dropped first, so only the newest one verifies.
   await LoginOtp.deleteMany({ email: email.toLowerCase() });
   await LoginOtp.create({
     email: email.toLowerCase(),
@@ -184,12 +194,12 @@ const generateAndSendLoginOtp = async (email) => {
   });
 
   try {
-    await sendOtpEmail(email, otpCode);
-    return { delivered: true };
+    await sendOtpEmail(email, otpCode, { expiresInSeconds: OTP_EXPIRATION_SECONDS });
+    return { delivered: true, expiresAt };
   } catch (mailError) {
     logger.warn('Login OTP send failed', { message: mailError.message });
     const fallbackLogged = logOtpFallback('Login OTP', email, otpCode, mailError);
-    return { delivered: fallbackLogged, fallbackLogged };
+    return { delivered: fallbackLogged, fallbackLogged, expiresAt };
   }
 };
 
@@ -401,11 +411,13 @@ const login = async (req, res, next) => {
       if (!loginEmail) {
         return res.status(403).json({ message: 'Email verification required' });
       }
-      await generateAndSendEmailOtp(loginEmail);
+      const verificationResult = await generateAndSendEmailOtp(loginEmail);
       return res.status(403).json({
         message: 'Email not verified. OTP sent to your email.',
         requiresEmailVerification: true,
-        email: loginEmail
+        email: loginEmail,
+        expiresAt: verificationResult.expiresAt,
+        expiresInSeconds: OTP_EXPIRATION_SECONDS
       });
     }
 
@@ -424,7 +436,9 @@ const login = async (req, res, next) => {
         return res.status(202).json({
           message: 'MFA required. OTP generated but email delivery failed; check SMTP settings.',
           requiresMfa: true,
-          email: loginEmail
+          email: loginEmail,
+          expiresAt: result.expiresAt,
+          expiresInSeconds: OTP_EXPIRATION_SECONDS
         });
       }
 
@@ -433,7 +447,9 @@ const login = async (req, res, next) => {
           ? 'MFA required. Email delivery failed, but the OTP was written to the server logs.'
           : 'MFA required. OTP sent to your email.',
         requiresMfa: true,
-        email: loginEmail
+        email: loginEmail,
+        expiresAt: result.expiresAt,
+        expiresInSeconds: OTP_EXPIRATION_SECONDS
       });
     }
 
@@ -463,13 +479,23 @@ const requestEmailOtp = async (req, res, next) => {
     }
 
     const result = await generateAndSendEmailOtp(email);
+    const expiryFields = {
+      expiresAt: result.expiresAt,
+      expiresInSeconds: OTP_EXPIRATION_SECONDS
+    };
     if (result.reused) {
-      return res.json({ message: 'An OTP is already active. Please check your email.' });
+      return res.json({
+        message: 'An OTP is already active. Please check your email.',
+        ...expiryFields
+      });
     }
     if (!result.delivered) {
-      return res.status(202).json({ message: 'OTP generated. Email delivery failed; check SMTP settings.' });
+      return res.status(202).json({
+        message: 'OTP generated. Email delivery failed; check SMTP settings.',
+        ...expiryFields
+      });
     }
-    return res.json({ message: 'OTP sent' });
+    return res.json({ message: 'OTP sent', ...expiryFields });
   } catch (error) {
     next(error);
   }
@@ -495,14 +521,22 @@ const requestLoginOtp = async (req, res, next) => {
     }
 
     const result = await generateAndSendLoginOtp(email);
+    const expiryFields = {
+      expiresAt: result.expiresAt,
+      expiresInSeconds: OTP_EXPIRATION_SECONDS
+    };
     if (!result.delivered) {
-      return res.status(202).json({ message: 'OTP generated. Email delivery failed; check SMTP settings.' });
+      return res.status(202).json({
+        message: 'OTP generated. Email delivery failed; check SMTP settings.',
+        ...expiryFields
+      });
     }
     return res.json({
       message: result.fallbackLogged
         ? 'Email delivery failed, but the OTP was written to the server logs.'
         : 'OTP sent',
-      previewUrl: result.previewUrl
+      previewUrl: result.previewUrl,
+      ...expiryFields
     });
   } catch (error) {
     next(error);
@@ -517,9 +551,13 @@ const verifyLoginOtp = async (req, res, next) => {
     const record = typeof loginOtpQuery?.sort === 'function'
       ? await loginOtpQuery.sort({ createdAt: -1 })
       : await loginOtpQuery;
-    if (!record || record.expiresAt < new Date()) {
+    if (!record) {
       logSuspicious(req, 'auth_verify_login_otp', 'invalid_or_expired', { email });
       return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+    if (isExpired(record.expiresAt)) {
+      logSuspicious(req, 'auth_verify_login_otp', 'otp_expired', { email });
+      return res.status(400).json({ message: EXPIRED_OTP_MESSAGE, expired: true });
     }
 
     const match = await bcrypt.compare(String(otp), record.otpHash);
@@ -586,9 +624,13 @@ const verifyEmailOtp = async (req, res, next) => {
     const record = typeof emailOtpQuery?.sort === 'function'
       ? await emailOtpQuery.sort({ createdAt: -1 })
       : await emailOtpQuery;
-    if (!record || record.expiresAt < new Date()) {
+    if (!record) {
       logSuspicious(req, 'auth_verify_email_otp', 'invalid_or_expired', { email });
       return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
+    if (isExpired(record.expiresAt)) {
+      logSuspicious(req, 'auth_verify_email_otp', 'otp_expired', { email });
+      return res.status(400).json({ message: EXPIRED_OTP_MESSAGE, expired: true });
     }
 
     const match = await bcrypt.compare(String(otp), record.otpHash);
@@ -748,7 +790,7 @@ const forgotPassword = async (req, res, next) => {
 
     const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
     const otpHash = await bcrypt.hash(otpCode, 10);
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const expiresAt = getOtpExpiryDate(PASSWORD_RESET_EXPIRATION_SECONDS);
 
     await PasswordReset.deleteMany({ email: email.toLowerCase() });
     await PasswordReset.create({
@@ -759,7 +801,7 @@ const forgotPassword = async (req, res, next) => {
     });
 
     try {
-      await sendOtpEmail(email, otpCode);
+      await sendOtpEmail(email, otpCode, { expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS });
       res.json({ message: 'OTP sent' });
     } catch (mailError) {
       logger.warn('Email send failed, OTP still generated', { message: mailError.message });
