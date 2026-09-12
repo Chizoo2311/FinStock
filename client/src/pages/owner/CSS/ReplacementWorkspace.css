@@ -268,12 +268,16 @@
    is nothing left for it, and the wrapper scrolls sideways rather than
    crushing the product name to one character per line. */
 .ir-items-table { min-width: 0; table-layout: fixed; }
-.ir-items-table-card .ir-items-table { min-width: 880px; }
+.ir-items-table-card .ir-items-table { min-width: 820px; }
 .ir-items-table :is(th, td):nth-child(1) { width: 44px; }
-.ir-items-table :is(th, td):nth-child(3) { width: 96px; }
-.ir-items-table :is(th, td):nth-child(4) { width: 104px; }
-.ir-items-table :is(th, td):nth-child(5) { width: 126px; }
-.ir-items-table :is(th, td):nth-child(6) { width: 106px; }
+/* The three count columns hold a single short number, so they are sized for
+   their wrapped headers and nothing more. Every pixel saved here goes to the
+   Product column, which is the only flexible one and needs the room for a
+   readable name and SKU. */
+.ir-items-table :is(th, td):nth-child(3) { width: 88px; }
+.ir-items-table :is(th, td):nth-child(4) { width: 78px; }
+.ir-items-table :is(th, td):nth-child(5) { width: 92px; }
+.ir-items-table :is(th, td):nth-child(6) { width: 80px; }
 .ir-items-table :is(th, td):nth-child(7) { width: 216px; }
 .ir-review-table { table-layout: fixed; }
 .ir-review-table :is(th, td):nth-child(2),
@@ -315,6 +319,9 @@
 }
 /* The thumbnail is a fixed anchor: it must not absorb the space the name needs. */
 .ir-table-product > :first-child { flex: 0 0 auto; }
+/* Only in this dense picker: a smaller thumbnail hands ~11px back to the name.
+   The card, review and pending views keep the larger 45px image. */
+.ir-items-table .ir-product-thumb { width: 34px; height: 34px; }
 .ir-quantity-block { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 190px; }
 .ir-quantity-control { display: inline-grid; grid-template-columns: 32px 44px 32px; width: max-content; overflow: hidden; border: 1px solid #d0dce9; border-radius: 9px; background: #fff; }
 .ir-quantity-control button,

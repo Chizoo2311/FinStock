@@ -80,6 +80,9 @@ const PointOfSale = () => {
   const [discountValueDraft, setDiscountValueDraft] = useState('');
   const [discountError, setDiscountError] = useState('');
   const [tenderedAmount, setTenderedAmount] = useState('');
+  // An empty field is not a mistake until the cashier has engaged with it,
+  // so the shortfall warning waits for a keystroke or a blur.
+  const [tenderedTouched, setTenderedTouched] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -165,6 +168,7 @@ const PointOfSale = () => {
   const remainingAmount = Math.max(0, pricing.total - tenderedValue);
   const changeAmount = Math.max(0, tenderedValue - pricing.total);
   const isInsufficient = !tenderedAmount || tenderedValue < pricing.total;
+  const showInsufficientAlert = tenderedTouched && isInsufficient;
 
   const draftError = validateDiscount({
     subtotal,
@@ -448,6 +452,7 @@ const PointOfSale = () => {
     setCustomerPhone('');
     setCustomerAddress('');
     setTenderedAmount('');
+    setTenderedTouched(false);
     setDeliveryFee('');
     setQuantityDrafts({});
     setQuantityFeedback({});
@@ -547,6 +552,7 @@ const PointOfSale = () => {
       return;
     }
     setSaleCompletionError('');
+    setTenderedTouched(false);
     setIsPaymentModalOpen(true);
   };
 
@@ -1017,7 +1023,7 @@ const PointOfSale = () => {
                 <div className="payment-money-fields">
                   <div className="pos-field-group">
                     <label className="pos-label" htmlFor="amount-received">Amount Received (Tendered)</label>
-                    <div className="pos-input-with-leading"><Banknote size={19} /><span>₱</span><input id="amount-received" type="number" min="0" step="0.01" value={tenderedAmount} onChange={(event) => updateMoneyInput(event.target.value, setTenderedAmount)} placeholder="0.00" autoFocus /></div>
+                    <div className="pos-input-with-leading"><Banknote size={19} /><span>₱</span><input id="amount-received" type="number" min="0" step="0.01" value={tenderedAmount} onChange={(event) => { setTenderedTouched(true); updateMoneyInput(event.target.value, setTenderedAmount); }} placeholder="0.00" autoFocus /></div>
                   </div>
                   <div className="pos-field-group">
                     <label className="pos-label" htmlFor="change-amount">Change</label>
@@ -1025,7 +1031,7 @@ const PointOfSale = () => {
                   </div>
                 </div>
 
-                {isInsufficient && <div className="insufficient-alert"><span>!</span><div><strong>Insufficient Amount</strong><p>Please enter the amount received.{tenderedAmount ? ` ${money(remainingAmount)} more is required.` : ''}</p></div></div>}
+                {showInsufficientAlert && <div className="insufficient-alert"><span>!</span><div><strong>Insufficient Amount</strong><p>Please enter the amount received.{tenderedAmount ? ` ${money(remainingAmount)} more is required.` : ''}</p></div></div>}
 
                 {saleCompletionError && <SystemState state="error" compact className="payment-completion-state" title="Sale result could not be confirmed" message={saleCompletionError} actionLabel={!isInsufficient ? 'Try again' : undefined} onAction={!isInsufficient ? completeSale : undefined} />}
 
