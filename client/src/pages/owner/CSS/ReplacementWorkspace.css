@@ -204,7 +204,7 @@
 .ir-table-scroll { overflow-x: auto; }
 .ir-data-table { width: 100%; min-width: 0; border-collapse: collapse; }
 .ir-data-table thead { background: #f4f7fb; }
-.ir-data-table th { padding: 10px 11px; border-block: 1px solid #dce6f0; color: #64799a; font-size: 10px; font-weight: 700; letter-spacing: .01em; text-align: left; }
+.ir-data-table th { padding: 10px 11px; border-block: 1px solid #dce6f0; color: #64799a; font-size: 10px; font-weight: 700; letter-spacing: .01em; text-align: left; white-space: nowrap; }
 .ir-data-table td { padding: 10px 11px; border-bottom: 1px solid #e1e9f2; color: #17345c; font-size: 11.5px; vertical-align: middle; }
 .ir-workflow-body.step-1 .ir-data-table { min-width: 660px; }
 .ir-workflow-body.step-1 .ir-table-scroll { flex: 1 1 auto; min-height: 132px; margin-inline: 10px; overflow: auto; border: 1px solid #dce6f0; border-radius: 9px; scrollbar-width: thin; scrollbar-color: #b7c8dc transparent; }
@@ -270,6 +270,7 @@
 .ir-items-table { min-width: 0; table-layout: fixed; }
 .ir-items-table-card .ir-items-table { min-width: 820px; }
 .ir-items-table :is(th, td):nth-child(1) { width: 44px; }
+.ir-items-table :is(th, td):nth-child(2) { min-width: 200px; }
 /* The three count columns hold a single short number, so they are sized for
    their wrapped headers and nothing more. Every pixel saved here goes to the
    Product column, which is the only flexible one and needs the room for a
@@ -280,11 +281,12 @@
 .ir-items-table :is(th, td):nth-child(6) { width: 80px; }
 .ir-items-table :is(th, td):nth-child(7) { width: 216px; }
 .ir-review-table { table-layout: fixed; }
+.ir-review-table :is(th, td):first-child { min-width: 180px; }
 .ir-review-table :is(th, td):nth-child(2),
-.ir-review-table :is(th, td):nth-child(3) { width: 106px; }
-.ir-review-table :is(th, td):nth-child(4) { width: 168px; }
-.ir-review-table :is(th, td):nth-child(5) { width: 176px; }
-.ir-review-table :is(th, td):nth-child(6) { width: 232px; }
+.ir-review-table :is(th, td):nth-child(3) { width: 96px; }
+.ir-review-table :is(th, td):nth-child(4) { width: 150px; }
+.ir-review-table :is(th, td):nth-child(5) { width: 160px; }
+.ir-review-table :is(th, td):nth-child(6) { width: 216px; }
 .ir-data-table :is(th, td) { overflow-wrap: break-word; }
 .ir-table-product > div { min-width: 0; }
 .ir-table-product strong { overflow-wrap: break-word; }
@@ -429,7 +431,7 @@
 .ir-review-facts strong,
 .ir-pending-grid strong { color: #14345f; font-size: 11.5px; overflow-wrap: anywhere; }
 .ir-success-text { color: #078158 !important; }
-.ir-review-table { min-width: 900px; }
+.ir-review-table { min-width: 960px; }
 .ir-review-table td:last-child { max-width: 210px; }
 .ir-review-table td:last-child > strong,
 .ir-review-table td:last-child > span { display: block; }
