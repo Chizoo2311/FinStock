@@ -263,8 +263,12 @@
 .ir-items-table-card .ir-data-table thead th { position: sticky; top: 0; z-index: 1; background: #f4f7fb; box-shadow: inset 0 1px 0 #dce6f0, inset 0 -1px 0 #dce6f0; }
 .ir-items-table-card > .ir-items-total { flex: 0 0 auto; border-top: 1px solid #e1e9f2; }
 /* Fixed columns keep every header readable inside the widened modal instead of
-   pushing the table into a sideways scroll. */
+   pushing the table into a sideways scroll. Product is the only flexible
+   column, so it receives whatever the fixed ones leave: below this width there
+   is nothing left for it, and the wrapper scrolls sideways rather than
+   crushing the product name to one character per line. */
 .ir-items-table { min-width: 0; table-layout: fixed; }
+.ir-items-table-card .ir-items-table { min-width: 880px; }
 .ir-items-table :is(th, td):nth-child(1) { width: 44px; }
 .ir-items-table :is(th, td):nth-child(3) { width: 96px; }
 .ir-items-table :is(th, td):nth-child(4) { width: 104px; }
@@ -277,9 +281,9 @@
 .ir-review-table :is(th, td):nth-child(4) { width: 168px; }
 .ir-review-table :is(th, td):nth-child(5) { width: 176px; }
 .ir-review-table :is(th, td):nth-child(6) { width: 232px; }
-.ir-data-table :is(th, td) { overflow-wrap: anywhere; }
+.ir-data-table :is(th, td) { overflow-wrap: break-word; }
 .ir-table-product > div { min-width: 0; }
-.ir-table-product strong { overflow-wrap: anywhere; }
+.ir-table-product strong { overflow-wrap: break-word; }
 .ir-items-table tbody tr.unavailable { background: #f8fafc; cursor: not-allowed; }
 .ir-items-table tbody tr.unavailable:hover { background: #f8fafc; }
 .ir-items-table tbody tr.unavailable > td { color: #8291a5; }
@@ -289,8 +293,28 @@
 .ir-items-table input[type='checkbox']:disabled { cursor: not-allowed; }
 .ir-table-product { min-width: 0; display: flex; align-items: center; gap: 10px; }
 .ir-table-product > div { min-width: 0; display: grid; gap: 3px; }
-.ir-table-product strong { color: #0d2c59; font-size: 12.5px; }
-.ir-table-product span { color: #7185a2; font-size: 10.5px; }
+.ir-table-product strong {
+  color: #0d2c59;
+  font-size: 12.5px;
+  line-height: 1.3;
+  /* At most two lines, so one long product name cannot make the row tall
+     enough to push its own SKU out of the visible scroll area. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  max-height: 2.6em;
+  overflow: hidden;
+}
+.ir-table-product span {
+  min-width: 0;
+  overflow: hidden;
+  color: #7185a2;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The thumbnail is a fixed anchor: it must not absorb the space the name needs. */
+.ir-table-product > :first-child { flex: 0 0 auto; }
 .ir-quantity-block { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 190px; }
 .ir-quantity-control { display: inline-grid; grid-template-columns: 32px 44px 32px; width: max-content; overflow: hidden; border: 1px solid #d0dce9; border-radius: 9px; background: #fff; }
 .ir-quantity-control button,

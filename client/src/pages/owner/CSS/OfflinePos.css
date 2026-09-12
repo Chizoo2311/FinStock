@@ -9,3 +9,23 @@
 .offline-pos-panel button:disabled { opacity: .6; cursor: wait; }
 .offline-pos-panel details { max-height: 220px; overflow: auto; }
 .offline-pos-sale { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid #cbd5e1; }
+
+/* The amber "needs attention" treatment is reserved for a sale a person has to
+   act on. Waiting, syncing and finished states each read differently. */
+.offline-pos-panel-offline { border-color: #cbd5e1; background: #f8fafc; }
+.offline-pos-panel-pending,
+.offline-pos-panel-processing { border-color: #bfdbfe; background: #eff6ff; }
+.offline-pos-panel-success { border-color: #bbf7d0; background: #f0fdf4; }
+.offline-pos-panel-error,
+.offline-pos-panel-auth { border-color: #fecaca; background: #fff1f2; }
+.offline-pos-panel-error .offline-pos-status span,
+.offline-pos-panel-auth .offline-pos-status span { color: #b42318; }
+
+.offline-pos-sale-title { font-weight: 600; }
+.offline-pos-sale-meta { color: #475569; }
+.offline-pos-sale-reason { color: #854d0e; }
+.offline-pos-sale-attention .offline-pos-sale-reason,
+.offline-pos-sale-auth .offline-pos-sale-reason { color: #b42318; }
+.offline-pos-sale-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.offline-pos-sale-actions button { align-self: auto; padding: 6px 10px; }
+.offline-pos-sale-discard { border-color: #fda29b !important; color: #b42318; }

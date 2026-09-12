@@ -286,8 +286,23 @@ export const salesAPI = {
     const response = await api.post('/sales/complete', salePayload);
     return response.data.sale;
   },
+  // Offline sync needs the whole envelope: `duplicate` marks a sale the server
+  // already holds for this request id, which is a success, not a failure.
+  completeForSync: async (salePayload) => {
+    const response = await api.post('/sales/complete', salePayload);
+    return { sale: response.data.sale, duplicate: Boolean(response.data.duplicate) };
+  },
   emailReceipt: async (saleId, payload = {}) => {
     const response = await api.post(`/sales/${saleId}/email-receipt`, payload);
+    return response.data;
+  }
+};
+
+// Reports whether the API answers AND its database can persist a sale. A
+// browser that says "online" proves neither, so POS sync asks before sending.
+export const systemAPI = {
+  health: async () => {
+    const response = await api.get('/health', { timeout: 8000, _retryCount: MAX_GET_RETRIES });
     return response.data;
   }
 };

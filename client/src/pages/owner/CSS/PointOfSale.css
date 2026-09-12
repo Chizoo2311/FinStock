@@ -166,7 +166,10 @@
   align-content: start;
   gap: 13px;
   min-height: 0;
-  padding: 1px 4px 4px 1px;
+  /* This is a scroll container, so anything drawn outside it is clipped. The
+     hover state lifts a card 2px and casts a shadow above it, which the old
+     1px top inset cut off as a hard line across the first row. */
+  padding: 10px 6px 12px 6px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -189,6 +192,10 @@
   transform: translateY(-2px);
   border-color: #b9cbe4;
   box-shadow: 0 10px 22px rgba(7, 28, 66, 0.08);
+  /* Raised above the sibling cards so the lifted edge and shadow are not
+     overdrawn by the card that follows it in the grid. */
+  position: relative;
+  z-index: 1;
 }
 
 .pos-container .product-card.out-of-stock {
@@ -227,6 +234,32 @@
   font-weight: 700;
   line-height: 1.3;
   overflow: hidden;
+}
+
+/* A catalog card is a narrow grid column, so the name wraps to two lines and
+   then ellipses. Single-line nowrap pushed long names such as
+   "3000MM LAMINATED PVC PANEL" straight out past the card border. */
+/* Scoped through .product-card so no other module's `.product-name` rule can
+   win on cascade order and put the name back on one line. */
+.pos-container .product-card .product-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  max-width: 100%;
+  /* Stated outright rather than relying on specificity: a single unwrapped
+     line is what pushed long names past the card border. */
+  white-space: normal;
+  /* A long unbroken token must break rather than force the column wider. */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  /* Exactly two lines, always: the min keeps every Add button on the same
+     baseline, and the max caps the name where line-clamp is unsupported. */
+  min-height: 2.6em;
+  max-height: 2.6em;
+}
+
+/* The cart row is a left-aligned single line, where an ellipsis reads better. */
+.pos-container .cart-item-name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -234,8 +267,12 @@
 .pos-container .product-sku,
 .pos-container .cart-item-sku {
   margin: 0;
+  max-width: 100%;
+  overflow: hidden;
   color: #60789f;
   font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pos-container .product-price,

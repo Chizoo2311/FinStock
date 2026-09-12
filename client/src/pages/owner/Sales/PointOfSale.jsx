@@ -9,7 +9,10 @@ import '../CSS/CSS.css';
 import '../CSS/PointOfSale.css';
 import SystemState from '../../../components/SystemState';
 import { salesAPI } from '../../../services/api';
-import { availableProducts, offlineScope, pendingSales, preparePos, readPos, saveOfflineSale, syncPos } from '../../../services/offlinePos';
+import {
+  SYNC_STATE, availableProducts, discardOfflineSale, offlineScope, pendingSales, preparePos, readPos,
+  retryOfflineSale, saveOfflineSale, summarizeSync, syncPos
+} from '../../../services/offlinePos';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import '../CSS/OfflinePos.css';
 import { confirmAction, notify } from '../../../services/notify';
@@ -20,6 +23,16 @@ import {
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 
 const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#071c42"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/></svg>')}`;
+
+// Readable names for the durable queue states shown in sync details.
+const SYNC_STATUS_LABELS = {
+  pending: 'Pending sync',
+  syncing: 'Syncing',
+  retry: 'Waiting to retry',
+  auth: 'Needs sign-in',
+  attention: 'Needs attention',
+  synced: 'Synced'
+};
 
 const money = (value) => `₱${Number(value || 0).toLocaleString('en-PH', {
   minimumFractionDigits: 2,
@@ -81,6 +94,7 @@ const PointOfSale = () => {
   const productRequestRef = useRef(0);
   const saleRequestKeyRef = useRef(null);
   const saleSubmissionInFlightRef = useRef(false);
+  const sessionExpiredRef = useRef(false);
   const navigate = useNavigate();
   const currentUser = useMemo(getStoredUser, []);
   const scope = offlineScope(currentUser);
@@ -88,11 +102,13 @@ const PointOfSale = () => {
   const completedSale = offlineState.sales.find((entry) => entry.payload.clientRequestId === receiptSale?.clientRequestId)?.receipt || receiptSale;
   const [connected, setConnected] = useState(navigator.onLine);
   const [syncMessage, setSyncMessage] = useState('');
+  const [syncReport, setSyncReport] = useState(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [shellReady, setShellReady] = useState(Boolean(navigator.serviceWorker?.controller));
   const [visibleDeviceSales, setVisibleDeviceSales] = useState(100);
   const pendingDeviceSales = pendingSales(offlineState);
   const { processing: syncing, run: runSync } = useAsyncAction();
+  const syncSummary = summarizeSync(offlineState, { connected, syncing, report: syncReport });
   const canApplyDiscount = currentUser?.role === 'admin'
     || currentUser?.role === 'owner'
     || Boolean(currentUser?.permissions?.applySaleDiscount);
@@ -195,21 +211,64 @@ const PointOfSale = () => {
     }
   }, [scope]);
 
-  const synchronize = useCallback(() => runSync(async () => {
+  // One entry point for every trigger (reconnect, timer, tab focus, manual).
+  // The queue lock inside syncPos keeps concurrent triggers from uploading the
+  // same sale twice, and useAsyncAction stops repeat clicks starting a second job.
+  const synchronize = useCallback((options = {}) => runSync(async () => {
+    // With a known-dead session every attempt is a guaranteed 401, so automatic
+    // triggers stand down until the cashier signs in again. The queue is kept.
+    if (sessionExpiredRef.current && !options.force) return;
     try {
-      const state = await syncPos(scope);
+      const { state, report } = await syncPos(scope, options);
       setOfflineState(state);
       setProducts(availableProducts(state));
+      setSyncReport(report);
       const pending = pendingSales(state);
-      setSyncMessage(pending.length ? pending[0].error || '' : '');
+      setSyncMessage('');
+      if (report.synced > 0) {
+        notify.success(pending.length
+          ? `${report.synced} offline sale${report.synced === 1 ? '' : 's'} synced.`
+          : 'All offline sales synced.');
+      }
+      // Inventory, and the catalog snapshot behind it, are only safe to refresh
+      // once nothing is still holding stock locally.
       if (!pending.length) await loadProducts();
     } catch (error) {
       setSyncMessage(getErrorMessage(error, 'Sync could not finish. Saved sales remain on this device; retry.'));
     }
   }), [scope, runSync, loadProducts]);
 
+  const retryDeviceSale = async (clientRequestId) => {
+    try {
+      await retryOfflineSale(scope, clientRequestId);
+      await synchronize({ force: true });
+    } catch (error) {
+      notify.error(getErrorMessage(error, 'That sale could not be queued again. It is still saved on this device.'));
+    }
+  };
+
+  const discardDeviceSale = async (entry) => {
+    const confirmed = await confirmAction({
+      title: 'Discard this local sale?',
+      text: `${money(entry.receipt.total)} recorded on this device will be removed permanently and will never reach FinStock. Only do this if the sale was already recorded another way.`,
+      confirmText: 'Yes, discard it',
+      cancelText: 'Keep the sale',
+      icon: 'warning',
+      target: document.fullscreenElement || document.body
+    });
+    if (!confirmed) return;
+    try {
+      const state = await discardOfflineSale(scope, entry.payload.clientRequestId);
+      setOfflineState(state);
+      setProducts(availableProducts(state));
+      notify.info('The local sale was discarded.');
+    } catch (error) {
+      notify.error(getErrorMessage(error, 'That sale could not be discarded.'));
+    }
+  };
+
   useEffect(() => {
-    const expired = () => setSessionExpired(true);
+    const expired = () => { sessionExpiredRef.current = true; setSessionExpired(true); };
     const ready = () => setShellReady(Boolean(navigator.serviceWorker?.controller));
     window.addEventListener('finstock:pos-session-expired', expired);
     navigator.serviceWorker?.addEventListener('controllerchange', ready);
@@ -224,17 +283,30 @@ const PointOfSale = () => {
       setOfflineState(state);
       setProducts(availableProducts(state));
     }).catch(() => setSyncMessage('Device storage could not be read. Retry before accepting payment.'));
-    const online = () => { setConnected(true); synchronize(); };
+    const online = () => { setConnected(true); synchronize({ force: true }); };
     const offline = () => setConnected(false);
+    // The browser does not always fire `online` (tab asleep, VM, captive
+    // portal), so a timer and a focus/visibility check also drive recovery.
+    // syncPos itself verifies the API before sending anything.
     const timer = window.setInterval(() => { if (navigator.onLine) synchronize(); }, 30000);
+    const resumed = () => {
+      setConnected(navigator.onLine);
+      if (navigator.onLine && document.visibilityState === 'visible') synchronize();
+    };
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
+    window.addEventListener('focus', resumed);
+    document.addEventListener('visibilitychange', resumed);
     window.addEventListener('finstock:offline-pos', refresh);
-    synchronize();
+    // Runs on mount, so a queue restored after a reload or app restart is
+    // discovered and synced without anyone pressing a button.
+    synchronize({ force: true });
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
+      window.removeEventListener('focus', resumed);
+      document.removeEventListener('visibilitychange', resumed);
       window.removeEventListener('finstock:offline-pos', refresh);
     };
   }, [scope, synchronize]);
@@ -549,7 +621,19 @@ const PointOfSale = () => {
       setIsPaymentModalOpen(false);
       setIsReceiptOpen(true);
       resetOrder();
-      notify.success(sale.pendingSync ? `Cash sale ${sale.clientRequestId} saved on this device — pending sync.` : `Sale TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()} was completed.`);
+      // Success messages stay customer/cashier friendly: no device reference,
+      // client request id, queue id or database id is shown anywhere here.
+      if (sale.pendingSync) {
+        notify.success(
+          <span>
+            <strong>Sale saved offline</strong>
+            <br />
+            This sale is saved on this device and will sync automatically when the connection is restored.
+          </span>
+        );
+      } else {
+        notify.success(`Sale TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()} was completed.`);
+      }
       let inventoryRefreshed = true;
       if (sale.pendingSync) {
         try {
@@ -633,7 +717,7 @@ const PointOfSale = () => {
       html,body{width:58mm;margin:0;background:#fff}
       body{font-family:Consolas,'Courier New',monospace;width:48mm;margin:0 auto;padding:2mm 1mm 10mm;color:#000!important;font-size:11px;font-weight:600;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:.08px #000}
       .modal-body,.modal-body *{color:#000!important;font-weight:600!important;text-shadow:none!important}
-      .pos-device-reference,.modal-footer{display:none!important}
+      .modal-footer{display:none!important}
       .receipt-brand{text-align:center;margin-bottom:8px}
       .receipt-brand-title{font-size:13px;font-weight:900!important;line-height:1.2;color:#000!important}
       .receipt-brand-subtitle{font-family:inherit;font-size:10px;color:#000!important;font-weight:500!important;margin-top:2px}
@@ -682,25 +766,47 @@ const PointOfSale = () => {
     <div ref={posContainerRef} className={`pos-container ${isPosFullscreen ? 'pos-container-fullscreen' : ''}`}>
       <section className="pos-catalog-panel">
         {(!connected || pendingDeviceSales.length > 0 || sessionExpired || syncMessage) && (
-          <aside className="offline-pos-panel" aria-live="polite">
+          <aside className={`offline-pos-panel offline-pos-panel-${syncSummary.tone}`} aria-live="polite">
             <div className="offline-pos-summary">
               <div className="offline-pos-status">
-                <strong>{!connected ? 'Offline' : syncing && pendingDeviceSales.length ? 'Syncing sales...' : syncMessage ? 'Sync needs attention' : 'Sales waiting to sync'}</strong>
-                <span>{pendingDeviceSales.length ? `${pendingDeviceSales.length} pending · ${money(pendingDeviceSales.reduce((sum, entry) => sum + entry.receipt.total, 0))}` : !connected ? 'Cash sales save on this device.' : 'Check connection and retry.'}</span>
+                <strong>{syncSummary.title}</strong>
+                <span>{syncSummary.detail}</span>
               </div>
-              {connected && !sessionExpired && <button type="button" disabled={syncing || isProcessingSale} onClick={synchronize}>{syncing ? 'Syncing...' : 'Sync now'}</button>}
+              {connected && !sessionExpired && (
+                <button type="button" disabled={syncing || isProcessingSale} onClick={() => synchronize({ force: true })}>
+                  {syncing ? 'Syncing...' : syncSummary.tone === 'error' ? 'Retry sync' : 'Sync now'}
+                </button>
+              )}
             </div>
+            {syncMessage && <span className="offline-pos-warning">{syncMessage}</span>}
             {!connected && !shellReady && <span className="offline-pos-warning">Keep this tab open. Offline reload is not ready.</span>}
             {!connected && (!offlineState.catalog || Date.now() > offlineState.catalog.validUntil) && <span className="offline-pos-warning">Reconnect to prepare products before accepting payment.</span>}
+            {!connected && offlineState.catalog && <span className="offline-pos-warning">Product details and stock are a saved snapshot from {new Date(offlineState.catalog.issuedAt).toLocaleString()} and are not live.</span>}
             {sessionExpired && <SystemState state="error" compact title="Sign in to sync" message="Saved sales are preserved." actionLabel="Sign in" onAction={() => navigate('/login?reason=session-expired')} />}
-            {(pendingDeviceSales.length > 0 || syncMessage) && <details>
-              <summary>{syncMessage ? 'View sync details' : 'View pending sales'}</summary>
-              {syncMessage && <p className="offline-pos-warning">{syncMessage}</p>}
-              {[...pendingDeviceSales].reverse().slice(0, visibleDeviceSales).map((entry) => <div className="offline-pos-sale" key={entry.payload.clientRequestId}>
-                <span>{entry.payload.clientRequestId} · {money(entry.receipt.total)} · {entry.status === 'review' ? 'Needs review' : 'Pending'}</span>
-                {entry.error && entry.error !== syncMessage && <span>{entry.error}</span>}
-                <button type="button" onClick={() => { setCompletedSale(entry.receipt); setReceiptMeta({}); setIsReceiptOpen(true); }}>View receipt</button>
-              </div>)}
+            {pendingDeviceSales.length > 0 && <details>
+              <summary>View sync details</summary>
+              {[...pendingDeviceSales].reverse().slice(0, visibleDeviceSales).map((entry) => {
+                const state = SYNC_STATUS_LABELS[entry.status] || SYNC_STATUS_LABELS[SYNC_STATE.PENDING];
+                return (
+                  <div className={`offline-pos-sale offline-pos-sale-${entry.status}`} key={entry.payload.clientRequestId}>
+                    <span className="offline-pos-sale-title">Offline Sale · {money(entry.receipt.total)}</span>
+                    <span className="offline-pos-sale-meta">
+                      {new Date(entry.queuedAt || entry.receipt.createdAt).toLocaleString()} · {state}
+                      {entry.lastAttemptAt ? ` · last tried ${new Date(entry.lastAttemptAt).toLocaleTimeString()}` : ''}
+                    </span>
+                    {entry.error && <span className="offline-pos-sale-reason">{entry.error}</span>}
+                    <div className="offline-pos-sale-actions">
+                      <button type="button" onClick={() => { setCompletedSale(entry.receipt); setReceiptMeta({}); setIsReceiptOpen(true); }}>View sale</button>
+                      {entry.status === SYNC_STATE.ATTENTION && connected && (
+                        <button type="button" disabled={syncing} onClick={() => retryDeviceSale(entry.payload.clientRequestId)}>Retry</button>
+                      )}
+                      {entry.status === SYNC_STATE.ATTENTION && (
+                        <button type="button" className="offline-pos-sale-discard" onClick={() => discardDeviceSale(entry)}>Discard</button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
               {pendingDeviceSales.length > visibleDeviceSales && <button type="button" onClick={() => setVisibleDeviceSales((count) => count + 100)}>Show more</button>}
             </details>}
           </aside>
@@ -982,7 +1088,6 @@ const PointOfSale = () => {
             <div className="modal-header"><div className="modal-title-section"><div className="modal-icon receipt-icon"><CheckCircle size={22} /></div><h2 id="receipt-title">Payment Successful</h2></div><button type="button" className="modal-close-btn5" onClick={() => setIsReceiptOpen(false)} title="Close" disabled={isPrintingReceipt}><X size={20} /></button></div>
             <div className="modal-body" ref={posReceiptRef}>
               <div className="receipt-brand"><div className="receipt-brand-title">David's Home Finishing Center</div><div className="receipt-brand-subtitle">{completedSale.pendingSync ? 'Cash received — pending sync' : 'Official Receipt'}</div></div>
-              {completedSale.pendingSync && completedSale.clientRequestId && <div className="receipt-meta pos-device-reference">Device reference: {completedSale.clientRequestId}</div>}
               <div className="receipt-divider" />
               <div className="receipt-meta"><div className="receipt-value">{completedSale.pendingSync ? 'Pending server reference' : `TXN-${new Date(completedSale.createdAt || Date.now()).getFullYear()}-${String(completedSale._id || '').slice(-4).toUpperCase()}`}</div><div className="receipt-muted">{new Date(completedSale.createdAt || Date.now()).toLocaleString()}</div></div>
               <div className="receipt-divider dashed" />

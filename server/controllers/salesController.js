@@ -37,11 +37,32 @@ const FORECAST_CACHE_TTL_MS = Number(process.env.FORECAST_CACHE_TTL_MS || 5 * 60
 
 // ===== ERROR CLASSES =====
 class SaleError extends Error {
-  constructor(message, status) {
+  // `code` lets the offline POS queue tell a business conflict (needs a person)
+  // apart from a transport fault (safe to retry); `details` carries the
+  // affected products so the cashier is told which stock changed.
+  constructor(message, status, code = '', details = null) {
     super(message);
     this.status = status || 500;
+    this.code = code;
+    this.details = details;
   }
 }
+
+// A standalone mongod cannot run multi-document transactions. Refusing every
+// sale on such a deployment left paid POS sales stuck in the offline queue with
+// nothing a cashier could do, so the sale path falls back to an ordered,
+// compensating write sequence instead. Detected once per process from the
+// server's own error, so replica-set deployments never pay for the check.
+// Set SALE_REQUIRE_TRANSACTIONS=true to keep the strict behaviour and refuse
+// sales unless the database can commit them atomically.
+let transactionsUnavailable = false;
+const requireTransactions = () => String(process.env.SALE_REQUIRE_TRANSACTIONS || '').toLowerCase() === 'true';
+const isTransactionUnsupported = (error) => {
+  if (!error) return false;
+  if (error.code === 20 || error.codeName === 'IllegalOperation') return true;
+  return /Transaction numbers are only allowed|replica set|transactions are not supported|does not support transactions/i
+    .test(String(error.message || ''));
+};
 
 // ===== HELPER FUNCTIONS =====
 
@@ -317,6 +338,46 @@ const buildReplacementLineItems = async (sale, rawItems) => {
   });
 };
 
+// An atomic $inc bypasses the document middleware that keeps `status` in step
+// with `stock`, so the status is recomputed by re-saving the product after one.
+const refreshProductStatus = async (productId, userId) => {
+  const product = await Product.findOne({ _id: productId, userId });
+  if (product) await product.save();
+  return product;
+};
+
+const matched = (result) => Number(result?.matchedCount ?? result?.n ?? 0) > 0;
+
+// Hands back stock taken by an attempt that then failed. Without a transaction
+// nothing unwinds on its own, and silently swallowing inventory is worse than
+// the failure itself.
+const releaseReservedStock = async (reserved, userId) => {
+  for (const item of reserved) {
+    try {
+      await Product.updateOne({ _id: item.productId, userId }, { $inc: { stock: item.quantity } });
+      await refreshProductStatus(item.productId, userId);
+    } catch (releaseError) {
+      console.error('Unable to release reserved stock after a failed sale:', releaseError);
+    }
+  }
+};
+
+// Every product whose current stock cannot cover the requested quantity. The
+// POS shows these names when a sale was held offline while stock moved.
+const collectStockConflicts = (productsMap, items) => items.reduce((conflicts, item) => {
+  const product = productsMap.get(item.productId.toString());
+  if (product && (product.stock || 0) < item.quantity) {
+    conflicts.push({
+      productId: product._id.toString(),
+      name: product.name,
+      requested: item.quantity,
+      available: Math.max(0, product.stock || 0),
+      reason: 'stock'
+    });
+  }
+  return conflicts;
+}, []);
+
 const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
   const saleItems = items.map((item) => {
     const product = productsMap.get(item.productId.toString());
@@ -359,7 +420,7 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
   const hasTenderedAmount = payload.amountTendered !== undefined && payload.amountTendered !== null && payload.amountTendered !== '';
   if (payload.offlineOccurredAt && (!hasTenderedAmount || !Number.isFinite(payload.amountTendered)
     || roundCurrency(payload.offlineTotal) !== total)) {
-    throw new SaleError('Offline payment totals need review. No server records were changed; keep the local receipt and contact the owner.', 409);
+    throw new SaleError('Offline payment totals need review. No server records were changed; keep the local receipt and contact the owner.', 409, 'SALE_OFFLINE_TOTAL');
   }
   const amountTendered = hasTenderedAmount
     ? roundCurrency(Math.max(0, Number(payload.amountTendered || 0)))
@@ -704,14 +765,18 @@ const buildReceiptEmailText = (sale, transactionCode) => {
   return lines.join('\n');
 };
 
-// Called only within the sale completion transaction.
+// Runs inside the sale transaction when the database supports one. Without a
+// session the same steps run in an order that can be compensated, and stock is
+// taken with conditional atomic updates so nothing can oversell.
 const processSale = async (req, session) => {
-  if (!session) throw new SaleError('Safe sale processing is unavailable. No sale was recorded.', 503);
+  if (!session && requireTransactions()) {
+    throw new SaleError('Safe sale processing is unavailable. No sale was recorded.', 503, 'SALE_TRANSACTIONS_UNAVAILABLE');
+  }
   if (req.body.offlineCatalog || req.body.offlineOccurredAt) {
     try {
       req.body.authorizedOfflinePrices = require('../utils/offlinePos').verifyOfflineSale(req.body, req.user);
     } catch {
-      throw new SaleError('Offline sale needs review: authorization, sale time, or payment details could not be verified. No server records were changed. Keep the local sale and contact the owner.', 409);
+      throw new SaleError('Offline sale needs review: authorization, sale time, or payment details could not be verified. No server records were changed. Keep the local sale and contact the owner.', 409, 'SALE_OFFLINE_AUTHORIZATION');
     }
   }
   const items = normalizeItems(req.body.items);
@@ -728,87 +793,138 @@ const processSale = async (req, session) => {
   }).session(session || null);
 
   if (products.length !== productIds.length) {
-    throw new SaleError('One or more products not found', 404);
+    const found = new Set(products.map((p) => p._id.toString()));
+    const missing = productIds.map(String).filter((id) => !found.has(id));
+    throw new SaleError(
+      'One or more products are no longer available',
+      404,
+      'SALE_PRODUCT_UNAVAILABLE',
+      { conflicts: missing.map((productId) => ({ productId, reason: 'unavailable' })) }
+    );
   }
 
   const productsMap = new Map(products.map((p) => [p._id.toString(), p]));
 
-  for (const item of items) {
-    const product = productsMap.get(item.productId.toString());
-    if (!product) {
-      throw new SaleError('Product not found', 404);
-    }
-    if ((product.stock || 0) < item.quantity) {
-      throw new SaleError(`Insufficient stock for ${product.name}`, 400);
-    }
+  const stockConflicts = collectStockConflicts(productsMap, items);
+  if (stockConflicts.length) {
+    throw new SaleError(
+      `Insufficient stock for ${stockConflicts.map((entry) => entry.name).join(', ')}`,
+      409,
+      'SALE_STOCK_CONFLICT',
+      { conflicts: stockConflicts }
+    );
   }
 
   const updatedProducts = [];
   const inventoryStateChanges = [];
-  for (const item of items) {
-    const product = productsMap.get(item.productId.toString());
-    if (!product) {
-      throw new SaleError('Product not found', 404);
+  const reserved = [];
+
+  try {
+    for (const item of items) {
+      const product = productsMap.get(item.productId.toString());
+      if (!product) {
+        throw new SaleError('Product not found', 404);
+      }
+      const previousStatus = product.status;
+      if (session) {
+        if ((product.stock || 0) < item.quantity) {
+          throw new SaleError(`Insufficient stock for ${product.name}`, 400);
+        }
+        product.stock = (product.stock || 0) - item.quantity;
+        await product.save({ session });
+        updatedProducts.push(product);
+        inventoryStateChanges.push({ product, previousStatus });
+        continue;
+      }
+      // The `stock: { $gte }` guard is what makes this safe without a
+      // transaction: two cashiers cannot both take the last unit, because only
+      // one conditional update can match.
+      const applied = await Product.updateOne(
+        {
+          _id: product._id,
+          userId: req.user.effectiveUserId,
+          archived: false,
+          stock: { $gte: item.quantity }
+        },
+        { $inc: { stock: -item.quantity } }
+      );
+      if (!matched(applied)) {
+        const current = await Product.findOne({ _id: product._id, userId: req.user.effectiveUserId })
+          .select('stock name').lean();
+        throw new SaleError(
+          `Insufficient stock for ${product.name}`,
+          409,
+          'SALE_STOCK_CONFLICT',
+          {
+            conflicts: [{
+              productId: String(product._id),
+              name: product.name,
+              requested: item.quantity,
+              available: Math.max(0, current?.stock || 0),
+              reason: 'stock'
+            }]
+          }
+        );
+      }
+      reserved.push({ productId: product._id, quantity: item.quantity });
+      const refreshed = await refreshProductStatus(product._id, req.user.effectiveUserId);
+      updatedProducts.push(refreshed || product);
+      inventoryStateChanges.push({ product: refreshed || product, previousStatus });
     }
-    if ((product.stock || 0) < item.quantity) {
-      throw new SaleError(`Insufficient stock for ${product.name}`, 400);
-    }
-    const previousStatus = product.status;
-    product.stock = (product.stock || 0) - item.quantity;
+
+    const sale = buildSale(
+      productsMap,
+      items,
+      req.body,
+      req.user.effectiveUserId,
+      actorDisplayName
+    );
     if (session) {
-      await product.save({ session });
+      await sale.save({ session });
     } else {
-      await product.save();
+      await sale.save();
     }
-    updatedProducts.push(product);
-    inventoryStateChanges.push({ product, previousStatus });
-  }
 
-  const sale = buildSale(
-    productsMap,
-    items,
-    req.body,
-    req.user.effectiveUserId,
-    actorDisplayName
-  );
-  if (session) {
-    await sale.save({ session });
-  } else {
-    await sale.save();
-  }
+    const movements = items.map((item) => {
+      const updated = updatedProducts.find((p) => p._id.toString() === item.productId.toString());
+      return {
+        product: item.productId,
+        type: 'Stock Out',
+        quantity: item.quantity,
+        reason: 'Sale',
+        batch: '',
+        supplier: '',
+        reference: sale._id.toString(),
+        notes: req.body.notes || '',
+        performedBy: req.user.email || 'User',
+        date: new Date(),
+        currentStock: updated?.stock ?? 0,
+        userId: req.user.effectiveUserId
+      };
+    });
 
-  const movements = items.map((item) => {
-    const updated = updatedProducts.find((p) => p._id.toString() === item.productId.toString());
-    return {
-      product: item.productId,
-      type: 'Stock Out',
-      quantity: item.quantity,
-      reason: 'Sale',
-      batch: '',
-      supplier: '',
-      reference: sale._id.toString(),
-      notes: req.body.notes || '',
-      performedBy: req.user.email || 'User',
-      date: new Date(),
-      currentStock: updated?.stock ?? 0,
-      userId: req.user.effectiveUserId
-    };
-  });
+    if (session) {
+      await StockMovement.insertMany(movements, { session });
+    } else {
+      await StockMovement.insertMany(movements);
+    }
 
-  if (session) {
-    await StockMovement.insertMany(movements, { session });
-  } else {
-    await StockMovement.insertMany(movements);
+    sale.$locals.notificationInventoryChanges = inventoryStateChanges;
+    if (sale.offlineOccurredAt) {
+      const { getBusinessDateKey } = require('../utils/businessTime');
+      await require('../models/CashReconciliation').updateOne({
+        userId: req.user.effectiveUserId, businessDate: getBusinessDateKey(sale.createdAt)
+      }, { $inc: { lateOfflineSalesTotal: sale.total, lateOfflineSalesCount: 1 } }, { session });
+    }
+    return sale;
+  } catch (error) {
+    // A duplicate clientRequestId lands here too: the sale already exists, so
+    // this attempt's reservation must go back rather than double-deduct.
+    if (!session && reserved.length) {
+      await releaseReservedStock(reserved, req.user.effectiveUserId);
+    }
+    throw error;
   }
-
-  sale.$locals.notificationInventoryChanges = inventoryStateChanges;
-  if (sale.offlineOccurredAt) {
-    const { getBusinessDateKey } = require('../utils/businessTime');
-    await require('../models/CashReconciliation').updateOne({
-      userId: req.user.effectiveUserId, businessDate: getBusinessDateKey(sale.createdAt)
-    }, { $inc: { lateOfflineSalesTotal: sale.total, lateOfflineSalesCount: 1 } }, { session });
-  }
-  return sale;
 };
 
 const publishSaleNotifications = async (req, sale) => {
@@ -1485,8 +1601,40 @@ const processSaleReturn = async (req, res, next) => {
   }
 };
 
+// Writes the sale and its audit trail. Uses a database transaction when the
+// deployment supports one, and otherwise the compensating path in processSale.
+const recordSale = async (req) => {
+  if (!transactionsUnavailable) {
+    let session;
+    try {
+      session = await mongoose.startSession();
+      let sale;
+      await session.withTransaction(async () => {
+        sale = await processSale(req, session);
+        await logAudit({ req, session, entity: 'Sale', action: 'Create', details: { sale } });
+        await publishDiscountAuditEvents(req, sale, session);
+      });
+      return sale;
+    } catch (error) {
+      // A SaleError is a real business rejection and must surface as-is; only
+      // the database telling us it cannot do transactions triggers the fallback.
+      if (error instanceof SaleError || !isTransactionUnsupported(error)) throw error;
+      transactionsUnavailable = true;
+      console.warn('[sales] This MongoDB deployment does not support transactions. '
+        + 'Sales will be recorded with compensating writes instead. Configure a replica set '
+        + 'for atomic sale commits, or set SALE_REQUIRE_TRANSACTIONS=true to refuse non-atomic sales.');
+    } finally {
+      if (session) session.endSession();
+    }
+  }
+
+  const sale = await processSale(req, null);
+  await logAudit({ req, entity: 'Sale', action: 'Create', details: { sale } });
+  await publishDiscountAuditEvents(req, sale, null);
+  return sale;
+};
+
 const completeSale = async (req, res, next) => {
-  let session;
   let sale;
   let transactionCommitted = false;
   const clientRequestId = String(req.body?.clientRequestId || '').trim();
@@ -1506,18 +1654,7 @@ const completeSale = async (req, res, next) => {
       }
     }
 
-    session = await mongoose.startSession();
-    await session.withTransaction(async () => {
-      sale = await processSale(req, session);
-      await logAudit({
-        req,
-        session,
-        entity: 'Sale',
-        action: 'Create',
-        details: { sale }
-      });
-      await publishDiscountAuditEvents(req, sale, session);
-    });
+    sale = await recordSale(req);
     transactionCommitted = true;
     await invalidateSalesCache(req.user.effectiveUserId);
     logSuspicious(req, 'sensitive_action', 'sale_create', {
@@ -1533,7 +1670,11 @@ const completeSale = async (req, res, next) => {
     });
   } catch (error) {
     if (error instanceof SaleError) {
-      return res.status(error.status).json({ message: error.message });
+      return res.status(error.status).json({
+        message: error.message,
+        ...(error.code ? { code: error.code } : {}),
+        ...(error.details || {})
+      });
     }
     if (clientRequestId && (transactionCommitted || error?.code === 11000)) {
       try {
@@ -1554,21 +1695,18 @@ const completeSale = async (req, res, next) => {
         console.error('Unable to reconcile a sale completion result:', recoveryError);
       }
     }
-    const isTxnError = /Transaction numbers are only allowed|replica set/i.test(error.message || '');
-    if (isTxnError) {
+    if (isTransactionUnsupported(error)) {
+      // Only reachable when the fallback itself could not run, or when an
+      // administrator has demanded atomic commits.
       return res.status(503).json({
         code: 'SALE_TRANSACTIONS_UNAVAILABLE',
-        message: 'The server database is not configured for safe sale transactions. No sale was recorded. Ask the administrator to enable replica-set transactions, then retry sync.'
+        message: 'The server database cannot safely record sales right now. No sale was recorded. Your local copy is preserved; retry sync once the database is available.'
       });
     }
     console.error('Sale completion failed:', error);
     return res.status(500).json({
       message: 'The sale result could not be confirmed. Keep this order and try again; the same request will not create a duplicate sale.'
     });
-  } finally {
-    if (session) {
-      session.endSession();
-    }
   }
 };
 
@@ -1594,7 +1732,15 @@ module.exports = {
   completeSale,
   _test: {
     getActorDisplayName,
-    buildSale
+    buildSale,
+    SaleError,
+    collectStockConflicts,
+    isTransactionUnsupported,
+    processSale,
+    recordSale,
+    releaseReservedStock,
+    resetTransactionSupport: () => { transactionsUnavailable = false; },
+    isTransactionFallbackActive: () => transactionsUnavailable
   }
 };
 
