@@ -91,7 +91,7 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 | Module / feature | Success | Empty | Error | Processing | Edge case | Recovery | Implemented | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Global shell / connectivity | Reconnected banner | N/A | Offline banner | Reconnect status | Network loss during work | Retry/automatic refresh path | Yes | S; M pending |
-| Authentication / session | Welcome identifies user | N/A | Safe login/session/reset error | Submit disabled/busy | Expired token, unsafe return URL, OTP resend abuse, initial reset form centered before OTP expansion | Sign in and restore safe owner route; resend cooldown | Yes | S + A; M pending |
+| Authentication / session | Welcome identifies user | N/A | Safe login/session/reset error | Submit disabled/busy | Expired token, unsafe return URL, OTP resend abuse, initial reset form centered before OTP expansion | Sign in and restore safe owner route; five-minute OTP resend cooldown | Yes | S + A; M pending |
 | Route permissions | Allowed page renders | N/A | Clear access-required state | Route check | Direct URL without permission | Back or available-page action | Yes | S; M pending |
 | Dashboard | Loaded live metrics | Contextual sales, inventory-health, and receiving states | Failed sources identified | Skeleton, no fake zeros | Partial endpoint failure | Retry dashboard data; links to source modules | Yes | S; M pending |
 | Product catalog | Product action confirmation | No products vs no matches; contextual wizard states | Contained load/mutation message | Table skeleton, guarded save | Archived/stale record, long data | Retry/clear filters/add product; preserve form | Yes | S; M pending |
@@ -120,6 +120,14 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Client production build: passed.
 - Server automated tests: 17 suites / 97 tests passed, including replacement request-key schema/uniqueness, POS retry recovery and safe failure messaging, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
 - Manual browser scenarios: pending. Prioritize replacement/POS duplicate submission and response-loss recovery, receiving rollback, stock conflict, session expiry, offline reconnect, permission denial, and narrow-screen modal/table behavior.
+
+## Login OTP resend timing verification (2026-09-15)
+
+- Login and email-verification OTPs remain server-authoritative and valid for five minutes (`OTP_EXPIRATION_SECONDS = 300`).
+- The separate visible code-expiry countdown was removed. Expired codes are still disabled and show the existing recovery message instructing the user to request a new code.
+- Resend Code now unlocks after five minutes instead of 45 seconds, with the remaining time shown beside the disabled action; a successful resend clears the entered code and restarts the five-minute timer, while a failed resend preserves the code and permits retry.
+- No authentication records, email delivery, permissions, audit behavior, or server expiry rules changed.
+- Manual scenarios pending: verify initial `05:00`, background-tab timing, expiry/recovery, failed and successful resend, keyboard focus, mobile, constrained height, and 200% zoom.
 
 ## Supplier form modal layout verification (2026-09-11)
 

@@ -175,18 +175,6 @@
   line-height: 1.4;
 }
 
-.login-otp-countdown {
-  margin: 6px 0 0;
-  color: var(--auth-blue);
-  font-size: 0.78rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.login-otp-countdown.is-expired {
-  color: #b42318;
-}
-
 .login-otp-inputs {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

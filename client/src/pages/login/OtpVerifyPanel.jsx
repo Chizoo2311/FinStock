@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ShieldCheck } from 'lucide-react';
 
 const OTP_LENGTH = 6;
-// Resend cooldown is a rate-limit guard and is deliberately separate from the
-// server-side OTP lifetime, which the panel reads from `expiresAt`.
-const RESEND_COOLDOWN_SECONDS = 45;
+// Login and email-verification codes expire after five minutes on the server.
+// Keep resend availability on that same window so the active code is not
+// replaced while it can still be used.
+const RESEND_COOLDOWN_SECONDS = 5 * 60;
 const EXPIRED_MESSAGE = 'This code has expired. Request a new code.';
 
 const formatCooldown = (totalSeconds) => {
@@ -144,11 +145,6 @@ export default function OtpVerifyPanel({
         <div>
           <h2 className="login-otp-title">{title}</h2>
           <p className="login-otp-subtitle">{description}</p>
-          {secondsLeft !== null && (
-            <p className={`login-otp-countdown${expired ? ' is-expired' : ''}`} aria-live="polite">
-              {expired ? 'Code expired' : `Code expires in ${formatCooldown(secondsLeft)}`}
-            </p>
-          )}
         </div>
       </div>
 
