@@ -1,0 +1,49 @@
+.auth-otp-inputs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.auth-otp-digit {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  border: 1.5px solid var(--auth-line);
+  border-radius: 10px;
+  outline: 0;
+  background: #fff;
+  color: #101b32;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-align: center;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-otp-digit:focus {
+  border-color: var(--auth-blue);
+  box-shadow: 0 0 0 3px rgba(18, 46, 143, 0.12);
+}
+
+.auth-otp-digit.is-invalid {
+  border-color: #f1b4b0;
+  background: #fff6f5;
+  color: #b42318;
+}
+
+.auth-otp-digit:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 540px) {
+  .auth-otp-inputs {
+    gap: 6px;
+  }
+
+  .auth-otp-digit {
+    height: 42px;
+    border-radius: 9px;
+    font-size: 1rem;
+  }
+}

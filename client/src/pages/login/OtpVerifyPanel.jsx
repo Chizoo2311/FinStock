@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import OtpCodeInput from './OtpCodeInput';
 
-const OTP_LENGTH = 6;
 // Login and email-verification codes expire after five minutes on the server.
 // Keep resend availability on that same window so the active code is not
 // replaced while it can still be used.
@@ -32,19 +32,10 @@ export default function OtpVerifyPanel({
   message,
   messageTone = 'info'
 }) {
-  const inputsRef = useRef([]);
+  const resendLockRef = useRef(false);
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
   const [resending, setResending] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(() => getSecondsRemaining(expiresAt));
-
-  const digits = useMemo(() => {
-    const cleaned = String(value || '').replace(/\D/g, '').slice(0, OTP_LENGTH);
-    return Array.from({ length: OTP_LENGTH }, (_, index) => cleaned[index] || '');
-  }, [value]);
-
-  const focusFirstBox = useCallback(() => {
-    inputsRef.current[0]?.focus();
-  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -66,65 +57,9 @@ export default function OtpVerifyPanel({
 
   const expired = secondsLeft === 0;
 
-  useEffect(() => {
-    if (!expired) focusFirstBox();
-  }, [expired, focusFirstBox]);
-
-  const focusBox = useCallback((index) => {
-    const bounded = Math.min(Math.max(index, 0), OTP_LENGTH - 1);
-    const box = inputsRef.current[bounded];
-    box?.focus();
-    box?.select();
-  }, []);
-
-  const handleDigitChange = (index, rawValue) => {
-    const typed = String(rawValue).replace(/\D/g, '');
-    if (!typed) {
-      const next = [...digits];
-      next[index] = '';
-      onChange(next.join(''));
-      return;
-    }
-
-    const next = [...digits];
-    typed.split('').forEach((digit, offset) => {
-      if (index + offset < OTP_LENGTH) {
-        next[index + offset] = digit;
-      }
-    });
-    onChange(next.join(''));
-    focusBox(index + typed.length);
-  };
-
-  const handleKeyDown = (index, event) => {
-    if (event.key === 'Backspace' && !digits[index] && index > 0) {
-      event.preventDefault();
-      const next = [...digits];
-      next[index - 1] = '';
-      onChange(next.join(''));
-      focusBox(index - 1);
-      return;
-    }
-    if (event.key === 'ArrowLeft' && index > 0) {
-      event.preventDefault();
-      focusBox(index - 1);
-      return;
-    }
-    if (event.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
-      event.preventDefault();
-      focusBox(index + 1);
-    }
-  };
-
-  const handlePaste = (index, event) => {
-    const pasted = event.clipboardData.getData('text').replace(/\D/g, '');
-    if (!pasted) return;
-    event.preventDefault();
-    handleDigitChange(index, pasted);
-  };
-
   const handleResend = async () => {
-    if (cooldown > 0 || resending) return;
+    if (cooldown > 0 || resending || resendLockRef.current) return;
+    resendLockRef.current = true;
     setResending(true);
     try {
       const sent = await onResend();
@@ -132,6 +67,7 @@ export default function OtpVerifyPanel({
       onChange('');
       setCooldown(RESEND_COOLDOWN_SECONDS);
     } finally {
+      resendLockRef.current = false;
       setResending(false);
     }
   };
@@ -148,27 +84,13 @@ export default function OtpVerifyPanel({
         </div>
       </div>
 
-      <div className="login-otp-inputs">
-        {digits.map((digit, index) => (
-          <input
-            key={`otp-box-${index}`}
-            ref={(node) => { inputsRef.current[index] = node; }}
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={1}
-            className={`login-otp-digit${expired ? ' is-expired' : ''}`}
-            aria-label={`Digit ${index + 1} of ${OTP_LENGTH}`}
-            aria-invalid={expired || undefined}
-            value={digit}
-            disabled={expired}
-            onChange={(event) => handleDigitChange(index, event.target.value)}
-            onKeyDown={(event) => handleKeyDown(index, event)}
-            onPaste={(event) => handlePaste(index, event)}
-            onFocus={(event) => event.target.select()}
-          />
-        ))}
-      </div>
+      <OtpCodeInput
+        value={value}
+        onChange={onChange}
+        disabled={expired}
+        invalid={expired}
+        idPrefix="login-otp"
+      />
 
       <p className="login-otp-resend">
         Didn&apos;t receive the code?{' '}

@@ -1,15 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, KeyRound, Mail, ShieldCheck, Lock } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Mail, Lock } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
 import { getErrorMessage } from '../../utils/errorMessages';
 import AuthShowcase from './AuthShowcase';
+import OtpCodeInput from './OtpCodeInput';
 import './ForgotPassword.css';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_MAX_LENGTH = 64;
 const PASSWORD_MAX_LENGTH = 64;
+
+const formatCooldown = (totalSeconds) => {
+  const safeSeconds = Math.max(0, totalSeconds);
+  const minutes = Math.floor(safeSeconds / 60);
+  const seconds = safeSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+};
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
@@ -159,6 +167,7 @@ export default function ForgotPassword() {
       const response = await authAPI.forgotPassword(email.trim().toLowerCase());
       setMessage(response?.message || 'OTP resent to your email.');
       notify.info(response?.message || 'OTP resent to your email.');
+      setOtp('');
       setResendCooldown(30);
     } catch (err) {
       const failureMessage = getErrorMessage(err, 'The verification code could not be resent. Try again in a moment.');
@@ -232,22 +241,22 @@ export default function ForgotPassword() {
                 />
               </div>
 
-              <label className="forgot-label" htmlFor="forgot-otp">OTP Code</label>
-              <div className="forgot-input-shell">
-                <ShieldCheck size={18} />
-                <input
-                  id="forgot-otp"
-                  type="text"
-                  className="forgot-input-field"
-                  placeholder="6-digit code"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D+/g, '').slice(0, 6))}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  required
-                />
-              </div>
+              <label className="forgot-label" htmlFor="forgot-otp-1">OTP Code</label>
+              <OtpCodeInput value={otp} onChange={setOtp} idPrefix="forgot-otp" />
+              <p className="forgot-otp-resend">
+                Didn't receive the code?{' '}
+                <button
+                  type="button"
+                  className="forgot-otp-resend-button"
+                  onClick={handleResend}
+                  disabled={loading || resendCooldown > 0}
+                >
+                  {pendingAction === 'resend' ? 'Resending...' : 'Resend Code'}
+                </button>
+                {pendingAction !== 'resend' && resendCooldown > 0 && (
+                  <span className="forgot-otp-timer"> ({formatCooldown(resendCooldown)})</span>
+                )}
+              </p>
 
               <label className="forgot-label" htmlFor="forgot-new-password">New Password</label>
               <div className="forgot-password-row">
@@ -299,19 +308,9 @@ export default function ForgotPassword() {
                 </button>
               </div>
 
-              <div className="forgot-actions">
-                <button
-                  type="button"
-                  className="forgot-secondary"
-                  onClick={handleResend}
-                  disabled={loading || resendCooldown > 0}
-                >
-                  {pendingAction === 'resend' ? 'Resending...' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
-                </button>
-                <button className="forgot-primary" type="submit" disabled={loading}>
-                  {pendingAction === 'reset' ? 'Resetting...' : 'Reset Password'}
-                </button>
-              </div>
+              <button className="forgot-primary" type="submit" disabled={loading}>
+                {pendingAction === 'reset' ? 'Resetting...' : 'Reset Password'}
+              </button>
             </form>
           )}
 

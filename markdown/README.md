@@ -93,9 +93,7 @@ EMAIL_USER=your-email@gmail.com
 EMAIL_PASS=your-app-specific-password
 EMAIL_FROM=noreply@finstock.com
 
-# MFA Configuration
-MFA_ENFORCE_OWNER=true
-MFA_ENFORCE_ALL=false
+# MFA is mandatory for every login and requires no role-based toggle.
 
 # Security Headers
 ENFORCE_HTTPS=false

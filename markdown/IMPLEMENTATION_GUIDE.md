@@ -199,7 +199,7 @@ fetch('https://api.example.com/api/sales/forecast', {
 ```env
 # Authentication (Existing)
 JWT_SECRET=your-secret-key
-MFA_ENFORCE_OWNER=true
+# MFA is mandatory for every login and requires no role-based toggle.
 
 # Rate Limiting (Existing)
 GLOBAL_RATE_LIMIT_WINDOW_MS=60000

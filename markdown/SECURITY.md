@@ -52,9 +52,9 @@ FinStock implements a **role-based access control (RBAC)** system with the follo
 - Rate limited: **10 attempts per 15 minutes**
 - Email + Password validation
 - Generic error messages for both invalid email/password
-- **MFA enforcement** (configurable):
-  - `MFA_ENFORCE_OWNER=true` (default): Owners must verify OTP
-  - `MFA_ENFORCE_ALL=true`: All users require OTP
+- **MFA enforcement:** every active user must complete the existing email OTP challenge after valid primary credentials on every fresh login, regardless of role or permissions
+- Login OTP resend and verification require the short-lived HttpOnly pending-login challenge created by the password step
+- A normal access token is issued only after successful OTP verification
 - Session stored in JWT token + Redis blacklist
 
 #### 3. **Logout**
@@ -598,7 +598,7 @@ if (!rpcUrl.startsWith('http://localhost') && !rpcUrl.startsWith('https://')) {
 - [ ] HTTPS enabled in production (`ENFORCE_HTTPS=true`)
 - [ ] HSTS enabled (`ENABLE_HSTS=true`)
 - [ ] JWT_SECRET rotated every 90 days
-- [ ] MFA enforced for admin accounts (`MFA_ENFORCE_OWNER=true`)
+- [ ] MFA verified on fresh logins for owner, staff, and custom-role accounts
 - [ ] MongoDB backups automated (daily)
 - [ ] Audit logs reviewed weekly
 - [ ] Dependencies updated monthly

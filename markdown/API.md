@@ -139,31 +139,17 @@ Content-Type: application/json
 }
 ```
 
-**Response (200) - No MFA Required:**
+**Response (202) - MFA Required:**
 ```json
 {
-  "message": "Login successful",
-  "user": {
-    "id": "507f1f77bcf86cd799439011",
-    "businessName": "ABC Hardware",
-    "fullName": "John Owner",
-    "email": "john@example.com",
-    "role": "admin",
-    "permissions": {...}
-  }
+  "message": "MFA required. OTP sent to your email.",
+  "requiresMfa": true,
+  "email": "john@example.com",
+  "expiresAt": "2026-09-15T10:05:00.000Z",
+  "expiresInSeconds": 300
 }
 ```
-
-**Response (200) - MFA Required:**
-If `MFA_ENFORCE_OWNER=true`:
-```json
-{
-  "message": "OTP sent to email",
-  "requiresOtp": true,
-  "email": "john@example.com"
-}
-```
-Then use `/api/auth/verify-login-otp` endpoint
+Every active, email-verified account receives this response after valid primary credentials. The server sets a short-lived HttpOnly pending-login challenge; then use `/api/auth/verify-login-otp`.
 
 **Error (401):**
 ```json
@@ -204,6 +190,8 @@ Content-Type: application/json
   "user": {...}
 }
 ```
+
+Verification requires the pending-login challenge created by `/api/auth/login`. A normal access token is issued only after the OTP succeeds.
 
 ---
 

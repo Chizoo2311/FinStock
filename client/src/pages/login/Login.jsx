@@ -172,6 +172,14 @@ export default function LoginPage() {
     setMfaMessageTone(tone);
   };
 
+  const returnToPrimaryLogin = (message) => {
+    setRequiresMfa(false);
+    setLoginOtpCode('');
+    setMfaExpiresAt(null);
+    showMfaMessage('');
+    setError(message);
+  };
+
   // The server timestamp is authoritative; this only stops the client from
   // spending a request on a code the backend is certain to reject.
   const isCodeExpired = (expiresAt) => {
@@ -227,6 +235,8 @@ export default function LoginPage() {
       });
 
       if (response?.requiresMfa) {
+        localStorage.removeItem('user');
+        sessionStorage.removeItem('user');
         setRequiresMfa(true);
         setRequiresVerification(false);
         setMfaEmail(response.email || normalizedEmail);
@@ -359,8 +369,15 @@ export default function LoginPage() {
 
       navigate(getDefaultOwnerRoute(result.user));
     } catch (err) {
-      showMfaMessage(err.response?.data?.message || 'Failed to verify login code.', 'error');
-      notify.error(err.response?.data?.message || 'Failed to verify login code.');
+      const data = err.response?.data;
+      const message = data?.message || 'Failed to verify login code.';
+      if (data?.requiresPrimaryLogin) {
+        returnToPrimaryLogin(message);
+        notify.warning(message);
+        return;
+      }
+      showMfaMessage(message, 'error');
+      notify.error(message);
     } finally {
       setVerifyingMfa(false);
     }
@@ -375,8 +392,15 @@ export default function LoginPage() {
       notify.info(result.message || 'Login OTP sent.');
       return true;
     } catch (err) {
-      showMfaMessage(err.response?.data?.message || 'Failed to send login OTP.', 'error');
-      notify.error(err.response?.data?.message || 'Failed to send login OTP.');
+      const data = err.response?.data;
+      const message = data?.message || 'Failed to send login OTP.';
+      if (data?.requiresPrimaryLogin) {
+        returnToPrimaryLogin(message);
+        notify.warning(message);
+        return false;
+      }
+      showMfaMessage(message, 'error');
+      notify.error(message);
       return false;
     }
   };

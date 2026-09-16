@@ -91,7 +91,7 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 | Module / feature | Success | Empty | Error | Processing | Edge case | Recovery | Implemented | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Global shell / connectivity | Reconnected banner | N/A | Offline banner | Reconnect status | Network loss during work | Retry/automatic refresh path | Yes | S; M pending |
-| Authentication / session | Welcome identifies user | N/A | Safe login/session/reset error | Submit disabled/busy | Expired token, unsafe return URL, OTP resend abuse, initial reset form centered before OTP expansion | Sign in and restore safe owner route; five-minute OTP resend cooldown | Yes | S + A; M pending |
+| Authentication / session | Welcome identifies user after MFA | N/A | Safe credential, MFA, session, and reset errors | Login/verification/resend disabled or locked while busy | Mandatory MFA for every role, pending challenge, refresh/direct URL, expired OTP/session, resend abuse | Repeat primary login after an expired challenge; sign in and restore safe owner route; five-minute OTP resend cooldown | Yes | S + A; M pending |
 | Route permissions | Allowed page renders | N/A | Clear access-required state | Route check | Direct URL without permission | Back or available-page action | Yes | S; M pending |
 | Dashboard | Loaded live metrics | Contextual sales, inventory-health, and receiving states | Failed sources identified | Skeleton, no fake zeros | Partial endpoint failure | Retry dashboard data; links to source modules | Yes | S; M pending |
 | Product catalog | Product action confirmation | No products vs no matches; contextual wizard states | Contained load/mutation message | Table skeleton, guarded save | Archived/stale record, long data | Retry/clear filters/add product; preserve form | Yes | S; M pending |
@@ -118,8 +118,36 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 
 - Client ESLint: passed with no errors or warnings.
 - Client production build: passed.
-- Server automated tests: 17 suites / 97 tests passed, including replacement request-key schema/uniqueness, POS retry recovery and safe failure messaging, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
+- Server automated tests: 20 suites / 137 tests passed, including global MFA enforcement and pending-route denial, replacement request-key schema/uniqueness, POS retry recovery and safe failure messaging, stock quantity, adjustment direction, transaction-unavailable safety checks, unnamed-customer normalization, cashier account attribution, and walk-in analytics preservation.
 - Manual browser scenarios: pending. Prioritize replacement/POS duplicate submission and response-loss recovery, receiving rollback, stock conflict, session expiry, offline reconnect, permission denial, and narrow-screen modal/table behavior.
+
+## Login autofill field-border verification (2026-09-15)
+
+- Email and password pill borders are now painted above the browser autofill layer, preventing saved credentials from erasing the top-center portion of either field.
+- Empty, manually entered, browser-autofilled, password-hidden/visible, focused, validation-error, MFA, and submission behavior remain unchanged. No authentication request, session, permission, record, notification, or audit path changed.
+- Manual scenarios pending: compare empty and saved-credential autofill in Chrome, Edge, Firefox, and Safari; verify keyboard focus, password visibility, mobile, constrained width, and 200% zoom.
+
+## Forgot-password OTP entry consistency verification (2026-09-16)
+
+- Forgot Password now uses the same shared six-box verification-code input as login MFA instead of a separate pill-shaped OTP field.
+- Both flows share numeric filtering, one-time-code autofill, paste distribution, automatic advance, Backspace and arrow-key navigation, focus styling, and responsive sizing.
+- The resend control and countdown now appear directly below the OTP boxes in the same compact pattern as MFA. Reset Password is the only large form action beneath the password fields.
+- A successful password-reset resend clears the superseded code and returns focus to the first box; a failed resend preserves the entered code and existing password fields. Reset submission, server OTP expiration, resend cooldown/rate limiting, password validation, and success/error recovery are otherwise unchanged.
+- No authentication API, password-reset record, permission, notification, audit, or application data path changed.
+- Manual scenarios pending: enter and paste six digits, use Backspace/arrows, browser OTP autofill, verify resend placement/countdown/success/failure, invalid and expired codes, mobile, constrained height, and 200% zoom in both MFA and Forgot Password.
+
+## Global MFA-on-every-login verification (2026-09-15)
+
+- Valid primary credentials now always enter the existing email OTP login challenge for every active, email-verified owner, staff, and custom-role account. Roles and module permissions are evaluated only after authentication and do not control the MFA decision.
+- The password step invalidates any existing token presented by that browser, clears the normal access cookie, and issues only a short-lived HttpOnly `mfa_challenge` cookie. Login OTP resend and verification require that password-backed challenge; the normal seven-day access token is created only after a valid OTP and records the password/email-OTP authentication methods.
+- First-time or legacy staff with `emailVerified: false` continue through the existing email-verification setup. They receive no application token, and their next login enters the mandatory login MFA challenge. Existing verified staff reuse the same email OTP infrastructure without database migration or duplicate enrollment records.
+- Refresh during MFA safely returns to primary login because pending UI state is not persisted and the pending cookie is not accepted by protected API middleware. An expired pending challenge returns the user to the credential form with a recovery message. Direct protected API access remains unavailable without the normal post-MFA token.
+- Logout blacklists the normal token and clears both normal and pending-MFA cookies. Starting another login creates another mandatory challenge. Client storage is cleared when credentials enter the MFA-pending state and by the existing logout paths.
+- OTP validity remains server-authoritative at five minutes. Resend stays rate-limited, unlocks after five minutes, requires the pending challenge, clears entered digits only after success, preserves them after failure, and now has a synchronous duplicate-click lock.
+- OTP values are never written to security/application logs, including email-delivery failure handling. Authentication audit login success remains recorded only after OTP verification; no passwords, codes, or tokens are added to audit details.
+- No user, role, permission, OTP, or session schema migration was required. Inventory, sales, purchasing, cash, reports, notifications, and their audit/write paths were not changed.
+- Automated verification: client ESLint and production build passed; focused MFA coverage contains 2 suites / 23 tests; full server suite passed (20 suites / 137 tests). The build retains the existing SweetAlert mixed-import and large-chunk warnings.
+- Manual scenarios pending: browser-level owner/staff/custom-role login, first and second new-staff login, refresh/back/direct URL during MFA, logout/back/re-login, role and permission changes, password reset then login, disable/re-enable, two independent browser sessions, mail/database/network failure, rate limit, narrow layouts, and 200% zoom.
 
 ## Login OTP resend timing verification (2026-09-15)
 

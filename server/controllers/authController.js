@@ -39,6 +39,19 @@ const cookieOptions = {
   secure: process.env.NODE_ENV === 'production',
   maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
 };
+const MFA_CHALLENGE_COOKIE = 'mfa_challenge';
+const MFA_CHALLENGE_TTL_SECONDS = 15 * 60;
+const mfaChallengeCookieOptions = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production',
+  maxAge: MFA_CHALLENGE_TTL_SECONDS * 1000
+};
+const clearedCookieOptions = {
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production'
+};
 
 // Helper Functions
 const permissionKeys = [
@@ -90,21 +103,49 @@ const resolveLoginEmail = (user) => {
   return user?.ownerEmailAddress || user?.businessEmail || '';
 };
 
-const isMfaRequired = (user) => {
-  if (process.env.MFA_ENFORCE_ALL === 'true') return true;
-  if (process.env.MFA_ENFORCE_OWNER !== 'true') return false;
-  return user?.accountType === 'owner' || normalizeRole(user?.role) === 'admin';
+const issueMfaChallenge = (user, email, res) => {
+  const challenge = jwt.sign(
+    {
+      purpose: 'login_mfa',
+      userId: String(user._id),
+      email: String(email).trim().toLowerCase()
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: MFA_CHALLENGE_TTL_SECONDS }
+  );
+  res.cookie(MFA_CHALLENGE_COOKIE, challenge, mfaChallengeCookieOptions);
 };
 
-const logOtpFallback = (purpose, email, otpCode, error) => {
-  if (process.env.OTP_LOG_FALLBACK !== 'true') return false;
+const readMfaChallenge = (req, email) => {
+  const challenge = req.cookies?.[MFA_CHALLENGE_COOKIE];
+  if (!challenge) return null;
 
-  logger.warn(`${purpose} email delivery failed; OTP log fallback enabled`, {
-    email,
-    otp: otpCode,
-    error: error.message
-  });
-  return true;
+  try {
+    const payload = jwt.verify(challenge, process.env.JWT_SECRET);
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (payload.purpose !== 'login_mfa' || payload.email !== normalizedEmail || !payload.userId) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+};
+
+const clearMfaChallenge = (res) => {
+  res.clearCookie(MFA_CHALLENGE_COOKIE, clearedCookieOptions);
+};
+
+const rejectMissingMfaChallenge = (res) => res.status(401).json({
+  message: 'Your MFA login challenge has expired. Enter your email and password again.',
+  requiresPrimaryLogin: true
+});
+
+const invalidateExistingLoginSession = async (req, res) => {
+  const existingToken = getToken(req);
+  if (existingToken) await blacklistToken(existingToken);
+  res.clearCookie('token', clearedCookieOptions);
+  clearMfaChallenge(res);
 };
 
 const validate = (req, res, next) => {
@@ -173,8 +214,7 @@ const generateAndSendEmailOtp = async (email) => {
     return { delivered: true, expiresAt };
   } catch (mailError) {
     logger.warn('Email verification send failed', { message: mailError.message });
-    const fallbackLogged = logOtpFallback('Email verification OTP', email, otpCode, mailError);
-    return { delivered: fallbackLogged, fallbackLogged, expiresAt };
+    return { delivered: false, expiresAt };
   }
 };
 
@@ -198,8 +238,7 @@ const generateAndSendLoginOtp = async (email) => {
     return { delivered: true, expiresAt };
   } catch (mailError) {
     logger.warn('Login OTP send failed', { message: mailError.message });
-    const fallbackLogged = logOtpFallback('Login OTP', email, otpCode, mailError);
-    return { delivered: fallbackLogged, fallbackLogged, expiresAt };
+    return { delivered: false, expiresAt };
   }
 };
 
@@ -220,7 +259,9 @@ const issueLoginToken = async (user, res) => {
       customRoleName: user.customRoleName || '',
       accountType: user.accountType || '',
       ownerId: (user.ownerId || user._id).toString(),
-      permissions: resolvedPermissions
+      permissions: resolvedPermissions,
+      mfaVerified: true,
+      authenticationMethods: ['password', 'email_otp']
     },
     process.env.JWT_SECRET,
     { expiresIn: '7d' }
@@ -406,6 +447,11 @@ const login = async (req, res, next) => {
       }
     }
 
+    // Once primary credentials are accepted, this browser is deliberately
+    // moved into an MFA-pending state. No normal access token is issued until
+    // the login OTP succeeds.
+    await invalidateExistingLoginSession(req, res);
+
     if (!user.emailVerified) {
       const loginEmail = resolveLoginEmail(user);
       if (!loginEmail) {
@@ -421,31 +467,20 @@ const login = async (req, res, next) => {
       });
     }
 
-    if (isMfaRequired(user)) {
-      const loginEmail = resolveLoginEmail(user);
-      if (!loginEmail) {
-        logSuspicious(req, 'auth_login', 'mfa_email_missing', {
-          ownerId: (user.ownerId || user._id).toString(),
-          userId: user._id.toString()
-        });
-        return res.status(403).json({ message: 'MFA is required but no login email is configured' });
-      }
+    const loginEmail = resolveLoginEmail(user);
+    if (!loginEmail) {
+      logSuspicious(req, 'auth_login', 'mfa_email_missing', {
+        ownerId: (user.ownerId || user._id).toString(),
+        userId: user._id.toString()
+      });
+      return res.status(403).json({ message: 'MFA is required but no login email is configured' });
+    }
 
-      const result = await generateAndSendLoginOtp(loginEmail);
-      if (!result.delivered) {
-        return res.status(202).json({
-          message: 'MFA required. OTP generated but email delivery failed; check SMTP settings.',
-          requiresMfa: true,
-          email: loginEmail,
-          expiresAt: result.expiresAt,
-          expiresInSeconds: OTP_EXPIRATION_SECONDS
-        });
-      }
-
+    const result = await generateAndSendLoginOtp(loginEmail);
+    issueMfaChallenge(user, loginEmail, res);
+    if (!result.delivered) {
       return res.status(202).json({
-        message: result.fallbackLogged
-          ? 'MFA required. Email delivery failed, but the OTP was written to the server logs.'
-          : 'MFA required. OTP sent to your email.',
+        message: 'MFA required. OTP generated but email delivery failed; check SMTP settings.',
         requiresMfa: true,
         email: loginEmail,
         expiresAt: result.expiresAt,
@@ -453,7 +488,13 @@ const login = async (req, res, next) => {
       });
     }
 
-    return issueLoginToken(user, res);
+    return res.status(202).json({
+      message: 'MFA required. OTP sent to your email.',
+      requiresMfa: true,
+      email: loginEmail,
+      expiresAt: result.expiresAt,
+      expiresInSeconds: OTP_EXPIRATION_SECONDS
+    });
   } catch (error) {
     next(error);
   }
@@ -504,6 +545,9 @@ const requestEmailOtp = async (req, res, next) => {
 const requestLoginOtp = async (req, res, next) => {
   try {
     const { email } = req.body;
+    const challenge = readMfaChallenge(req, email);
+    if (!challenge) return rejectMissingMfaChallenge(res);
+
     const user = await User.findOne({
       $or: [
         { businessEmail: email },
@@ -514,6 +558,10 @@ const requestLoginOtp = async (req, res, next) => {
     if (!user) {
       logSuspicious(req, 'auth_request_login_otp', 'user_not_found', { email });
       return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (String(user._id) !== challenge.userId || !user.isActive) {
+      return rejectMissingMfaChallenge(res);
     }
 
     if (!user.emailVerified) {
@@ -532,9 +580,7 @@ const requestLoginOtp = async (req, res, next) => {
       });
     }
     return res.json({
-      message: result.fallbackLogged
-        ? 'Email delivery failed, but the OTP was written to the server logs.'
-        : 'OTP sent',
+      message: 'OTP sent',
       previewUrl: result.previewUrl,
       ...expiryFields
     });
@@ -546,6 +592,8 @@ const requestLoginOtp = async (req, res, next) => {
 const verifyLoginOtp = async (req, res, next) => {
   try {
     const { email, otp, role } = req.body;
+    const challenge = readMfaChallenge(req, email);
+    if (!challenge) return rejectMissingMfaChallenge(res);
 
     const loginOtpQuery = LoginOtp.findOne({ email: email.toLowerCase(), purpose: 'login', used: false });
     const record = typeof loginOtpQuery?.sort === 'function'
@@ -580,6 +628,11 @@ const verifyLoginOtp = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    if (String(user._id) !== challenge.userId) {
+      logSuspicious(req, 'auth_verify_login_otp', 'challenge_user_mismatch', { email });
+      return rejectMissingMfaChallenge(res);
+    }
+
     if (!user.isActive) {
       logSuspicious(req, 'auth_verify_login_otp', 'account_deactivated', {
         ownerId: (user.ownerId || user._id).toString(),
@@ -609,6 +662,7 @@ const verifyLoginOtp = async (req, res, next) => {
     record.used = true;
     await record.save();
     await LoginOtp.deleteMany({ email: email.toLowerCase(), purpose: 'login' });
+    clearMfaChallenge(res);
 
     return issueLoginToken(user, res);
   } catch (error) {
@@ -754,12 +808,8 @@ const logout = async (req, res) => {
       await User.findByIdAndUpdate(req.user.id || req.user._id, { lastActive: new Date() });
     } catch (e) { /* non-critical */ }
   }
-  const cookieOptions = {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production'
-  };
-  res.clearCookie('token', cookieOptions);
+  res.clearCookie('token', clearedCookieOptions);
+  clearMfaChallenge(res);
   await safeAuditLog({
     req,
     entity: 'Auth',

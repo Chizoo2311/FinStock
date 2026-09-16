@@ -150,14 +150,9 @@ exit
 
 **Solutions:**
 
-**1. Check MFA Configuration**
-```env
-# In .env:
-MFA_ENFORCE_OWNER=true       # Owners require OTP
-MFA_ENFORCE_ALL=false        # Not all users require OTP
+**1. Confirm the login reached the MFA challenge**
 
-# If MFA_ENFORCE_OWNER is false, owners can skip OTP
-```
+MFA is mandatory for every active account and has no role-based environment toggle. A successful password step returns HTTP 202 with `requiresMfa: true`; it must not return a normal user session.
 
 **2. Check SMTP Settings**
 ```bash

@@ -673,7 +673,7 @@ app.use((err, req, res, next) => {
 ```env
 # === AUTHENTICATION ===
 JWT_SECRET=your-secret-key
-MFA_ENFORCE_OWNER=true
+# MFA is mandatory for every login and requires no role-based toggle.
 
 # === RATE LIMITING ===
 GLOBAL_RATE_LIMIT_WINDOW_MS=60000

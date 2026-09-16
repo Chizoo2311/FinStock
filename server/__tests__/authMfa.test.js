@@ -37,48 +37,63 @@ const authController = require('../controllers/authController');
 const User = require('../models/User');
 const LoginOtp = require('../models/LoginOtp');
 const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const { sendOtpEmail } = require('../utils/mailer');
+const { getToken, blacklistToken } = require('../middleware/auth');
 const { OTP_EXPIRATION_SECONDS, OTP_EXPIRATION_MS } = require('../config/otp');
 
 const makeRes = () => ({
   status: jest.fn().mockReturnThis(),
   json: jest.fn(),
-  cookie: jest.fn().mockReturnThis()
+  cookie: jest.fn().mockReturnThis(),
+  clearCookie: jest.fn().mockReturnThis()
 });
 
-const makeReq = (body) => ({
+const makeReq = (body, cookies = {}) => ({
   body,
+  cookies,
   ip: '127.0.0.1',
   headers: {},
   originalUrl: '/api/auth/verify-login-otp',
   method: 'POST'
 });
 
-describe('authController MFA enforcement', () => {
-  const previousMfaOwner = process.env.MFA_ENFORCE_OWNER;
-  const previousMfaAll = process.env.MFA_ENFORCE_ALL;
+const makeMfaChallenge = (userId = 'u1', email = 'owner@example.com', expiresIn = '15m') => jwt.sign({
+  purpose: 'login_mfa',
+  userId,
+  email
+}, process.env.JWT_SECRET, { expiresIn });
 
+describe('authController global MFA enforcement', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env.MFA_ENFORCE_OWNER = 'true';
-    process.env.MFA_ENFORCE_ALL = 'false';
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+    getToken.mockReturnValue(null);
+    blacklistToken.mockResolvedValue();
   });
 
-  afterAll(() => {
-    if (previousMfaOwner === undefined) delete process.env.MFA_ENFORCE_OWNER;
-    else process.env.MFA_ENFORCE_OWNER = previousMfaOwner;
-
-    if (previousMfaAll === undefined) delete process.env.MFA_ENFORCE_ALL;
-    else process.env.MFA_ENFORCE_ALL = previousMfaAll;
-  });
-
-  it('requires OTP flow for owner/admin login when MFA is enabled', async () => {
+  it.each([
+    ['owner', 'admin', 'owner', ''],
+    ['manager', 'employee', 'staff', 'Manager'],
+    ['supervisor', 'employee', 'staff', 'Supervisor'],
+    ['cashier', 'employee', 'staff', 'Cashier'],
+    ['inventory staff', 'employee', 'staff', 'Inventory Staff'],
+    ['custom role', 'employee', 'staff', 'Floor Coordinator']
+  ])('requires the existing OTP challenge for a %s login regardless of role or permissions', async (
+    label,
+    role,
+    accountType,
+    customRoleName
+  ) => {
+    const email = `${label.replace(/\s/g, '-')}@example.com`;
     User.findOne.mockResolvedValue({
-      _id: 'u1',
-      businessEmail: 'owner@example.com',
-      ownerEmailAddress: 'owner@example.com',
-      role: 'admin',
-      accountType: 'owner',
+      _id: `${label}-id`,
+      businessEmail: email,
+      ownerEmailAddress: email,
+      role,
+      accountType,
+      customRoleName,
+      permissions: label === 'cashier' ? { pointOfSale: true } : {},
       isActive: true,
       emailVerified: true,
       comparePassword: jest.fn().mockResolvedValue(true)
@@ -87,16 +102,14 @@ describe('authController MFA enforcement', () => {
     LoginOtp.create.mockResolvedValue();
 
     const req = {
-      body: { email: 'owner@example.com', password: 'GoodPass!1' },
+      body: { email, password: 'GoodPass!1' },
+      cookies: {},
       ip: '127.0.0.1',
       headers: {},
       originalUrl: '/api/auth/login',
       method: 'POST'
     };
-    const res = {
-      status: jest.fn().mockReturnThis(),
-      json: jest.fn()
-    };
+    const res = makeRes();
     const next = jest.fn();
 
     await authController.login(req, res, next);
@@ -104,9 +117,172 @@ describe('authController MFA enforcement', () => {
     expect(res.status).toHaveBeenCalledWith(202);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       requiresMfa: true,
-      email: 'owner@example.com'
+      email
     }));
+    expect(res.cookie).toHaveBeenCalledWith(
+      'mfa_challenge',
+      expect.any(String),
+      expect.objectContaining({ httpOnly: true, maxAge: 15 * 60 * 1000 })
+    );
+    expect(res.cookie).not.toHaveBeenCalledWith('token', expect.anything(), expect.anything());
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('does not create an OTP or authenticated session after an incorrect password', async () => {
+    User.findOne.mockResolvedValue({
+      _id: 'staff-id',
+      isActive: true,
+      emailVerified: true,
+      comparePassword: jest.fn().mockResolvedValue(false)
+    });
+    const res = makeRes();
+
+    await authController.login(makeReq({
+      email: 'staff@example.com',
+      password: 'WrongPass!1'
+    }), res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(LoginOtp.create).not.toHaveBeenCalled();
+    expect(res.cookie).not.toHaveBeenCalled();
+  });
+
+  it('invalidates an existing browser session when valid credentials start a fresh MFA login', async () => {
+    getToken.mockReturnValue('existing-session-token');
+    User.findOne.mockResolvedValue({
+      _id: 'staff-id',
+      businessEmail: 'staff@example.com',
+      ownerEmailAddress: 'staff@example.com',
+      role: 'employee',
+      accountType: 'staff',
+      isActive: true,
+      emailVerified: true,
+      comparePassword: jest.fn().mockResolvedValue(true)
+    });
+    LoginOtp.deleteMany.mockResolvedValue();
+    LoginOtp.create.mockResolvedValue();
+    const res = makeRes();
+
+    await authController.login(makeReq({
+      email: 'staff@example.com',
+      password: 'GoodPass!1'
+    }), res, jest.fn());
+
+    expect(blacklistToken).toHaveBeenCalledWith('existing-session-token');
+    expect(res.clearCookie).toHaveBeenCalledWith('token', expect.objectContaining({ httpOnly: true }));
+  });
+
+  it('requires first-time email verification before the global login challenge', async () => {
+    User.findOne.mockResolvedValue({
+      _id: 'new-staff-id',
+      businessEmail: 'new-staff@example.com',
+      ownerEmailAddress: 'new-staff@example.com',
+      role: 'employee',
+      accountType: 'staff',
+      isActive: true,
+      emailVerified: false,
+      comparePassword: jest.fn().mockResolvedValue(true)
+    });
+    const EmailVerification = require('../models/EmailVerification');
+    EmailVerification.findOne.mockResolvedValue(null);
+    EmailVerification.deleteMany.mockResolvedValue();
+    EmailVerification.create.mockResolvedValue();
+    const res = makeRes();
+
+    await authController.login(makeReq({
+      email: 'new-staff@example.com',
+      password: 'GoodPass!1'
+    }), res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      requiresEmailVerification: true
+    }));
+    expect(LoginOtp.create).not.toHaveBeenCalled();
+    expect(res.cookie).not.toHaveBeenCalledWith('token', expect.anything(), expect.anything());
+  });
+
+  it('rejects login OTP resend and verification without a password-backed challenge', async () => {
+    const resendRes = makeRes();
+    await authController.requestLoginOtp(
+      makeReq({ email: 'staff@example.com' }),
+      resendRes,
+      jest.fn()
+    );
+    expect(resendRes.status).toHaveBeenCalledWith(401);
+    expect(resendRes.json).toHaveBeenCalledWith(expect.objectContaining({ requiresPrimaryLogin: true }));
+
+    const verifyRes = makeRes();
+    await authController.verifyLoginOtp(
+      makeReq({ email: 'staff@example.com', otp: '123456' }),
+      verifyRes,
+      jest.fn()
+    );
+    expect(verifyRes.status).toHaveBeenCalledWith(401);
+    expect(verifyRes.cookie).not.toHaveBeenCalledWith('token', expect.anything(), expect.anything());
+    expect(LoginOtp.findOne).not.toHaveBeenCalled();
+  });
+
+  it('rejects an expired or account-mismatched pending challenge', async () => {
+    const expiredRes = makeRes();
+    await authController.requestLoginOtp(
+      makeReq(
+        { email: 'staff@example.com' },
+        { mfa_challenge: makeMfaChallenge('staff-id', 'staff@example.com', -1) }
+      ),
+      expiredRes,
+      jest.fn()
+    );
+    expect(expiredRes.status).toHaveBeenCalledWith(401);
+
+    User.findOne.mockResolvedValue({
+      _id: 'different-staff-id',
+      isActive: true,
+      emailVerified: true
+    });
+    const mismatchRes = makeRes();
+    await authController.requestLoginOtp(
+      makeReq(
+        { email: 'staff@example.com' },
+        { mfa_challenge: makeMfaChallenge('staff-id', 'staff@example.com') }
+      ),
+      mismatchRes,
+      jest.fn()
+    );
+    expect(mismatchRes.status).toHaveBeenCalledWith(401);
+    expect(LoginOtp.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps disabled accounts out before issuing any MFA challenge', async () => {
+    User.findOne.mockResolvedValue({
+      _id: 'disabled-id',
+      isActive: false,
+      comparePassword: jest.fn()
+    });
+    const res = makeRes();
+
+    await authController.login(makeReq({
+      email: 'disabled@example.com',
+      password: 'GoodPass!1'
+    }), res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({ message: 'Invalid email or password' });
+    expect(LoginOtp.create).not.toHaveBeenCalled();
+    expect(res.cookie).not.toHaveBeenCalled();
+  });
+
+  it('clears both the authenticated and pending-MFA cookies on logout', async () => {
+    getToken.mockReturnValue('authenticated-token');
+    const req = makeReq({});
+    req.user = { id: 'staff-id', role: 'employee' };
+    const res = makeRes();
+
+    await authController.logout(req, res);
+
+    expect(blacklistToken).toHaveBeenCalledWith('authenticated-token');
+    expect(res.clearCookie).toHaveBeenCalledWith('token', expect.objectContaining({ httpOnly: true }));
+    expect(res.clearCookie).toHaveBeenCalledWith('mfa_challenge', expect.objectContaining({ httpOnly: true }));
   });
 });
 
@@ -129,9 +305,9 @@ describe('login OTP expiration', () => {
     jest.clearAllMocks();
     jest.useFakeTimers({ doNotFake: ['nextTick'] });
     jest.setSystemTime(NOW);
-    process.env.MFA_ENFORCE_OWNER = 'true';
-    process.env.MFA_ENFORCE_ALL = 'false';
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+    getToken.mockReturnValue(null);
+    blacklistToken.mockResolvedValue();
   });
 
   afterEach(() => {
@@ -215,13 +391,23 @@ describe('login OTP expiration', () => {
 
     const res = makeRes();
     await authController.verifyLoginOtp(
-      makeReq({ email: 'owner@example.com', otp: '123456' }),
+      makeReq(
+        { email: 'owner@example.com', otp: '123456' },
+        { mfa_challenge: makeMfaChallenge() }
+      ),
       res,
       jest.fn()
     );
 
     expect(record.used).toBe(true);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ user: expect.any(Object) }));
+    const accessTokenCall = res.cookie.mock.calls.find(([name]) => name === 'token');
+    const accessToken = jwt.verify(accessTokenCall[1], process.env.JWT_SECRET);
+    expect(accessToken).toEqual(expect.objectContaining({
+      mfaVerified: true,
+      authenticationMethods: ['password', 'email_otp']
+    }));
+    expect(res.clearCookie).toHaveBeenCalledWith('mfa_challenge', expect.objectContaining({ httpOnly: true }));
   });
 
   it('rejects a correct code once the expiry window has passed', async () => {
@@ -239,7 +425,10 @@ describe('login OTP expiration', () => {
 
     const res = makeRes();
     await authController.verifyLoginOtp(
-      makeReq({ email: 'owner@example.com', otp: '123456' }),
+      makeReq(
+        { email: 'owner@example.com', otp: '123456' },
+        { mfa_challenge: makeMfaChallenge() }
+      ),
       res,
       jest.fn()
     );
@@ -267,7 +456,10 @@ describe('login OTP expiration', () => {
 
     const res = makeRes();
     await authController.verifyLoginOtp(
-      makeReq({ email: 'owner@example.com', otp: '999999' }),
+      makeReq(
+        { email: 'owner@example.com', otp: '999999' },
+        { mfa_challenge: makeMfaChallenge() }
+      ),
       res,
       jest.fn()
     );
@@ -287,7 +479,10 @@ describe('login OTP expiration', () => {
 
     const res = makeRes();
     await authController.requestLoginOtp(
-      makeReq({ email: 'owner@example.com' }),
+      makeReq(
+        { email: 'owner@example.com' },
+        { mfa_challenge: makeMfaChallenge() }
+      ),
       res,
       jest.fn()
     );

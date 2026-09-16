@@ -259,9 +259,7 @@ JWT_SECRET=your-very-long-random-secret-key-at-least-32-chars
 ENFORCE_HTTPS=true
 ENABLE_HSTS=true
 
-# MFA
-MFA_ENFORCE_OWNER=true
-MFA_ENFORCE_ALL=false
+# MFA is mandatory for every login and requires no role-based toggle.
 
 # Email (SMTP)
 SMTP_SERVICE=gmail
@@ -420,7 +418,7 @@ MONGODB_URI=mongodb://localhost:27017/finstock
 JWT_SECRET=dev-secret-key-do-not-use-in-production
 ENFORCE_HTTPS=false
 ENABLE_HSTS=false
-MFA_ENFORCE_OWNER=false
+# MFA is mandatory for every login.
 SMTP_SERVICE=gmail
 SMTP_USER=dev_email@gmail.com
 SMTP_PASS=dev_app_password
@@ -435,7 +433,7 @@ MONGODB_URI=mongodb+srv://user:pass@stage-cluster.mongodb.net/finstock-stage
 JWT_SECRET=staging-secret-key-minimum-32-chars-long
 ENFORCE_HTTPS=true
 ENABLE_HSTS=true
-MFA_ENFORCE_OWNER=true
+# MFA is mandatory for every login.
 ```
 
 ### Production (.env.production)
@@ -447,8 +445,7 @@ MONGODB_URI=mongodb+srv://user:pass@prod-cluster.mongodb.net/finstock?tls=true
 JWT_SECRET=your-very-secure-production-key-minimum-32-chars
 ENFORCE_HTTPS=true
 ENABLE_HSTS=true
-MFA_ENFORCE_OWNER=true
-MFA_ENFORCE_ALL=false
+# MFA is mandatory for every login.
 ```
 
 ---

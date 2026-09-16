@@ -92,6 +92,12 @@ const authenticateToken = async (req, res, next) => {
       if (err) {
         return res.status(403).json({ message: 'Invalid or expired token' });
       }
+      // Pending MFA challenges use the same signing secret but are not
+      // application access tokens. Reject them explicitly even if a caller
+      // copies one into the normal token cookie or Authorization header.
+      if (user?.purpose === 'login_mfa' || !user?.id) {
+        return res.status(403).json({ message: 'MFA verification required' });
+      }
       if (process.env.NODE_ENV === 'test') {
         req.user = user;
         req.user.effectiveUserId = getEffectiveUserId(user);
