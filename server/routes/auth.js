@@ -110,7 +110,6 @@ router.post('/verify-otp', [
 // Reset Password
 router.post('/reset-password', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 64 }),
-  body('otp').trim().isLength({ min: 6, max: 6 }).isNumeric(),
   body('newPassword')
     .isLength({ min: 8, max: 128 })
     .custom(authController.isStrongPassword)

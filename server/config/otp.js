@@ -1,8 +1,8 @@
 // Single source of truth for OTP lifetimes.
 //
 // The login MFA code and the email-verification code that gate the login screen
-// both live for OTP_EXPIRATION_SECONDS. Password reset and the settings step-up
-// OTP are separate recovery/step-up flows and keep their own longer lifetime.
+// both live for OTP_EXPIRATION_SECONDS. Password reset uses the same five-minute
+// standard; the settings step-up OTP keeps its separate longer lifetime.
 const DEFAULT_OTP_EXPIRATION_SECONDS = 5 * 60;
 
 const readSeconds = (rawValue, fallback) => {
@@ -17,8 +17,7 @@ const OTP_EXPIRATION_SECONDS = readSeconds(
 );
 const OTP_EXPIRATION_MS = OTP_EXPIRATION_SECONDS * 1000;
 
-// Unchanged legacy lifetimes, named so the difference is deliberate and visible.
-const PASSWORD_RESET_EXPIRATION_SECONDS = 10 * 60;
+const PASSWORD_RESET_EXPIRATION_SECONDS = 5 * 60;
 const SETTINGS_OTP_EXPIRATION_SECONDS = 10 * 60;
 
 // Expiry is always computed from the server clock in UTC (Date is epoch-based),

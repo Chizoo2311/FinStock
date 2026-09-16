@@ -129,12 +129,16 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 
 ## Forgot-password OTP entry consistency verification (2026-09-16)
 
-- Forgot Password now uses the same shared six-box verification-code input as login MFA instead of a separate pill-shaped OTP field.
-- Both flows share numeric filtering, one-time-code autofill, paste distribution, automatic advance, Backspace and arrow-key navigation, focus styling, and responsive sizing.
-- The resend control and countdown now appear directly below the OTP boxes in the same compact pattern as MFA. Reset Password is the only large form action beneath the password fields.
-- A successful password-reset resend clears the superseded code and returns focus to the first box; a failed resend preserves the entered code and existing password fields. Reset submission, server OTP expiration, resend cooldown/rate limiting, password validation, and success/error recovery are otherwise unchanged.
-- No authentication API, password-reset record, permission, notification, audit, or application data path changed.
-- Manual scenarios pending: enter and paste six digits, use Backspace/arrows, browser OTP autofill, verify resend placement/countdown/success/failure, invalid and expired codes, mobile, constrained height, and 200% zoom in both MFA and Forgot Password.
+- Forgot Password is now a progressive card flow: email entry, OTP verification, password creation, then an in-card success state. Password fields never render before the backend verifies the code, and successful recovery returns to normal login rather than signing the user in.
+- The verification stage reuses the shared six-box MFA input, masks the destination email, preserves numeric/paste/keyboard behavior, and displays server-derived five-minute expiry plus a separate 30-second resend cooldown. Session-scoped timing metadata preserves the original server expiry across refresh without storing the OTP.
+- Successful OTP verification records `verifiedAt` and issues a short-lived, HttpOnly `password_reset_challenge` cookie bound to the email and reset-record ID. Reset rejects missing, invalid, expired, unverified, or consumed proof; password and proof consumption commit in one database transaction.
+- Successful resend invalidates the prior reset record, clears entered digits, and restarts both server-issued timestamps. The server also enforces the 30-second resend boundary; failed resend preserves entered code and password work where applicable.
+- Email delivery failure now removes the unusable reset record, returns a safe 502 error, and renders Try Again/Change email recovery without SMTP details. The UI transitions to verification only after confirmed mail delivery.
+- Forgot-password delivery, verification, resend, and completion feedback stays inside the recovery card instead of duplicating state in global toast popups that can obscure the form.
+- Password requirements, mismatch feedback, duplicate-click locks, offline/server error recovery, show/hide controls, and responsive layout remain available. Password-reset success creates a traceable authentication audit entry without recording codes or passwords.
+- Schema compatibility: the optional `verifiedAt` field requires no data migration. Inventory, sales, purchasing, cash, reports, roles, and permissions are unaffected; normal login and MFA use their existing endpoints and records.
+- Automated verification: focused password-reset controller coverage added for timing, delivery failure, proof issuance, bypass rejection, and transactional completion. Client lint, production build, focused tests, and full server suite results are recorded with this change.
+- Manual scenarios pending: live email delivery, incorrect/expired OTP, refresh during verification and password creation, resend at 30 seconds, change email, offline recovery, transaction-unavailable response, new-password login followed by MFA, mobile/tablet/desktop, constrained height, and 200% zoom.
 
 ## Global MFA-on-every-login verification (2026-09-15)
 

@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, KeyRound, Mail, Lock } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, Mail } from 'lucide-react';
+import { ProcessingButton } from '../../components/SystemState';
 import { authAPI } from '../../services/api';
-import { notify } from '../../services/notify';
 import { getErrorMessage } from '../../utils/errorMessages';
 import AuthShowcase from './AuthShowcase';
 import OtpCodeInput from './OtpCodeInput';
@@ -11,312 +11,281 @@ import './ForgotPassword.css';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_MAX_LENGTH = 64;
 const PASSWORD_MAX_LENGTH = 64;
+const RECOVERY_STORAGE_KEY = 'finstock-password-recovery';
 
-const formatCooldown = (totalSeconds) => {
+const readRecoveryState = () => {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(RECOVERY_STORAGE_KEY) || 'null');
+    if (!stored?.email || !['verify', 'password'].includes(stored.stage)) return null;
+    if (stored.stage === 'verify' && Number(stored.expiresAt) <= Date.now()) return null;
+    return stored;
+  } catch {
+    return null;
+  }
+};
+
+const formatTime = (totalSeconds) => {
   const safeSeconds = Math.max(0, totalSeconds);
-  const minutes = Math.floor(safeSeconds / 60);
-  const seconds = safeSeconds % 60;
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return `${Math.floor(safeSeconds / 60)}:${String(safeSeconds % 60).padStart(2, '0')}`;
+};
+
+const maskEmail = (email) => {
+  const [local = '', domain = ''] = String(email).split('@');
+  return `${local.slice(0, Math.min(2, local.length))}***@${domain}`;
 };
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
-  const [step, setStep] = useState(1);
-  const [email, setEmail] = useState('');
+  const initialRecovery = useMemo(readRecoveryState, []);
+  const [stage, setStage] = useState(initialRecovery?.stage || 'email');
+  const [email, setEmail] = useState(initialRecovery?.email || '');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [pendingAction, setPendingAction] = useState('');
-  const [resendCooldown, setResendCooldown] = useState(0);
+  const [expiresAt, setExpiresAt] = useState(Number(initialRecovery?.expiresAt) || 0);
+  const [resendAvailableAt, setResendAvailableAt] = useState(Number(initialRecovery?.resendAvailableAt) || 0);
+  const [now, setNow] = useState(Date.now());
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const requestInFlightRef = useRef(false);
 
+  const loading = Boolean(pendingAction);
+  const expirySeconds = Math.max(0, Math.ceil((expiresAt - now) / 1000));
+  const resendSeconds = Math.max(0, Math.ceil((resendAvailableAt - now) / 1000));
+  const passwordChecks = {
+    minLength: newPassword.length >= 8,
+    upper: /[A-Z]/.test(newPassword),
+    lower: /[a-z]/.test(newPassword),
+    number: /[0-9]/.test(newPassword),
+    special: /[^A-Za-z0-9]/.test(newPassword)
+  };
+  const passwordIsStrong = Object.values(passwordChecks).every(Boolean);
+
   useEffect(() => {
-    if (resendCooldown <= 0) return undefined;
-    const timer = window.setTimeout(() => setResendCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
-    return () => window.clearTimeout(timer);
-  }, [resendCooldown]);
+    if (stage !== 'verify') return undefined;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [stage]);
 
-  const validatePassword = (pw = '') => {
-    return {
-      minLength: pw.length >= 8,
-      upper: /[A-Z]/.test(pw),
-      lower: /[a-z]/.test(pw),
-      number: /[0-9]/.test(pw),
-      special: /[^A-Za-z0-9]/.test(pw)
-    };
-  };
+  useEffect(() => {
+    if (!['verify', 'password'].includes(stage)) return;
+    sessionStorage.setItem(RECOVERY_STORAGE_KEY, JSON.stringify({ stage, email, expiresAt, resendAvailableAt }));
+  }, [email, expiresAt, resendAvailableAt, stage]);
 
-  const handleRequestOtp = async (e) => {
-    e.preventDefault();
-    if (requestInFlightRef.current) return;
+  useEffect(() => {
+    if (stage === 'verify' && expiresAt && now >= expiresAt && !error) {
+      setError('This verification code has expired. Please request a new code.');
+    }
+  }, [error, expiresAt, now, stage]);
+
+  const startRequest = (action) => {
+    if (requestInFlightRef.current) return false;
+    requestInFlightRef.current = true;
+    setPendingAction(action);
     setError('');
     setMessage('');
+    return true;
+  };
 
-    if (!email) {
-      setError('Please enter your email address.');
-      notify.warning('Please enter your email address.');
-      return;
-    }
-    if (!EMAIL_REGEX.test(email.trim().toLowerCase())) {
-      setError('Please enter a valid email address.');
-      notify.warning('Please enter a valid email address.');
-      return;
-    }
-    if (email.trim().length > EMAIL_MAX_LENGTH) {
-      setError(`Email must be ${EMAIL_MAX_LENGTH} characters or less.`);
-      notify.warning(`Email must be ${EMAIL_MAX_LENGTH} characters or less.`);
-      return;
-    }
+  const finishRequest = () => {
+    requestInFlightRef.current = false;
+    setPendingAction('');
+  };
 
-    requestInFlightRef.current = true;
-    setLoading(true);
-    setPendingAction('send');
+  const applyDeliveryTiming = (response) => {
+    setExpiresAt(Date.parse(response?.expiresAt) || Date.now() + 5 * 60 * 1000);
+    setResendAvailableAt(Date.parse(response?.resendAvailableAt) || Date.now() + 30 * 1000);
+    setNow(Date.now());
+  };
+
+  const requestCode = async ({ resend = false } = {}) => {
+    if (!startRequest(resend ? 'resend' : 'send')) return;
     try {
       const response = await authAPI.forgotPassword(email.trim().toLowerCase());
-      setMessage(response?.message || 'OTP sent to your email.');
-      notify.success(response?.message || 'OTP sent to your email.');
-      setStep(2);
-      setResendCooldown(30);
-    } catch (err) {
-      const failureMessage = getErrorMessage(err, 'The verification code could not be sent. Check the email and try again.');
-      setError(failureMessage);
-      notify.error(failureMessage);
-    } finally {
-      requestInFlightRef.current = false;
-      setLoading(false);
-      setPendingAction('');
-    }
-  };
-
-  const handleResetPassword = async (e) => {
-    e.preventDefault();
-    if (requestInFlightRef.current) return;
-    setError('');
-    setMessage('');
-
-    if (!otp || !newPassword || !confirmPassword) {
-      setError('Please complete all fields.');
-      notify.warning('Please complete all fields.');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError('Passwords do not match.');
-      notify.error('Passwords do not match.');
-      return;
-    }
-
-    // Disallow any whitespace characters in the new password
-    if (/\s/.test(newPassword) || /\s/.test(confirmPassword)) {
-      setError('Passwords must not contain whitespace.');
-      notify.error('Passwords must not contain whitespace.');
-      return;
-    }
-
-    // Check specific password requirements and show first unmet requirement
-    const checks = validatePassword(newPassword);
-    const requirements = [
-      { ok: checks.minLength, msg: 'Password must be at least 8 characters.' },
-      { ok: checks.upper, msg: 'Password must contain an uppercase letter.' },
-      { ok: checks.lower, msg: 'Password must contain a lowercase letter.' },
-      { ok: checks.number, msg: 'Password must contain a number.' },
-      { ok: checks.special, msg: 'Password must contain a special character.' }
-    ];
-    const firstUnmet = requirements.find(r => !r.ok);
-    if (firstUnmet) {
-      setError(firstUnmet.msg);
-      notify.error(firstUnmet.msg);
-      return;
-    }
-    requestInFlightRef.current = true;
-    setLoading(true);
-    setPendingAction('reset');
-    try {
-      const response = await authAPI.resetPassword({
-        email: email.trim().toLowerCase(),
-        otp: otp.trim(),
-        newPassword
-      });
-      setMessage(response?.message || 'Password reset successful.');
-      notify.success(response?.message || 'Password reset successful.');
-      setTimeout(() => navigate('/login'), 1200);
-    } catch (err) {
-      const failureMessage = getErrorMessage(err, 'The password could not be reset. Check the code and try again.');
-      setError(failureMessage);
-      notify.error(failureMessage);
-    } finally {
-      requestInFlightRef.current = false;
-      setLoading(false);
-      setPendingAction('');
-    }
-  };
-
-  const handleResend = async () => {
-    if (requestInFlightRef.current || resendCooldown > 0) return;
-    setError('');
-    setMessage('');
-    requestInFlightRef.current = true;
-    setLoading(true);
-    setPendingAction('resend');
-    try {
-      const response = await authAPI.forgotPassword(email.trim().toLowerCase());
-      setMessage(response?.message || 'OTP resent to your email.');
-      notify.info(response?.message || 'OTP resent to your email.');
+      applyDeliveryTiming(response);
       setOtp('');
-      setResendCooldown(30);
-    } catch (err) {
-      const failureMessage = getErrorMessage(err, 'The verification code could not be resent. Try again in a moment.');
+      setStage('verify');
+      setMessage(resend ? 'A new verification code was sent.' : 'Verification code sent.');
+    } catch (requestError) {
+      const retryAt = Date.parse(requestError?.response?.data?.resendAvailableAt);
+      if (retryAt) setResendAvailableAt(retryAt);
+      const failureMessage = getErrorMessage(requestError,
+        'We were unable to send a verification code to your email address. Please try again in a moment.');
       setError(failureMessage);
-      notify.error(failureMessage);
+      if (!resend && Number(requestError?.response?.status) >= 500) setStage('delivery_error');
     } finally {
-      requestInFlightRef.current = false;
-      setLoading(false);
-      setPendingAction('');
+      finishRequest();
     }
   };
+
+  const handleRequestCode = async (event) => {
+    event.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) return setError('Please enter your email address.');
+    if (!EMAIL_REGEX.test(normalizedEmail)) return setError('Please enter a valid email address.');
+    if (normalizedEmail.length > EMAIL_MAX_LENGTH) return setError(`Email must be ${EMAIL_MAX_LENGTH} characters or less.`);
+    setEmail(normalizedEmail);
+    await requestCode();
+  };
+
+  const handleVerifyCode = async (event) => {
+    event.preventDefault();
+    if (otp.length !== 6) return setError('Enter the complete 6-digit verification code.');
+    if (expirySeconds <= 0) return setError('This verification code has expired. Please request a new code.');
+    if (!startRequest('verify')) return;
+    try {
+      await authAPI.verifyPasswordResetOtp({ email, otp });
+      setOtp('');
+      setStage('password');
+    } catch (verifyError) {
+      const serverMessage = String(verifyError?.response?.data?.message || '').toLowerCase();
+      const failureMessage = serverMessage.includes('expired')
+        ? 'This verification code has expired. Please request a new code.'
+        : 'Invalid verification code. Please check the code and try again.';
+      setError(failureMessage);
+    } finally {
+      finishRequest();
+    }
+  };
+
+  const handleResetPassword = async (event) => {
+    event.preventDefault();
+    setError('');
+    if (!newPassword || !confirmPassword) return setError('Please complete both password fields.');
+    if (/\s/.test(newPassword) || /\s/.test(confirmPassword)) return setError('Passwords must not contain whitespace.');
+    if (!passwordIsStrong) return setError('Password must be at least 8 characters and include upper, lower, number, and symbol.');
+    if (newPassword !== confirmPassword) return setError('Passwords do not match.');
+    if (!startRequest('reset')) return;
+    try {
+      await authAPI.resetPassword({ email, newPassword });
+      sessionStorage.removeItem(RECOVERY_STORAGE_KEY);
+      setNewPassword('');
+      setConfirmPassword('');
+      setStage('success');
+    } catch (resetError) {
+      const status = Number(resetError?.response?.status || 0);
+      if (status === 400 || status === 403) {
+        sessionStorage.removeItem(RECOVERY_STORAGE_KEY);
+        setStage('email');
+        setError('Your password reset authorization expired. Request a new verification code.');
+      } else {
+        setError(getErrorMessage(resetError, 'The password could not be reset. Your entries were preserved; please try again.'));
+      }
+    } finally {
+      finishRequest();
+    }
+  };
+
+  const handleChangeEmail = () => {
+    sessionStorage.removeItem(RECOVERY_STORAGE_KEY);
+    setStage('email');
+    setOtp('');
+    setExpiresAt(0);
+    setResendAvailableAt(0);
+    setMessage('');
+    setError('');
+  };
+
+  const headings = {
+    email: ['Forgot Password?', 'Enter your email address and we will send you a one-time verification code.'],
+    delivery_error: ["We couldn't send the code", 'We were unable to send a verification code to your email address. Please try again in a moment.'],
+    verify: ['Verify Your Account', <>We sent a 6-digit verification code to <strong>{maskEmail(email)}</strong>.</>],
+    password: ['Create a New Password', 'Create a secure new password for your FinStock account.'],
+    success: ['Password Reset Successful', 'Your password has been updated. You can now log in using your new password.']
+  };
+  const [heading, description] = headings[stage];
 
   return (
     <div className="auth-page forgot-page">
       <AuthShowcase />
-
-      <main className={`auth-form-panel forgot-right-panel${step === 2 ? ' forgot-right-panel-expanded' : ''}`}>
+      <main className={`auth-form-panel forgot-right-panel${stage !== 'email' ? ' forgot-right-panel-expanded' : ''}`}>
         <section className="auth-card forgot-card" aria-labelledby="forgot-heading">
           <div className="auth-card-heading forgot-header">
             <span className="auth-heading-rule" aria-hidden="true" />
-            <div className="auth-card-mark" aria-hidden="true">
-              <KeyRound />
-              <span className="auth-card-mark-gold" />
-            </div>
-            <h1 id="forgot-heading">{step === 1 ? 'Forgot Password?' : 'Create a new password'}</h1>
-            <p>
-              {step === 1
-                ? 'Enter your email address and we will send you a one-time verification code.'
-                : 'Enter the code from your email, then choose a secure new password.'}
-            </p>
+            <div className="auth-card-mark" aria-hidden="true"><KeyRound /><span className="auth-card-mark-gold" /></div>
+            {stage === 'success' && <CheckCircle2 className="forgot-success-icon" aria-hidden="true" />}
+            <h1 id="forgot-heading">{heading}</h1>
+            <p>{description}</p>
           </div>
 
-          {error && <div className="forgot-alert error">{error}</div>}
-          {message && <div className="forgot-alert success">{message}</div>}
+          {error && stage !== 'delivery_error' && <div className="forgot-alert error" role="alert">{error}</div>}
+          {message && <div className="forgot-alert success" role="status">{message}</div>}
 
-          {step === 1 ? (
-            <form className="forgot-form" onSubmit={handleRequestOtp}>
+          {stage === 'email' && (
+            <form className="forgot-form" onSubmit={handleRequestCode}>
               <label className="forgot-label" htmlFor="forgot-email">Email Address</label>
-              <div className="forgot-input-shell">
-                <Mail size={18} />
-                <input
-                  id="forgot-email"
-                  type="email"
-                  className="forgot-input-field"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value.replace(/\s+/g, ''))}
-                  maxLength={EMAIL_MAX_LENGTH}
-                  autoComplete="email"
-                  required
-                />
+              <div className="forgot-input-shell"><Mail size={18} />
+                <input id="forgot-email" type="email" className="forgot-input-field" placeholder="you@example.com"
+                  value={email} onChange={(event) => setEmail(event.target.value.replace(/\s+/g, ''))}
+                  maxLength={EMAIL_MAX_LENGTH} autoComplete="email" required />
               </div>
-              <button className="forgot-primary" type="submit" disabled={loading}>
-                {pendingAction === 'send' ? 'Sending OTP...' : 'Send OTP'}
-              </button>
-            </form>
-          ) : (
-            <form className="forgot-form" onSubmit={handleResetPassword}>
-              <label className="forgot-label" htmlFor="forgot-email">Email Address</label>
-              <div className="forgot-input-shell">
-                <Mail size={18} />
-                <input
-                  id="forgot-email"
-                  type="email"
-                  className="forgot-input-field"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value.replace(/\s+/g, ''))}
-                  maxLength={EMAIL_MAX_LENGTH}
-                  autoComplete="email"
-                  required
-                />
-              </div>
-
-              <label className="forgot-label" htmlFor="forgot-otp-1">OTP Code</label>
-              <OtpCodeInput value={otp} onChange={setOtp} idPrefix="forgot-otp" />
-              <p className="forgot-otp-resend">
-                Didn't receive the code?{' '}
-                <button
-                  type="button"
-                  className="forgot-otp-resend-button"
-                  onClick={handleResend}
-                  disabled={loading || resendCooldown > 0}
-                >
-                  {pendingAction === 'resend' ? 'Resending...' : 'Resend Code'}
-                </button>
-                {pendingAction !== 'resend' && resendCooldown > 0 && (
-                  <span className="forgot-otp-timer"> ({formatCooldown(resendCooldown)})</span>
-                )}
-              </p>
-
-              <label className="forgot-label" htmlFor="forgot-new-password">New Password</label>
-              <div className="forgot-password-row">
-                <Lock size={18} className="forgot-lock-icon" />
-                <input
-                  id="forgot-new-password"
-                  type={showPassword ? 'text' : 'password'}
-                  className="forgot-input-field"
-                  placeholder="Min 8 chars with upper, lower, number, and symbol"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value.replace(/\s+/g, '').slice(0, PASSWORD_MAX_LENGTH))}
-                  maxLength={PASSWORD_MAX_LENGTH}
-                  autoComplete="new-password"
-                  required
-                />
-                <button
-                  type="button"
-                  className="forgot-eye"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide new password' : 'Show new password'}
-                >
-                  {showPassword ? <EyeOff size={20} color="#6b7280" /> : <Eye size={20} color="#6b7280" />}
-                </button>
-              </div>
-
-              {/* Password requirements checklist removed (show errors only on submit) */}
-
-              <label className="forgot-label" htmlFor="forgot-confirm-password">Confirm Password</label>
-              <div className="forgot-password-row">
-                <Lock size={18} className="forgot-lock-icon" />
-                <input
-                  id="forgot-confirm-password"
-                  type={showConfirm ? 'text' : 'password'}
-                  className="forgot-input-field"
-                  placeholder="Re-enter your new password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value.replace(/\s+/g, '').slice(0, PASSWORD_MAX_LENGTH))}
-                  maxLength={PASSWORD_MAX_LENGTH}
-                  autoComplete="new-password"
-                  required
-                />
-                <button
-                  type="button"
-                  className="forgot-eye"
-                  onClick={() => setShowConfirm((prev) => !prev)}
-                  aria-label={showConfirm ? 'Hide confirmed password' : 'Show confirmed password'}
-                >
-                  {showConfirm ? <EyeOff size={20} color="#6b7280" /> : <Eye size={20} color="#6b7280" />}
-                </button>
-              </div>
-
-              <button className="forgot-primary" type="submit" disabled={loading}>
-                {pendingAction === 'reset' ? 'Resetting...' : 'Reset Password'}
-              </button>
+              <ProcessingButton className="forgot-primary" type="submit" processing={pendingAction === 'send'}
+                processingLabel="Sending code...">Send Verification Code</ProcessingButton>
             </form>
           )}
 
-          <div className="forgot-footer">
-            Remembered your password? <Link to="/login">Back to login</Link>
-          </div>
+          {stage === 'delivery_error' && (
+            <div className="forgot-state-actions" role="alert">
+              <ProcessingButton className="forgot-primary" processing={pendingAction === 'send'}
+                processingLabel="Sending code..." onClick={() => requestCode()}>Try Again</ProcessingButton>
+              <button type="button" className="forgot-text-action" onClick={handleChangeEmail}>Change email</button>
+            </div>
+          )}
+
+          {stage === 'verify' && (
+            <form className="forgot-form" onSubmit={handleVerifyCode}>
+              <label className="forgot-label" htmlFor="forgot-otp-1">Verification Code</label>
+              <OtpCodeInput value={otp} onChange={(value) => { setOtp(value); setError(''); }} idPrefix="forgot-otp" />
+              <div className="forgot-otp-meta">
+                <span>This code will expire in {formatTime(expirySeconds)}.</span>
+                <span><button type="button" className="forgot-otp-resend-button" onClick={() => requestCode({ resend: true })}
+                  disabled={loading || resendSeconds > 0}>Resend Code</button>
+                  {resendSeconds > 0 && <span className="forgot-otp-timer"> ({formatTime(resendSeconds)})</span>}
+                </span>
+              </div>
+              <ProcessingButton className="forgot-primary" type="submit" processing={pendingAction === 'verify'}
+                processingLabel="Verifying..." disabled={otp.length !== 6 || expirySeconds <= 0}>Verify Code</ProcessingButton>
+              <button type="button" className="forgot-text-action" onClick={handleChangeEmail} disabled={loading}>Change email</button>
+            </form>
+          )}
+
+          {stage === 'password' && (
+            <form className="forgot-form" onSubmit={handleResetPassword}>
+              <label className="forgot-label" htmlFor="forgot-new-password">New Password</label>
+              <div className="forgot-password-row"><Lock size={18} className="forgot-lock-icon" />
+                <input id="forgot-new-password" type={showPassword ? 'text' : 'password'} className="forgot-input-field"
+                  placeholder="Min 8 chars with upper, lower, number, and symbol" value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value.replace(/\s+/g, '').slice(0, PASSWORD_MAX_LENGTH))}
+                  maxLength={PASSWORD_MAX_LENGTH} autoComplete="new-password" required />
+                <button type="button" className="forgot-eye" onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? 'Hide new password' : 'Show new password'}>
+                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
+              {newPassword && !passwordIsStrong && <p className="forgot-field-hint">Use 8+ characters with uppercase, lowercase, number, and symbol.</p>}
+
+              <label className="forgot-label" htmlFor="forgot-confirm-password">Confirm Password</label>
+              <div className="forgot-password-row"><Lock size={18} className="forgot-lock-icon" />
+                <input id="forgot-confirm-password" type={showConfirm ? 'text' : 'password'} className="forgot-input-field"
+                  placeholder="Re-enter your new password" value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value.replace(/\s+/g, '').slice(0, PASSWORD_MAX_LENGTH))}
+                  maxLength={PASSWORD_MAX_LENGTH} autoComplete="new-password" required />
+                <button type="button" className="forgot-eye" onClick={() => setShowConfirm((current) => !current)}
+                  aria-label={showConfirm ? 'Hide confirmed password' : 'Show confirmed password'}>
+                  {showConfirm ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
+              {confirmPassword && newPassword !== confirmPassword && <p className="forgot-field-hint forgot-field-hint--error">Passwords do not match.</p>}
+              <ProcessingButton className="forgot-primary" type="submit" processing={pendingAction === 'reset'}
+                processingLabel="Resetting password...">Reset Password</ProcessingButton>
+            </form>
+          )}
+
+          {stage === 'success' && <button type="button" className="forgot-primary" onClick={() => navigate('/login')}>Back to Login</button>}
+          {stage === 'email' && <div className="forgot-footer">Remembered your password? <Link to="/login">Back to login</Link></div>}
         </section>
       </main>
     </div>

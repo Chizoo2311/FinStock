@@ -25,6 +25,10 @@ const passwordResetSchema = new mongoose.Schema(
     used: {
       type: Boolean,
       default: false
+    },
+    verifiedAt: {
+      type: Date,
+      default: null
     }
   },
   { timestamps: true }

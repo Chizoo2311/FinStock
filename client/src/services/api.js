@@ -139,6 +139,7 @@ export const authAPI = {
   updateProfile: async (updates) => (await api.put('/auth/profile', updates)).data,
   changePassword: async (passwordData) => (await api.post('/auth/change-password', passwordData)).data,
   forgotPassword: async (email) => (await api.post('/auth/forgot-password', { email })).data,
+  verifyPasswordResetOtp: async (payload) => (await api.post('/auth/verify-otp', payload)).data,
   resetPassword: async (payload) => (await api.post('/auth/reset-password', payload)).data,
   logout: async () => {
     const response = await api.post('/auth/logout');

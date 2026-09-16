@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const EmailVerification = require('../models/EmailVerification');
@@ -40,7 +41,9 @@ const cookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
 };
 const MFA_CHALLENGE_COOKIE = 'mfa_challenge';
+const PASSWORD_RESET_CHALLENGE_COOKIE = 'password_reset_challenge';
 const MFA_CHALLENGE_TTL_SECONDS = 15 * 60;
+const PASSWORD_RESET_RESEND_SECONDS = 30;
 const mfaChallengeCookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
@@ -51,6 +54,38 @@ const clearedCookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
   secure: process.env.NODE_ENV === 'production'
+};
+
+const issuePasswordResetChallenge = (record, email, res) => {
+  const remainingSeconds = Math.max(1, Math.floor((new Date(record.expiresAt).getTime() - Date.now()) / 1000));
+  const challenge = jwt.sign({
+    purpose: 'password_reset',
+    resetId: String(record._id),
+    email: String(email).trim().toLowerCase()
+  }, process.env.JWT_SECRET, { expiresIn: remainingSeconds });
+
+  res.cookie(PASSWORD_RESET_CHALLENGE_COOKIE, challenge, {
+    ...clearedCookieOptions,
+    maxAge: remainingSeconds * 1000
+  });
+};
+
+const readPasswordResetChallenge = (req, email) => {
+  const challenge = req.cookies?.[PASSWORD_RESET_CHALLENGE_COOKIE];
+  if (!challenge) return null;
+  try {
+    const payload = jwt.verify(challenge, process.env.JWT_SECRET);
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    return payload?.purpose === 'password_reset' && payload?.email === normalizedEmail
+      ? payload
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const clearPasswordResetChallenge = (res) => {
+  res.clearCookie(PASSWORD_RESET_CHALLENGE_COOKIE, clearedCookieOptions);
 };
 
 // Helper Functions
@@ -825,6 +860,8 @@ const logout = async (req, res) => {
 const forgotPassword = async (req, res, next) => {
   try {
     const { email } = req.body;
+    const normalizedEmail = email.toLowerCase();
+    clearPasswordResetChallenge(res);
 
     const user = await User.findOne({
       $or: [
@@ -838,25 +875,46 @@ const forgotPassword = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    const latestQuery = PasswordReset.findOne({ email: normalizedEmail, used: false });
+    const latestRecord = typeof latestQuery?.sort === 'function'
+      ? await latestQuery.sort({ createdAt: -1 })
+      : await latestQuery;
+    if (latestRecord?.createdAt) {
+      const resendAvailableAt = new Date(latestRecord.createdAt).getTime() + PASSWORD_RESET_RESEND_SECONDS * 1000;
+      if (resendAvailableAt > Date.now()) {
+        return res.status(429).json({
+          message: 'Please wait before requesting another verification code.',
+          resendAvailableAt: new Date(resendAvailableAt).toISOString()
+        });
+      }
+    }
+
     const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
     const otpHash = await bcrypt.hash(otpCode, 10);
     const expiresAt = getOtpExpiryDate(PASSWORD_RESET_EXPIRATION_SECONDS);
 
-    await PasswordReset.deleteMany({ email: email.toLowerCase() });
-    await PasswordReset.create({
-      email: email.toLowerCase(),
+    await PasswordReset.deleteMany({ email: normalizedEmail });
+    const resetRecord = await PasswordReset.create({
+      email: normalizedEmail,
       otpHash,
       expiresAt,
       used: false
     });
 
     try {
-      await sendOtpEmail(email, otpCode, { expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS });
-      res.json({ message: 'OTP sent' });
+      const deliveryId = await sendOtpEmail(email, otpCode, { expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS });
+      if (!deliveryId) throw new Error('The email provider did not confirm delivery');
+      res.json({
+        message: 'Verification code sent.',
+        expiresAt: expiresAt.toISOString(),
+        expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS,
+        resendAvailableAt: new Date(Date.now() + PASSWORD_RESET_RESEND_SECONDS * 1000).toISOString()
+      });
     } catch (mailError) {
-      logger.warn('Email send failed, OTP still generated', { message: mailError.message });
-      res.status(202).json({
-        message: 'OTP generated. Email delivery failed; check SMTP settings.'
+      await PasswordReset.deleteMany({ _id: resetRecord._id });
+      logger.error('Password reset email delivery failed', { message: mailError.message });
+      res.status(502).json({
+        message: 'We were unable to send a verification code to your email address. Please try again in a moment.'
       });
     }
   } catch (error) {
@@ -885,17 +943,31 @@ const verifyOtp = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid OTP' });
     }
 
-    res.json({ message: 'OTP verified' });
+    record.verifiedAt = new Date();
+    await record.save();
+    issuePasswordResetChallenge(record, email, res);
+    res.json({ message: 'Verification code confirmed.' });
   } catch (error) {
     next(error);
   }
 };
 
 const resetPassword = async (req, res, next) => {
+  let session;
   try {
-    const { email, otp, newPassword } = req.body;
+    const { email, newPassword } = req.body;
+    const challenge = readPasswordResetChallenge(req, email);
+    if (!challenge) {
+      logSuspicious(req, 'auth_reset_password', 'missing_or_invalid_challenge', { email });
+      return res.status(403).json({ message: 'Verify your password reset code before choosing a new password.' });
+    }
 
-    const resetOtpQuery = PasswordReset.findOne({ email: email.toLowerCase(), used: false });
+    const resetOtpQuery = PasswordReset.findOne({
+      _id: challenge.resetId,
+      email: email.toLowerCase(),
+      used: false,
+      verifiedAt: { $ne: null }
+    });
     const record = typeof resetOtpQuery?.sort === 'function'
       ? await resetOtpQuery.sort({ createdAt: -1 })
       : await resetOtpQuery;
@@ -907,14 +979,6 @@ const resetPassword = async (req, res, next) => {
     if (record.expiresAt < new Date()) {
       logSuspicious(req, 'auth_reset_password', 'otp_expired', { email });
       return res.status(400).json({ message: 'OTP expired' });
-    }
-
-    const match = await bcrypt.compare(String(otp), record.otpHash);
-    if (!match) {
-      record.attempts += 1;
-      await record.save();
-      logSuspicious(req, 'auth_reset_password', 'invalid_code', { email });
-      return res.status(400).json({ message: 'Invalid OTP' });
     }
 
     const user = await User.findOne({
@@ -929,16 +993,25 @@ const resetPassword = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    user.password = newPassword;
-    await user.save();
-
-    record.used = true;
-    await record.save();
-
-    await PasswordReset.deleteMany({ email: email.toLowerCase() });
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      user.password = newPassword;
+      await user.save({ session });
+      record.used = true;
+      await record.save({ session });
+    });
+    clearPasswordResetChallenge(res);
+    await safeAuditLog({
+      req,
+      entity: 'Auth',
+      action: 'Password Reset',
+      details: { userId: String(user._id), email: email.toLowerCase() }
+    });
     res.json({ message: 'Password reset successful' });
   } catch (error) {
     next(error);
+  } finally {
+    if (session) await session.endSession();
   }
 };
 

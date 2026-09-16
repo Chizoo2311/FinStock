@@ -253,7 +253,36 @@ Content-Type: application/json
 **Response (200):**
 ```json
 {
-  "message": "OTP sent"
+  "message": "Verification code sent.",
+  "expiresAt": "2026-09-16T07:05:00.000Z",
+  "expiresInSeconds": 300,
+  "resendAvailableAt": "2026-09-16T07:00:30.000Z"
+}
+```
+
+---
+
+### Verify Password Reset Code
+
+```http
+POST /api/auth/verify-otp
+Content-Type: application/json
+```
+
+**Request Body:**
+```json
+{
+  "email": "john@example.com",
+  "otp": "123456"
+}
+```
+
+A successful response sets a short-lived, HttpOnly `password_reset_challenge` cookie tied to the verified reset record. This cookie, rather than client state or a repeated OTP value, authorizes the reset operation.
+
+**Response (200):**
+```json
+{
+  "message": "Verification code confirmed."
 }
 ```
 
@@ -270,10 +299,11 @@ Content-Type: application/json
 ```json
 {
   "email": "john@example.com",
-  "otp": "123456",
   "newPassword": "NewPass456!"
 }
 ```
+
+Requires the valid `password_reset_challenge` HttpOnly cookie issued by the verification step.
 
 **Response (200):**
 ```json
