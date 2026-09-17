@@ -386,18 +386,19 @@
 
 .inline-empty-state {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 10px;
   min-height: 72px;
   width: 100%;
   padding: 14px;
-  border: 1px dashed #d6e2f0;
-  border-radius: 12px;
-  background: #f8fbff;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #5d7193;
   box-sizing: border-box;
-  text-align: left;
+  text-align: center;
 }
 
 .inline-empty-state__icon {
@@ -431,10 +432,67 @@
 
 .table-state-row > td {
   padding: 18px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 .table-state-row .system-state {
   width: 100%;
+}
+
+/* Feature table styles must not turn shared states back into nested cards or
+   left-aligned rows. The surrounding table/panel remains the visual boundary. */
+#root .dashboard-container .system-state,
+#root .dashboard-container .system-state--compact,
+#root .dashboard-container .table-state-row .system-state {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: center !important;
+}
+
+#root .dashboard-container .system-state__content,
+#root .dashboard-container .system-state--compact .system-state__content {
+  width: 100% !important;
+  max-width: 680px;
+  margin: 0 auto !important;
+  text-align: center !important;
+}
+
+#root .dashboard-container .system-state__actions,
+#root .dashboard-container .system-state--compact .system-state__actions {
+  justify-content: center !important;
+}
+
+#root .dashboard-container .table-state-row,
+#root .dashboard-container .table-state-row:hover {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#root .dashboard-container .inline-empty-state {
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: center !important;
+}
+
+#root .dashboard-container .inline-empty-state__copy {
+  justify-items: center;
+  text-align: center;
 }
 
 .live-notification-list > .system-state {
