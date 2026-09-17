@@ -1617,3 +1617,39 @@
   font-weight: 700;
   letter-spacing: .04em;
 }
+
+/* Scope the table heading so procurement styles cannot recenter it. */
+@media (max-width: 768px) {
+  .transactions-container .st-table-header {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .transactions-container .st-table-header-left {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+    width: 100%;
+    min-width: 0;
+    gap: 10px;
+    text-align: left;
+  }
+  .transactions-container .st-table-title {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .transactions-container .st-table-count {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 32px;
+    height: auto;
+    min-height: 28px;
+    padding: 4px 10px;
+    box-sizing: border-box;
+  }
+  .transactions-container .transactions-table-controls { min-width: 0; width: 100%; }
+}

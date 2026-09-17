@@ -700,12 +700,14 @@ const PointOfSale = () => {
     }
 
     let printCleanupStarted = false;
+    let printDialogOpened = false;
     const cleanup = async () => {
       if (printCleanupStarted) return;
       printCleanupStarted = true;
       window.setTimeout(() => {
         printFrame.remove();
         setIsPrintingReceipt(false);
+        if (printDialogOpened) setIsReceiptOpen(false);
       }, 250);
       if (!shouldRestoreFullscreen || document.fullscreenElement || !document.fullscreenEnabled || !posContainerRef.current) return;
       try {
@@ -749,9 +751,11 @@ const PointOfSale = () => {
     window.setTimeout(() => {
       try {
         frameWindow.focus();
+        printDialogOpened = true;
         frameWindow.print();
         window.setTimeout(cleanup, 1000);
       } catch (error) {
+        printDialogOpened = false;
         console.error('Failed to print receipt', error);
         cleanup();
         notify.error('Receipt could not be printed. Please try again.');
