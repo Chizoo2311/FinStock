@@ -109,7 +109,6 @@ export const LoadingSkeleton = ({ compact = false, label = 'Preparing your works
     aria-live="polite"
     aria-busy="true"
   >
-    <span className="sr-only">{label}…</span>
     <div className="module-loader__emblem" aria-hidden="true">
       <span className="module-loader__track" />
       <span className="module-loader__orbit" />
@@ -118,7 +117,7 @@ export const LoadingSkeleton = ({ compact = false, label = 'Preparing your works
     <strong className="module-loader__wordmark">FinStock</strong>
     <span className="module-loader__tagline">Powering your business, every day.</span>
     <span className="module-loader__dots" aria-hidden="true"><i /><i /><i /></span>
-    <span className="module-loader__label">{label}</span>
+    <span className="module-loader__label">{label.replace(/^Loading\s+/i, 'Preparing ')}</span>
   </div>
 );
 
