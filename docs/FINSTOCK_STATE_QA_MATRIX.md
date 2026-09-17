@@ -1,3 +1,10 @@
+## Payments and cash table width consistency (2026-09-17)
+
+- Cash ledger, Completed Cash Sales, and Cash Adjustments tables now fill their available card width on wide screens instead of shrinking to their column content. Empty states therefore span the full table card without a blank strip on the right.
+- Existing minimum table widths and horizontal scroll containers remain in place for tablet, mobile, constrained layouts, and large financial values. Populated rows, pagination, export, filters, empty-state actions, and financial calculations are unchanged.
+- This is presentation-only: no cash balance, opening cash, sale, adjustment, reconciliation, report, permission, notification, or audit mutation path changed.
+- Automated verification: client lint, production build, and diff whitespace checks run for this change. Manual checks remain pending for all three tabs with empty/populated data, horizontal scroll, narrow layouts, and 200% zoom.
+
 ## POS receipt device reference visibility (2026-09-11)
 
 - Impact: POS receipt now shows the device `clientRequestId` only while a cash sale is still saved locally with `pendingSync: true`. Online completed sales and already-synced offline receipts show the normal official receipt reference without the device recovery ID.
