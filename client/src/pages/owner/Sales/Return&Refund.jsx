@@ -1,5 +1,5 @@
-import { createElement, useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Calendar, CheckCircle, ChevronDown, Clock, Download, Eye, Package, Plus, RotateCcw, Search } from 'lucide-react';
 import '../CSS/CSS.css';
 import '../CSS/ReturnRefund.css';
@@ -40,6 +40,8 @@ const StatusBadge = ({ status }) => (
 
 const ItemReplacement = ({ setHeaderActions }) => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const handledDashboardActionRef = useRef('');
   const [records, setRecords] = useState([]);
   const [stats, setStats] = useState({});
   const [loading, setLoading] = useState(true);
@@ -69,6 +71,22 @@ const ItemReplacement = ({ setHeaderActions }) => {
   useEffect(() => {
     if (location.state?.activeTab) setActiveTab(location.state.activeTab);
   }, [location.state?.activeTab]);
+
+  useEffect(() => {
+    const quickAction = location.state?.quickAction;
+    const actionKey = `${location.key}:${quickAction || ''}`;
+    if (loading || quickAction !== 'new-replacement' || handledDashboardActionRef.current === actionKey) return;
+
+    handledDashboardActionRef.current = actionKey;
+    setShowWorkflow(true);
+
+    const remainingState = { ...(location.state || {}) };
+    delete remainingState.quickAction;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: Object.keys(remainingState).length ? remainingState : null
+    });
+  }, [loading, location.key, location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     const replacementId = new URLSearchParams(location.search).get('replacement');

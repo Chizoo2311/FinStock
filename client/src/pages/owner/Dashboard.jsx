@@ -607,7 +607,7 @@ const Dashboard = () => {
         key: 'out-of-stock', tone: 'danger', icon: Package,
         title: `${outOfStock.length} product${outOfStock.length === 1 ? ' is' : 's are'} out of stock`,
         meta: 'Inventory • Stock attention required',
-        actionLabel: 'View Products', route: '/owner/inventory/inventory-status'
+        actionLabel: 'View Products', route: '/owner/inventory/inventory-status', state: { dashboardView: 'Out of Stock' }
       });
     }
     if (sources.inventory && lowStock.length) {
@@ -615,7 +615,7 @@ const Dashboard = () => {
         key: 'low-stock', tone: 'warning', icon: Boxes,
         title: `${lowStock.length} product${lowStock.length === 1 ? ' is' : 's are'} below reorder point`,
         meta: 'Inventory • Reorder recommended',
-        actionLabel: 'View Products', route: '/owner/inventory/stock-management'
+        actionLabel: 'View Products', route: '/owner/inventory/inventory-status', state: { dashboardView: 'Low Stock' }
       });
     }
     overduePurchaseOrders.slice(0, 2).forEach((order) => {
@@ -623,7 +623,7 @@ const Dashboard = () => {
         key: `po-${order?._id || order?.poNumber}`, tone: 'danger', icon: FileText,
         title: `Purchase Order ${order?.poNumber || 'record'} is overdue`,
         meta: `Purchase Orders • Expected ${order?.expectedDelivery ? new Date(order.expectedDelivery).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'earlier'}`,
-        actionLabel: 'View Order', route: '/owner/inventory/supply-procurement'
+        actionLabel: 'View Order', route: `/owner/inventory/supply-procurement?purchaseOrder=${order._id}`
       });
     });
     if (dueTodayPurchaseOrders.length) {
@@ -631,14 +631,14 @@ const Dashboard = () => {
         key: 'po-due-today', tone: 'info', icon: Truck,
         title: `${dueTodayPurchaseOrders.length} purchase order${dueTodayPurchaseOrders.length === 1 ? ' is' : 's are'} expected today`,
         meta: 'Purchase Orders • Delivery expected',
-        actionLabel: 'View Orders', route: '/owner/inventory/supply-procurement'
+        actionLabel: 'View Orders', route: '/owner/inventory/supply-procurement', state: { dashboardView: 'purchase-orders', poDate: 'due-today' }
       });
     }
     if (pendingReplacements.length) {
       alerts.push({
         key: 'replacements-pending', tone: 'info', icon: RotateCcw,
         title: `${pendingReplacements.length} replacement request${pendingReplacements.length === 1 ? '' : 's'} awaiting approval`,
-        meta: 'Item Replacements', actionLabel: 'Review Requests', route: '/owner/sales/returns-refunds'
+        meta: 'Item Replacements', actionLabel: 'Review Requests', route: '/owner/sales/returns-refunds', state: { activeTab: 'pending' }
       });
     }
     if (approvedReplacements.length) {
@@ -646,7 +646,7 @@ const Dashboard = () => {
         key: 'replacements-approved', tone: 'warning', icon: RotateCcw,
         title: `${approvedReplacements.length} approved replacement${approvedReplacements.length === 1 ? '' : 's'} awaiting fulfillment`,
         meta: 'Item Replacements • Ready to complete',
-        actionLabel: 'Review Requests', route: '/owner/sales/returns-refunds'
+        actionLabel: 'Review Requests', route: '/owner/sales/returns-refunds', state: { activeTab: 'approved' }
       });
     }
     if (receivingWithDiscrepancy.length) {
@@ -654,7 +654,7 @@ const Dashboard = () => {
         key: 'receiving-discrepancy', tone: 'warning', icon: Truck,
         title: `${receivingWithDiscrepancy.length} receiving record${receivingWithDiscrepancy.length === 1 ? ' has' : 's have'} a quantity discrepancy`,
         meta: 'Receiving • For validation',
-        actionLabel: 'Review Receiving', route: '/owner/inventory/supply-procurement'
+        actionLabel: 'Review Receiving', route: '/owner/inventory/supply-procurement', state: { dashboardView: 'receiving', receivingView: 'discrepancy' }
       });
     }
     if (openingCashMissing) {
@@ -662,14 +662,14 @@ const Dashboard = () => {
         key: 'opening-cash', tone: 'warning', icon: CreditCard,
         title: 'Opening cash has not been set for today',
         meta: 'Payments & Cash • Start of day',
-        actionLabel: 'Review', route: '/owner/sales/payments-cash'
+        actionLabel: 'Review', route: '/owner/sales/payments-cash', state: { quickAction: 'opening-cash' }
       });
     } else if (needsReconciliation) {
       alerts.push({
         key: 'cash-reconciliation', tone: 'danger', icon: CreditCard,
         title: 'Cash drawer requires reconciliation',
         meta: 'Payments & Cash • Out of balance',
-        actionLabel: 'Review', route: '/owner/sales/payments-cash'
+        actionLabel: 'Review', route: '/owner/sales/payments-cash', state: { quickAction: 'reconcile-cash' }
       });
     }
 
@@ -788,39 +788,39 @@ const Dashboard = () => {
     const groups = [];
     if (sources.procurement) {
       groups.push({
-        key: 'purchase-orders', title: 'Purchase Orders', icon: ShoppingCart, tone: 'green', route: '/owner/inventory/supply-procurement', linkLabel: 'View Purchase Orders',
+        key: 'purchase-orders', title: 'Purchase Orders', icon: ShoppingCart, tone: 'green', route: '/owner/inventory/supply-procurement', state: { dashboardView: 'purchase-orders' }, linkLabel: 'View Purchase Orders',
         rows: [
-          { label: 'Pending', value: overview.pendingPurchaseOrders },
-          { label: 'Partially Received', value: overview.partialPurchaseOrders },
-          { label: 'Received Today', value: overview.receivedTodayOrders }
+          { label: 'Pending', value: overview.pendingPurchaseOrders, state: { dashboardView: 'purchase-orders', poStatus: 'Pending' } },
+          { label: 'Partially Received', value: overview.partialPurchaseOrders, state: { dashboardView: 'purchase-orders', poStatus: 'Partial' } },
+          { label: 'Received Today', value: overview.receivedTodayOrders, state: { dashboardView: 'purchase-orders', poStatus: 'Received', poDate: 'received-today' } }
         ]
       });
       groups.push({
-        key: 'receiving', title: 'Receiving', icon: Truck, tone: 'blue', route: '/owner/inventory/supply-procurement', linkLabel: 'View Receiving',
+        key: 'receiving', title: 'Receiving', icon: Truck, tone: 'blue', route: '/owner/inventory/supply-procurement', state: { dashboardView: 'receiving' }, linkLabel: 'View Receiving',
         rows: [
-          { label: 'Awaiting Completion', value: overview.receivingAwaiting },
-          { label: 'With Discrepancy', value: overview.receivingDiscrepancy },
-          { label: 'Completed Today', value: overview.receivingCompletedToday }
+          { label: 'Awaiting Completion', value: overview.receivingAwaiting, route: '/owner/inventory/supply-procurement', state: { dashboardView: 'purchase-orders', poStatus: 'Open' } },
+          { label: 'With Discrepancy', value: overview.receivingDiscrepancy, state: { dashboardView: 'receiving', receivingView: 'discrepancy' } },
+          { label: 'Completed Today', value: overview.receivingCompletedToday, state: { dashboardView: 'receiving', receivingView: 'completed-today' } }
         ]
       });
     }
     if (sources.replacements) {
       groups.push({
-        key: 'replacements', title: 'Item Replacements', icon: RefreshCw, tone: 'blue', route: '/owner/sales/returns-refunds', linkLabel: 'View Replacements',
+        key: 'replacements', title: 'Item Replacements', icon: RefreshCw, tone: 'blue', route: '/owner/sales/returns-refunds', state: { activeTab: 'all-replacements' }, linkLabel: 'View Replacements',
         rows: [
-          { label: 'Pending', value: overview.pendingReplacements },
-          { label: 'Approved', value: overview.approvedReplacements },
-          { label: 'Scheduled for Delivery', value: overview.scheduledReplacements }
+          { label: 'Pending', value: overview.pendingReplacements, state: { activeTab: 'pending' } },
+          { label: 'Approved', value: overview.approvedReplacements, state: { activeTab: 'approved' } },
+          { label: 'Scheduled for Delivery', value: overview.scheduledReplacements, state: { activeTab: 'approved' } }
         ]
       });
     }
     if (sources.inventory) {
       groups.push({
-        key: 'inventory', title: 'Inventory', icon: Package, tone: 'green', route: '/owner/inventory/inventory-status', linkLabel: 'View Inventory',
+        key: 'inventory', title: 'Inventory', icon: Package, tone: 'green', route: '/owner/inventory/inventory-status', state: { dashboardView: 'All Stock' }, linkLabel: 'View Inventory',
         rows: [
-          { label: 'Low Stock', value: overview.lowStockCount },
-          { label: 'Out of Stock', value: overview.outOfStockCount },
-          { label: 'Stock Movements Today', value: overview.movementsToday }
+          { label: 'Low Stock', value: overview.lowStockCount, state: { dashboardView: 'Low Stock' } },
+          { label: 'Out of Stock', value: overview.outOfStockCount, state: { dashboardView: 'Out of Stock' } },
+          { label: 'Stock Movements Today', value: overview.movementsToday, route: '/owner/inventory/stock-management', state: { dashboardView: 'movements-today' } }
         ]
       });
     }
@@ -1188,7 +1188,7 @@ const Dashboard = () => {
                   {overview.alerts.slice(0, 5).map((alert) => {
                     const Icon = alert.icon;
                     return (
-                      <button type="button" className={`dash-alert ${alert.tone}`} key={alert.key} onClick={() => navigate(alert.route)} title={alert.actionLabel}>
+                      <button type="button" className={`dash-alert ${alert.tone}`} key={alert.key} onClick={() => navigate(alert.route, alert.state ? { state: alert.state } : undefined)} title={alert.actionLabel}>
                         <span className="dash-alert-icon"><Icon size={17} /></span>
                         <span className="dash-alert-copy">
                           <strong>{alert.title}</strong>
@@ -1224,12 +1224,12 @@ const Dashboard = () => {
                         <div className={`dash-ops-title tone-${group.tone || 'blue'}`}><Icon size={17} />{group.title}</div>
                         <div className="dash-ops-rows">
                           {group.rows.map((row) => (
-                            <button type="button" className="dash-ops-row" key={row.label} onClick={() => navigate(group.route)}>
+                            <button type="button" className="dash-ops-row" key={row.label} onClick={() => navigate(row.route || group.route, { state: row.state || group.state })}>
                               <b>{row.value}</b><span>{row.label}</span>
                             </button>
                           ))}
                         </div>
-                        <button type="button" className="dash-ops-link" onClick={() => navigate(group.route)}>
+                        <button type="button" className="dash-ops-link" onClick={() => navigate(group.route, { state: group.state })}>
                           {group.linkLabel} <ArrowRight size={14} />
                         </button>
                       </div>
@@ -1308,7 +1308,7 @@ const Dashboard = () => {
                     <div><h3>Recent Activity</h3><p>Latest system activities across all modules</p></div>
                   </div>
                   {sources.activity && (
-                    <button type="button" className="dash-card-link" onClick={() => navigate('/owner/system-activity')}>
+                    <button type="button" className="dash-card-link" onClick={() => navigate('/owner/settings?tab=activity')}>
                       View System Activity <ArrowRight size={15} />
                     </button>
                   )}
@@ -1334,6 +1334,7 @@ const Dashboard = () => {
                   <SystemState state="empty" compact icon={ActivityIcon} title="No recent activity yet" message="Recorded system activity will appear here." />
                 )}
               </section>
+
 
 
             </div>

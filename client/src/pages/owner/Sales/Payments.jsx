@@ -216,6 +216,7 @@ const Payments = ({ setHeaderActions }) => {
   // guards against the older of the two resolving second and overwriting
   // newer data (see load() below).
   const loadRequestRef = useRef(0);
+  const handledDashboardActionRef = useRef('');
   const [tab, setTab] = useState('ledger');
   const [preset, setPreset] = useState('today');
   const [startDate, setStartDate] = useState('');
@@ -443,6 +444,37 @@ const Payments = ({ setHeaderActions }) => {
   const actualNumber = actualCash === '' ? null : Number(actualCash);
   const difference = actualNumber === null || !Number.isFinite(actualNumber) ? null : actualNumber - Number(current?.currentCashBalance || 0);
   const reconState = reconciliationCopy(todayReconciliation);
+
+  useEffect(() => {
+    const quickAction = location.state?.quickAction;
+    const actionKey = `${location.key}:${quickAction || ''}`;
+    if (
+      loading
+      || !summary
+      || !['opening-cash', 'reconcile-cash'].includes(quickAction)
+      || handledDashboardActionRef.current === actionKey
+    ) return;
+
+    handledDashboardActionRef.current = actionKey;
+    setTab('ledger');
+    if (quickAction === 'opening-cash' && !current?.hasOpeningCash) {
+      setOpeningAmount('');
+      setOpeningRemarks('');
+      setDialog('opening');
+    }
+    if (quickAction === 'reconcile-cash' && current?.hasOpeningCash && !todayReconciliation) {
+      setActualCash('');
+      setReconciliationNotes('');
+      setDialog('reconcile');
+    }
+
+    const remainingState = { ...(location.state || {}) };
+    delete remainingState.quickAction;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: Object.keys(remainingState).length ? remainingState : null
+    });
+  }, [current?.hasOpeningCash, loading, location.key, location.pathname, location.search, location.state, navigate, summary, todayReconciliation]);
 
   const nextAdjustmentStep = () => {
     const amount = Number(adjustment.amount);

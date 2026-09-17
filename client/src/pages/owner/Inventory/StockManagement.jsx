@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Upload,
   Plus,
@@ -57,6 +58,8 @@ const formatPerformerName = (movement) => {
 };
 
 const StockManagement = ({ setHeaderActions }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -87,6 +90,7 @@ const StockManagement = ({ setHeaderActions }) => {
   const [loadError, setLoadError] = useState('');
   const [savingAction, setSavingAction] = useState('');
   const submissionInFlightRef = useRef(false);
+  const handledDashboardActionRef = useRef('');
   const requestKeysRef = useRef({ adjustment: null, stockIn: null, stockOut: null });
 
   // Form states
@@ -241,6 +245,35 @@ const StockManagement = ({ setHeaderActions }) => {
   useEffect(() => {
     loadStockData();
   }, [loadStockData]);
+
+  useEffect(() => {
+    const quickAction = location.state?.quickAction;
+    const dashboardView = location.state?.dashboardView;
+    const actionKey = `${location.key}:${quickAction || dashboardView || ''}`;
+    if (
+      isLoading
+      || (quickAction !== 'stock-adjustment' && dashboardView !== 'movements-today')
+      || handledDashboardActionRef.current === actionKey
+    ) return;
+
+    handledDashboardActionRef.current = actionKey;
+    if (quickAction === 'stock-adjustment') {
+      setActiveTab('adjustments');
+      setShowAdjustmentModal(true);
+    } else {
+      setActiveTab('all');
+      setFilterDateRange('today');
+      setFilterType('all');
+    }
+
+    const remainingState = { ...(location.state || {}) };
+    delete remainingState.quickAction;
+    delete remainingState.dashboardView;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: Object.keys(remainingState).length ? remainingState : null
+    });
+  }, [isLoading, location.key, location.pathname, location.search, location.state, navigate]);
 
   // debounce search input
   useEffect(() => {
