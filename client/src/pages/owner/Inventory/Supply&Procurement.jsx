@@ -160,6 +160,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const poCategoryDropdownRef = useRef(null);
   const handledCreatePORequestRef = useRef('');
   const handledNotificationRouteRef = useRef('');
+  const handledDashboardActionRef = useRef('');
   const poRequestKeyRef = useRef(null);
   const receivingRequestKeyRef = useRef(null);
   const poSubmissionInFlightRef = useRef(false);
@@ -174,6 +175,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const poSupplierFilterRef = useRef(null);
   const [poSearchQuery, setPoSearchQuery] = useState('');
   const [poSearchInput, setPoSearchInput] = useState('');
+  const [poDashboardDateFilter, setPoDashboardDateFilter] = useState('');
 
   // PO view details modal
   const [showViewPOModal, setShowViewPOModal] = useState(false);
@@ -186,6 +188,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   // Receiving tab
   const [receiveSearchQuery, setReceiveSearchQuery] = useState('');
   const [receiveSearchInput, setReceiveSearchInput] = useState('');
+  const [receivingDashboardFilter, setReceivingDashboardFilter] = useState('');
 
   // Receive modal PO dropdown
   const [showReceiveModalPODropdown, setShowReceiveModalPODropdown] = useState(false);
@@ -551,6 +554,45 @@ const SupplierManagement = ({ setHeaderActions }) => {
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    const quickAction = location.state?.quickAction;
+    const dashboardView = location.state?.dashboardView;
+    const actionKey = `${location.key}:${quickAction || dashboardView || ''}:${location.state?.poStatus || ''}:${location.state?.poDate || location.state?.receivingView || ''}`;
+    if (
+      isLoading
+      || (!['create-purchase-order', 'receive-order'].includes(quickAction) && !['purchase-orders', 'receiving'].includes(dashboardView))
+      || handledDashboardActionRef.current === actionKey
+    ) return;
+
+    handledDashboardActionRef.current = actionKey;
+    if (quickAction === 'create-purchase-order') {
+      setActiveTab('purchase');
+      setPoStep(1);
+      setShowCreatePOModal(true);
+    } else if (quickAction === 'receive-order') {
+      setActiveTab('receiving');
+      setShowReceiveModal(true);
+    } else if (dashboardView === 'purchase-orders') {
+      setActiveTab('purchase');
+      setPoStatusFilter(location.state?.poStatus || 'All');
+      setPoDashboardDateFilter(location.state?.poDate || '');
+    } else {
+      setActiveTab('receiving');
+      setReceivingDashboardFilter(location.state?.receivingView || '');
+    }
+
+    const remainingState = { ...(location.state || {}) };
+    delete remainingState.quickAction;
+    delete remainingState.dashboardView;
+    delete remainingState.poStatus;
+    delete remainingState.poDate;
+    delete remainingState.receivingView;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: Object.keys(remainingState).length ? remainingState : null
+    });
+  }, [isLoading, location.key, location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     const request = location.state?.createPurchaseOrder;
@@ -1447,14 +1489,17 @@ const SupplierManagement = ({ setHeaderActions }) => {
   };
 
   // PO status options
-  const poStatusOptions = ['All', 'Pending', 'Partial', 'Received', 'Cancelled'];
+  const poStatusOptions = ['All', 'Open', 'Pending', 'Partial', 'Received', 'Cancelled'];
 
   // Get unique suppliers from POs for the filter
   const poSupplierNames = ['All', ...Array.from(new Set(purchaseOrders.map((po) => po.supplier).filter(Boolean)))];
 
   // Filter purchase orders based on filters
   const filteredPurchaseOrders = purchaseOrders.filter((po) => {
-    if (poStatusFilter !== 'All' && po.status !== poStatusFilter) return false;
+    if (poStatusFilter === 'Open' && !['Pending', 'Partial'].includes(po.status)) return false;
+    if (!['All', 'Open'].includes(poStatusFilter) && po.status !== poStatusFilter) return false;
+    if (poDashboardDateFilter === 'due-today' && (!po.expectedDelivery || new Date(po.expectedDelivery).toLocaleDateString('en-CA') !== todayDateString)) return false;
+    if (poDashboardDateFilter === 'received-today' && new Date(po.updatedAt || po.receivedDate).toLocaleDateString('en-CA') !== todayDateString) return false;
     if (poSupplierFilter !== 'All' && po.supplier !== poSupplierFilter) return false;
     if (poSearchQuery) {
       const q = poSearchQuery.toLowerCase();
@@ -1468,13 +1513,14 @@ const SupplierManagement = ({ setHeaderActions }) => {
   });
   const visiblePurchaseOrders = filteredPurchaseOrders.slice(0, visiblePurchaseOrderCount);
   const purchaseOrderFiltersActive = purchaseOrders.length > 0 && Boolean(
-    poSearchQuery || poStatusFilter !== 'All' || poSupplierFilter !== 'All'
+    poSearchQuery || poStatusFilter !== 'All' || poSupplierFilter !== 'All' || poDashboardDateFilter
   );
   const clearPurchaseOrderFilters = () => {
     setPoSearchInput('');
     setPoSearchQuery('');
     setPoStatusFilter('All');
     setPoSupplierFilter('All');
+    setPoDashboardDateFilter('');
   };
 
   // Receive modal - filter POs
@@ -1486,6 +1532,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   // Filter receiving history
   const filteredReceivingHistory = receivingHistory.filter((row) => {
+    if (receivingDashboardFilter === 'discrepancy' && !(
+      row.hasDiscrepancy
+      || row.receivedItems?.some((item) => Number(item.orderedQty || 0) > 0 && Number(item.receivedQty || 0) !== Number(item.orderedQty))
+    )) return false;
+    if (receivingDashboardFilter === 'completed-today' && new Date(row.receivedDate || row.createdAt).toLocaleDateString('en-CA') !== todayDateString) return false;
     const search = receiveSearchQuery.toLowerCase();
     return (
       row.poNumber?.toLowerCase().includes(search) ||
@@ -1494,10 +1545,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
     );
   });
   const visibleReceivingHistory = filteredReceivingHistory.slice(0, visibleReceivingCount);
-  const receivingFiltersActive = receivingHistory.length > 0 && Boolean(receiveSearchQuery);
+  const receivingFiltersActive = receivingHistory.length > 0 && Boolean(receiveSearchQuery || receivingDashboardFilter);
   const clearReceivingFilters = () => {
     setReceiveSearchInput('');
     setReceiveSearchQuery('');
+    setReceivingDashboardFilter('');
   };
   const escapeCsvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 

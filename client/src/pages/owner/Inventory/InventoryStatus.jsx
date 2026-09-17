@@ -144,6 +144,19 @@ const InventoryStatus = ({ setHeaderActions }) => {
   }, [fetchInventoryStatus]);
 
   useEffect(() => {
+    const dashboardView = location.state?.dashboardView;
+    if (!['All Stock', 'Low Stock', 'Out of Stock'].includes(dashboardView)) return;
+
+    setActiveTab(dashboardView);
+    const remainingState = { ...(location.state || {}) };
+    delete remainingState.dashboardView;
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: Object.keys(remainingState).length ? remainingState : null
+    });
+  }, [location.pathname, location.search, location.state, navigate]);
+
+  useEffect(() => {
     const params = new URLSearchParams(location.search);
     const requestedTab = params.get('tab');
     const requestedSku = params.get('sku');

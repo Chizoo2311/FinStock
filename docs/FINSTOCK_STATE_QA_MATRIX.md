@@ -266,3 +266,12 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 
 
 
+## Dashboard quick-action deep links (2026-09-17)
+
+- Impact: Dashboard shortcuts now carry their action through module loading and open the exact destination workflow: Stock Adjustment opens the adjustment modal, Create Purchase Order opens the PO form, Receive Order opens the receiving form, and New Replacement opens the replacement workflow. New Sale continues to open the actionable Point of Sale screen.
+- Needs Attention and Operational Status now preserve the selected context: inventory stock-state tabs, purchase-order status tabs or an exact overdue PO, receiving history, replacement status tabs, today's stock movements, and the applicable opening-cash or reconciliation modal. View System Activity now opens Settings directly on its System Activity tab.
+- Processing: destination modules wait for their initial workspace request to finish before opening a data-dependent modal; the existing contextual module loader remains visible during that request.
+- Success/recovery: the navigation action is consumed once and removed from browser history state after the modal opens, preventing an already-completed shortcut from unexpectedly reopening after refresh or Back navigation. Closing a modal leaves the user on the relevant module tab.
+- Empty/edge cases: forms still open when their selectable record list is empty and use their existing empty guidance; Receive Order lets the user choose an eligible Pending or Partial PO. Existing module permissions continue to control whether each Dashboard action is offered.
+- Error: existing module load errors and Retry actions remain authoritative; valid loaded content is preserved where partial loading is supported.
+- Manual QA: click every Dashboard Quick Action with its permitted role; verify the exact modal/screen opens once, close it, refresh, and confirm it stays closed. Verify Receive Order with no eligible PO and with Pending/Partial POs. Verify direct sidebar navigation does not open a modal.
