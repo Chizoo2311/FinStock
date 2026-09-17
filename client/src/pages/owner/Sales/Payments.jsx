@@ -400,11 +400,11 @@ const Payments = ({ setHeaderActions }) => {
         ><Download size={18} /></button>
         <button
           type="button"
-          className="pc-header-primary"
+          className="pc-header-primary owner-header-primary"
           onClick={beginAdjustment}
           disabled={!hasOpeningCash}
           title={hasOpeningCash ? 'Adjust cash' : 'Set opening cash first'}
-        ><WalletCards size={16} />Adjust cash</button>
+        ><span className="owner-header-primary__icon" aria-hidden="true"><WalletCards size={18} /></span><span className="owner-header-primary__label">Adjust Cash</span></button>
       </div>
     );
     return () => setHeaderActions(null);

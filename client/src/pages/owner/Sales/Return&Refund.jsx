@@ -160,7 +160,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
   useEffect(() => {
     if (!setHeaderActions) return undefined;
-    setHeaderActions(<div className="sales-header-actions"><button type="button" className="export-report-btn sales-header-action owner-export-icon-btn" onClick={exportReport} aria-label="Export item replacements" title="Export item replacements"><Download size={18} /></button><button type="button" className="new-return-btn sales-header-action" onClick={() => setShowWorkflow(true)}><Plus size={18} />New Replacement</button></div>);
+    setHeaderActions(<div className="sales-header-actions"><button type="button" className="export-report-btn sales-header-action owner-export-icon-btn" onClick={exportReport} aria-label="Export item replacements" title="Export item replacements"><Download size={18} /></button><button type="button" className="new-return-btn sales-header-action owner-header-primary" onClick={() => setShowWorkflow(true)}><span className="owner-header-primary__icon" aria-hidden="true"><RotateCcw size={18} /></span><span className="owner-header-primary__label"><span aria-hidden="true">+</span> New Replacement</span></button></div>);
     return () => setHeaderActions(null);
   }, [exportReport, setHeaderActions]);
 

@@ -3377,29 +3377,51 @@
 
 /* Header exports are intentionally icon-only; their accessible names live in aria-label/title. */
 #root .dashboard-container .owner-export-icon-btn {
-  width: var(--owner-control-height) !important;
-  min-width: var(--owner-control-height) !important;
-  height: var(--owner-control-height) !important;
-  min-height: var(--owner-control-height) !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  flex: 0 0 var(--owner-control-height);
+  flex: 0 0 42px;
   gap: 0 !important;
   padding: 0 !important;
-  border: 1px solid var(--owner-secondary-border) !important;
+  border: 0 !important;
   border-radius: 50% !important;
-  background: var(--owner-secondary-bg) !important;
+  background: transparent !important;
   color: var(--owner-secondary-text) !important;
   box-shadow: none !important;
   font-size: 0 !important;
 }
 
 #root .dashboard-container .owner-export-icon-btn:hover {
-  border-color: var(--owner-control-border-strong) !important;
-  background: var(--owner-secondary-bg-hover) !important;
+  border-color: transparent !important;
+  background: #eef5fc !important;
   color: #0f2740 !important;
   transform: translateY(-1px);
+}
+
+/* Desktop header primaries match the account control's 48px height and use
+   the New Replacement action as the shared width reference. */
+@media (min-width: 768px) {
+  #root .dashboard-container .main-content > .header :is(
+    .catalog-action-btn.add-btn,
+    .supply-header-primary,
+    .new-return-btn,
+    .pc-header-primary
+  ) {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 206px !important;
+    min-width: 206px !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    padding: 0 22px !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+  }
 }
 
 #root .dashboard-container .owner-export-icon-btn svg {
@@ -4177,4 +4199,98 @@
   border-color: var(--owner-control-border-strong) !important;
   background: var(--owner-secondary-bg-hover) !important;
   color: #31435c !important;
+}
+
+/* Branded primary actions used in owner module headers. */
+#root .dashboard-container .main-content > .header .owner-header-primary {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 14px !important;
+  overflow: hidden;
+  padding: 5px 18px !important;
+  border: 1px solid #07377e !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #052b67 0%, #074697 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 9px 20px rgba(4, 48, 117, 0.2) !important;
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 120ms ease !important;
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary__icon {
+  position: relative;
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(20, 94, 185, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: currentColor;
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary__icon::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: -10px;
+  width: 1px;
+  height: 28px;
+  background: rgba(255, 255, 255, 0.38);
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary__icon svg {
+  width: 20px;
+  height: 20px;
+  color: currentColor !important;
+  stroke: currentColor !important;
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary__label {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary:hover:not(:disabled) {
+  border-color: #2283f0 !important;
+  background: linear-gradient(135deg, #1269df 0%, #2689f5 100%) !important;
+  box-shadow: 0 11px 24px rgba(25, 112, 226, 0.28) !important;
+  transform: translateY(-1px);
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary:active:not(:disabled) {
+  border-color: #052d69 !important;
+  background: linear-gradient(135deg, #04275d 0%, #063b82 100%) !important;
+  box-shadow: inset 0 2px 5px rgba(0, 18, 55, 0.22) !important;
+  transform: translateY(0);
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary:disabled {
+  border-color: #e1e7f0 !important;
+  background: linear-gradient(135deg, #edf1f7 0%, #f5f7fa 100%) !important;
+  color: #8497b5 !important;
+  box-shadow: none !important;
+  cursor: not-allowed;
+  opacity: 1 !important;
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary:disabled .owner-header-primary__icon {
+  background: #dce3ee;
+}
+
+#root .dashboard-container .main-content > .header .owner-header-primary:disabled .owner-header-primary__icon::after {
+  background: #c8d1df;
+}
+
+@media (max-width: 767px) {
+  #root .dashboard-container .main-content > .header .owner-header-primary {
+    justify-content: center !important;
+  }
 }

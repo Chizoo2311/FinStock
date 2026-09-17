@@ -354,3 +354,9 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Empty/edge cases: forms still open when their selectable record list is empty and use their existing empty guidance; Receive Order lets the user choose an eligible Pending or Partial PO. Existing module permissions continue to control whether each Dashboard action is offered.
 - Error: existing module load errors and Retry actions remain authoritative; valid loaded content is preserved where partial loading is supported.
 - Manual QA: click every Dashboard Quick Action with its permitted role; verify the exact modal/screen opens once, close it, refresh, and confirm it stays closed. Verify Receive Order with no eligible PO and with Pending/Partial POs. Verify direct sidebar navigation does not open a modal.
+## Owner module header action sizing (2026-09-18)
+
+- Applicable module-header export actions now match the 42px notification control, use a transparent background and no border at rest, and retain an accessible hover/focus target.
+- Header primary actions in Product Catalog, Supply & Procurement, Item Replacements, and Payments & Cash are centered at the account control's 48px height and share the 206px width established by New Replacement. Existing mobile full-width behavior remains unchanged.
+- Primary header actions now follow the supplied FinStock treatment: navy gradient pill, circular contextual icon, vertical separator, centered label, bright-blue hover, dark pressed feedback, and a muted but readable disabled state. Labels retain explicit accessible text while decorative plus signs and icons are hidden from assistive technology.
+- Export logic, records, permissions, notifications, and module mutations are unchanged. Manual QA remains pending at desktop, tablet, mobile, long translated labels, keyboard focus, and 200% zoom.
