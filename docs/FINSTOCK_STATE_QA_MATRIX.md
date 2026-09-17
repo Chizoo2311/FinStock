@@ -1,3 +1,50 @@
+## Procurement and Transactions mobile layout (2026-09-17)
+
+- Impact: scoped mobile CSS for procurement header, tabs and Transactions table heading. Title occupies its own row; export, primary action, notifications and profile have separate grid cells. Tabs wrap with readable full labels; transaction heading/count align left and controls occupy the next row.
+- Success/empty/error/processing/recovery: existing shared states, data, disabled/loading actions, form preservation and retry behavior retained. No mutations, stock/cash calculations, permissions, notifications, audit, records or reports changed.
+- Manual checks pending: 320/375/540/767px widths, zoom, each procurement tab, permission-hidden actions, notification/profile menus, Transactions empty/filtered/loading/error states, keyboard navigation and desktop regression.
+- Automated verification: client lint/build and all 21 server suites (142 tests) passed. Existing SweetAlert mixed-import and bundle-size build warnings remain.
+
+## Inventory Health tooltip layering (2026-09-17)
+
+- Follow-up: removed the reserved top lane. Tooltip follows pointer movement beside the hovered side of the ring with an 8px gap; near viewport edges it uses the nearest vertical side. Fixed tooltip dimensions keep its positioning predictable, and movement animation is disabled. Manual hover across each slice, narrow-screen/zoom and viewport-edge checks pending; data and async state behavior unchanged.
+
+- Impact: inventory chart presentation only. Tooltip sits above the donut's center total; title and count use explicit line spacing and a grid gap. Counts, calculations, permissions, records, reports, notifications and audit behavior remain unchanged.
+- Success/empty/error/processing/recovery: existing dashboard and inventory states retained; tooltip still renders only with active chart payload. No asynchronous behavior added.
+- Manual checks pending: hover each nonzero stock segment, move pointer away, check large counts and mobile/zoom layouts; confirm center text cannot paint over the tooltip.
+- Automated verification: client lint/build and all 21 server suites (142 tests) passed; existing SweetAlert mixed-import and bundle-size build warnings remain.
+
+## Recent Activity below products and quick actions (2026-09-17)
+
+- Impact: dashboard layout only. Recent Activity now spans the right-side area below Top Products by Quantity and Quick Actions; Operational Status remains on the left. Cards use content height instead of stretching to the tallest column. Activity entries use a vertical list with separators.
+- Success/empty/error/processing/recovery: existing live activity records, module/time metadata, View System Activity permission check, empty/error states, retry handler and dashboard loading behavior retained. No changes to API calls, calculations, records, reports, notifications or audit writes.
+- Edge cases: right-side cards wrap based on available width; the full layout stacks on narrow screens. Missing permission-filtered cards leave remaining cards usable; activity headers wrap and long activity titles retain wrapping.
+- Manual checks pending: desktop/tablet/mobile, zoom, sidebar collapse, restricted permissions, activity empty/error/retry and navigation to System Activity.
+- Automated verification: client lint/build and all 21 server suites (142 tests) passed. Existing SweetAlert mixed-import and bundle-size build warnings remain.
+
+## Operational Status responsive panels (2026-09-17)
+
+- Impact: dashboard Operational Status CSS only. Purchase-order, receiving, replacement and inventory counts, source loading, permissions, routes, records, calculations, reports, notifications and audit behavior are unchanged.
+- Success/empty/error/processing/recovery: retains existing dashboard data and shared state handling; this presentation change adds no asynchronous operation.
+- Edge cases: panels adapt to their available width with a 230px preferred minimum, then stack in narrower cards; consistent padding, separated panels, flexible count columns, wrapping labels and non-shrinking link arrows prevent the four-column crowding. Keyboard focus is visible and permission-filtered groups fill available space.
+- Manual verification pending: authenticated dashboard at desktop/tablet/mobile and 200% zoom, expanded/collapsed sidebar, large counts, restricted group visibility, loading/error/retry and keyboard navigation.
+- Automated verification: client lint and production build passed; all 21 server suites / 142 tests passed. Build retains existing SweetAlert mixed-import and bundle-size warnings.
+
+## Login and forgot-password expiry text (2026-09-17)
+
+- Impact: removed the remaining "This code will expire in" text from forgot-password verification. Login already omits this text. Code expiry state, server validation, resend cooldowns, emails, permissions, records, notifications and audit behavior are unchanged; no inventory/financial workflow is affected.
+- Success/empty/processing: existing verification/reset confirmation, blank-code validation and busy/disabled controls retained.
+- Error/edge/recovery: expired codes remain blocked with an actionable request-new-code message; resend controls and input preservation remain unchanged. Offline/session and duplicate-request handling retain existing behavior.
+- Manual verification pending: login and forgot-password at desktop/mobile widths, expiry while open, resend, offline retry and successful verification/reset.
+- Automated verification: client ESLint and production build passed; 3 authentication/password-reset server suites (28 tests) passed. Existing SweetAlert mixed-import and bundle-size build warnings remain.
+
+## POS receipt modal auto-close after print (2026-09-12)
+
+- Impact: after the POS receipt print dialog opens and the browser returns from the print flow, the Payment Successful modal now closes automatically. Receipt preparation failures still keep the modal open so the cashier can retry.
+- Success/error/recovery: successful online and pending offline receipts keep the same printable content and print-frame flow; failed print preparation reports a retryable error and preserves the receipt modal.
+- No mutation changes: sales, offline save/sync, stock, cash, reports, notifications and audit records are unchanged; this is display-flow only after receipt creation.
+- Verification: client lint/build and server tests rerun. Manual browser checks remain pending for print complete, print cancel, blocked print dialog, fullscreen restore and thermal-printer output.
+
 ## Shared animated module loading state (2026-09-17)
 
 - Initial module fetches now use one shared animated FinStock loading state instead of blank-looking skeleton rows. The design uses a continuously rotating blue/gold emblem, staggered moving dots, the FinStock wordmark, and the existing brand palette.
@@ -267,6 +314,36 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Manual scenarios pending: inspect every Inventory and Sales report tab with populated, empty, long-value, large-record-count, tablet, mobile, and 200% zoom states.
 
 
+
+
+
+
+## Payments & Cash table and form fixes — 2026-09-17
+
+- Impact: cash ledger presentation, filters, adjustment/opening/reconciliation dialogs and submission guards. Server cash records, accounting, permissions, audit and notifications retain their existing behavior; ledger and exports continue to use server-calculated balances.
+- Success: form inputs retain DOM identity and focus while typing; cash submissions use the shared synchronous duplicate-action guard; successful writes retain existing record confirmation and refresh.
+- Empty: existing true-empty/filtered-empty states retained; missing daily opening cash is explicitly labeled rather than represented as a zero balance.
+- Error/recovery: shared safe error messages; failed adjustment retains inputs and its request key for retry; refresh failure remains visible separately from successful save.
+- Processing: submission disables review/back/cancel/close controls; duplicate invocation cannot create another concurrent request.
+- Edge cases: blank opening amount rejected, adjustment precision limited to cents, quick amounts capped at the allowed maximum, currency columns aligned, icon controls given explicit dimensions, and modal color variables supplied locally.
+- Automated: full client ESLint, production build, and 20 cash accounting/route/opening-controller tests passed. Build reports existing bundle-size and mixed SweetAlert import warnings.
+- Manual verification pending: authenticated browser typing/focus, narrow-screen table/modal layout, success/error/offline retry, double click, and production data with missing historical opening records.
+
+### Cash shortcuts and reason picker follow-up
+- Impact: presentation and selection only; cash amounts/reason values, API payloads, accounting, audit, and notifications retain existing semantics.
+- Quick amounts use a responsive grid and non-wrapping labels; full labels move to another row when space is constrained.
+- Reason picker reuses the Payments & Cash filters’ pc-select-field native select: same pill border, spacing, typography, chevron and focus style. Placeholder is disabled; Other still requires remarks and changing direction resets the reason. Native keyboard selection retained.
+- Existing success, empty, processing, error and retry behavior retained. Manual desktop/mobile visual and keyboard checks pending.
+
+- Supersedes native Reason select: custom inventory-style popup with pill trigger, rounded yellow selected option and checkmark; selection closes popup. Arrow/Home/End navigation, Escape, outside click and focus-leave dismissal implemented. Same reason values and validation retained. Browser visual/keyboard verification remains pending.
+
+- Amount/Reason alignment: both use the same form-field label metrics, 20px label row, 8px gap, 40px control height and 8px rectangular corners. Reason no longer inherits the filter pill label spacing. Custom menu and cash behavior unchanged; browser visual check pending.
+
+- Root cause of persistent pill shape: index.css button:not(.category-card) sets border-radius:999px !important. Scoped Reason trigger override now uses higher specificity and !important; Amount inner input also overrides global pill radius/min-height inside its rectangular wrapper. Manual computed-style verification pending.
+
+- Reason popup now renders through a body portal above the modal, positioned against its trigger and clamped/flipped to available viewport space. Opening/focusing it does not extend modal scroll content. Outside click, keyboard, resize/scroll positioning and selection retained. Manual browser verification pending.
+
+- Cash amount inputs: scoped #root override defeats dashboard !important inner-input pill border/focus styling in adjustment, opening and reconciliation dialogs. A single rectangular wrapper retains the visible focus ring; browser visual check pending.
 
 ## Dashboard quick-action deep links (2026-09-17)
 

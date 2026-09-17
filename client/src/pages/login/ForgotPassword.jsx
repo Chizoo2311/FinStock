@@ -240,7 +240,6 @@ export default function ForgotPassword() {
               <label className="forgot-label" htmlFor="forgot-otp-1">Verification Code</label>
               <OtpCodeInput value={otp} onChange={(value) => { setOtp(value); setError(''); }} idPrefix="forgot-otp" />
               <div className="forgot-otp-meta">
-                <span>This code will expire in {formatTime(expirySeconds)}.</span>
                 <span><button type="button" className="forgot-otp-resend-button" onClick={() => requestCode({ resend: true })}
                   disabled={loading || resendSeconds > 0}>Resend Code</button>
                   {resendSeconds > 0 && <span className="forgot-otp-timer"> ({formatTime(resendSeconds)})</span>}
