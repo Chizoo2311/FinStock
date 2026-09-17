@@ -7074,22 +7074,29 @@
 }
 
 #root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-export {
-  flex: 0 0 58px !important;
-  width: 58px !important;
-  height: 58px !important;
-  min-width: 58px !important;
-  min-height: 58px !important;
+  flex: 0 0 42px !important;
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px !important;
+  min-height: 42px !important;
   margin: 0 !important;
   padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
 }
 
 #root .dashboard-container .main-content > .header:has(.supply-header-primary) .supply-header-primary {
   flex: 0 0 auto !important;
-  min-width: 190px !important;
-  height: 58px !important;
+  width: 206px !important;
+  min-width: 206px !important;
+  height: 48px !important;
+  min-height: 48px !important;
   margin: 0 !important;
-  padding: 0 28px !important;
+  padding: 0 22px !important;
   border-radius: 999px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
 }
 
 @media (max-width: 1100px) and (min-width: 768px) {

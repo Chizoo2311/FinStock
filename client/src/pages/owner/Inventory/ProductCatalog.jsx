@@ -1328,7 +1328,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
           <Upload size={18} />
         </button>
         <button
-          className="catalog-action-btn add-btn"
+          className="catalog-action-btn add-btn owner-header-primary"
           onClick={() => {
             setIsEditingWizard(false);
             setEditWizardProductId(null);
@@ -1337,8 +1337,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
           }}
           type="button"
         >
-          <Plus size={18} />
-          Add Product
+          <span className="owner-header-primary__icon" aria-hidden="true"><Package size={18} /></span>
+          <span className="owner-header-primary__label"><span aria-hidden="true">+</span> Add Product</span>
         </button>
       </div>
     );

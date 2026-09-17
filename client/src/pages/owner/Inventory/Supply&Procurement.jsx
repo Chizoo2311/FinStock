@@ -1668,21 +1668,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
           <Upload size={18} />
         </button>
         {activeTab === 'suppliers' && (
-          <button className="um-add-btn supply-header-primary" onClick={handleOpenModal} type="button">
-            <Plus size={18} />
-            <span>Add Supplier</span>
+          <button className="um-add-btn supply-header-primary owner-header-primary" onClick={handleOpenModal} type="button">
+            <span className="owner-header-primary__icon" aria-hidden="true"><UserCheck size={18} /></span>
+            <span className="owner-header-primary__label"><span aria-hidden="true">+</span> Add Supplier</span>
           </button>
         )}
         {activeTab === 'purchase' && (
-          <button className="um-add-btn supply-header-primary" type="button" onClick={() => setShowCreatePOModal(true)}>
-            <Plus size={18} />
-            <span>Create PO</span>
+          <button className="um-add-btn supply-header-primary owner-header-primary" type="button" onClick={() => setShowCreatePOModal(true)}>
+            <span className="owner-header-primary__icon" aria-hidden="true"><ClipboardList size={18} /></span>
+            <span className="owner-header-primary__label"><span aria-hidden="true">+</span> Create PO</span>
           </button>
         )}
         {activeTab === 'receiving' && (
-          <button className="um-add-btn supply-header-primary" type="button" onClick={() => setShowReceiveModal(true)}>
-            <Plus size={18} />
-            <span>Receive Items</span>
+          <button className="um-add-btn supply-header-primary owner-header-primary" type="button" onClick={() => setShowReceiveModal(true)}>
+            <span className="owner-header-primary__icon" aria-hidden="true"><Truck size={18} /></span>
+            <span className="owner-header-primary__label">Receive Items</span>
           </button>
         )}
       </>

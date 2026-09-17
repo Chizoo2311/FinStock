@@ -48,6 +48,9 @@
 ## Shared animated module loading state (2026-09-17)
 
 - Initial module fetches now use one shared animated FinStock loading state instead of blank-looking skeleton rows. The design uses a continuously rotating blue/gold emblem, staggered moving dots, the FinStock wordmark, and the existing brand palette.
+- The full-module loader is centered directly in the available content region without its own border, card surface, or rounded container. Its emblem, wordmark, dots, and copy use a reduced scale on desktop and constrained layouts; compact embedded loading remains smaller still.
+- Shared success, empty, error, restricted, and processing states follow the same borderless presentation. Their icon, message, recovery actions, and compact/table variants are centered inside the surrounding module area instead of creating a second nested card.
+- Table-row and inline empty states now explicitly neutralize feature-level row backgrounds, borders, shadows, and left alignment. The surrounding table or module remains the only container, including filtered-empty states with recovery actions such as Clear filters.
 - Visible loading copy remains contextual to each destination (for example dashboard, products, inventory status, purchase orders, transactions, reports, settings, and cash records). Legacy labels beginning with “Loading” are presented as “Preparing” plus the relevant module name rather than a generic “Loading...” message.
 - Compact embedded fetches use a smaller loader, while button-level processing continues to use the existing inline spinner so users retain the surrounding form or record context. All variants expose `role="status"`, polite live announcements, and `aria-busy`; reduced-motion preferences slow the animations.
 - Success, empty, error, permissions, retry/recovery, records, calculations, notifications, audit entries, and all server mutation paths are unchanged. Manual checks remain pending for each module’s first load, slow/offline recovery, compact settings panels, mobile/tablet/desktop, and 200% zoom.
@@ -352,3 +355,9 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Empty/edge cases: forms still open when their selectable record list is empty and use their existing empty guidance; Receive Order lets the user choose an eligible Pending or Partial PO. Existing module permissions continue to control whether each Dashboard action is offered.
 - Error: existing module load errors and Retry actions remain authoritative; valid loaded content is preserved where partial loading is supported.
 - Manual QA: click every Dashboard Quick Action with its permitted role; verify the exact modal/screen opens once, close it, refresh, and confirm it stays closed. Verify Receive Order with no eligible PO and with Pending/Partial POs. Verify direct sidebar navigation does not open a modal.
+## Owner module header action sizing (2026-09-18)
+
+- Applicable module-header export actions now match the 42px notification control, use a transparent background and no border at rest, and retain an accessible hover/focus target.
+- Header primary actions in Product Catalog, Supply & Procurement, Item Replacements, and Payments & Cash are centered at the account control's 48px height and share the 206px width established by New Replacement. Existing mobile full-width behavior remains unchanged.
+- Primary header actions now follow the supplied FinStock treatment: navy gradient pill, circular contextual icon, vertical separator, centered label, bright-blue hover, dark pressed feedback, and a muted but readable disabled state. Labels retain explicit accessible text while decorative plus signs and icons are hidden from assistive technology.
+- Export logic, records, permissions, notifications, and module mutations are unchanged. Manual QA remains pending at desktop, tablet, mobile, long translated labels, keyboard focus, and 200% zoom.
