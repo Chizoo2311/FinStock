@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, Lightbulb, LoaderCircle, LockKeyhole, PackageOpen
+  AlertTriangle, ArrowRight, CheckCircle2, House, Lightbulb, LoaderCircle, LockKeyhole, PackageOpen
 } from 'lucide-react';
 import './SystemState.css';
 
@@ -102,18 +102,22 @@ const SystemState = ({
   );
 };
 
-export const LoadingSkeleton = ({ rows = 5, compact = false, label = 'Loading content' }) => (
+export const LoadingSkeleton = ({ compact = false, label = 'Preparing your workspace' }) => (
   <div
-    className={`loading-skeleton${compact ? ' loading-skeleton--compact' : ''}`}
+    className={`module-loader${compact ? ' module-loader--compact' : ''}`}
     role="status"
     aria-live="polite"
-    aria-label={label}
     aria-busy="true"
   >
-    <span className="sr-only">{label}…</span>
-    {Array.from({ length: Math.max(1, rows) }, (_, index) => (
-      <span className="loading-skeleton__row" key={index} />
-    ))}
+    <div className="module-loader__emblem" aria-hidden="true">
+      <span className="module-loader__track" />
+      <span className="module-loader__orbit" />
+      <span className="module-loader__mark"><House /><i /></span>
+    </div>
+    <strong className="module-loader__wordmark">FinStock</strong>
+    <span className="module-loader__tagline">Powering your business, every day.</span>
+    <span className="module-loader__dots" aria-hidden="true"><i /><i /><i /></span>
+    <span className="module-loader__label">{label.replace(/^Loading\s+/i, 'Preparing ')}</span>
   </div>
 );
 

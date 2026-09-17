@@ -45,6 +45,20 @@
 - No mutation changes: sales, offline save/sync, stock, cash, reports, notifications and audit records are unchanged; this is display-flow only after receipt creation.
 - Verification: client lint/build and server tests rerun. Manual browser checks remain pending for print complete, print cancel, blocked print dialog, fullscreen restore and thermal-printer output.
 
+## Shared animated module loading state (2026-09-17)
+
+- Initial module fetches now use one shared animated FinStock loading state instead of blank-looking skeleton rows. The design uses a continuously rotating blue/gold emblem, staggered moving dots, the FinStock wordmark, and the existing brand palette.
+- Visible loading copy remains contextual to each destination (for example dashboard, products, inventory status, purchase orders, transactions, reports, settings, and cash records). Legacy labels beginning with “Loading” are presented as “Preparing” plus the relevant module name rather than a generic “Loading...” message.
+- Compact embedded fetches use a smaller loader, while button-level processing continues to use the existing inline spinner so users retain the surrounding form or record context. All variants expose `role="status"`, polite live announcements, and `aria-busy`; reduced-motion preferences slow the animations.
+- Success, empty, error, permissions, retry/recovery, records, calculations, notifications, audit entries, and all server mutation paths are unchanged. Manual checks remain pending for each module’s first load, slow/offline recovery, compact settings panels, mobile/tablet/desktop, and 200% zoom.
+
+## Payments and cash table width consistency (2026-09-17)
+
+- Cash ledger, Completed Cash Sales, and Cash Adjustments tables now fill their available card width on wide screens instead of shrinking to their column content. Empty states therefore span the full table card without a blank strip on the right.
+- Existing minimum table widths and horizontal scroll containers remain in place for tablet, mobile, constrained layouts, and large financial values. Populated rows, pagination, export, filters, empty-state actions, and financial calculations are unchanged.
+- This is presentation-only: no cash balance, opening cash, sale, adjustment, reconciliation, report, permission, notification, or audit mutation path changed.
+- Automated verification: client lint, production build, and diff whitespace checks run for this change. Manual checks remain pending for all three tabs with empty/populated data, horizontal scroll, narrow layouts, and 200% zoom.
+
 ## POS receipt device reference visibility (2026-09-11)
 
 - Impact: POS receipt now shows the device `clientRequestId` only while a cash sale is still saved locally with `pendingSync: true`. Online completed sales and already-synced offline receipts show the normal official receipt reference without the device recovery ID.
