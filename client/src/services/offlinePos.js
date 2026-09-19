@@ -33,6 +33,11 @@ const trace = (event, fields = {}) => {
   console.info(`[offline-pos] ${event}`, fields);
 };
 
+export const canUseOfflinePos = (user) => Boolean(user && (
+  ['admin', 'owner'].includes(String(user.role || '').toLowerCase())
+  || user.permissions?.pointOfSale
+));
+
 export const offlineScope = (user) => String(user?._id || user?.id || user?.email || '');
 let connection;
 const database = () => {

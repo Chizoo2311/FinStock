@@ -61,3 +61,27 @@ describe('sales route RBAC', () => {
     expect(res.body.message).toBe('Apply Sale Discount permission is required.');
   });
 });
+
+
+describe('offline POS staff business scope', () => {
+  const { authenticateToken, requirePermission } = require('../middleware/auth');
+  test.each(['employee', 'staff'])('%s with POS permission uses the business owner scope', async (role) => {
+    const secret = process.env.JWT_SECRET || 'scope-test-secret';
+    const previous = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = secret;
+    try {
+      const app = express();
+      app.get('/scope', authenticateToken, requirePermission('pointOfSale'), (req, res) => {
+        res.json({ owner: req.user.effectiveUserId, actor: req.user.id });
+      });
+      const token = jwt.sign({ id: 'cashier', ownerId: 'business-owner', role,
+        permissions: { pointOfSale: true } }, secret);
+      const res = await request(app).get('/scope').set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ owner: 'business-owner', actor: 'cashier' });
+    } finally {
+      if (previous === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = previous;
+    }
+  });
+});

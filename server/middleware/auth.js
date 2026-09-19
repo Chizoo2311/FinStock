@@ -26,7 +26,7 @@ const TOKEN_PREFIX = 'blacklist:';
 
 const getEffectiveUserId = (user) => {
   if (!user) return null;
-  if (user.role === 'employee' && user.ownerId) {
+  if (['employee', 'staff'].includes(user.role) && user.ownerId) {
     return user.ownerId;
   }
   return user.id || user._id || null;

@@ -76,6 +76,31 @@
   color: #f2a20b;
 }
 
+.inventory-alert-header-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.inventory-alert-clear-selection {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #d7e1ed;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #173557;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 14px 28px -24px rgba(15, 23, 42, 0.38);
+}
+
+.inventory-alert-clear-selection:hover {
+  filter: brightness(0.97);
+}
+
 .inventory-alert-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -108,6 +133,10 @@
 
 .inventory-alert-card.highlighted {
   box-shadow: 0 0 0 3px rgba(245, 181, 27, 0.18), 0 18px 28px -24px rgba(15, 23, 42, 0.4);
+}
+
+.inventory-alert-card.selected {
+  border-color: rgba(36, 79, 128, 0.42);
 }
 
 .inventory-alert-card-top {
@@ -3050,6 +3079,11 @@
     flex-direction: column;
   }
 
+  .inventory-alert-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
   .inventory-alert-spotlight-header h2 {
     font-size: 22px;
   }
@@ -3083,6 +3117,10 @@
   .inventory-alert-pulse {
     width: 100%;
     justify-content: center;
+  }
+
+  .inventory-alert-clear-selection {
+    width: 100%;
   }
 
   .inventory-status-container .inventory-stats {

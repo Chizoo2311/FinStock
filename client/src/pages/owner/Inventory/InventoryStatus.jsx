@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { businessQueryOptions, readableQueryData } from '../../../services/queryCache';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, 
   ChevronDown,
@@ -31,44 +33,37 @@ import { productAPI, salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import { useLocation, useNavigate } from 'react-router-dom';
-import SystemState, { LoadingSkeleton } from '../../../components/SystemState';
+import SystemState, { InlineLoader, LoadingSkeleton } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
 
 
 const InventoryStatus = ({ setHeaderActions }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const [products, setProducts] = useState([]);
-  const [replacementHistory, setReplacementHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const productsQuery = useQuery(businessQueryOptions('products', {}, productAPI.getAll));
+  const salesQuery = useQuery(businessQueryOptions('sales', {}, () => salesAPI.getAll()));
+  const readableProducts = readableQueryData(productsQuery);
+  const readableSales = readableQueryData(salesQuery);
+  const loading = productsQuery.isPending || salesQuery.isPending;
+  const loadError = productsQuery.error || salesQuery.error
+    ? getErrorMessage(productsQuery.error || salesQuery.error, 'Inventory or replacement history could not be refreshed. Previously loaded data may be out of date. Try again.') : '';
+  const fetchInventoryStatus = () => Promise.all([productsQuery.refetch({ cancelRefetch: false }), salesQuery.refetch({ cancelRefetch: false })]);
   const [activeTab, setActiveTab] = useState('All Stock');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightKey, setHighlightKey] = useState('');
+  const [acknowledgedAlertKeys, setAcknowledgedAlertKeys] = useState(() => new Set());
+  const [selectedAlertKeys, setSelectedAlertKeys] = useState(() => new Set());
   const [visibleRecordCount, setVisibleRecordCount] = useState(10);
 
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [successMessage] = useState('');
 
-  const fetchInventoryStatus = useCallback(async () => {
-    try {
-      setLoading(true);
-      setLoadError('');
-      const [productsResult, salesResult] = await Promise.allSettled([
-        productAPI.getAll(),
-        salesAPI.getAll()
-      ]);
-      const productsData = productsResult.status === 'fulfilled' ? productsResult.value : [];
-      const salesData = salesResult.status === 'fulfilled' ? salesResult.value : [];
-      const failures = [productsResult, salesResult].filter((result) => result.status === 'rejected');
-      if (failures.length) {
-        const unavailable = [productsResult.status === 'rejected' ? 'inventory' : '', salesResult.status === 'rejected' ? 'replacement history' : ''].filter(Boolean);
-        setLoadError(`${getErrorMessage(failures[0].reason, 'Some inventory status data could not be loaded.')} Unavailable: ${unavailable.join(' and ')}.`);
-      }
-
+  const { products, replacementHistory } = useMemo(() => {
+      const productsData = readableProducts || [];
+      const salesData = readableSales || [];
       // map backend product shape to UI-friendly fields
       const mapped = (productsData || []).map((p) => ({
         _id: p._id,
@@ -77,7 +72,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
         productName: p.name || p.productName || '',
         category: p.category || 'Other',
         quantity: typeof p.stock === 'number' ? p.stock : (p.quantity || 0),
-        reorderPoint: Math.max(Number(p.reorderLevel ?? p.reorderPoint ?? 26), 26),
+        reorderPoint: Math.max(0, Number(p.reorderLevel ?? p.reorderPoint ?? 0) || 0),
         maxLevel: p.maxLevel || 1000,
         unitPrice: p.price || p.unitPrice || 0,
         purchaseCost: p.cost || 0,
@@ -90,7 +85,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
         condition: p.condition || 'New',
       }));
 
-      setProducts(mapped);
       const productLookup = new Map();
       mapped.forEach((product) => {
         [
@@ -130,18 +124,8 @@ const InventoryStatus = ({ setHeaderActions }) => {
           };
         });
       });
-      setReplacementHistory(replacements);
-    } catch (error) {
-      console.error('Error preparing inventory status:', error);
-      setLoadError(getErrorMessage(error, 'Inventory status could not be prepared. Try again.'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchInventoryStatus();
-  }, [fetchInventoryStatus]);
+      return { products: mapped, replacementHistory: replacements };
+  }, [readableProducts, readableSales]);
 
   useEffect(() => {
     const dashboardView = location.state?.dashboardView;
@@ -185,7 +169,67 @@ const InventoryStatus = ({ setHeaderActions }) => {
     });
   };
 
-  const getStockStatus = (quantity, reorderPoint = 26) => {
+  const getAlertKey = (product) => String(product?._id || product?.productId || product?.sku || product?.productName || '').trim();
+
+  const isHighlightTarget = (product) => (
+    selectedAlertKeys.has(getAlertKey(product))
+    || (
+      highlightKey
+      && !acknowledgedAlertKeys.has(getAlertKey(product))
+      && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey))
+    )
+  );
+
+  const acknowledgeAlert = (product) => {
+    const alertKey = getAlertKey(product);
+    if (!alertKey) return;
+
+    setAcknowledgedAlertKeys((current) => {
+      const next = new Set(current);
+      next.add(alertKey);
+      return next;
+    });
+
+    setHighlightKey((current) => (
+      [product._id, product.productId, product.productName].some((value) => String(value || '') === String(current))
+        ? ''
+        : current
+    ));
+  };
+
+  const toggleAlertHighlight = (product) => {
+    const alertKey = getAlertKey(product);
+    if (!alertKey) return false;
+
+    const highlighted = !selectedAlertKeys.has(alertKey);
+    setSelectedAlertKeys((current) => {
+      const next = new Set(current);
+      if (next.has(alertKey)) {
+        next.delete(alertKey);
+      } else {
+        next.add(alertKey);
+      }
+      return next;
+    });
+    return highlighted;
+  };
+
+  const clearAlertHighlight = (product) => {
+    const alertKey = getAlertKey(product);
+    if (!alertKey) return;
+
+    setSelectedAlertKeys((current) => {
+      if (!current.has(alertKey)) return current;
+      const next = new Set(current);
+      next.delete(alertKey);
+      return next;
+    });
+    acknowledgeAlert(product);
+  };
+
+  const selectedAlertCount = selectedAlertKeys.size;
+
+  const getStockStatus = (quantity, reorderPoint = 0) => {
     if (quantity === 0) return 'Out of Stock';
     if (quantity <= reorderPoint) return 'Low Stock';
     return 'In Stock';
@@ -219,7 +263,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
       .filter((product) => product.derivedStatus !== 'In Stock')
       .sort((a, b) => a.quantity - b.quantity)
   ), [products]);
-  const spotlightAlerts = criticalAlerts.slice(0, 3);
+  const spotlightAlerts = criticalAlerts.slice(0, 6);
 
   const getFilteredProducts = () => {
     let filtered = products;
@@ -307,7 +351,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
           product.category || '',
           product.quantity ?? 0,
           product.unit || 'pcs',
-          Math.max(Number(product.reorderPoint || 26), 26),
+          product.reorderPoint,
           status,
           condition,
           Number(product.unitPrice || 0).toFixed(2)
@@ -389,14 +433,19 @@ const InventoryStatus = ({ setHeaderActions }) => {
     }
   };
 
-  const buildAlertLink = (product, tab) => `/owner/inventory/inventory-status?tab=${encodeURIComponent(tab)}&sku=${encodeURIComponent(product.productId || product._id || '')}&highlight=${encodeURIComponent(product._id || product.productId || product.productName || '')}`;
+  const buildAlertLink = (product, tab) => `/owner/inventory/inventory-status?tab=${encodeURIComponent(tab)}&sku=${encodeURIComponent(product.productId || product._id || '')}`;
 
   const handleAlertNavigate = (product) => {
     const nextTab = getStockStatus(product.quantity, product.reorderPoint) === 'Out of Stock' ? 'Out of Stock' : 'Low Stock';
+    const isNowHighlighted = toggleAlertHighlight(product);
+    if (!isNowHighlighted) {
+      acknowledgeAlert(product);
+    }
     navigate(buildAlertLink(product, nextTab));
   };
 
   const handleCreatePurchaseOrder = (product, quantity) => {
+    clearAlertHighlight(product);
     navigate('/owner/inventory/supply-procurement', {
       state: {
         createPurchaseOrder: {
@@ -601,6 +650,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
   return (
     <div className="inventory-status-container">
+      {(productsQuery.isFetching || salesQuery.isFetching) && <InlineLoader label="Refreshing inventory status..." />}
       {loadError && <SystemState state="error" compact title="Some inventory status data is unavailable" message={loadError} actionLabel="Retry" onAction={fetchInventoryStatus} />}
       {!isReplacementTab && criticalAlerts.length > 0 && (
         <section className="inventory-alert-spotlight" aria-labelledby="inventory-alert-spotlight-title">
@@ -608,11 +658,18 @@ const InventoryStatus = ({ setHeaderActions }) => {
             <div>
               <span className="inventory-alert-kicker">Live inventory watch</span>
               <h2 id="inventory-alert-spotlight-title">Products needing attention right now</h2>
-              <p>Showing the three most urgent items. Need to recover is the shortfall to the reorder level.</p>
+              <p>Showing the most urgent items. Open alert toggles item highlights for review.</p>
             </div>
-            <div className="inventory-alert-pulse">
-              <Siren size={18} />
-              <span>{criticalAlerts.length} active</span>
+            <div className="inventory-alert-header-actions">
+              {selectedAlertCount > 0 && (
+                <button type="button" className="inventory-alert-clear-selection" onClick={() => setSelectedAlertKeys(new Set())}>
+                  Clear {selectedAlertCount} selected
+                </button>
+              )}
+              <div className="inventory-alert-pulse">
+                <Siren size={18} />
+                <span>{criticalAlerts.length} active</span>
+              </div>
             </div>
           </div>
 
@@ -621,12 +678,12 @@ const InventoryStatus = ({ setHeaderActions }) => {
               const status = getStockStatus(product.quantity, product.reorderPoint);
               const isOut = status === 'Out of Stock';
               const variance = Math.max(0, Number(product.reorderPoint || 0) - Number(product.quantity || 0));
-              const isHighlighted = highlightKey && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey));
+              const isHighlighted = isHighlightTarget(product);
 
               return (
                 <article
                   key={product._id || product.productId}
-                  className={`inventory-alert-card ${isOut ? 'danger' : 'warning'} ${isHighlighted ? 'highlighted' : ''}`}
+                  className={`inventory-alert-card ${isOut ? 'danger' : 'warning'} ${isHighlighted ? 'highlighted selected' : ''}`}
                 >
                   <div className="inventory-alert-card-top">
                     <span className={`status-badge ${getStatusBadgeClass(status)}`}>{status}</span>
@@ -901,7 +958,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
               ) : (
                 visibleRecords.map((product, index) => {
                   const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
-                  const rowHighlighted = highlightKey && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey));
+                  const rowHighlighted = isHighlightTarget(product);
 
                   return (
                     <tr key={product._id || index} className={rowHighlighted ? 'inventory-alert-row-highlight' : ''}>
@@ -918,7 +975,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
                         <span className="quantity-text">{product.quantity} {product.unit || 'pcs'}</span>
                       </td>
                       <td>
-                        <span className="reorder-text">{Math.max(Number(product.reorderPoint || 26), 26)} {product.unit || 'pcs'}</span>
+                        <span className="reorder-text">{product.reorderPoint} {product.unit || 'pcs'}</span>
                       </td>
                       <td>
                         <span className={`status-badge ${getStatusBadgeClass(status)}`}>
@@ -1076,7 +1133,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
           ) : (
             visibleRecords.map((product, index) => {
               const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
-              const cardHighlighted = highlightKey && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey));
+              const cardHighlighted = isHighlightTarget(product);
               return (
                 <div key={product._id || index} className={`mobile-inventory-card ${cardHighlighted ? 'inventory-alert-row-highlight' : ''}`}>
                   <div className="mobile-card-header">
@@ -1092,7 +1149,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
                     </div>
                     <div className="mobile-detail-row">
                       <span className="mobile-detail-label">Reorder Level</span>
-                      <span className="mobile-detail-value">{Math.max(Number(product.reorderPoint || 26), 26)} {product.unit || 'pcs'}</span>
+                      <span className="mobile-detail-value">{product.reorderPoint} {product.unit || 'pcs'}</span>
                     </div>
                     <div className="mobile-detail-row">
                       <span className="mobile-detail-label">Condition</span>

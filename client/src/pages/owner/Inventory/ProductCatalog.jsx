@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { businessQueryOptions, readableQueryData, queryClient } from '../../../services/queryCache';
 import { createPortal } from 'react-dom';
 import {
   Search,
@@ -24,7 +26,7 @@ import { confirmAction, notify } from '../../../services/notify';
 import '../CSS/ProductCatalog.css';
 import '../CSS/UserManagement.css';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
-import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
 
 const legacyCategories = ['Tiles', 'Fixtures', 'Lighting', 'Furniture', 'Adhesives'];
@@ -92,16 +94,27 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const [editingProduct, setEditingProduct] = useState(null);
 
   // API states
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const productsOptions = businessQueryOptions('products', {}, productAPI.getAll);
+  const productsQuery = useQuery(productsOptions);
+  const readableProducts = readableQueryData(productsQuery);
+  const products = useMemo(() => (readableProducts || []).map((product) => ({
+    ...product,
+    productImages: product.productImages?.length ? product.productImages : [DEFAULT_PRODUCT_IMAGE],
+  })), [readableProducts]);
+  const setProducts = (update) => {
+    queryClient.setQueryData(productsOptions.queryKey, (current) => current ? update(current) : current);
+    // A committed record response is useful immediately, but only the list
+    // refresh can confirm the rest of the inventory after concurrent writes.
+    void queryClient.invalidateQueries({ queryKey: productsOptions.queryKey, refetchType: 'none' });
+  };
+  const loading = productsQuery.isPending;
+  const fetchProducts = () => productsQuery.refetch({ cancelRefetch: false });
   const [error, setError] = useState(null);
-  const [loadError, setLoadError] = useState('');
+  const loadError = productsQuery.error ? getErrorMessage(productsQuery.error, 'Products could not be refreshed. Previously loaded data may be out of date. Try again.') : '';
   const [submitting, setSubmitting] = useState(false);
 
-  // Fetch products on mount
+  // Load category choices for the product wizard
   useEffect(() => {
-    fetchProducts();
-
     const loadCategories = async () => {
       try {
         const data = await productAPI.getCategories();
@@ -130,27 +143,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
     loadCategories();
   }, []);
-
-  const fetchProducts = async () => {
-    try {
-      setLoading(true);
-      setLoadError('');
-      const data = await productAPI.getAll();
-      setProducts(
-        (data || []).map((product) => ({
-          ...product,
-          productImages: Array.isArray(product.productImages) && product.productImages.length
-            ? product.productImages
-            : [DEFAULT_PRODUCT_IMAGE]
-        }))
-      );
-    } catch (err) {
-      console.error('Failed to fetch products:', err);
-      setLoadError(getErrorMessage(err, 'Products could not be loaded. Check your connection and try again.'));
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // Form data for the wizard
   const [formData, setFormData] = useState({
@@ -351,7 +343,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
   const resolveStatus = (product) => {
     const stock = Number(product?.stock ?? 0);
-    const reorderLevel = Math.max(Number(product?.reorderLevel ?? product?.reorderPoint ?? 26), 26);
+    const reorderLevel = Math.max(0, Number(product?.reorderLevel ?? product?.reorderPoint ?? 0) || 0);
 
     if (stock <= 0) return 'Out of Stock';
     if (stock <= reorderLevel) return 'Low Stock';
@@ -631,9 +623,9 @@ const ProductCatalog = ({ setHeaderActions }) => {
     try {
       setSubmitting(true);
       const updatedProduct = await productAPI.update(editingProduct._id, editingProduct);
-      setProducts(products.map(p => 
+      setProducts((current) => current.map((p) => (
         p._id === updatedProduct._id ? updatedProduct : p
-      ));
+      )));
       setEditingProduct(null);
       setError(null);
       notify.success(`Product "${updatedProduct.name}" updated successfully.`);
@@ -669,7 +661,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
     try {
       setSubmitting(true);
       await productAPI.archive(product._id);
-      setProducts(products.filter(p => p._id !== product._id));
+      setProducts((current) => current.filter(p => p._id !== product._id));
       notify.success('Product archived successfully');
       setError(null);
     } catch (err) {
@@ -844,7 +836,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
         console.log('🚀 Creating product:', newProduct);
         if (isEditingWizard && editWizardProductId) {
           const updatedProduct = await productAPI.update(editWizardProductId, newProduct);
-          setProducts(products.map((p) => (
+          setProducts((current) => current.map((p) => (
             p._id === updatedProduct._id
               ? {
                   ...updatedProduct,
@@ -874,8 +866,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
           const createdProduct = await productAPI.create(newProduct);
           console.log('✅ Product created:', createdProduct);
-          setProducts([
-            ...products,
+          setProducts((current) => [
+            ...current.filter((product) => product._id !== createdProduct._id),
             {
               ...createdProduct,
               productImages: Array.isArray(createdProduct.productImages) && createdProduct.productImages.length
@@ -2435,6 +2427,7 @@ return (
         <SystemState state="error" title="Products could not be loaded" message={loadError} actionLabel="Retry" onAction={fetchProducts} />
       ) : (
         <>
+          {productsQuery.isFetching && !loading && <InlineLoader label="Refreshing products..." />}
           {loadError && <SystemState state="error" compact title="Product data may be out of date" message={loadError} actionLabel="Retry" onAction={fetchProducts} />}
           <div className="products-table-wrapper desktop-view">
             <div className="catalog-table-header">

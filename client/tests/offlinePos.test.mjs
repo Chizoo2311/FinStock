@@ -494,3 +494,31 @@ test('the inherited catalog is the one the device was prepared with', async () =
   assert.equal(inherited.catalog.token, prepared.catalog.token);
   assert.equal(inherited.catalog.issuedAt, prepared.catalog.issuedAt);
 });
+
+
+test('offline access follows POS permission for every staff role', async () => {
+  const { pos } = await setup();
+  for (const role of ['employee', 'cashier', 'manager', 'custom-role']) {
+    assert.equal(pos.canUseOfflinePos({ role, permissions: { pointOfSale: true } }), true);
+    assert.equal(pos.canUseOfflinePos({ role, permissions: { transactions: true } }), false);
+  }
+  assert.equal(pos.canUseOfflinePos({ role: 'owner' }), true);
+  assert.equal(pos.canUseOfflinePos({ role: 'admin' }), true);
+  assert.equal(pos.canUseOfflinePos(null), false);
+});
+
+test('staff prepared online can complete offline and sync on reconnect without owner queue access', async () => {
+  const { pos, navigator, payload, receipt, api } = await setup();
+  await pos.preparePos('staff-with-pos');
+  navigator.onLine = false;
+  await pos.saveOfflineSale('staff-with-pos', payload, receipt);
+  assert.equal((await pos.readPos('cashier')).sales.length, 0);
+  assert.equal((await pos.syncPos('staff-with-pos')).report.attempted, 0);
+  navigator.onLine = true;
+  let sent = 0;
+  api.complete = async (sale) => { sent++; return confirmation(sale.clientRequestId); };
+  await pos.syncPos('staff-with-pos', { force: true });
+  await pos.syncPos('staff-with-pos', { force: true });
+  assert.equal(sent, 1);
+  assert.equal(pos.pendingSales(await pos.readPos('staff-with-pos')).length, 0);
+});

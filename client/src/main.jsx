@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { ToastContainer } from 'react-toastify'
 import App from './App.jsx'
+import QueryProvider from './components/QueryProvider.jsx'
 import AppErrorBoundary from './components/AppErrorBoundary.jsx'
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource-variable/inter/wght-italic.css'
@@ -20,7 +21,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AppErrorBoundary>
-      <App />
+      <QueryProvider><App /></QueryProvider>
     </AppErrorBoundary>
     <ToastContainer newestOnTop closeButton pauseOnFocusLoss={false} />
   </React.StrictMode>,

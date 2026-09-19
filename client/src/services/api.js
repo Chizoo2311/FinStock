@@ -1,6 +1,7 @@
 // src/services/api.js
 import axios from 'axios';
 import { emitNotificationSync } from '../utils/notificationSync';
+import { clearBusinessCache, publishBusinessChange } from './queryCache';
 
 const buildApiUrl = (value) => {
   if (!value) return null;
@@ -41,6 +42,7 @@ const fetchCsrfToken = async () => {
 api.interceptors.request.use(async (config) => {
   const method = String(config.method || 'get').toLowerCase();
   const url = config.url || '';
+  if (/^\/auth\/(login|logout|verify-login-otp)(?:\?|$)/.test(url)) clearBusinessCache();
   const isSafe = method === 'get' || method === 'head' || method === 'options';
   if (!isSafe && !url.includes('/csrf-token')) {
     const token = await fetchCsrfToken();
@@ -71,7 +73,10 @@ const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 api.interceptors.response.use(
   (response) => {
     const method = String(response.config?.method || 'get').toLowerCase();
-    if (!['get', 'head', 'options'].includes(method)) emitNotificationSync();
+    if (!['get', 'head', 'options'].includes(method)) {
+      publishBusinessChange(response.config?.url || '');
+      emitNotificationSync();
+    }
     return response;
   },
   async (error) => {
@@ -100,10 +105,18 @@ api.interceptors.response.use(
       }
     }
     const status = error.response?.status;
+    const failedMethod = String(originalRequest.method || 'get').toLowerCase();
+    if (!['get', 'head', 'options'].includes(failedMethod)
+      && (!error.response || status === 409 || status >= 500)) {
+      // A lost response may follow a committed write. Re-read authoritative
+      // data instead of treating the pre-request cache as freshly confirmed.
+      publishBusinessChange(originalRequest.url || '');
+    }
     const responseMessage = String(error.response?.data?.message || '');
     const sessionIsInvalid = status === 401
       || (status === 403 && /invalid or expired token|token is no longer valid/i.test(responseMessage));
     if (sessionIsInvalid) {
+      clearBusinessCache();
       const requestUrl = error.config?.url || '';
       const isPublicAuthRequest = /\/auth\/(login|register|forgot-password|reset-password|request-|verify-)/.test(requestUrl);
       if (!isPublicAuthRequest) {

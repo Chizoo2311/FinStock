@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../hooks/useNotifications';
-import SystemState from './SystemState';
+import SystemState, { InlineLoader } from './SystemState';
 import './NotificationBell.css';
 
 const FILTERS = [
@@ -65,6 +65,7 @@ export default function NotificationBell() {
     unreadCount,
     counts,
     loading,
+    refreshing,
     error,
     reload,
     markAllRead,
@@ -144,6 +145,8 @@ export default function NotificationBell() {
           </nav>
 
           <div className="live-notification-list">
+            {refreshing && <InlineLoader label="Refreshing notifications..." />}
+            {!loading && error && notifications.length > 0 && <SystemState state="error" compact title="Notifications may be out of date" actionLabel="Retry" onAction={() => reload()} />}
             {!loading && notifications.map((notification) => {
               const Icon = getIcon(notification);
               return (

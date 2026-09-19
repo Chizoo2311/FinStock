@@ -1,6 +1,7 @@
 
 import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import OfflinePosSync from './components/OfflinePosSync.jsx';
 import GlobalStatus from './components/GlobalStatus.jsx';
 import LandingPage from './pages/landing page/LandingPage';
 import FeaturesPage from './pages/landing page/FeaturesPage';
@@ -149,6 +150,7 @@ function App() {
   return (
     <BrowserRouter>
       <GlobalStatus />
+      <OfflinePosSync />
       <ScrollToTop />
       <Routes>
         {/* Landing pages */}

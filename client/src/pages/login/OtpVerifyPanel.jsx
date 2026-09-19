@@ -2,10 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import OtpCodeInput from './OtpCodeInput';
 
-// Login and email-verification codes expire after five minutes on the server.
-// Keep resend availability on that same window so the active code is not
-// replaced while it can still be used.
-const RESEND_COOLDOWN_SECONDS = 5 * 60;
+// Resend becomes available after 30 seconds; code expiry is tracked separately.
+const RESEND_COOLDOWN_SECONDS = 30;
 const EXPIRED_MESSAGE = 'This code has expired. Request a new code.';
 
 const formatCooldown = (totalSeconds) => {

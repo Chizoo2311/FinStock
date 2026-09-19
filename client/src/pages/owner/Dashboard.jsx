@@ -1,3 +1,5 @@
+import { useQueries } from '@tanstack/react-query';
+import { businessQueryOptions, readableQueryData } from '../../services/queryCache';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Menu, X, Bell, TrendingUp, Package, Users, ShoppingCart, DollarSign, 
@@ -28,7 +30,7 @@ import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
 import { useSidebarCollapse } from '../../hooks/useSidebarCollapse';
-import SystemState, { LoadingSkeleton } from '../../components/SystemState';
+import SystemState, { InlineLoader, LoadingSkeleton } from '../../components/SystemState';
 import { getErrorMessage } from '../../utils/errorMessages';
 import './CSS/CSS.css';
 
@@ -316,27 +318,6 @@ const Dashboard = () => {
     }
     return acc;
   }, []);
-  const [dashboardLoading, setDashboardLoading] = useState(true);
-  const [dashboardError, setDashboardError] = useState('');
-  const [dashboardPayload, setDashboardPayload] = useState({
-    products: [],
-    sales: [],
-    purchaseOrders: [],
-    receivings: [],
-    replacements: [],
-    activity: [],
-    cashSummary: null,
-    stockMovements: []
-  });
-  // Section-level failures: one dead source greys out its own card instead of
-  // blanking the dashboard or silently rendering a misleading zero.
-  const [sectionErrors, setSectionErrors] = useState({});
-  // Mount, the 30s poll, tab focus, and route re-entry can each trigger a load
-  // independently, so more than one can be in flight at once. Without this,
-  // whichever call happens to resolve LAST wins and overwrites state — even
-  // if it started earlier and its data is now stale. Only the most recently
-  // started call is allowed to apply its result.
-  const dashboardRequestRef = useRef(0);
   const [salesPeriod, setSalesPeriod] = useState('7d');
 
   // Every source is fetched only when the signed-in user may see that module,
@@ -351,137 +332,34 @@ const Dashboard = () => {
     activity: canAccess(['settingsSystemActivity', 'settings'])
   };
 
-  const loadDashboardData = async ({ silent = false } = {}) => {
-    const requestId = ++dashboardRequestRef.current;
-    const isCurrent = () => requestId === dashboardRequestRef.current;
-    if (!silent) setDashboardLoading(true);
-    setDashboardError('');
-    const skipped = Symbol('skipped');
-    const guarded = (allowed, run) => (allowed ? run() : Promise.resolve(skipped));
-    try {
-      const results = await Promise.allSettled([
-        guarded(sources.inventory, () => productAPI.getAll()),
-        // The dashboard's own figures never look back further than the 30-day
-        // period's trend comparison (60 days) or month-to-date Top Products
-        // (<=31 days) — see `overview` below. Without this bound, the API
-        // returns the account's ENTIRE sale history on every load, including
-        // every 30s poll, which is what was making the dashboard slow to load
-        // as sales accumulate over time.
-        guarded(sources.sales, () => salesAPI.getAll({ startDate: shiftedBusinessKey(-62) })),
-        guarded(sources.procurement, () => procurementAPI.getPurchaseOrders()),
-        guarded(sources.procurement, () => procurementAPI.getReceivings()),
-        guarded(sources.replacements, () => replacementAPI.list({ limit: 100 }).then((r) => r?.replacements || [])),
-        guarded(sources.activity, () => auditLogAPI.getEntries({ limit: 12 })),
-        guarded(sources.cash, () => cashAPI.getSummary({})),
-        guarded(sources.inventory, () => stockAPI.getAll({ limit: 100 }))
-      ]);
-      // A newer load may have already started and finished while this one was
-      // still in flight (poll + focus + route re-entry can all fire close
-      // together). Applying this result now would overwrite fresher data with
-      // stale data, so bail out silently instead.
-      if (!isCurrent()) return;
-      const [
-        productsRes, salesRes, purchaseOrdersRes, receivingsRes,
-        replacementsRes, activityRes, cashRes, movementsRes
-      ] = results;
-      const valueOf = (result, fallback) => (
-        result.status === 'fulfilled' && result.value !== skipped ? (result.value ?? fallback) : fallback
-      );
-      const failed = (result) => result.status === 'rejected';
-
-      const activityValue = valueOf(activityRes, []);
-      setDashboardPayload({
-        products: valueOf(productsRes, []),
-        sales: valueOf(salesRes, []),
-        purchaseOrders: valueOf(purchaseOrdersRes, []),
-        receivings: valueOf(receivingsRes, []),
-        replacements: valueOf(replacementsRes, []),
-        activity: Array.isArray(activityValue) ? activityValue : (activityValue?.entries || activityValue?.logs || []),
-        cashSummary: valueOf(cashRes, null),
-        stockMovements: valueOf(movementsRes, [])
-      });
-      setSectionErrors({
-        inventory: failed(productsRes),
-        sales: failed(salesRes),
-        procurement: failed(purchaseOrdersRes) || failed(receivingsRes),
-        replacements: failed(replacementsRes),
-        activity: failed(activityRes),
-        cash: failed(cashRes),
-        movements: failed(movementsRes)
-      });
-
-      if (failed(productsRes) && failed(salesRes)) {
-        throw productsRes.reason || salesRes.reason || new Error('Dashboard data is unavailable');
-      }
-      const failedLabels = [
-        failed(productsRes) ? 'inventory' : '',
-        failed(salesRes) ? 'sales' : '',
-        (failed(purchaseOrdersRes) || failed(receivingsRes)) ? 'procurement' : '',
-        failed(replacementsRes) ? 'item replacements' : '',
-        failed(cashRes) ? 'payments & cash' : '',
-        failed(activityRes) ? 'system activity' : ''
-      ].filter(Boolean);
-      if (failedLabels.length) {
-        const firstFailure = results.find((result) => result.status === 'rejected');
-        setDashboardError(`${getErrorMessage(firstFailure?.reason, 'Some dashboard data could not be loaded.')} Unavailable: ${failedLabels.join(', ')}.`);
-      }
-    } catch (error) {
-      if (!isCurrent()) return;
-      setDashboardError(getErrorMessage(error, 'Dashboard data could not be loaded. Check your connection and try again.'));
-    } finally {
-      // Deliberately not gated on isCurrent(): this call is the only one that
-      // ever set the loading flag true (every other trigger — poll, focus,
-      // retries — passes silent: true), so it must be the one to clear it
-      // regardless of whether a faster later call has since superseded its
-      // data. Gating this on isCurrent() was the bug: if a silent call (which
-      // never touches the flag) resolved first and became "current", this
-      // call would see isCurrent() === false and skip clearing it, leaving
-      // the dashboard stuck on the loading skeleton — most noticeably right
-      // after login, when a focus/visibilitychange event tends to fire
-      // moments after the initial mount fetch starts.
-      if (!silent) setDashboardLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadDashboardData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    // Skip the tick while the tab is hidden — nothing to show the user right
-    // now, and the focus/visibilitychange effect below already refreshes the
-    // moment the tab becomes visible again, so a background tab isn't left
-    // polling every 30s for a screen no one is looking at.
-    const intervalId = setInterval(() => {
-      if (document.visibilityState === 'visible') loadDashboardData({ silent: true });
-    }, 30000);
-    return () => clearInterval(intervalId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Returning to the tab, or navigating back from a module workflow, refreshes
-  // straight away rather than waiting out the poll interval.
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === 'visible') loadDashboardData({ silent: true });
-    };
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Coming back to /owner/dashboard after completing work in another module
-  // re-reads the summary, which is how a POS sale or a completed replacement
-  // shows up without a full reload.
-  useEffect(() => {
-    if (location.pathname === '/owner/dashboard') loadDashboardData({ silent: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname]);
+  const salesParams = { startDate: shiftedBusinessKey(-62) };
+  const definitions = [
+    ['products', {}, productAPI.getAll, sources.inventory, 'inventory'],
+    ['sales', salesParams, () => salesAPI.getAll(salesParams), sources.sales, 'sales'],
+    ['purchaseOrders', {}, procurementAPI.getPurchaseOrders, sources.procurement, 'procurement'],
+    ['receivings', {}, procurementAPI.getReceivings, sources.procurement, 'procurement'],
+    ['replacements', { limit: 100 }, () => replacementAPI.list({ limit: 100 }), sources.replacements, 'replacements'],
+    ['audit', { limit: 12 }, () => auditLogAPI.getEntries({ limit: 12 }), sources.activity, 'activity'],
+    ['cashSummary', {}, () => cashAPI.getSummary({}), sources.cash, 'cash'],
+    ['stockMovements', { limit: 100 }, () => stockAPI.getAll({ limit: 100 }), sources.inventory, 'movements'],
+  ];
+  const queries = useQueries({ queries: definitions.map(([resource, params, queryFn, allowed]) =>
+    businessQueryOptions(resource, params, queryFn, { enabled: allowed, refetchInterval: 60_000 })) });
+  const dashboardLoading = queries.some((query, index) => definitions[index][3] && query.isPending);
+  const dashboardRefreshing = !dashboardLoading && queries.some((query) => query.isFetching);
+  const failures = queries.filter((query, index) => definitions[index][3] && query.error);
+  const sectionErrors = Object.fromEntries(definitions.map((definition) => [definition[4],
+    queries.some((query, index) => definitions[index][4] === definition[4] && definitions[index][3] && Boolean(query.error) && readableQueryData(query) === undefined)]));
+  const dashboardError = failures.length
+    ? getErrorMessage(failures[0].error, 'Some dashboard data could not be refreshed. Previously loaded figures may be out of date. Try again.') : '';
+  const loadDashboardData = () => Promise.all(queries.map((query, index) => definitions[index][3] ? query.refetch({ cancelRefetch: false }) : null));
+  const [products, sales, purchaseOrders, receivings, replacements, activity, cashSummary, stockMovements] = queries.map((query, index) => definitions[index][3] ? readableQueryData(query) : undefined);
+  const dashboardPayload = useMemo(() => ({
+    products: products || [], sales: sales || [], purchaseOrders: purchaseOrders || [],
+    receivings: receivings || [], replacements: replacements?.replacements || [],
+    activity: Array.isArray(activity) ? activity : (activity?.entries || activity?.logs || []),
+    cashSummary: cashSummary || null, stockMovements: stockMovements || [],
+  }), [products, sales, purchaseOrders, receivings, replacements, activity, cashSummary, stockMovements]);
 
   // The single derivation for every card on the redesigned dashboard. It reads
   // only from the module payloads above - nothing here mutates, recalculates
@@ -973,6 +851,7 @@ const Dashboard = () => {
           ) : (
             <>
 
+          {dashboardRefreshing && <InlineLoader label="Refreshing dashboard..." />}
           {dashboardError && (
             <SystemState
               state="error"
@@ -980,7 +859,7 @@ const Dashboard = () => {
               title="Some dashboard widgets could not be refreshed"
               message={dashboardError}
               actionLabel="Retry dashboard"
-              onAction={() => loadDashboardData({ silent: true })}
+              onAction={() => loadDashboardData()}
             />
           )}
 
@@ -988,18 +867,23 @@ const Dashboard = () => {
           <div className="dash-kpi-grid">
             {kpiCards.map((card) => {
               const Icon = card.icon;
+              const unavailable = sectionErrors[{
+                'todays-sales': 'sales', 'transactions-today': 'sales',
+                'inventory-value': 'inventory', 'low-stock': 'inventory',
+                'pending-replacements': 'replacements',
+              }[card.key]];
               return (
                 <button type="button" className="dash-kpi" key={card.key} onClick={() => navigate(card.route)}>
                   <span className={`dash-kpi-icon ${card.tone}`}><Icon size={20} /></span>
                   <span className="dash-kpi-body">
                     <span className="dash-kpi-label">{card.label}</span>
-                    <span className="dash-kpi-value">{card.value}</span>
-                    {card.trend ? (
+                    <span className="dash-kpi-value">{unavailable ? 'Unavailable' : card.value}</span>
+                    {!unavailable && card.trend ? (
                       <span className={`dash-kpi-trend ${card.trend.value >= 0 ? 'up' : 'down'}`}>
                         <TrendingUp size={12} style={card.trend.value < 0 ? { transform: 'rotate(180deg)' } : undefined} />
                         {formatTrend(card.trend.value)} {card.trend.label}
                       </span>
-                    ) : <span className="dash-kpi-caption">{card.caption}</span>}
+                    ) : <span className="dash-kpi-caption">{unavailable ? 'Retry dashboard to load this figure' : card.caption}</span>}
                   </span>
                 </button>
               );
@@ -1027,7 +911,7 @@ const Dashboard = () => {
                   </div>
                 </div>
                 {sectionErrors.sales ? (
-                  <SystemState state="error" compact title="Unable to load sales data" message="Sales figures could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData({ silent: true })} />
+                  <SystemState state="error" compact title="Unable to load sales data" message="Sales figures could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
                 ) : overview.periodHasSales ? (
                   <>
                     <div className="dash-chart">
@@ -1111,7 +995,7 @@ const Dashboard = () => {
                   )}
                 </div>
                 {sectionErrors.inventory ? (
-                  <SystemState state="error" compact title="Unable to load inventory" message="Stock status could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData({ silent: true })} />
+                  <SystemState state="error" compact title="Unable to load inventory" message="Stock status could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
                 ) : overview.products.length ? (
                   <>
                     <div className="dash-inventory-body">
@@ -1199,6 +1083,8 @@ const Dashboard = () => {
                     );
                   })}
                 </div>
+              ) : failures.length ? (
+                <SystemState state="error" compact title="Attention items could not be verified" message="Some data could not be refreshed. Retry to check current alerts." actionLabel="Retry" onAction={loadDashboardData} />
               ) : (
                 <SystemState state="empty" compact icon={CheckCircle2} title="You're all caught up" message="No items currently require attention." />
               )}
@@ -1225,7 +1111,7 @@ const Dashboard = () => {
                         <div className="dash-ops-rows">
                           {group.rows.map((row) => (
                             <button type="button" className="dash-ops-row" key={row.label} onClick={() => navigate(row.route || group.route, { state: row.state || group.state })}>
-                              <b>{row.value}</b><span>{row.label}</span>
+                              <b>{sectionErrors[{'purchase-orders': 'procurement', receiving: 'procurement', replacements: 'replacements', inventory: 'inventory'}[group.key]] || (group.key === 'inventory' && row.label === 'Stock Movements Today' && sectionErrors.movements) ? 'Unavailable' : row.value}</b><span>{row.label}</span>
                             </button>
                           ))}
                         </div>
@@ -1251,7 +1137,7 @@ const Dashboard = () => {
                       <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/sales/sales-reports')}>View all</button>
                     </div>
                     {sectionErrors.sales ? (
-                      <SystemState state="error" compact title="Unable to load sales data" message="Product sales could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData({ silent: true })} />
+                      <SystemState state="error" compact title="Unable to load sales data" message="Product sales could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
                     ) : overview.topProducts.length ? (
                       <ol className="dash-top-list">
                         {overview.topProducts.map((product, index) => (
@@ -1314,7 +1200,7 @@ const Dashboard = () => {
                   )}
                 </div>
                 {sectionErrors.activity ? (
-                  <SystemState state="error" compact title="Unable to load activity" message="System activity could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData({ silent: true })} />
+                  <SystemState state="error" compact title="Unable to load activity" message="System activity could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
                 ) : overview.activity.length ? (
                   <ul className="dash-activity-strip">
                     {overview.activity.map((entry) => {

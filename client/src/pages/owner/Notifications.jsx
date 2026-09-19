@@ -28,7 +28,7 @@ import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../../hooks/useNotifications';
 import { confirmAction, notify } from '../../services/notify';
 import AccountProfile from '../../components/AccountProfile';
-import SystemState from '../../components/SystemState';
+import SystemState, { InlineLoader } from '../../components/SystemState';
 import { getErrorMessage } from '../../utils/errorMessages';
 import './CSS/Notifications.css';
 
@@ -255,6 +255,7 @@ export default function Notifications() {
     counts,
     total,
     loading,
+    refreshing,
     error,
     reload,
     markRead,
@@ -462,6 +463,7 @@ export default function Notifications() {
 
         <div className="notifications-content-grid">
           <section className="notifications-list-card" aria-live="polite">
+            {refreshing && <InlineLoader label="Refreshing notifications..." />}
             {loading && !notifications.length && (
               <SystemState state="processing" compact icon={Bell} title="Loading notifications" message="Checking for current inventory, sales, and system updates…" />
             )}
