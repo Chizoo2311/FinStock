@@ -12,9 +12,9 @@ const GEMINI_RETRY_DELAYS_MS = process.env.VERCEL ? [] : [500, 1000];
 const configuredTimeout = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS);
 const validTimeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0
   ? configuredTimeout
-  : (process.env.VERCEL ? 20000 : 10000);
-// Leave time for database reads and fallback within the 30-second Vercel function.
-const GEMINI_REQUEST_TIMEOUT_MS = process.env.VERCEL ? Math.min(validTimeout, 20000) : validTimeout;
+  : 120000;
+// Leave time for database reads and fallback within the 150-second Vercel function.
+const GEMINI_REQUEST_TIMEOUT_MS = process.env.VERCEL ? Math.min(validTimeout, 120000) : validTimeout;
 
 // --- NEW: Strict JSON Schema Definition ---
 const forecastSchema = {

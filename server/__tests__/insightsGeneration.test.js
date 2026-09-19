@@ -53,15 +53,25 @@ test('Vercel falls back on quota failure without retrying or losing products', a
   expect(res.json.mock.calls[0][0].items).toHaveLength(120);
 });
 
-test.each([undefined, '45000', '-1', 'Infinity'])('Vercel timeout is bounded with setting %s', async setting => {
+test.each([undefined, '180000', '-1', 'Infinity'])('Vercel timeout is bounded with setting %s', async setting => {
   if (setting !== undefined) process.env.GEMINI_REQUEST_TIMEOUT_MS = setting;
   mockGenerateContent.mockImplementation(() => new Promise(() => {}));
   const { res, done } = generate();
-  await jest.advanceTimersByTimeAsync(19999);
+  await jest.advanceTimersByTimeAsync(119999);
   expect(res.json).not.toHaveBeenCalled();
   await jest.advanceTimersByTimeAsync(1);
   await done;
   expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
+});
+
+test('Vercel accepts a Gemini response after the previous 20-second cutoff', async () => {
+  mockGenerateContent.mockImplementation(() => new Promise(resolve => {
+    setTimeout(() => resolve({ response: { text: () => '{"items":[]}' } }), 90000);
+  }));
+  const { res, done } = generate();
+  await jest.advanceTimersByTimeAsync(90000);
+  await done;
+  expect(res.json.mock.calls[0][0].source).toBe('gemini');
 });
 
 test('local retryable errors allow two retries after the initial request', async () => {
