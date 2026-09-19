@@ -1,5 +1,5 @@
 {
-  "installCommand": "npm --prefix server ci --omit=dev && npm --prefix client ci",
+  "installCommand": "npm --prefix server ci --omit=dev && npm --prefix client ci --include=dev",
   "buildCommand": "npm run vercel-build",
   "outputDirectory": "client/dist",
   "rewrites": [

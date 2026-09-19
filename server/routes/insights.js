@@ -9,7 +9,12 @@ const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || '').trim();
 const genAI = GEMINI_API_KEY ? new GoogleGenerativeAI(GEMINI_API_KEY) : null;
 
 const GEMINI_RETRY_DELAYS_MS = process.env.VERCEL ? [] : [500, 1000];
-const GEMINI_REQUEST_TIMEOUT_MS = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS) || (process.env.VERCEL ? 5000 : 10000);
+const configuredTimeout = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS);
+const validTimeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0
+  ? configuredTimeout
+  : (process.env.VERCEL ? 20000 : 10000);
+// Leave time for database reads and fallback within the 30-second Vercel function.
+const GEMINI_REQUEST_TIMEOUT_MS = process.env.VERCEL ? Math.min(validTimeout, 20000) : validTimeout;
 
 // --- NEW: Strict JSON Schema Definition ---
 const forecastSchema = {
@@ -85,9 +90,8 @@ const isRetryableGeminiError = (error) => {
 };
 
 const generateContentWithRetry = async (model, prompt) => {
-  let lastError;
-
-  for (let attempt = 0; attempt < GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
+  // Retry delays count retries, not the initial request (Vercel has no retries).
+  for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
     try {
       return await withTimeout(
         model.generateContent(prompt),
@@ -95,17 +99,14 @@ const generateContentWithRetry = async (model, prompt) => {
         'Gemini insight generation'
       );
     } catch (error) {
-      lastError = error;
-
-      if (!isRetryableGeminiError(error) || attempt === GEMINI_RETRY_DELAYS_MS.length - 1) {
-        break;
+      if (!isRetryableGeminiError(error) || attempt === GEMINI_RETRY_DELAYS_MS.length) {
+        throw error;
       }
 
       await sleep(GEMINI_RETRY_DELAYS_MS[attempt]);
     }
   }
 
-  throw lastError;
 };
 
 const buildBufferUnits = ({ baseDemand, demandLevel, volatilityScore, probability }) => {

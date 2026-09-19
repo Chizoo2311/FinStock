@@ -407,3 +407,22 @@ Test notation: **S** = client lint/production build, **A** = automated server te
 - Empty/error/processing: existing empty states, cached refresh loaders, retry messaging and preserved table content remain unchanged.
 - Edge/recovery: zero or blank reorder levels are treated as zero rather than replaced with 26; account/cache refresh still re-reads server product data. Alert selection is a local visual aid and resets on reload/navigation.
 - Manual checks pending: add/edit products with reorder levels below 26, equal to stock and above stock; verify Inventory Status stats, alert cards, table/mobile rows, export CSV, Product Catalog labels, Open alert highlight toggling, Clear selected and Create PO navigation.
+
+### Generate Insights: Vercel initial request and timeout repair
+
+- Impact: shared `/api/insights/generate` request behavior affects Inventory and Sales Reports, their AI summaries, product narratives and derived exports. Existing server forecast calculations and product merging remain in place. This endpoint reads products and returns a report; it does not mutate stock, sales, purchase orders, cash, notifications or audit records. Existing route/session permissions are unchanged.
+- Success: Vercel now makes one initial Gemini request even with zero retries. Local execution permits an initial request plus two retries for transient provider errors. Partial AI item responses retain all input products through existing merging.
+- Empty: existing no-insights and no-filter-matches UI remains. An empty fallback response is covered automatically.
+- Error/recovery: provider rejection, missing key or timeout returns the labeled local forecast fallback. A subsequent Generate action can try again. Existing transport-error UI remains; preserving a previous report on transport failure is a pre-existing gap (the inventory handler clears forecastData), not verified or changed here.
+- Processing: existing contextual generating indicator and disabled button remain. Vercel Gemini timeout defaults to 20 seconds and is capped at 20 seconds even if configured higher, leaving nominal headroom in the configured 30-second function. Database/network time can still exhaust the overall budget. Synchronous duplicate-click locking remains a pre-existing UI gap.
+- Edge cases: invalid/nonpositive/nonfinite timeout settings fall back to defaults. Automated tests cover Vercel initial requests for both report types, 120-product retention with partial AI output, quota fallback without retries, bounded timeout, local retry recovery and missing-key/empty fallback.
+- Verification: 9 focused server regression tests passed using mocked Gemini responses and fake timers; no real provider requests or production data were used.
+- Manual checks pending: redeploy to Vercel with GEMINI_API_KEY configured; confirm live model availability and latency for 120 products; check runtime logs for provider errors; offline/reconnect, session expiry/permissions, repeated clicks, narrow layouts, real report export and recovery after a transport failure. Large-catalog AI batching/selection is not part of this repair; full-catalog narration may still time out and use the labeled fallback.
+- Client verification: lint and production build passed; build reported bundle-size and mixed SweetAlert2 import warnings.
+
+### Vercel build dependency installation
+
+- Impact: deployment installation only. The failed deployment for commit 532ac2e ended with `vite: command not found` (exit 127). Vite is a client dev dependency; the client install now explicitly includes dev dependencies so production npm settings cannot omit build tooling. Server runtime installation remains production-only.
+- Success/error/recovery: a clean install must provide Vite before running the existing build command; installation/build failures remain deployment failures and can be retried after correction. No runtime UI, calculations, records, permissions, notifications or audit writes change; empty/processing and UI edge states are not affected.
+- Verification: pending explicit include-dev install dry-run and client production build. Live redeployment remains untested.
+- Verification result: explicit include-dev install dry-run and client production build passed. Earlier client lint and 9 insight regression tests also passed; only deployment configuration changed in this follow-up. Existing bundle-size and mixed-import build warnings remain. Live redeployment is still pending.
