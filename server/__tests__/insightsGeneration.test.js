@@ -1,7 +1,8 @@
 const mockGenerateContent = jest.fn();
+const mockGetModel = jest.fn(() => ({ generateContent: mockGenerateContent }));
 jest.mock('@google/generative-ai', () => ({
   GoogleGenerativeAI: jest.fn(() => ({
-    getGenerativeModel: () => ({ generateContent: mockGenerateContent })
+    getGenerativeModel: mockGetModel
   })),
   SchemaType: { OBJECT: 'object', ARRAY: 'array', STRING: 'string', INTEGER: 'integer', NUMBER: 'number' }
 }));
@@ -24,6 +25,9 @@ beforeEach(() => {
   jest.resetModules();
   jest.useFakeTimers();
   mockGenerateContent.mockReset();
+  mockGetModel.mockClear();
+  delete process.env.GEMINI_MODEL;
+  delete process.env.GEMINI_FALLBACK_MODEL;
   process.env.VERCEL = '1';
   process.env.GEMINI_API_KEY = 'test-key';
   delete process.env.GEMINI_REQUEST_TIMEOUT_MS;
@@ -44,11 +48,12 @@ test.each(['inventory', 'sales'])('Vercel makes an initial %s request and preser
   expect(res.json.mock.calls[0][0].items).toHaveLength(120);
 });
 
-test('Vercel falls back on quota failure without retrying or losing products', async () => {
+test('Vercel falls back on exhausted quota retries without losing products', async () => {
   mockGenerateContent.mockRejectedValue(Object.assign(new Error('quota'), { status: 429 }));
   const { res, done } = generate();
+  await jest.advanceTimersByTimeAsync(1500);
   await done;
-  expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  expect(mockGenerateContent).toHaveBeenCalledTimes(3);
   expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
   expect(res.json.mock.calls[0][0].items).toHaveLength(120);
 });
@@ -74,8 +79,7 @@ test('Vercel accepts a Gemini response after the previous 20-second cutoff', asy
   expect(res.json.mock.calls[0][0].source).toBe('gemini');
 });
 
-test('local retryable errors allow two retries after the initial request', async () => {
-  delete process.env.VERCEL;
+test('Vercel recovers using the fallback model after two primary failures', async () => {
   mockGenerateContent.mockRejectedValueOnce(Object.assign(new Error('busy'), { status: 503 }))
     .mockRejectedValueOnce(Object.assign(new Error('busy'), { status: 503 }))
     .mockResolvedValue({ response: { text: () => '{"items":[]}' } });
@@ -83,6 +87,41 @@ test('local retryable errors allow two retries after the initial request', async
   await jest.advanceTimersByTimeAsync(1500);
   await done;
   expect(mockGenerateContent).toHaveBeenCalledTimes(3);
+  expect(mockGetModel.mock.calls.map(([config]) => config.model)).toEqual([
+    'gemini-3.5-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'
+  ]);
+  expect(res.json.mock.calls[0][0].source).toBe('gemini');
+});
+
+test('retries share a single two-minute deadline', async () => {
+  mockGenerateContent.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    setTimeout(() => reject(Object.assign(new Error('busy'), { status: 503 })), 90000);
+  })).mockImplementation(() => new Promise(() => {}));
+  const { res, done } = generate();
+  await jest.advanceTimersByTimeAsync(120000);
+  await done;
+  expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+  expect(mockGenerateContent.mock.calls[1][1].timeout).toBe(29500);
+  expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
+});
+
+test('invalid credentials fail immediately without retrying', async () => {
+  mockGenerateContent.mockRejectedValue(Object.assign(new Error('denied'), { status: 403 }));
+  const { res, done } = generate();
+  await done;
+  expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
+});
+
+test('an unavailable configured model switches to the configured fallback', async () => {
+  process.env.GEMINI_MODEL = 'primary-model';
+  process.env.GEMINI_FALLBACK_MODEL = 'backup-model';
+  mockGenerateContent.mockRejectedValueOnce(Object.assign(new Error('missing'), { status: 404 }))
+    .mockResolvedValue({ response: { text: () => '{"items":[]}' } });
+  const { res, done } = generate();
+  await jest.advanceTimersByTimeAsync(500);
+  await done;
+  expect(mockGetModel.mock.calls.map(([config]) => config.model)).toEqual(['primary-model', 'backup-model']);
   expect(res.json.mock.calls[0][0].source).toBe('gemini');
 });
 

@@ -8,7 +8,9 @@ const router = express.Router();
 const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || '').trim();
 const genAI = GEMINI_API_KEY ? new GoogleGenerativeAI(GEMINI_API_KEY) : null;
 
-const GEMINI_RETRY_DELAYS_MS = process.env.VERCEL ? [] : [500, 1000];
+const GEMINI_RETRY_DELAYS_MS = [500, 1000];
+const GEMINI_MODEL = String(process.env.GEMINI_MODEL || '').trim() || 'gemini-3.5-flash';
+const GEMINI_FALLBACK_MODEL = String(process.env.GEMINI_FALLBACK_MODEL || '').trim() || 'gemini-3.5-flash-lite';
 const configuredTimeout = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS);
 const validTimeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0
   ? configuredTimeout
@@ -89,20 +91,36 @@ const isRetryableGeminiError = (error) => {
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 };
 
-const generateContentWithRetry = async (model, prompt) => {
-  // Retry delays count retries, not the initial request (Vercel has no retries).
+const generateContentWithRetry = async (prompt) => {
+  const deadline = Date.now() + GEMINI_REQUEST_TIMEOUT_MS;
+  let useFallbackModel = false;
   for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw Object.assign(new Error('Gemini insight generation budget exhausted'), { code: 'ETIMEDOUT' });
+    const modelName = useFallbackModel || attempt === GEMINI_RETRY_DELAYS_MS.length
+      ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL;
+    const model = genAI.getGenerativeModel({
+      model: modelName,
+      generationConfig: {
+        responseMimeType: 'application/json', responseSchema: forecastSchema,
+        temperature: 0, topK: 1, topP: 0.1
+      }
+    });
     try {
-      return await withTimeout(
-        model.generateContent(prompt),
-        GEMINI_REQUEST_TIMEOUT_MS,
+      const result = await withTimeout(
+        model.generateContent(prompt, { timeout: remaining }),
+        remaining,
         'Gemini insight generation'
       );
+      return JSON.parse(result.response.text());
     } catch (error) {
-      if (!isRetryableGeminiError(error) || attempt === GEMINI_RETRY_DELAYS_MS.length) {
+      const unavailableModel = Number(error?.status) === 404;
+      if ((!isRetryableGeminiError(error) && !unavailableModel && !(error instanceof SyntaxError)) || attempt === GEMINI_RETRY_DELAYS_MS.length) {
         throw error;
       }
-
+      if (unavailableModel || error instanceof SyntaxError) useFallbackModel = true;
+      console.warn('Gemini insight attempt failed', { model: modelName, attempt: attempt + 1, status: error?.status });
+      if (deadline - Date.now() <= GEMINI_RETRY_DELAYS_MS[attempt]) throw error;
       await sleep(GEMINI_RETRY_DELAYS_MS[attempt]);
     }
   }
@@ -660,19 +678,7 @@ router.post('/generate', async (req, res) => {
         throw error;
       }
 
-      const model = genAI.getGenerativeModel({
-        model: "gemini-3.6-flash",
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: forecastSchema, // <-- Applied here
-          temperature: 0, 
-          topK: 1,
-          topP: 0.1
-        }
-      });
-
-      const result = await generateContentWithRetry(model, prompt);
-      parsedData = JSON.parse(result.response.text());
+      parsedData = await generateContentWithRetry(prompt);
     } catch (geminiError) {
       usedFallback = true;
       console.warn("Gemini insight generation unavailable, using local forecast fallback:", {
