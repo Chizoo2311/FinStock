@@ -99,6 +99,7 @@ const generateContentWithRetry = async (prompt) => {
     if (remaining <= 0) throw Object.assign(new Error('Gemini insight generation budget exhausted'), { code: 'ETIMEDOUT' });
     const modelName = useFallbackModel || attempt === GEMINI_RETRY_DELAYS_MS.length
       ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL;
+    const attemptTimeout = Math.min(40000, remaining);
     const model = genAI.getGenerativeModel({
       model: modelName,
       generationConfig: {
@@ -108,17 +109,19 @@ const generateContentWithRetry = async (prompt) => {
     });
     try {
       const result = await withTimeout(
-        model.generateContent(prompt, { timeout: remaining }),
-        remaining,
+        model.generateContent(prompt, { timeout: attemptTimeout }),
+        attemptTimeout,
         'Gemini insight generation'
       );
       return JSON.parse(result.response.text());
     } catch (error) {
       const unavailableModel = Number(error?.status) === 404;
-      if ((!isRetryableGeminiError(error) && !unavailableModel && !(error instanceof SyntaxError)) || attempt === GEMINI_RETRY_DELAYS_MS.length) {
+      const timedOut = error?.code === 'ETIMEDOUT' || error?.name === 'AbortError'
+        || /request aborted/i.test(error?.message || '');
+      if ((!isRetryableGeminiError(error) && !unavailableModel && !timedOut && !(error instanceof SyntaxError)) || attempt === GEMINI_RETRY_DELAYS_MS.length) {
         throw error;
       }
-      if (unavailableModel || error instanceof SyntaxError) useFallbackModel = true;
+      if (unavailableModel || timedOut || error instanceof SyntaxError) useFallbackModel = true;
       console.warn('Gemini insight attempt failed', { model: modelName, attempt: attempt + 1, status: error?.status });
       if (deadline - Date.now() <= GEMINI_RETRY_DELAYS_MS[attempt]) throw error;
       await sleep(GEMINI_RETRY_DELAYS_MS[attempt]);
@@ -606,6 +609,27 @@ router.post('/generate', async (req, res) => {
     });
 
     const isSalesReport = type === 'sales';
+    // Keep calculations for the whole catalog; ask AI only for concise priority narratives.
+    const computedItems = mergeForecastItems(type, enrichedData, [], horizonNum, SALES_THRESHOLDS);
+    const priorityData = [...computedItems]
+      .sort((a, b) => Number(isSalesReport ? b.expectedTotal : b.probability)
+        - Number(isSalesReport ? a.expectedTotal : a.probability))
+      .slice(0, 12)
+      .map(item => ({
+        productId: item.productId, productName: item.productName || item.name,
+        demandLevel: item.demandLevel, urgencyLabel: item.urgencyLabel,
+        currentStock: item.currentStock, reorderLevel: item.reorderLevel,
+        statisticalProbability: item.probability, statisticalExpectedTotal: item.expectedTotal,
+        statisticalForecastDemand: item.forecastDemand, trajectory: item.trajectory,
+        recommendedUnits: item.recommendedUnits, bufferUnits: item.bufferUnits
+      }));
+    const catalogSummary = {
+      products: computedItems.length,
+      high: computedItems.filter(item => item.demandLevel === 'High').length,
+      medium: computedItems.filter(item => item.demandLevel === 'Medium').length,
+      low: computedItems.filter(item => item.demandLevel === 'Low').length,
+      recommendedUnits: computedItems.reduce((sum, item) => sum + item.recommendedUnits, 0)
+    };
     const thresholdRules = isSalesReport
       ? `
       CRITICAL CATEGORIZATION RULES FOR SALES REPORTS:
@@ -656,7 +680,12 @@ router.post('/generate', async (req, res) => {
       - In the recommendation, you MUST preserve the exact "recommendedUnits" value from the raw data. Do not invent or change the unit count.
       - You may rewrite the wording naturally, but the exact computed unit number must stay unchanged.
       
-      You MUST return exactly ${enrichedData.length} item(s) in the "items" array.
+      Keep each narrative and recommendation to one short sentence, at most 25 words each.
+      Return only the required item fields; do not return numerical metrics or trend arrays.
+      Preserve the supplied demandLevel and urgencyLabel exactly.
+      Write a brief summary using these whole-catalog totals: ${JSON.stringify(catalogSummary)}.
+      Product details below cover only the highest-priority subset, not the whole catalog.
+      You MUST return exactly ${priorityData.length} item(s) in the "items" array.
       Include every product from the raw data exactly once.
       Preserve the input order in the output order.
       
@@ -665,7 +694,7 @@ router.post('/generate', async (req, res) => {
       Return ONLY a valid JSON object matching the defined schema.
       
       Raw ${type} data (with pre-calculated statistics):
-      ${JSON.stringify(enrichedData)}
+      ${JSON.stringify(priorityData)}
     `;
 
     let parsedData;
@@ -679,6 +708,7 @@ router.post('/generate', async (req, res) => {
       }
 
       parsedData = await generateContentWithRetry(prompt);
+      parsedData.summary = `${parsedData.summary || 'Inventory and sales forecasts computed.'} AI narratives cover up to ${priorityData.length} priority products; all ${enrichedData.length} products retain computed forecasts and recommendations.`;
     } catch (geminiError) {
       usedFallback = true;
       console.warn("Gemini insight generation unavailable, using local forecast fallback:", {

@@ -44,7 +44,7 @@ test.each(['inventory', 'sales'])('Vercel makes an initial %s request and preser
   const { res, done } = generate(type);
   await done;
   expect(mockGenerateContent).toHaveBeenCalledTimes(1);
-  expect(res.json.mock.calls[0][0]).toMatchObject({ source: 'gemini', summary: 'AI summary' });
+  expect(res.json.mock.calls[0][0]).toMatchObject({ source: 'gemini', summary: expect.stringContaining('AI summary') });
   expect(res.json.mock.calls[0][0].items).toHaveLength(120);
 });
 
@@ -71,10 +71,10 @@ test.each([undefined, '180000', '-1', 'Infinity'])('Vercel timeout is bounded wi
 
 test('Vercel accepts a Gemini response after the previous 20-second cutoff', async () => {
   mockGenerateContent.mockImplementation(() => new Promise(resolve => {
-    setTimeout(() => resolve({ response: { text: () => '{"items":[]}' } }), 90000);
+    setTimeout(() => resolve({ response: { text: () => '{"items":[]}' } }), 30000);
   }));
   const { res, done } = generate();
-  await jest.advanceTimersByTimeAsync(90000);
+  await jest.advanceTimersByTimeAsync(30000);
   await done;
   expect(res.json.mock.calls[0][0].source).toBe('gemini');
 });
@@ -94,14 +94,12 @@ test('Vercel recovers using the fallback model after two primary failures', asyn
 });
 
 test('retries share a single two-minute deadline', async () => {
-  mockGenerateContent.mockImplementationOnce(() => new Promise((resolve, reject) => {
-    setTimeout(() => reject(Object.assign(new Error('busy'), { status: 503 })), 90000);
-  })).mockImplementation(() => new Promise(() => {}));
+  mockGenerateContent.mockImplementation(() => new Promise(() => {}));
   const { res, done } = generate();
   await jest.advanceTimersByTimeAsync(120000);
   await done;
-  expect(mockGenerateContent).toHaveBeenCalledTimes(2);
-  expect(mockGenerateContent.mock.calls[1][1].timeout).toBe(29500);
+  expect(mockGenerateContent).toHaveBeenCalledTimes(3);
+  expect(mockGenerateContent.mock.calls[2][1].timeout).toBe(38500);
   expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
 });
 
@@ -131,4 +129,26 @@ test('missing key returns a labeled fallback without requesting Gemini', async (
   await done;
   expect(mockGenerateContent).not.toHaveBeenCalled();
   expect(res.json.mock.calls[0][0]).toMatchObject({ source: 'local-fallback', items: [] });
+});
+
+test('large catalogs send only 12 priority products and keep 120 report rows', async () => {
+  mockGenerateContent.mockResolvedValue({ response: { text: () => '{"items":[]}' } });
+  const { res, done } = generate();
+  await done;
+  const prompt = mockGenerateContent.mock.calls[0][0];
+  const payload = JSON.parse(prompt.split('Raw inventory data (with pre-calculated statistics):')[1]);
+  expect(payload).toHaveLength(12);
+  expect(payload.every(item => Number.isFinite(item.recommendedUnits))).toBe(true);
+  expect(res.json.mock.calls[0][0].items).toHaveLength(120);
+  expect(res.json.mock.calls[0][0].summary).toContain('12 priority products');
+});
+
+test('SDK request abort switches to fallback before the total budget expires', async () => {
+  mockGenerateContent.mockRejectedValueOnce(new Error('Request aborted when fetching'))
+    .mockResolvedValue({ response: { text: () => '{"items":[]}' } });
+  const { res, done } = generate();
+  await jest.advanceTimersByTimeAsync(500);
+  await done;
+  expect(mockGetModel.mock.calls[1][0].model).toBe('gemini-3.5-flash-lite');
+  expect(res.json.mock.calls[0][0].source).toBe('gemini');
 });
