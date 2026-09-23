@@ -1,23 +1,27 @@
 jest.mock('../models/User', () => ({
-  findOne: jest.fn()
+  findOne: jest.fn(),
+  findOneAndUpdate: jest.fn()
 }));
 
 jest.mock('../models/EmailVerification', () => ({
   deleteMany: jest.fn(),
   create: jest.fn(),
-  findOne: jest.fn()
+  findOne: jest.fn(),
+  findOneAndUpdate: jest.fn()
 }));
 
 jest.mock('../models/LoginOtp', () => ({
   deleteMany: jest.fn(),
   create: jest.fn(),
-  findOne: jest.fn()
+  findOne: jest.fn(),
+  findOneAndUpdate: jest.fn()
 }));
 
 jest.mock('../models/PasswordReset', () => ({
   deleteMany: jest.fn(),
   create: jest.fn(),
-  findOne: jest.fn()
+  findOne: jest.fn(),
+  findOneAndUpdate: jest.fn()
 }));
 
 jest.mock('../utils/mailer', () => ({
@@ -67,6 +71,14 @@ const makeMfaChallenge = (userId = 'u1', email = 'owner@example.com', expiresIn 
 describe('authController global MFA enforcement', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    LoginOtp.findOneAndUpdate.mockImplementation(async (filter, update) => {
+      const query = LoginOtp.findOne();
+      const record = typeof query?.sort === 'function' ? await query.sort({ createdAt: -1 }) : await query;
+      if (!record || record.used || record.attempts >= 5) return null;
+      if (update.$inc) record.attempts += update.$inc.attempts;
+      if (update.$set) Object.assign(record, update.$set);
+      return record;
+    });
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
     getToken.mockReturnValue(null);
     blacklistToken.mockResolvedValue();
@@ -303,6 +315,14 @@ describe('login OTP expiration', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    LoginOtp.findOneAndUpdate.mockImplementation(async (filter, update) => {
+      const query = LoginOtp.findOne();
+      const record = typeof query?.sort === 'function' ? await query.sort({ createdAt: -1 }) : await query;
+      if (!record || record.used || record.attempts >= 5) return null;
+      if (update.$inc) record.attempts += update.$inc.attempts;
+      if (update.$set) Object.assign(record, update.$set);
+      return record;
+    });
     jest.useFakeTimers({ doNotFake: ['nextTick'] });
     jest.setSystemTime(NOW);
     process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';

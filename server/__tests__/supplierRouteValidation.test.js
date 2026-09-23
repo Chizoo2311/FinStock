@@ -1,3 +1,4 @@
+jest.mock('../models/RevokedToken', () => ({ exists: jest.fn().mockResolvedValue(null), updateOne: jest.fn().mockResolvedValue({}) }));
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');

@@ -1,61 +1,61 @@
 const express = require('express');
 const { body, param } = require('express-validator');
 const router = express.Router();
-const { authenticateToken, requireAdmin } = require('../middleware/auth');
+const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { validateExpress } = require('../middleware/validation');
 const userController = require('../controllers/userController');
 const { isStrongPassword } = require('../controllers/authController');
 
 // Get all users
-router.get('/', authenticateToken, requireAdmin, userController.getAllUsers);
+router.get('/', authenticateToken, requirePermission('userManagement'), userController.getAllUsers);
 
 // Get archived staff users
-router.get('/archived', authenticateToken, requireAdmin, userController.getArchivedUsers);
+router.get('/archived', authenticateToken, requirePermission('userManagement'), userController.getArchivedUsers);
 
 // Create user
-router.post('/', authenticateToken, requireAdmin, [
+router.post('/', authenticateToken, requirePermission('userManagement'), [
   body('fullName').trim().notEmpty().matches(/^[A-Za-z\s]+$/).isLength({ max: 129 }),
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 64 }),
-  body('role').isIn(['owner', 'admin', 'employee', 'staff']),
+  body('role').isIn(['employee', 'staff']),
   body('customRoleName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 64 }),
   body('ownerContactNumber').optional().trim().isLength({ max: 30 }),
   body('phone').optional().trim().isLength({ max: 30 }),
   body('password')
     .isLength({ min: 8, max: 128 })
     .custom(isStrongPassword)
-    .withMessage('Password must be at least 8 characters and include upper, lower, number, and symbol'),
+    .withMessage('Use a non-common password with 8+ characters, upper, lower, number and symbol; maximum 72 UTF-8 bytes'),
   body('permissions').optional().isObject()
 ], validateExpress, userController.createUser);
 
 // Update user
-router.put('/:id', authenticateToken, requireAdmin, [
+router.put('/:id', authenticateToken, requirePermission('userManagement'), [
   param('id').isMongoId(),
   body('fullName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 129 }),
   body('email').optional().trim().isEmail().normalizeEmail().isLength({ max: 64 }),
-  body('role').optional().isIn(['owner', 'admin', 'employee', 'staff']),
+  body('role').optional().isIn(['employee', 'staff']),
   body('customRoleName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 64 }),
   body('permissions').optional().isObject(),
   body('isActive').optional().isBoolean()
 ], validateExpress, userController.updateUser);
 
 // Update only user status (isActive)
-router.patch('/:id/status', authenticateToken, requireAdmin, [
+router.patch('/:id/status', authenticateToken, requirePermission('userManagement'), [
   param('id').isMongoId(),
   body('isActive').isBoolean()
 ], validateExpress, userController.updateUserStatus);
 
 // Archive staff user
-router.patch('/:id/archive', authenticateToken, requireAdmin, [
+router.patch('/:id/archive', authenticateToken, requirePermission('userManagement'), [
   param('id').isMongoId()
 ], validateExpress, userController.archiveUser);
 
 // Restore archived staff user
-router.patch('/:id/restore', authenticateToken, requireAdmin, [
+router.patch('/:id/restore', authenticateToken, requirePermission('userManagement'), [
   param('id').isMongoId()
 ], validateExpress, userController.restoreUser);
 
 // Delete staff user (kept as archive for existing callers)
-router.delete('/:id', authenticateToken, requireAdmin, [
+router.delete('/:id', authenticateToken, requirePermission('userManagement'), [
   param('id').isMongoId()
 ], validateExpress, userController.deleteUser);
 

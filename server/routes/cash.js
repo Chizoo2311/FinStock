@@ -1,18 +1,25 @@
 const express = require('express');
 const { z } = require('zod');
-const { authenticateToken, requirePermission } = require('../middleware/auth');
+const { authenticateToken, requirePermission, requireAnyPermission } = require('../middleware/auth');
 const { validateBody, validateQuery } = require('../middleware/validation');
 const cashController = require('../controllers/cashController');
 const router = express.Router();
-router.use(authenticateToken, requirePermission('paymentsCash'));
+router.use(authenticateToken);
+router.use((req, res, next) => (
+  req.method === 'GET' && ['/balance', '/summary', '/adjustments'].includes(req.path)
+    ? requireAnyPermission(['paymentsCash', 'salesReports'])(req, res, next)
+    : requirePermission('paymentsCash')(req, res, next)
+));
 
 const balanceSchema = z.object({
+  clientRequestId: z.string().trim().min(8).max(100).optional(),
   openingBalance: z.number().min(0).max(99999999),
   reason: z.string().max(500).optional(),
   remarks: z.string().max(500).optional()
 });
 
 const openingCashSchema = z.object({
+  clientRequestId: z.string().trim().min(8).max(100).optional(),
   openingAmount: z.number().min(0).max(99999999),
   remarks: z.string().trim().max(500).optional()
 }).strict();
@@ -54,6 +61,7 @@ const summaryQuerySchema = z.object({
 });
 
 const reconciliationSchema = z.object({
+  clientRequestId: z.string().trim().min(8).max(100).optional(),
   businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   actualCash: z.number().min(0).max(99999999),
   notes: z.string().max(500).optional()

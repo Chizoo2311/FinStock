@@ -32,6 +32,7 @@ import { notify, confirmAction } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { createRequestKey, getErrorMessage, hasActiveFilters } from '../../../utils/errorMessages';
+import { csvRows } from '../../../utils/csvExport';
 
 // Make sure to import your CSS file with the correct path
 // import '../CSS/StockManagement.css';
@@ -686,17 +687,17 @@ const StockManagement = ({ setHeaderActions }) => {
     const headers = ['Type', 'Product', 'SKU', 'Quantity', 'Reason', 'PerformedBy', 'Date', 'Notes', 'CurrentStock'];
     const rows = stockMovements.map(m => [
       m.type,
-      `"${(m.product||'').toString().replace(/"/g, '""')}"`,
+      m.product || '',
       m.sku || '',
       m.quantity,
       m.reason || '',
       m.performedBy || '',
       m.date || '',
-      `"${(m.notes||'').toString().replace(/"/g, '""')}"`,
+      m.notes || '',
       m.currentStock || ''
-    ].join(','));
+    ]);
 
-    const csv = [headers.join(','), ...rows].join('\n');
+    const csv = csvRows([headers, ...rows]);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

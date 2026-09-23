@@ -30,6 +30,7 @@ const {
   normalizeCustomerLabel,
   enrichSalesWithRecordedCashiers
 } = require('../utils/salePresentation');
+const { containsRegex, exactRegex } = require('../utils/querySafety');
 
 // ===== CONSTANTS =====
 const FORECAST_LOOKBACK_DAYS = 120;
@@ -48,15 +49,8 @@ class SaleError extends Error {
   }
 }
 
-// A standalone mongod cannot run multi-document transactions. Refusing every
-// sale on such a deployment left paid POS sales stuck in the offline queue with
-// nothing a cashier could do, so the sale path falls back to an ordered,
-// compensating write sequence instead. Detected once per process from the
-// server's own error, so replica-set deployments never pay for the check.
-// Set SALE_REQUIRE_TRANSACTIONS=true to keep the strict behaviour and refuse
-// sales unless the database can commit them atomically.
+// Sales require atomic commits on every deployment.
 let transactionsUnavailable = false;
-const requireTransactions = () => String(process.env.SALE_REQUIRE_TRANSACTIONS || '').toLowerCase() === 'true';
 const isTransactionUnsupported = (error) => {
   if (!error) return false;
   if (error.code === 20 || error.codeName === 'IllegalOperation') return true;
@@ -65,6 +59,27 @@ const isTransactionUnsupported = (error) => {
 };
 
 // ===== HELPER FUNCTIONS =====
+
+const canViewAllTenantSales = (req) => (
+  ['admin', 'owner'].includes(req.user?.role)
+  || req.user?.permissions?.salesReports === true
+);
+
+const saleReadFilter = (req, extra = {}) => {
+  const filter = {
+    ...extra,
+    userId: req.user.effectiveUserId
+  };
+  if (!canViewAllTenantSales(req)) {
+    const actorId = req.user?.id || req.user?._id;
+    if (!mongoose.Types.ObjectId.isValid(actorId)) {
+      filter.processedByUserId = null;
+    } else {
+      filter.processedByUserId = actorId;
+    }
+  }
+  return filter;
+};
 
 const normalizeItems = (items) => {
   if (!Array.isArray(items)) return [];
@@ -378,7 +393,7 @@ const collectStockConflicts = (productsMap, items) => items.reduce((conflicts, i
   return conflicts;
 }, []);
 
-const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
+const buildSale = (productsMap, items, payload, userId, processedBy = '', processedByUserId = null) => {
   const saleItems = items.map((item) => {
     const product = productsMap.get(item.productId.toString());
     const price = Number(payload.authorizedOfflinePrices?.[item.productId.toString()] ?? product.price ?? 0);
@@ -439,6 +454,7 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '') => {
     customerPhone: String(payload.customerPhone || '').trim(),
     customerAddress: String(payload.customerAddress || '').trim(),
     processedBy,
+    processedByUserId: mongoose.Types.ObjectId.isValid(processedByUserId) ? processedByUserId : null,
     paymentMethod: payload.paymentMethod || 'Cash',
     status: 'Completed',
     subtotal,
@@ -769,7 +785,7 @@ const buildReceiptEmailText = (sale, transactionCode) => {
 // session the same steps run in an order that can be compensated, and stock is
 // taken with conditional atomic updates so nothing can oversell.
 const processSale = async (req, session) => {
-  if (!session && requireTransactions()) {
+  if (!session) {
     throw new SaleError('Safe sale processing is unavailable. No sale was recorded.', 503, 'SALE_TRANSACTIONS_UNAVAILABLE');
   }
   if (req.body.offlineCatalog || req.body.offlineOccurredAt) {
@@ -877,7 +893,8 @@ const processSale = async (req, session) => {
       items,
       req.body,
       req.user.effectiveUserId,
-      actorDisplayName
+      actorDisplayName,
+      req.user.id || req.user._id
     );
     if (session) {
       await sale.save({ session });
@@ -1023,10 +1040,11 @@ const getAllSales = async (req, res, next) => {
     const { getRedisClient } = require('../utils/redisClient');
     const redisClient = getRedisClient();
     const { startDate, endDate, status, search } = req.query;
-    const filter = { userId: req.user.effectiveUserId };
+    const filter = saleReadFilter(req);
+    const saleScope = canViewAllTenantSales(req) ? 'all' : String(req.user?.id || req.user?._id || 'self');
 
     // Build cache key based on query params
-    const cacheKey = `salesList:${filter.userId}:${startDate || ''}:${endDate || ''}:${status || ''}:${search || ''}`;
+    const cacheKey = `salesList:${filter.userId}:${saleScope}:${startDate || ''}:${endDate || ''}:${status || ''}:${search || ''}`;
 
     if (redisClient) {
       const cached = await redisClient.get(cacheKey);
@@ -1036,7 +1054,7 @@ const getAllSales = async (req, res, next) => {
     }
 
     if (status && status !== 'all') {
-      filter.status = { $regex: `^${status}$`, $options: 'i' };
+      filter.status = exactRegex(status);
     }
 
     if (startDate || endDate) {
@@ -1046,10 +1064,11 @@ const getAllSales = async (req, res, next) => {
     }
 
     if (search) {
+      const searchPattern = containsRegex(search);
       const or = [
-        { customerName: { $regex: search, $options: 'i' } },
-        { 'items.name': { $regex: search, $options: 'i' } },
-        { 'items.sku': { $regex: search, $options: 'i' } }
+        { customerName: searchPattern },
+        { 'items.name': searchPattern },
+        { 'items.sku': searchPattern }
       ];
       if (mongoose.Types.ObjectId.isValid(search)) {
         or.push({ _id: search });
@@ -1092,7 +1111,7 @@ const getSale = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid sale ID' });
     }
 
-    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).lean();
+    const sale = await Sale.findOne(saleReadFilter(req, { _id: id })).lean();
     if (!sale) {
       return res.status(404).json({ message: 'Sale not found' });
     }
@@ -1107,7 +1126,7 @@ const getSale = async (req, res, next) => {
 const emailSaleReceipt = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const sale = await Sale.findOne({ _id: id, userId: req.user.effectiveUserId }).lean();
+    const sale = await Sale.findOne(saleReadFilter(req, { _id: id })).lean();
     if (!sale) {
       return res.status(404).json({ message: 'Sale not found' });
     }
@@ -1601,37 +1620,25 @@ const processSaleReturn = async (req, res, next) => {
   }
 };
 
-// Writes the sale and its audit trail. Uses a database transaction when the
-// deployment supports one, and otherwise the compensating path in processSale.
+// The sale, stock movements, cash updates and audits share one transaction.
 const recordSale = async (req) => {
-  if (!transactionsUnavailable) {
-    let session;
-    try {
-      session = await mongoose.startSession();
-      let sale;
-      await session.withTransaction(async () => {
-        sale = await processSale(req, session);
-        await logAudit({ req, session, entity: 'Sale', action: 'Create', details: { sale } });
-        await publishDiscountAuditEvents(req, sale, session);
-      });
-      return sale;
-    } catch (error) {
-      // A SaleError is a real business rejection and must surface as-is; only
-      // the database telling us it cannot do transactions triggers the fallback.
-      if (error instanceof SaleError || !isTransactionUnsupported(error)) throw error;
-      transactionsUnavailable = true;
-      console.warn('[sales] This MongoDB deployment does not support transactions. '
-        + 'Sales will be recorded with compensating writes instead. Configure a replica set '
-        + 'for atomic sale commits, or set SALE_REQUIRE_TRANSACTIONS=true to refuse non-atomic sales.');
-    } finally {
-      if (session) session.endSession();
-    }
+  let session;
+  try {
+    session = await mongoose.startSession();
+    let sale;
+    await session.withTransaction(async () => {
+      sale = await processSale(req, session);
+      await logAudit({ req, session, entity: 'Sale', action: 'Create', details: { sale } });
+      await publishDiscountAuditEvents(req, sale, session);
+    });
+    transactionsUnavailable = false;
+    return sale;
+  } catch (error) {
+    if (isTransactionUnsupported(error)) transactionsUnavailable = true;
+    throw error;
+  } finally {
+    if (session) await session.endSession();
   }
-
-  const sale = await processSale(req, null);
-  await logAudit({ req, entity: 'Sale', action: 'Create', details: { sale } });
-  await publishDiscountAuditEvents(req, sale, null);
-  return sale;
 };
 
 const completeSale = async (req, res, next) => {
@@ -1642,7 +1649,8 @@ const completeSale = async (req, res, next) => {
     if (clientRequestId) {
       const existingSale = await Sale.findOne({
         userId: req.user.effectiveUserId,
-        clientRequestId
+        clientRequestId,
+        ...(canViewAllTenantSales(req) ? {} : { processedByUserId: req.user.id || req.user._id })
       });
       if (existingSale) {
         return res.status(200).json({
@@ -1680,7 +1688,8 @@ const completeSale = async (req, res, next) => {
       try {
         const existingSale = await Sale.findOne({
           userId: req.user.effectiveUserId,
-          clientRequestId
+          clientRequestId,
+          ...(canViewAllTenantSales(req) ? {} : { processedByUserId: req.user.id || req.user._id })
         });
         if (existingSale) {
           return res.status(200).json({
@@ -1694,10 +1703,14 @@ const completeSale = async (req, res, next) => {
       } catch (recoveryError) {
         console.error('Unable to reconcile a sale completion result:', recoveryError);
       }
+      if (error?.code === 11000) {
+        return res.status(409).json({
+          message: 'This sale request id has already been used by another transaction. Start a new checkout request.'
+        });
+      }
     }
     if (isTransactionUnsupported(error)) {
-      // Only reachable when the fallback itself could not run, or when an
-      // administrator has demanded atomic commits.
+      // Refuse the write until database transactions are available.
       return res.status(503).json({
         code: 'SALE_TRANSACTIONS_UNAVAILABLE',
         message: 'The server database cannot safely record sales right now. No sale was recorded. Your local copy is preserved; retry sync once the database is available.'
@@ -1733,6 +1746,8 @@ module.exports = {
   _test: {
     getActorDisplayName,
     buildSale,
+    saleReadFilter,
+    canViewAllTenantSales,
     SaleError,
     collectStockConflicts,
     isTransactionUnsupported,

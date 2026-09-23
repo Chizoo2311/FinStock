@@ -13,8 +13,7 @@ const buildApiUrl = (value) => {
 const isViteDev = import.meta.env.DEV;
 
 // ✅ Use Vite env in deployments, local backend during Vite dev, same-origin in single-host deployments.
-const API_URL = buildApiUrl(import.meta.env.VITE_API_URL)
-  || (isViteDev ? 'http://localhost:5000/api' : null)
+const API_URL = (isViteDev ? '/api' : buildApiUrl(import.meta.env.VITE_API_URL))
   || (typeof window !== 'undefined' && window.location?.origin
     ? `${window.location.origin}/api`
     : 'http://localhost:5000/api');
@@ -462,6 +461,8 @@ export const supplierAPI = {
 
 // Procurement API
 export const procurementAPI = {
+  getSupplierPayments: async (id) => (await api.get(`/procurement/purchase-orders/${id}/payments`)).data,
+  paySupplier: async (id, payload) => (await api.post(`/procurement/purchase-orders/${id}/payments`, payload)).data,
   getPurchaseOrders: async () => {
     const response = await api.get('/procurement/purchase-orders');
     return response.data.purchaseOrders || [];

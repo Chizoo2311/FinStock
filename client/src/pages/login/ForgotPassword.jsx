@@ -1,3 +1,4 @@
+import { passwordPolicyError } from '../../utils/passwordPolicy';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, Mail } from 'lucide-react';
@@ -11,6 +12,7 @@ import './ForgotPassword.css';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_MAX_LENGTH = 64;
 const PASSWORD_MAX_LENGTH = 64;
+const RESEND_COOLDOWN_SECONDS = 60;
 const RECOVERY_STORAGE_KEY = 'finstock-password-recovery';
 
 const readRecoveryState = () => {
@@ -97,7 +99,7 @@ export default function ForgotPassword() {
 
   const applyDeliveryTiming = (response) => {
     setExpiresAt(Date.parse(response?.expiresAt) || Date.now() + 5 * 60 * 1000);
-    setResendAvailableAt(Date.parse(response?.resendAvailableAt) || Date.now() + 30 * 1000);
+    setResendAvailableAt(Date.parse(response?.resendAvailableAt) || Date.now() + RESEND_COOLDOWN_SECONDS * 1000);
     setNow(Date.now());
   };
 
@@ -156,7 +158,7 @@ export default function ForgotPassword() {
     setError('');
     if (!newPassword || !confirmPassword) return setError('Please complete both password fields.');
     if (/\s/.test(newPassword) || /\s/.test(confirmPassword)) return setError('Passwords must not contain whitespace.');
-    if (!passwordIsStrong) return setError('Password must be at least 8 characters and include upper, lower, number, and symbol.');
+    if (passwordPolicyError(newPassword)) return setError(passwordPolicyError(newPassword));
     if (newPassword !== confirmPassword) return setError('Passwords do not match.');
     if (!startRequest('reset')) return;
     try {

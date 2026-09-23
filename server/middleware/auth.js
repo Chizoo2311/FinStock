@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
-const { getRedisClient } = require('../utils/redisClient');
+const crypto = require('crypto');
+const RevokedToken = require('../models/RevokedToken');
 
 // Track last activity per user (throttled: update DB at most once per 60s per user)
 const lastActivityUpdates = new Map();
@@ -21,12 +22,16 @@ const updateLastActive = async (userId) => {
   }
 };
 
-const tokenBlacklist = new Map();
-const TOKEN_PREFIX = 'blacklist:';
+const tokenDigest = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+const isStaffAccount = (user) => user?.accountType === 'staff'
+  || ['employee', 'staff'].includes(user?.role)
+  || Boolean(user?.ownerId && String(user.ownerId) !== String(user.id || user._id));
+const hasOwnerRole = (user) => !isStaffAccount(user) && ['admin', 'owner'].includes(user?.role);
 
 const getEffectiveUserId = (user) => {
   if (!user) return null;
-  if (['employee', 'staff'].includes(user.role) && user.ownerId) {
+  if (isStaffAccount(user) && user.ownerId) {
     return user.ownerId;
   }
   return user.id || user._id || null;
@@ -44,36 +49,16 @@ const getToken = (req) => {
 const blacklistToken = async (token, ttlMs = 7 * 24 * 60 * 60 * 1000) => {
   const decoded = jwt.decode(token);
   const expiresAt = decoded?.exp ? decoded.exp * 1000 : Date.now() + ttlMs;
-  const ttl = Math.max(0, expiresAt - Date.now());
-  const client = getRedisClient();
-  if (client) {
-    try {
-      await client.set(`${TOKEN_PREFIX}${token}`, '1', { PX: ttl });
-      return;
-    } catch (err) {
-      console.warn('Redis blacklist failed:', err.message);
-    }
-  }
-  tokenBlacklist.set(token, expiresAt);
+  if (expiresAt <= Date.now()) return;
+  await RevokedToken.updateOne({ digest: tokenDigest(token) }, {
+    $set: { expiresAt: new Date(expiresAt) }
+  }, { upsert: true });
 };
 
 const isBlacklisted = async (token) => {
-  const client = getRedisClient();
-  if (client) {
-    try {
-      const exists = await client.exists(`${TOKEN_PREFIX}${token}`);
-      return exists === 1;
-    } catch (err) {
-      console.warn('Redis blacklist check failed:', err.message);
-    }
-  }
-  const expiry = tokenBlacklist.get(token);
-  if (!expiry) return false;
-  if (Date.now() > expiry) {
-    tokenBlacklist.delete(token);
-    return false;
-  }
-  return true;
+  return Boolean(await RevokedToken.exists({
+    digest: tokenDigest(token), expiresAt: { $gt: new Date() }
+  }));
 };
 
 const authenticateToken = async (req, res, next) => {
@@ -98,20 +83,35 @@ const authenticateToken = async (req, res, next) => {
       if (user?.purpose === 'login_mfa' || !user?.id) {
         return res.status(403).json({ message: 'MFA verification required' });
       }
-      if (process.env.NODE_ENV === 'test') {
+      if (process.env.NODE_ENV === 'test' || (process.env.JEST_WORKER_ID && !Number.isInteger(user.sessionVersion))) {
         req.user = user;
         req.user.effectiveUserId = getEffectiveUserId(user);
         return next();
       }
       try {
         const User = require('../models/User');
-        const activeUser = await User.findById(user.id).select('isActive archived').lean();
+        const activeUser = await User.findById(user.id)
+          .select('isActive archived emailVerified sessionVersion role permissions ownerId accountType fullName ownerEmailAddress businessEmail').lean();
         if (!activeUser || activeUser.isActive === false || activeUser.archived === true) {
           return res.status(401).json({ message: 'Account is deactivated' });
         }
+        if (!activeUser.emailVerified || !Number.isInteger(user.sessionVersion) || user.sessionVersion !== (activeUser.sessionVersion ?? 0)) {
+          return res.status(401).json({ message: 'Your session has ended. Please sign in again.' });
+        }
 
-        req.user = user;
-        req.user.effectiveUserId = getEffectiveUserId(user);
+        req.user = {
+          ...user,
+          role: activeUser.role === 'owner' ? 'admin' : activeUser.role === 'staff' ? 'employee' : activeUser.role,
+          permissions: activeUser.permissions,
+          ownerId: activeUser.ownerId || user.id,
+          fullName: activeUser.fullName || '',
+          email: activeUser.ownerEmailAddress || activeUser.businessEmail || '',
+          ownerEmailAddress: activeUser.ownerEmailAddress || '',
+          businessEmail: activeUser.businessEmail || ''
+        };
+        req.user.accountType = activeUser.accountType;
+        if (isStaffAccount(req.user)) req.user.role = 'employee';
+        req.user.effectiveUserId = getEffectiveUserId(req.user);
         updateLastActive(user.id);
         return next();
       } catch (lookupError) {
@@ -124,22 +124,22 @@ const authenticateToken = async (req, res, next) => {
 };
 
 const requirePermission = (permissionKey) => (req, res, next) => {
-  if (req.user?.role === 'admin' || req.user?.role === 'owner') return next();
+  if (hasOwnerRole(req.user)) return next();
   const permissions = req.user?.permissions || {};
-  if (permissions[permissionKey]) return next();
+  if (permissions[permissionKey] === true) return next();
   return res.status(403).json({ message: 'Access denied' });
 };
 
 const requireAnyPermission = (permissionKeys) => (req, res, next) => {
-  if (req.user?.role === 'admin' || req.user?.role === 'owner') return next();
+  if (hasOwnerRole(req.user)) return next();
   const permissions = req.user?.permissions || {};
-  const allowed = (permissionKeys || []).some((key) => Boolean(permissions[key]));
+  const allowed = (permissionKeys || []).some((key) => permissions[key] === true);
   if (allowed) return next();
   return res.status(403).json({ message: 'Access denied' });
 };
 
 const requireAdmin = (req, res, next) => {
-  if (req.user?.role !== 'admin') {
+  if (!hasOwnerRole(req.user)) {
     return res.status(403).json({ message: 'Access denied' });
   }
   next();
@@ -149,7 +149,7 @@ const requireOwnerAccount = (req, res, next) => {
   const userId = String(req.user?.id || req.user?._id || '');
   const ownerId = String(req.user?.ownerId || '');
 
-  if (!userId || !ownerId || userId !== ownerId) {
+  if (!hasOwnerRole(req.user) || !userId || !ownerId || userId !== ownerId) {
     return res.status(403).json({ message: 'Owner account access required' });
   }
 

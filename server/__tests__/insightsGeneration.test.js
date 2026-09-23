@@ -16,7 +16,7 @@ const products = Array.from({ length: 120 }, (_, i) => ({
 
 function generate(type = 'inventory', reportData = products) {
   const router = require('../routes/insights');
-  const handler = router.stack.find(layer => layer.route?.path === '/generate').route.stack[0].handle;
+  const handler = router.stack.find(layer => layer.route?.path === '/generate').route.stack.at(-1).handle;
   const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
   return { res, done: handler({ body: { type, horizon: 7, reportData } }, res) };
 }

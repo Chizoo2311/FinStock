@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const cashReconciliationSchema = new mongoose.Schema({
+  clientRequestId: { type: String, trim: true, maxlength: 100, default: undefined },
   lateOfflineSalesTotal: { type: Number, default: 0 },
   lateOfflineSalesCount: { type: Number, default: 0 },
   userId: {
@@ -51,6 +52,7 @@ const cashReconciliationSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 cashReconciliationSchema.index({ userId: 1, businessDate: 1 }, { unique: true });
+cashReconciliationSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } });
 cashReconciliationSchema.index({ userId: 1, reconciledAt: -1 });
 
 module.exports = mongoose.model('CashReconciliation', cashReconciliationSchema);

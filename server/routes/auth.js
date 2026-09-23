@@ -1,6 +1,7 @@
 const express = require('express');
-const { body } = require('express-validator');
+const { body, query } = require('express-validator');
 const router = express.Router();
+const { authThrottle } = require('../middleware/authThrottle');
 const { authenticateToken } = require('../middleware/auth');
 const { validateExpress } = require('../middleware/validation');
 const authController = require('../controllers/authController');
@@ -21,47 +22,48 @@ router.post('/register', [
   body('password')
     .isLength({ min: 8, max: 128 })
     .custom(authController.isStrongPassword)
-    .withMessage('Password must be at least 8 characters and include upper, lower, number, and symbol'),
+    .withMessage('Use a non-common password with 8+ characters, upper, lower, number and symbol; maximum 72 UTF-8 bytes'),
   body('confirmPassword').custom((value, { req }) => value === req.body.password)
 ], validateExpress, authController.register);
 
-router.get('/register-invite/validate', authController.validateRegistrationInvite);
+router.get('/register-invite/validate', query('token').isString().bail().trim().isLength({ min: 32, max: 256 }), validateExpress, authController.validateRegistrationInvite);
 
 // Login
 router.post('/login', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('password').isLength({ min: 6, max: 128 }),
   body('role').optional().isIn(['owner', 'admin', 'employee', 'staff'])
-], validateExpress, authController.login);
+], validateExpress, authThrottle('login', 10), authController.login);
 
 // Request Email OTP
 router.post('/request-email-otp', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 254 })
-], validateExpress, authController.requestEmailOtp);
+], validateExpress, authThrottle('send-code', 5), authController.requestEmailOtp);
 
 // Request Login OTP
 router.post('/request-login-otp', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 254 })
-], validateExpress, authController.requestLoginOtp);
+], validateExpress, authThrottle('send-code', 5), authController.requestLoginOtp);
 
 // Verify Login OTP
 router.post('/verify-login-otp', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('otp').trim().isLength({ min: 6, max: 6 }).isNumeric(),
   body('role').optional().isString().isLength({ max: 32 })
-], validateExpress, authController.verifyLoginOtp);
+], validateExpress, authThrottle('verify-code', 10), authController.verifyLoginOtp);
 
 // Verify Email OTP
 router.post('/verify-email-otp', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('otp').trim().isLength({ min: 6, max: 6 }).isNumeric()
-], validateExpress, authController.verifyEmailOtp);
+], validateExpress, authThrottle('verify-code', 10), authController.verifyEmailOtp);
 
 // Get Profile
 router.get('/profile', authenticateToken, authController.getProfile);
 
 // Update Profile
 router.put('/profile', authenticateToken, [
+  body('currentPassword').optional().isString().isLength({ max: 128 }),
   body('businessName').optional().trim().isLength({ max: 100 }),
   body('businessType').optional().trim().isLength({ max: 100 }),
   body('businessAddress').optional().trim().isLength({ max: 200 }),
@@ -73,7 +75,7 @@ router.put('/profile', authenticateToken, [
   body().custom((value, { req }) => {
     const profileUpdateFields = [
       'businessName', 'businessType', 'businessAddress', 'contactNumber',
-      'businessEmail', 'fullName', 'ownerContactNumber', 'ownerEmailAddress'
+      'businessEmail', 'fullName', 'ownerContactNumber', 'ownerEmailAddress', 'currentPassword'
     ];
     const keys = Object.keys(req.body || {});
     const invalid = keys.filter((key) => !profileUpdateFields.includes(key));
@@ -90,8 +92,8 @@ router.post('/change-password', authenticateToken, [
   body('newPassword')
     .isLength({ min: 8, max: 128 })
     .custom(authController.isStrongPassword)
-    .withMessage('Password must be at least 8 characters and include upper, lower, number, and symbol')
-], validateExpress, authController.changePassword);
+    .withMessage('Use a non-common password with 8+ characters, upper, lower, number and symbol; maximum 72 UTF-8 bytes')
+], validateExpress, authThrottle('change-password', 10), authController.changePassword);
 
 // Logout
 router.post('/logout', authenticateToken, authController.logout);
@@ -99,13 +101,13 @@ router.post('/logout', authenticateToken, authController.logout);
 // Forgot Password
 router.post('/forgot-password', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 64 })
-], validateExpress, authController.forgotPassword);
+], validateExpress, authThrottle('send-code', 5), authController.forgotPassword);
 
 // Verify OTP
 router.post('/verify-otp', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 64 }),
   body('otp').trim().isLength({ min: 6, max: 6 }).isNumeric()
-], validateExpress, authController.verifyOtp);
+], validateExpress, authThrottle('verify-code', 10), authController.verifyOtp);
 
 // Reset Password
 router.post('/reset-password', [
@@ -113,7 +115,7 @@ router.post('/reset-password', [
   body('newPassword')
     .isLength({ min: 8, max: 128 })
     .custom(authController.isStrongPassword)
-    .withMessage('Password must be at least 8 characters and include upper, lower, number, and symbol')
+    .withMessage('Use a non-common password with 8+ characters, upper, lower, number and symbol; maximum 72 UTF-8 bytes')
 ], validateExpress, authController.resetPassword);
 
 module.exports = router;

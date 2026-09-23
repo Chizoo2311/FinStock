@@ -1,4 +1,5 @@
 const AuditLog = require('../models/AuditLog');
+const { redactSensitive } = require('./redactSensitive');
 
 const serializeDoc = (doc) => {
   if (!doc) return doc;
@@ -12,12 +13,12 @@ const getActorLabel = (req) => {
 };
 
 const normalizeDetails = (details) => {
-  if (typeof details === 'string') return details;
+  if (typeof details === 'string') return redactSensitive(details);
   if (details === undefined || details === null) return '';
   try {
-    return JSON.stringify(details);
+    return JSON.stringify(redactSensitive(details));
   } catch (err) {
-    return String(details);
+    return '[Unserializable audit details]';
   }
 };
 
@@ -60,7 +61,7 @@ const safeAuditLog = async (payload) => {
   try {
     return await logAudit(payload);
   } catch (error) {
-    console.warn('Audit log failed:', error.message);
+    console.warn('Audit log failed');
     return null;
   }
 };

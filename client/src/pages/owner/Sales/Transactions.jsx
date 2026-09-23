@@ -23,6 +23,8 @@ import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchVal
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
+import { csvRows } from '../../../utils/csvExport';
+import { sanitizePrintableHtml } from '../../../utils/printHtml';
 
 // The customer-facing exchange receipt. It reuses the POS receipt-* classes so
 // the existing 58mm print routine renders it without a second print system,
@@ -174,7 +176,7 @@ const Transactions = ({ setHeaderActions }) => {
         .receipt-footer-note { text-align: center; font-size: 10px; color: #000 !important; font-weight: 700 !important; margin-top: 8px; }
         .receipt-section-label { font-size: 11px; font-weight: 900 !important; color: #000 !important; margin: 2px 0 5px; letter-spacing: .03em; }
       </style>
-      </head><body>${content.innerHTML}</body></html>
+      </head><body>${sanitizePrintableHtml(content.innerHTML)}</body></html>
     `);
     printWindow.document.close();
     printWindow.focus();
@@ -450,10 +452,10 @@ const Transactions = ({ setHeaderActions }) => {
       t.id,
       t.date,
       t.time,
-      `"${(t.customer || '').toString().replace(/"/g, '""')}"`,
-      `"${(t.customerEmail || '').toString().replace(/"/g, '""')}"`,
-      `"${(t.customerPhone || '').toString().replace(/"/g, '""')}"`,
-      `"${(t.customerAddress || '').toString().replace(/"/g, '""')}"`,
+      t.customer || '',
+      t.customerEmail || '',
+      t.customerPhone || '',
+      t.customerAddress || '',
       t.items,
       t.kind === 'exchange' ? '' : t.subtotal,
       t.discountType,
@@ -466,9 +468,9 @@ const Transactions = ({ setHeaderActions }) => {
       t.amountTendered,
       t.changeAmount,
       t.status,
-      `"${(t.notes || '').toString().replace(/"/g, '""')}"`
-    ].join(',')));
-    const csv = [headers.join(','), ...rows].join('\n');
+      t.notes || ''
+    ]));
+    const csv = csvRows([headers, ...rows]);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

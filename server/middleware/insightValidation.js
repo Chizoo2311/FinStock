@@ -1,0 +1,23 @@
+const { z } = require('zod');
+const { validateBody } = require('./validation');
+const { requirePermission } = require('./auth');
+
+const text = z.string().max(500).optional();
+const quantity = z.number().finite().min(0).max(1e12).optional();
+const item = z.object({
+  productId: text, catalogProductId: text, sku: text, name: text,
+  productName: text, category: text, supplier: text, unit: text, status: text,
+  currentQty: quantity, currentStock: quantity, reorderLevel: quantity,
+  maxStock: quantity, cost: quantity, price: quantity,
+  recentDailySales: z.array(z.number().finite().min(0).max(1e12)).min(1).max(366).optional()
+});
+const validateInsightRequest = validateBody(z.object({
+  type: z.enum(['inventory', 'sales']),
+  horizon: z.coerce.number().int().min(1).max(365),
+  reportData: z.array(item).max(10000)
+}));
+const authorizeInsightRequest = (req, res, next) => requirePermission(
+  req.body.type === 'sales' ? 'salesReports' : 'inventoryReports'
+)(req, res, next);
+
+module.exports = { validateInsightRequest, authorizeInsightRequest };

@@ -1,0 +1,102 @@
+{\rtf1\ansi\deff0
+{\fonttbl{\f0 Calibri;}}
+\fs24
+\b FinStock Security Checklist Notes\b0\par
+\par
+\b Overall Status\b0\par
+FinStock has already implemented many important security protections, especially for authentication, password handling, API protection, role checks, JWT validation, audit logging, and sales/inventory transaction safety.\par
+\par
+The system should still be considered security-hardened in progress, not fully security-certified yet. Some remaining items require manual testing, production environment verification, MongoDB Atlas configuration review, Git history cleanup, and real malicious-user QA.\par
+\par
+\b Security Checklist Status\b0\par
+\par
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+\b #\b0\cell\b Category\b0\cell\b Status\b0\cell\b Notes\b0\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+1\cell Authentication\cell Mostly implemented\cell Password hashing, strong password policy, login rate limiting, reset-token security, token expiration, logout invalidation, and disabled-user blocking are already implemented. Live email and full browser flow still need manual testing.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+2\cell Authorization / RBAC\cell Mostly implemented\cell Owner and Staff permissions are enforced on the backend. Staff should not be able to call Owner-only APIs directly, but full route-by-route testing is still needed.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+3\cell API Security\cell Mostly implemented\cell Protected endpoints use authentication middleware, validation, body limits, rate limiting, CORS, CSRF, Helmet, and safer production errors. Production verification is still needed.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+4\cell Injection Protection\cell Mostly implemented, but needs more testing\cell NoSQL protection, query escaping, request sanitization, and safer output/export handling exist. More malformed-input, XSS, and direct API testing is still needed.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+5\cell MongoDB Security\cell Partial, needs provider/account verification\cell Credentials are stored in environment variables and not exposed to frontend. Atlas authentication, DB user permissions, IP restrictions, backups, and prod/dev separation must be checked in MongoDB Atlas.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+6\cell Secrets\cell Partial, current files improved but Git history still risky\cell .env, secret files, cookies, logs, keys, and node_modules are ignored going forward. Git history still needs cleanup or credential rotation before public release.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+7\cell JWT / Session Security\cell Mostly implemented\cell JWT signature, expiration, user-status checks, role verification, revocation support, and safer payload handling exist. Cookie/security strategy can still be reviewed for production.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+8\cell Frontend Security\cell Partial\cell Frontend route protection and safer API handling exist. No backend secrets should be stored in React. Still need browser XSS testing and production source-map review.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+9\cell User / Account Security\cell Mostly implemented\cell Disabled users cannot authenticate, role changes require authorization, and account changes are audited. Cross-tenant account modification still needs full testing.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+10\cell Business Logic Security\cell Mostly implemented, but needs malicious-user QA\cell Sales, stock, cash, stock movements, and audit writes now require transactions. Still need direct API tests for changing price, stock, sales, revenue, SKU, reports, roles, and hidden endpoints.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+11\cell IDOR / Broken Access Control\cell Partial\cell Many records are tenant-scoped, and staff sales access was tightened. Still need systematic ID-changing tests for products, sales, users, transactions, reports, and exports.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+12\cell File Upload Security\cell Partial / depends on import-upload features\cell CSV export formula protection exists. Import/upload validation needs review if CSV/XLSX upload or file import features are active.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+13\cell Password Security\cell Implemented\cell Passwords are hashed with bcrypt/bcryptjs. Weak/common passwords are blocked by policy. Database should contain hashed password values, not plaintext.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+14\cell Dependency Security\cell Mostly implemented, needs regular npm audit / npm outdated\cell Previous audit was clean, but dependency checks should be repeated regularly for client and server, especially Express, Mongoose, JWT, bcrypt, Axios, CORS, Multer, and Helmet.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+15\cell Security Headers\cell Mostly implemented\cell Helmet is configured, including common HTTP security headers. Final production response headers should still be checked after deployment.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+16\cell Logging & Monitoring\cell Partial\cell Security-relevant audit logging exists and sensitive data is redacted. Production monitoring, alerting, and log access protection still need setup.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+17\cell Error Handling\cell Mostly implemented\cell Production errors are generic and avoid stack traces/internal details. Deployed production responses should still be tested manually.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+18\cell Deployment Security\cell Partial, needs production platform check\cell HTTPS, production env vars, debug mode, CORS origin, build output, source maps, and backend exposure must be verified in Vercel, Render, AWS, or the chosen hosting platform.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+19\cell GitHub Security\cell Partial, Git history cleanup/secret rotation still needed\cell Current files are safer, but old committed secrets may still exist in Git history. Rotate exposed secrets and clean history before making the repo public.\cell\row
+\trowd\trgaph108\trleft0
+\cellx700\cellx3500\cellx6500\cellx11000
+20\cell AI Security\cell Partial\cell AI should not receive credentials or unnecessary sensitive data, and AI output should not directly modify inventory. Review actual prompts/data and enforce server-side validation before business actions.\cell\row
+\par
+\b Important Remaining Risks\b0\par
+1. Git history previously contained sensitive paths such as server/.env and server/cookies.txt.\par
+2. Removing secrets from current files is not enough because Git history can still expose old secrets.\par
+3. Any exposed secrets should be rotated before making the repository public.\par
+4. The safest option before public release is cleaning Git history or moving clean code into a fresh repository after rotating credentials.\par
+5. Full malicious-user testing is still needed before calling the system production-secure.\par
+\par
+\b Recommended Next Steps\b0\par
+1. Rotate all secrets that may have existed in Git history.\par
+2. Clean Git history or prepare a fresh safe repository before making the project public.\par
+3. Run full server tests again with a longer timeout.\par
+4. Run npm audit for both client and server.\par
+5. Run npm outdated for both client and server.\par
+6. Test Owner vs Staff access manually using real accounts.\par
+7. Test tenant isolation using two different businesses.\par
+8. Test IDOR by changing record IDs in API requests.\par
+9. Test direct API manipulation of prices, stock, sales, reports, and roles.\par
+10. Verify MongoDB Atlas security settings.\par
+11. Verify production deployment settings.\par
+12. Review AI prompts/data sent to external AI services.\par
+\par
+\b Final Assessment\b0\par
+FinStock is much more secure now than before. Most core application-level protections are implemented, especially authentication, authorization, API hardening, logging redaction, and transaction safety.\par
+\par
+The remaining work is mainly verification and production-readiness: Git history cleanup, secret rotation, provider configuration, deployment checks, and full security QA with malicious-user scenarios.\par
+}

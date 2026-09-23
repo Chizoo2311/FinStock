@@ -6,7 +6,9 @@ const { validateBody, validateQuery, validateParams } = require('../middleware/v
 const controller = require('../controllers/replacementController');
 
 const router = express.Router();
-router.use(requireAnyPermission(['returnsRefunds']));
+router.use((req, res, next) => requireAnyPermission(
+  req.method === 'GET' && req.path === '/' ? ['returnsRefunds', 'salesReports'] : ['returnsRefunds']
+)(req, res, next));
 const replacementWriteLimiter = rateLimit({
   windowMs: Number(process.env.SALES_WRITE_RATE_LIMIT_WINDOW_MS || 60 * 1000),
   max: Number(process.env.SALES_WRITE_RATE_LIMIT_MAX || 30),

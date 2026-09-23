@@ -17,7 +17,8 @@ import { cashAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
-import { getErrorMessage } from '../../../utils/errorMessages';
+import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
+import { csvRows } from '../../../utils/csvExport';
 
 const LIMIT = 99999999;
 const PAGE_SIZE = 10;
@@ -232,6 +233,8 @@ const Payments = ({ setHeaderActions }) => {
   const [dialog, setDialog] = useState(null);
   const { processing: saving, run: runSave } = useAsyncAction();
   const [openingAmount, setOpeningAmount] = useState('');
+  const openingRequestKey = useRef(null);
+  const reconciliationRequestKey = useRef(null);
   const [openingRemarks, setOpeningRemarks] = useState('');
   const [actualCash, setActualCash] = useState('');
   const [reconciliationNotes, setReconciliationNotes] = useState('');
@@ -366,8 +369,7 @@ const Payments = ({ setHeaderActions }) => {
       rows = (summary?.cashLedger || []).map((row) => [dateTime(row.dateTime, timeZone), row.reference, row.type, row.description, row.cashIn || 0, row.cashOut || 0, row.runningBalance ?? 'Unavailable', row.recordedBy || '']);
     }
     if (!rows.length) return notify.warning(`There are no ${kind === 'ledger' ? 'ledger entries' : kind} to export.`);
-    const safe = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-    const blob = new Blob([[headers, ...rows].map((row) => row.map(safe).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([csvRows([headers, ...rows])], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = `cash-${kind}-${summary?.period?.startDate || 'records'}-${summary?.period?.endDate || 'records'}.csv`;
@@ -512,7 +514,9 @@ const Payments = ({ setHeaderActions }) => {
     const value = Number(openingAmount);
     if (openingAmount.trim() === '' || !Number.isFinite(value) || value < 0 || value > LIMIT) return notify.warning('Enter a valid opening cash amount.');
     try {
-      await cashAPI.setOpeningCash({ openingAmount: value, remarks: openingRemarks.trim() });
+      openingRequestKey.current ||= createRequestKey('opening');
+      await cashAPI.setOpeningCash({ clientRequestId: openingRequestKey.current, openingAmount: value, remarks: openingRemarks.trim() });
+      openingRequestKey.current = null;
       setDialog(null);
       setOpeningRemarks('');
       notify.success('Opening cash was set for today.');
@@ -527,7 +531,9 @@ const Payments = ({ setHeaderActions }) => {
     if (difference === null || !Number.isFinite(actualNumber) || actualNumber < 0 || actualNumber > LIMIT) return notify.warning('Enter the physical cash counted.');
     if (Math.round(difference * 100) !== 0 && !reconciliationNotes.trim()) return notify.warning('Explain the shortage or overage before confirming.');
     try {
-      await cashAPI.createReconciliation({ businessDate: current?.openingBalance?.effectiveDate, actualCash: actualNumber, notes: reconciliationNotes.trim() });
+      reconciliationRequestKey.current ||= createRequestKey('reconciliation');
+      await cashAPI.createReconciliation({ clientRequestId: reconciliationRequestKey.current, businessDate: current?.openingBalance?.effectiveDate, actualCash: actualNumber, notes: reconciliationNotes.trim() });
+      reconciliationRequestKey.current = null;
       setDialog(null);
       notify.success('Cash reconciliation was confirmed.');
       await load('refresh');
@@ -536,6 +542,7 @@ const Payments = ({ setHeaderActions }) => {
 
   const closeDialog = () => { if (!saving) setDialog(null); };
   const openLedgerSource = (row) => {
+    if (row.sourceType === 'supplier_payment') return navigate(`/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(row.sourceId)}`);
     if (row.sourceType === 'sale') return navigate('/owner/sales/transactions', { state: { transactionId: row.sourceId } });
     if (row.sourceType === 'replacement') return navigate('/owner/sales/returns-refunds', { state: { replacementId: row.sourceId } });
     if (row.sourceType === 'adjustment') {

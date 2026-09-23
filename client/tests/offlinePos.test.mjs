@@ -16,7 +16,7 @@ const setup = async () => {
   } } };
   const health = { database: 'connected' };
   const api = {
-    offlineCatalog: async () => ({ products: [{ _id: 'p1', price: 10, stock: 3 }], token: 'signed', issuedAt: Date.now() - 1000, validUntil: Date.now() + 86400000 }),
+    offlineCatalog: async () => ({ businessId: 'business-a', products: [{ _id: 'p1', price: 10, stock: 3 }], token: 'signed', issuedAt: Date.now() - 1000, validUntil: Date.now() + 86400000 }),
     complete: async (payload) => confirmation(payload.clientRequestId),
     completeForSync: async (payload) => ({ sale: await api.complete(payload), duplicate: false })
   };
@@ -127,7 +127,7 @@ test('a slow sync does not block checkout or overwrite the newly saved sale', as
 
 test('expired catalog blocks new payments while preserving existing records', async () => {
   const { pos, api, payload, receipt } = await setup();
-  api.offlineCatalog = async () => ({ products: [{ _id: 'p1', price: 10, stock: 3 }], token: 'signed', issuedAt: Date.now() - 86400000, validUntil: Date.now() - 1 });
+  api.offlineCatalog = async () => ({ businessId: 'business-a', products: [{ _id: 'p1', price: 10, stock: 3 }], token: 'signed', issuedAt: Date.now() - 86400000, validUntil: Date.now() - 1 });
   await pos.preparePos('cashier');
   await assert.rejects(pos.saveOfflineSale('cashier', payload, receipt), /expired/);
   assert.equal((await pos.readPos('cashier')).sales.length, 0);
@@ -456,7 +456,7 @@ test('backoff grows with consecutive transport failures', async () => {
 });
 
 
-test('a device prepared by one account lets any other account sell offline', async () => {
+test('a prepared catalog can be shared by verified same-business cashiers', async () => {
   const { pos, api, navigator, receipt } = await setup();
   // The owner prepared this device (setup() already called preparePos).
   const prepared = await pos.readPos('cashier');
@@ -465,6 +465,7 @@ test('a device prepared by one account lets any other account sell offline', asy
   // A different cashier signs in on the same device, and the connection is down
   // before they ever fetched a catalog of their own.
   navigator.onLine = false;
+  pos.offlineScope({ id: 'cashier-2', ownerId: 'business-a' });
   const second = await pos.readPos('cashier-2');
   assert.ok(second.catalog, 'the device catalog is inherited');
   assert.equal(second.sales.length, 0, 'sale queues stay per cashier');
@@ -490,9 +491,20 @@ test('a device prepared by one account lets any other account sell offline', asy
 test('the inherited catalog is the one the device was prepared with', async () => {
   const { pos } = await setup();
   const prepared = await pos.readPos('cashier');
+  pos.offlineScope({ id: 'another-account', ownerId: 'business-a' });
   const inherited = await pos.readPos('another-account');
   assert.equal(inherited.catalog.token, prepared.catalog.token);
   assert.equal(inherited.catalog.issuedAt, prepared.catalog.issuedAt);
+});
+
+test('another business and an unknown account cannot inherit a prepared catalog', async () => {
+  const { pos, payload, receipt } = await setup();
+  pos.offlineScope({ id: 'other-business-cashier', ownerId: 'business-b' });
+  for (const scope of ['other-business-cashier', 'unknown-cashier']) {
+    assert.equal((await pos.readPos(scope)).catalog, null);
+    await assert.rejects(pos.saveOfflineSale(scope, payload, receipt), /not prepared/);
+  }
+  assert.ok((await pos.readPos('cashier')).catalog);
 });
 
 

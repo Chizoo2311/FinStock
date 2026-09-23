@@ -28,6 +28,4 @@ cashBalanceSchema.pre('save', function(next) {
   next();
 });
 
-cashBalanceSchema.index({ userId: 1 });
-
 module.exports = mongoose.model('CashBalance', cashBalanceSchema);

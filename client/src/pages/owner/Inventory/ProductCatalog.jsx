@@ -28,6 +28,7 @@ import '../CSS/UserManagement.css';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
+import { csvRows } from '../../../utils/csvExport';
 
 const legacyCategories = ['Tiles', 'Fixtures', 'Lighting', 'Furniture', 'Adhesives'];
 const svgToDataUrl = (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -835,6 +836,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
         console.log('🚀 Creating product:', newProduct);
         if (isEditingWizard && editWizardProductId) {
+          delete newProduct.stock;
           const updatedProduct = await productAPI.update(editWizardProductId, newProduct);
           setProducts((current) => current.map((p) => (
             p._id === updatedProduct._id
@@ -1267,10 +1269,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
       return;
     }
 
-    const escapeCsvValue = (value) => {
-      const stringValue = String(value ?? '');
-      return `"${stringValue.replace(/"/g, '""')}"`;
-    };
 
     const rows = filteredList.map((product) => [
       product.name || '',
@@ -1288,7 +1286,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
       ['Product Name', 'SKU', 'Barcode', 'Category', 'Supplier', 'Stock Status', 'Stock', 'Cost', 'Price'],
       ...rows
     ]
-      .map((row) => row.map(escapeCsvValue).join(','))
+      .map((row) => csvRows([row]))
       .join('\n');
 
     const timestamp = new Date().toISOString().slice(0, 10);
@@ -1979,13 +1977,15 @@ const ProductCatalog = ({ setHeaderActions }) => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Initial Stock Quantity <span className="required-indicator">*</span></label>
+            <label className="form-label">{isEditingWizard ? 'Current Stock Quantity' : 'Initial Stock Quantity'} <span className="required-indicator">*</span></label>
             <div className="unit-input-row">
               <input
                 type="number"
                 className="form-input wizard-input"
                 placeholder="0"
                 value={formData.initialStock}
+                disabled={isEditingWizard}
+                title={isEditingWizard ? 'Change stock through Stock Management' : undefined}
                 onChange={(e) => { const v = e.target.value === '' ? '' : Math.min(Math.max(parseInt(e.target.value) || 0, 0), 99999); setFormData({ ...formData, initialStock: v }); }}
                 min="0"
                 max="99999"

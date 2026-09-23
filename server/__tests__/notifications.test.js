@@ -56,15 +56,18 @@ describe('persistent notification service', () => {
         { recipientId: 'owner-1', dedupeKey: 'sale-completed:sale-1', resolvedAt: null }
       ] },
       expect.objectContaining({
+        $set: { dedupeRecipientKey: 'owner-1:sale-completed:sale-1' },
         $setOnInsert: expect.objectContaining({
           ownerId: 'owner-1',
           recipientId: 'owner-1',
-          dedupeRecipientKey: 'owner-1:sale-completed:sale-1',
           eventType: 'sale_completed'
         })
       }),
       { upsert: true }
     );
+    for (const [, update] of Notification.updateOne.mock.calls) {
+      expect(update.$setOnInsert).not.toHaveProperty('dedupeRecipientKey');
+    }
   });
 
   test('backfills only real current inventory alerts with specific content', async () => {

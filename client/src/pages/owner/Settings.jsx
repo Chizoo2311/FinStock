@@ -25,8 +25,8 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import './CSS/CSS.css';
 import './CSS/Settings.css';
-import { authAPI, settingsAPI } from '../../services/api';
-import { confirmAction, notify, promptInput } from '../../services/notify';
+import { settingsAPI } from '../../services/api';
+import { notify, promptInput } from '../../services/notify';
 import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
 import { emitCompanyLogoUpdated, useCompanyLogo } from '../../hooks/useCompanyLogo';
@@ -99,27 +99,7 @@ const Settings = () => {
     navigate(route);
   };
 
-  const handleLogout = async () => {
-    const shouldLogout = await confirmAction({
-      title: 'Logout?',
-      text: 'Are you sure you want to logout?',
-      confirmText: 'Logout',
-      cancelText: 'Stay'
-    });
-    if (shouldLogout) {
-      try {
-        // Call logout endpoint to invalidate JWT token on server
-        await authAPI.logout();
-      } catch (error) {
-        console.error('Logout error:', error);
-      } finally {
-        // Clear all storage to prevent back-history access
-        localStorage.clear();
-        sessionStorage.clear();
-        window.location.href = '/';
-      }
-    }
-  };
+
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -662,7 +642,6 @@ const Settings = () => {
               user={storedUser}
               open={dropdownOpen}
               onToggle={toggleDropdown}
-              onSignOut={handleLogout}
             />
           </div>
         </header>

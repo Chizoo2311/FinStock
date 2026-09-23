@@ -22,8 +22,6 @@ import {
   Truck,
 } from 'lucide-react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-import { authAPI } from '../../../services/api';
-import { confirmAction } from '../../../services/notify';
 import NotificationBell from '../../../components/NotificationBell';
 import AccountProfile from '../../../components/AccountProfile';
 import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
@@ -74,27 +72,7 @@ const OwnerSales = () => {
     navigate(route);
   };
 
-  const handleLogout = async () => {
-    const shouldLogout = await confirmAction({
-      title: 'Logout?',
-      text: 'Are you sure you want to logout?',
-      confirmText: 'Logout',
-      cancelText: 'Stay'
-    });
-    if (shouldLogout) {
-      try {
-        // Call logout endpoint to invalidate JWT token on server
-        await authAPI.logout();
-      } catch (error) {
-        console.error('Logout error:', error);
-      } finally {
-        // Clear all storage to prevent back-history access
-        localStorage.clear();
-        sessionStorage.clear();
-        window.location.href = '/';
-      }
-    }
-  };
+
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -393,7 +371,6 @@ const OwnerSales = () => {
               user={storedUser}
               open={dropdownOpen}
               onToggle={toggleDropdown}
-              onSignOut={handleLogout}
             />
           </div>
         </header>

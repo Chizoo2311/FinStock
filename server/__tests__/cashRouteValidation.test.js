@@ -1,3 +1,4 @@
+jest.mock('../models/RevokedToken', () => ({ exists: jest.fn().mockResolvedValue(null), updateOne: jest.fn().mockResolvedValue({}) }));
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
@@ -29,11 +30,17 @@ describe('cash route validation and permissions', () => {
     permissions
   }, process.env.JWT_SECRET, { expiresIn: '1h' });
 
-  test('denies cash access without the Payments & Cash permission', async () => {
+  test('denies cash reads without cash or report permission', async () => {
     const response = await request(createApp())
       .get('/api/cash/summary')
-      .set('Authorization', `Bearer ${tokenFor({ salesReports: true })}`);
+      .set('Authorization', `Bearer ${tokenFor({ pointOfSale: true })}`);
 
+    expect(response.status).toBe(403);
+  });
+
+  test('report permission does not authorize cash writes', async () => {
+    const response = await request(createApp()).post('/api/cash/opening')
+      .set('Authorization', `Bearer ${tokenFor({ salesReports: true })}`).send({ openingAmount: 100 });
     expect(response.status).toBe(403);
   });
 

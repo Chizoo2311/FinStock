@@ -52,6 +52,8 @@ import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '..
 import { useLocation, useNavigate } from 'react-router-dom';
 import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton } from '../../../components/SystemState';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
+import { csvRows } from '../../../utils/csvExport';
+import SupplierPayments from './SupplierPayments';
 
 const formatPOMoney = (value) => Number(value || 0).toLocaleString('en-PH', {
   minimumFractionDigits: 2,
@@ -75,7 +77,7 @@ const getProductSupplierAssociation = (product, supplier) => {
 const getSupplierUnitCost = (product, supplier) => {
   const association = getProductSupplierAssociation(product, supplier);
   const associatedCost = Number(association?.cost);
-  return Math.max(0, associatedCost > 0 ? associatedCost : Number(product?.cost) || 0);
+  return Math.max(0, Number.isFinite(associatedCost) ? associatedCost : 0);
 };
 const getPOUnitCost = (product, supplier, unitCosts) => {
   const value = unitCosts?.[product?._id];
@@ -1551,8 +1553,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setReceiveSearchQuery('');
     setReceivingDashboardFilter('');
   };
-  const escapeCsvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-
   useEffect(() => {
     setVisibleSupplierCount(10);
   }, [searchQuery]);
@@ -1567,7 +1567,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const downloadCsv = (filename, headers, rows) => {
     const csvContent = [headers, ...rows]
-      .map((row) => row.map(escapeCsvValue).join(','))
+      .map((row) => csvRows([row]))
       .join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -3595,6 +3595,14 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   <div className="po-review-notes"><p>{selectedPO.notes}</p></div>
                 </div>
               )}
+
+              <SupplierPayments key={selectedPO._id} order={selectedPO} onPaid={() => {
+                procurementAPI.getPurchaseOrders().then((orders) => {
+                  setPurchaseOrders(orders);
+                  const updated = orders.find((order) => order._id === selectedPO._id);
+                  if (updated) setSelectedPO(updated);
+                }).catch(() => notify.warning('Payment recorded. Refresh purchase orders to see the updated balance.'));
+              }} />
 
               {/* Meta info */}
               {(selectedPO.createdAt || selectedPO.createdByName) && (

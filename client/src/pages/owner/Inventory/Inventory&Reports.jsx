@@ -49,6 +49,8 @@ import { inventoryReportAPI, insightsAPI } from '../../../services/api';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
+import { useInsightAction } from '../../../hooks/useInsightAction';
+import { csvRows } from '../../../utils/csvExport';
 
 const InventoryInsightTooltip = ({ active, payload, label, valueFormatter }) => {
   if (!active || !payload || !payload.length) return null;
@@ -102,7 +104,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [insightRefreshToken] = useState(0);
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
-  const [forecastLoading, setForecastLoading] = useState(false);
+  const { processing: forecastLoading, cooldown: insightCooldown, run: runForecast } = useInsightAction();
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
   const [insightPriorityFilter, setInsightPriorityFilter] = useState('all');
@@ -134,7 +136,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     stockDistribution: [],
     movementHistory: []
   });
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reportReloadToken, setReportReloadToken] = useState(0);
 
@@ -338,13 +340,6 @@ const InventoryReports = ({ setHeaderActions }) => {
     return points;
   };
 
-  const toCsvSafe = (value) => {
-    const text = String(value ?? '');
-    if (text.includes(',') || text.includes('"') || text.includes('\n')) {
-      return `"${text.replaceAll('"', '""')}"`;
-    }
-    return text;
-  };
 
   const downloadTextFile = (filename, content, mimeType) => {
     const blob = new Blob([content], { type: mimeType });
@@ -372,7 +367,7 @@ const InventoryReports = ({ setHeaderActions }) => {
       ['Narrative', item.narrative],
       ['Recommendation', item.recommendation]
     ];
-    const csv = rows.map((row) => row.map((cell) => toCsvSafe(cell)).join(',')).join('\n');
+    const csv = csvRows(rows);
     downloadTextFile(
       `inventory-insight-${item.sku || item.productId || 'report'}.csv`,
       csv,
@@ -409,7 +404,7 @@ const InventoryReports = ({ setHeaderActions }) => {
       item.suggestedReorderQty ?? 0,
       item.recommendation || ''
     ]));
-    const csv = [headers, ...rows].map((row) => row.map((cell) => toCsvSafe(cell)).join(',')).join('\n');
+    const csv = csvRows([headers, ...rows]);
     const horizon = forecastData?.forecastDays || insightHorizon || '7';
     downloadTextFile(`inventory-insights-${horizon}d.csv`, csv, 'text/csv;charset=utf-8;');
   };
@@ -943,19 +938,23 @@ const InventoryReports = ({ setHeaderActions }) => {
     fill: valueChartPalette[index % valueChartPalette.length]
   }));
 
-  const handleGenerateForecast = async () => {
+  const handleGenerateForecast = () => runForecast(async () => {
+    if (isLoading || loadError) return;
     if (!insightHorizon) {
       setForecastError('Select an insights horizon to continue.');
       return;
     }
 
-    setForecastLoading(true);
     setForecastError('');
 
     try {
       const sourceItems = Array.isArray(reportData?.insightItems) && reportData.insightItems.length
         ? reportData.insightItems
-        : reportData.lowStockItems;
+        : (Array.isArray(reportData.lowStockItems) ? reportData.lowStockItems : []);
+      if (!sourceItems.length) {
+        setForecastError('No inventory products are available to analyze. Add products or reload the report, then try again.');
+        return;
+      }
 
       // 1. Loop through inventory items and attach their 14-day history array
       const historyDays = 14;
@@ -980,17 +979,17 @@ const InventoryReports = ({ setHeaderActions }) => {
       });
 
       const processedForecast = normalizeForecast(rawData);
+      if (!Array.isArray(processedForecast?.items) || !processedForecast.items.length) {
+        throw new Error('The insights response was empty. Please try generating again.');
+      }
       setForecastData(processedForecast);
       setInsightPriorityFilter('all');
     } catch (error) {
       console.error("AI Insight Error:", error);
       const message = getErrorMessage(error, 'Failed to generate insights. Please check your connection and try again.');
       setForecastError(message);
-      setForecastData(null);
-    } finally {
-      setForecastLoading(false);
     }
-  };
+  });
 
   const renderSummaryTab = () => {
     const maxCategoryQuantity = Math.max(1, ...inventoryByCategoryData.map((item) => Number(item.quantity) || 0));
@@ -2141,18 +2140,24 @@ const InventoryReports = ({ setHeaderActions }) => {
             <button
               type="button"
               className={`insights-generate-btn ${hasSelectedForecast ? 'active' : ''}`}
-              disabled={!hasSelectedForecast || forecastLoading}
+              disabled={!hasSelectedForecast || forecastLoading || insightCooldown > 0 || isLoading || Boolean(loadError)}
               onClick={handleGenerateForecast}
             >
               <Sparkles size={16} />
-              {forecastLoading ? 'Generating...' : 'Generate Insights'}
+              {isLoading ? 'Loading inventory...' : forecastLoading ? 'Generating...' : insightCooldown > 0 ? `Try again in ${insightCooldown}s` : 'Generate Insights'}
             </button>
           </div>
         </div>
 
         {forecastError && <div className="insights-error">{forecastError}</div>}
 
-        {forecastLoading ? (
+        {isLoading ? (
+          <LoadingSkeleton rows={3} label="Loading inventory for insights" />
+        ) : loadError ? (
+          <SystemState state="error" title="Inventory data is not ready" message={loadError} actionLabel="Retry report" onAction={() => setReportReloadToken((token) => token + 1)} />
+        ) : forecastError && !forecastData?.items?.length && !forecastLoading ? (
+          <SystemState state="error" title="Inventory insights could not be generated" message={forecastError} actionLabel={insightCooldown > 0 ? undefined : 'Retry insights'} onAction={insightCooldown > 0 ? undefined : handleGenerateForecast} />
+        ) : forecastLoading ? (
           <div className="insights-loading">
             <div className="insights-loading-icon">
               <Lightbulb size={26} />
@@ -2328,10 +2333,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             state="empty"
             icon={Lightbulb}
             title="No inventory insights generated yet"
-            message="Select a forecast horizon, then generate insights to identify stockout risk and recommended actions."
-            actionLabel={forecastLoading ? undefined : 'Generate insights'}
-            onAction={forecastLoading ? undefined : handleGenerateForecast}
-            actionIcon={Sparkles}
+            message="Select a forecast horizon, then use Generate Insights beside Horizon to identify stockout risk and recommended actions."
             supportingTitle="Insights use current inventory and movement history"
             supportingMessage="Products without enough history are labeled clearly instead of receiving placeholder forecasts."
             supportingIcon={Package}

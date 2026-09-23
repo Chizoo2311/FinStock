@@ -1,3 +1,4 @@
+jest.mock('../models/RevokedToken', () => ({ exists: jest.fn().mockResolvedValue(null), updateOne: jest.fn().mockResolvedValue({}) }));
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
@@ -83,5 +84,61 @@ describe('offline POS staff business scope', () => {
       if (previous === undefined) delete process.env.JWT_SECRET;
       else process.env.JWT_SECRET = previous;
     }
+  });
+});
+
+describe('sales transaction visibility scope', () => {
+  const { _test } = require('../controllers/salesController');
+  const ownerId = '507f1f77bcf86cd799439011';
+  const cashierId = '507f1f77bcf86cd799439012';
+
+  test('cashier transaction reads are scoped to their own processed sales', () => {
+    const filter = _test.saleReadFilter({
+      user: {
+        id: cashierId,
+        role: 'employee',
+        effectiveUserId: ownerId,
+        permissions: { transactions: true }
+      }
+    }, { _id: '507f1f77bcf86cd799439013' });
+
+    expect(filter).toEqual({
+      _id: '507f1f77bcf86cd799439013',
+      userId: ownerId,
+      processedByUserId: cashierId
+    });
+  });
+
+  test('sales report permission can read tenant-wide sales', () => {
+    const filter = _test.saleReadFilter({
+      user: {
+        id: cashierId,
+        role: 'employee',
+        effectiveUserId: ownerId,
+        permissions: { transactions: true, salesReports: true }
+      }
+    });
+
+    expect(filter).toEqual({ userId: ownerId });
+  });
+
+  test('new sale records include the processing user id', () => {
+    const productId = '507f1f77bcf86cd799439014';
+    const sale = _test.buildSale(
+      new Map([[productId, {
+        _id: productId,
+        name: 'Tile',
+        sku: 'TILE-1',
+        price: 50
+      }]]),
+      [{ productId, quantity: 2 }],
+      { items: [], paymentMethod: 'Cash' },
+      ownerId,
+      'Cashier One',
+      cashierId
+    );
+
+    expect(String(sale.processedByUserId)).toBe(cashierId);
+    expect(sale.processedBy).toBe('Cashier One');
   });
 });

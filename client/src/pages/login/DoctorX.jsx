@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import { passwordPolicyError } from '../../utils/passwordPolicy';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BarChart3, Box, CheckCircle2 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { authAPI } from '../../services/api';
+import { notify } from '../../services/notify';
 import './DoctorX.css';
 import logo from "../../assets/david.svg";
 
@@ -14,6 +16,7 @@ export default function DoctorX() {
   const [searchParams] = useSearchParams();
   const [currentStep, setCurrentStep] = useState(0);
   const [loading, setLoading] = useState(false);
+  const registrationInFlight = useRef(false);
   const [error, setError] = useState('');
   const [inviteStatus, setInviteStatus] = useState('checking');
   const inviteToken = String(searchParams.get('invite') || '').trim();
@@ -123,8 +126,8 @@ export default function DoctorX() {
           setError('Please fill in all password fields');
           return false;
         }
-        if (formData.password.length < 6) {
-          setError('Password must be at least 6 characters long');
+        if (passwordPolicyError(formData.password)) {
+          setError(passwordPolicyError(formData.password));
           return false;
         }
         if (formData.password !== formData.confirmPassword) {
@@ -149,6 +152,8 @@ export default function DoctorX() {
         setError('A valid registration invite is required to create an account.');
         return;
       }
+      if (registrationInFlight.current) return;
+      registrationInFlight.current = true;
       setLoading(true);
       setError('');
 
@@ -158,15 +163,13 @@ export default function DoctorX() {
           inviteToken
         });
         
-        // Store token and user data
-        localStorage.setItem('user', JSON.stringify(response.user));
-        
-        // Navigate to owner dashboard
-        navigate('/owner/dashboard');
+        notify.success(response.message);
+        navigate('/login');
       } catch (err) {
         console.error('Registration error:', err);
         setError(err.response?.data?.message || 'Registration failed. Please try again.');
       } finally {
+        registrationInFlight.current = false;
         setLoading(false);
       }
     }
@@ -339,7 +342,7 @@ export default function DoctorX() {
                 value={formData.password}
                 onChange={handleInputChange}
                 className="form-input"
-                placeholder="Create a password (min 6 characters)"
+                placeholder="Create a strong password (8+ characters)"
                 required
               />
             </div>

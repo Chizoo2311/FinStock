@@ -11,29 +11,31 @@ const objectIdParam = z.object({
 });
 
 const listQuerySchema = z.object({
-  status: z.string().optional(),
-  search: z.string().optional()
+  status: z.enum(['all', 'Active', 'Inactive']).optional(),
+  search: z.string().trim().max(100).optional()
 });
 
+const supplierCategorySchema = z.string().trim().min(1).max(64);
+
 const supplierCreateSchema = z.object({
-  company: z.string().min(1).max(64),
+  company: z.string().trim().min(1).max(64),
   contactPerson: z.string().trim().min(1).max(64).regex(/^[A-Za-z\s]+$/, 'Contact person must contain letters and spaces only'),
   phone: z.string().trim().min(1).max(15).regex(/^\+639\d{9}$/, 'Phone number must be a valid Philippine mobile number in +639XXXXXXXXX format'),
-  email: z.string().email().max(254),
-  address: z.string().max(200).optional(),
-  categories: z.array(z.any()).optional(),
-  notes: z.string().max(500).optional(),
+  email: z.string().trim().email().max(254),
+  address: z.string().trim().max(200).optional(),
+  categories: z.array(supplierCategorySchema).max(50).optional(),
+  notes: z.string().trim().max(500).optional(),
   status: z.enum(['Active', 'Inactive']).optional()
 });
 
 const supplierUpdateSchema = z.object({
-  company: z.string().max(64).optional(),
+  company: z.string().trim().max(64).optional(),
   contactPerson: z.string().trim().max(64).regex(/^[A-Za-z\s]+$/, 'Contact person must contain letters and spaces only').optional(),
   phone: z.string().trim().max(15).regex(/^\+639\d{9}$/, 'Phone number must be a valid Philippine mobile number in +639XXXXXXXXX format').optional(),
-  email: z.string().email().max(254).optional(),
-  address: z.string().max(200).optional(),
-  categories: z.array(z.any()).optional(),
-  notes: z.string().max(500).optional(),
+  email: z.string().trim().email().max(254).optional(),
+  address: z.string().trim().max(200).optional(),
+  categories: z.array(supplierCategorySchema).max(50).optional(),
+  notes: z.string().trim().max(500).optional(),
   status: z.enum(['Active', 'Inactive']).optional()
 });
 

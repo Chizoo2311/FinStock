@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Crown, LogOut, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
-import { confirmAction } from '../services/notify';
+import { confirmAction, notify } from '../services/notify';
+import { useAsyncAction } from '../hooks/useAsyncAction';
+import { getErrorMessage } from '../utils/errorMessages';
 import './AccountProfile.css';
 
 const readStoredUser = () => {
@@ -79,23 +81,19 @@ const getIdentity = (user = {}) => {
 
 export default function AccountProfile({
   containerRef,
-  onSignOut,
   onToggle,
   open: controlledOpen,
   user
 }) {
   const navigate = useNavigate();
+  const { processing: signingOut, run: runSignOut } = useAsyncAction();
   const internalRef = useRef(null);
   const [internalOpen, setInternalOpen] = useState(false);
   const [account, setAccount] = useState(() => user || readStoredUser());
   const controlled = typeof controlledOpen === 'boolean' && typeof onToggle === 'function';
   const open = controlled ? controlledOpen : internalOpen;
   const rootRef = containerRef || internalRef;
-  const identity = getIdentity(account);
-
-  useEffect(() => {
-    setAccount(user || readStoredUser());
-  }, [user]);
+  const identity = getIdentity(user || account);
 
   useEffect(() => {
     let active = true;
@@ -145,27 +143,24 @@ export default function AccountProfile({
   };
 
   const signOut = async () => {
-    if (onSignOut) {
-      await onSignOut();
-      return;
-    }
-
-    const confirmed = await confirmAction({
-      title: 'Logout?',
-      text: 'Are you sure you want to logout?',
-      confirmText: 'Logout',
-      cancelText: 'Stay'
-    });
-    if (!confirmed) return;
-
     try {
-      await authAPI.logout();
-    } catch {
-      // Local credentials must still be cleared if the session already expired.
-    } finally {
-      localStorage.clear();
-      sessionStorage.clear();
-      window.location.href = '/';
+      await runSignOut(async () => {
+        const confirmed = await confirmAction({ title: 'Logout?', text: 'Sign out of this session?', confirmText: 'Logout', cancelText: 'Stay' });
+        if (!confirmed) return;
+        try {
+          await authAPI.logout();
+        } catch (error) {
+          // An invalid/expired session is already unusable; network/server errors must remain retryable.
+          const invalidSession = error.response?.status === 401
+            || (error.response?.status === 403 && error.response?.data?.message === 'Invalid or expired token');
+          if (!invalidSession) throw error;
+        }
+        localStorage.clear();
+        sessionStorage.clear();
+        window.location.href = '/login';
+      });
+    } catch (error) {
+      notify.error(getErrorMessage(error, 'Sign out could not be confirmed. Please try again.'));
     }
   };
 
@@ -211,10 +206,10 @@ export default function AccountProfile({
           </button>
 
           <div className="account-profile-divider" />
-          <button className="account-profile-signout" type="button" role="menuitem" onClick={signOut}>
+          <button className="account-profile-signout" type="button" role="menuitem" onClick={signOut} disabled={signingOut} aria-busy={signingOut}>
             <LogOut size={20} aria-hidden="true" />
             <span className="account-profile-action-copy">
-              <strong>Sign Out</strong>
+              <strong>{signingOut ? 'Signing out...' : 'Sign Out'}</strong>
               <small>End your session</small>
             </span>
           </button>

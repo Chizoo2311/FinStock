@@ -43,6 +43,7 @@ const purchaseOrderSchema = new mongoose.Schema(
       type: Number,
       required: true
     },
+    amountPaid: { type: Number, min: 0, default: 0 },
     expectedDelivery: {
       type: Date
     },

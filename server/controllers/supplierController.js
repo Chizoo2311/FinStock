@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Supplier = require('../models/Supplier');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
+const { containsRegex } = require('../utils/querySafety');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTACT_PERSON_REGEX = /^[A-Za-z\s]+$/;
@@ -81,10 +82,11 @@ const getAllSuppliers = async (req, res, next) => {
     }
 
     if (search) {
+      const searchPattern = containsRegex(search);
       filter.$or = [
-        { company: { $regex: search, $options: 'i' } },
-        { contactPerson: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } }
+        { company: searchPattern },
+        { contactPerson: searchPattern },
+        { email: searchPattern }
       ];
     }
 

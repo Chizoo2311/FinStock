@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 
 const cashOpeningBalanceSchema = new mongoose.Schema({
+  paymentRevision: { type: Number, default: 0 },
+  clientRequestId: { type: String, trim: true, maxlength: 100, default: undefined },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -67,6 +69,7 @@ const cashOpeningBalanceSchema = new mongoose.Schema({
 });
 
 cashOpeningBalanceSchema.index({ userId: 1, effectiveDate: 1, enteredAt: -1 });
+cashOpeningBalanceSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } });
 // Legacy records may contain audited update rows. New locked daily openings are
 // unique without deleting that history.
 cashOpeningBalanceSchema.index(

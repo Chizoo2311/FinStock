@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { randomUUID } = require('crypto');
 const Receiving = require('../models/Receiving');
 const Product = require('../models/Product');
 const PurchaseOrder = require('../models/PurchaseOrder');
@@ -12,7 +13,7 @@ const { actorFromRequest, createForAuthorizedUsers, formatMoney, notifyInventory
 const generatePoNumber = () => {
   const now = new Date();
   const year = now.getFullYear();
-  const random = Math.floor(1000 + Math.random() * 9000);
+  const random = randomUUID().replace(/-/g, '').toUpperCase();
   return `PO-${year}-${random}`;
 };
 
@@ -70,6 +71,9 @@ const createPurchaseOrder = async (req, res, next) => {
     }
 
     const productIds = [...new Set(itemDetails.map((item) => String(item.productId || '')))];
+    if (productIds.length !== itemDetails.length || itemDetails.some((item) => !Number.isSafeInteger(item.quantity) || item.quantity <= 0)) {
+      return res.status(400).json({ message: 'Order items must be unique products with positive whole quantities' });
+    }
     if (productIds.some((productId) => !mongoose.Types.ObjectId.isValid(productId))) {
       return res.status(400).json({ message: 'One or more selected products are invalid' });
     }
@@ -106,10 +110,9 @@ const createPurchaseOrder = async (req, res, next) => {
         String(association.supplierId || '') === String(selectedSupplier._id)
         || String(association.name || '').trim().toLowerCase() === selectedSupplier.company.trim().toLowerCase()
       ));
-      const quantity = Math.max(1, Number(item.quantity) || 1);
-      const submittedUnitCost = Number(item.unitCost);
-      const catalogUnitCost = Number(supplierAssociation?.cost) || Number(product.cost) || 0;
-      const unitCost = roundCurrency(Math.max(0, Number.isFinite(submittedUnitCost) ? submittedUnitCost : catalogUnitCost));
+      const quantity = item.quantity;
+      const catalogUnitCost = Number(supplierAssociation ? supplierAssociation.cost : product.cost);
+      const unitCost = Number.isFinite(catalogUnitCost) ? roundCurrency(catalogUnitCost) : 0;
       return {
         productId: String(product._id),
         productName: product.name,
@@ -130,6 +133,9 @@ const createPurchaseOrder = async (req, res, next) => {
       (sum, item) => sum + (item.unitCost * item.quantity),
       0
     ));
+    if (!Number.isSafeInteger(items) || !Number.isSafeInteger(Math.round(total * 100)) || total > 99999999) {
+      return res.status(400).json({ message: 'Purchase order total must be 99,999,999 or less with valid whole quantities' });
+    }
     if (expectedDelivery) {
       const parsedExpectedDelivery = new Date(expectedDelivery);
       if (Number.isNaN(parsedExpectedDelivery.getTime())) {
@@ -140,10 +146,7 @@ const createPurchaseOrder = async (req, res, next) => {
         return res.status(400).json({ message: 'Expected delivery date cannot be earlier than today' });
       }
     }
-    let poNumber = req.body.poNumber;
-    if (!poNumber) {
-      poNumber = generatePoNumber();
-    }
+    const poNumber = generatePoNumber();
     const { actorId, actorName } = actorFromRequest(req);
     const purchaseOrderPayload = {
       clientRequestId: clientRequestId || undefined,
@@ -163,16 +166,18 @@ const createPurchaseOrder = async (req, res, next) => {
     };
     let purchaseOrder;
     session = await mongoose.startSession();
-    await session.withTransaction(async () => {
-      [purchaseOrder] = await PurchaseOrder.create([purchaseOrderPayload], { session });
-      await logAudit({
-        req,
-        session,
-        entity: 'PurchaseOrder',
-        action: 'Create',
-        details: { purchaseOrder }
-      });
-    });
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await session.withTransaction(async () => {
+          [purchaseOrder] = await PurchaseOrder.create([purchaseOrderPayload], { session });
+          await logAudit({ req, session, entity: 'PurchaseOrder', action: 'Create', details: { purchaseOrder } });
+        });
+        break;
+      } catch (error) {
+        if (error.code !== 11000 || !error.keyPattern?.poNumber || attempt === 2) throw error;
+        purchaseOrderPayload.poNumber = generatePoNumber();
+      }
+    }
     logSuspicious(req, 'sensitive_action', 'purchase_order_create', {
       entityId: purchaseOrder._id?.toString?.() || null,
       poNumber: purchaseOrder.poNumber
@@ -228,12 +233,16 @@ const createPurchaseOrder = async (req, res, next) => {
 
 // ===== UPDATE PURCHASE ORDER =====
 const updatePurchaseOrder = async (req, res, next) => {
+  let session;
   try {
     const userId = req.user?.effectiveUserId;
     if (!userId) {
       return res.status(401).json({ message: 'Invalid user token' });
     }
     const updates = { ...(req.body || {}) };
+    if (!Object.keys(updates).length || Object.keys(updates).some((key) => !['notes', 'expectedDelivery', 'status'].includes(key))) {
+      return res.status(400).json({ message: 'Only notes, expected delivery, or cancellation can be changed. Create a new order to change order lines.' });
+    }
     if (updates.expectedDelivery !== undefined) {
       const parsedExpectedDelivery = new Date(updates.expectedDelivery);
       if (Number.isNaN(parsedExpectedDelivery.getTime())) {
@@ -247,19 +256,22 @@ const updatePurchaseOrder = async (req, res, next) => {
     if (updates.status && updates.status !== 'Cancelled') {
       return res.status(400).json({ message: 'Purchase order fulfillment status is calculated from receiving records' });
     }
-    const purchaseOrder = await PurchaseOrder.findOneAndUpdate(
-      { _id: req.params.id, userId },
-      { $set: updates },
-      { new: true }
-    ).lean();
-    if (!purchaseOrder) {
-      return res.status(404).json({ message: 'Purchase order not found' });
-    }
-    await safeAuditLog({
-      req,
-      entity: 'PurchaseOrder',
-      action: 'Update',
-      details: { purchaseOrder }
+    let purchaseOrder;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      purchaseOrder = await PurchaseOrder.findOne({ _id: req.params.id, userId }).session(session);
+      if (!purchaseOrder) throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
+      if (purchaseOrder.archived || purchaseOrder.status !== 'Pending') {
+        throw Object.assign(new Error('Only active pending purchase orders can be edited or cancelled. No records changed.'), { statusCode: 409 });
+      }
+      if (updates.status === 'Cancelled' && purchaseOrder.amountPaid > 0) {
+        throw Object.assign(new Error('An order with supplier payments cannot be cancelled.'), { statusCode: 409 });
+      }
+      const receipt = await Receiving.exists({ userId, $or: [{ purchaseOrderId: purchaseOrder._id }, { poNumber: purchaseOrder.poNumber }] }).session(session);
+      if (receipt) throw Object.assign(new Error('Receiving has already begun. The order cannot be changed.'), { statusCode: 409 });
+      Object.assign(purchaseOrder, updates);
+      await purchaseOrder.save({ session });
+      await logAudit({ req, session, entity: 'PurchaseOrder', action: updates.status === 'Cancelled' ? 'Cancel' : 'Update', details: { purchaseOrder } });
     });
     logSuspicious(req, 'sensitive_action', 'purchase_order_update', {
       entityId: purchaseOrder._id?.toString?.() || null,
@@ -267,7 +279,13 @@ const updatePurchaseOrder = async (req, res, next) => {
     });
     res.json({ purchaseOrder });
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    if (/Transaction numbers are only allowed|replica set/i.test(error.message || '')) {
+      return res.status(503).json({ message: 'Safe transaction processing is unavailable. No purchase order was changed. Try again later.' });
+    }
     next(error);
+  } finally {
+    if (session) await session.endSession();
   }
 };
 
@@ -294,6 +312,14 @@ const createReceiving = async (req, res, next) => {
       return res.status(401).json({ message: 'Invalid user token' });
     }
     const { poNumber, receivedDate, receivedBy, receivedItems, supplierDocumentReference, notes } = req.body;
+    const clientRequestId = String(req.body?.clientRequestId || '').trim();
+    if (clientRequestId) {
+      const existingReceiving = await Receiving.findOne({ userId, clientRequestId }).lean();
+      if (existingReceiving) {
+        const existingPurchaseOrder = await PurchaseOrder.findOne({ _id: existingReceiving.purchaseOrderId, userId }).lean();
+        return res.status(200).json({ duplicate: true, receiving: existingReceiving, purchaseOrder: existingPurchaseOrder });
+      }
+    }
     if (!poNumber || !receivedDate || !Array.isArray(receivedItems)) {
       return res.status(400).json({ message: 'Missing required fields' });
     }
@@ -319,24 +345,13 @@ const createReceiving = async (req, res, next) => {
     let receiving;
     let purchaseOrder;
     let inventoryStateChanges = [];
-    const clientRequestId = String(req.body?.clientRequestId || '').trim();
-    if (clientRequestId) {
-      const existingReceiving = await Receiving.findOne({ userId, clientRequestId }).lean();
-      if (existingReceiving) {
-        const existingPurchaseOrder = await PurchaseOrder.findOne({ _id: existingReceiving.purchaseOrderId, userId }).lean();
-        return res.status(200).json({
-          duplicate: true,
-          receiving: existingReceiving,
-          purchaseOrder: existingPurchaseOrder
-        });
-      }
-    }
 
     session = await mongoose.startSession();
     await session.withTransaction(async () => {
         inventoryStateChanges = [];
         purchaseOrder = await PurchaseOrder.findOne({ poNumber, userId }).session(session);
         if (!purchaseOrder) throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
+        if (purchaseOrder.archived) throw Object.assign(new Error('Archived purchase orders cannot receive items'), { statusCode: 409 });
         if (purchaseOrder.status === 'Cancelled') throw Object.assign(new Error('Cancelled purchase orders cannot receive items'), { statusCode: 400 });
         if (purchaseOrder.status === 'Received') throw Object.assign(new Error('This purchase order is already fully received'), { statusCode: 400 });
 

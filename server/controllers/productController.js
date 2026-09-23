@@ -4,6 +4,7 @@ const ProductCategory = require('../models/ProductCategory');
 const { safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { notifyInventoryStateChange } = require('../utils/notifications');
+const { containsRegex, exactRegex } = require('../utils/querySafety');
 
 const LOW_STOCK_THRESHOLD = 26;
 const svgToDataUrl = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
@@ -134,7 +135,7 @@ const createCategory = async (req, res, next) => {
 
     const existingCategory = await ProductCategory.findOne({
       userId,
-      name: new RegExp(`^${payload.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+      name: exactRegex(payload.name)
     });
 
     if (existingCategory) {
@@ -250,7 +251,7 @@ const updateCategory = async (req, res, next) => {
     const existingCategory = await ProductCategory.findOne({
       _id: { $ne: id },
       userId,
-      name: new RegExp(`^${payload.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+      name: exactRegex(payload.name)
     });
 
     if (existingCategory) {
@@ -299,11 +300,12 @@ const getAllProducts = async (req, res, next) => {
     }
 
     if (search) {
+      const searchPattern = containsRegex(search);
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { sku: { $regex: search, $options: 'i' } },
-        { brand: { $regex: search, $options: 'i' } },
-        { barcode: { $regex: search, $options: 'i' } }
+        { name: searchPattern },
+        { sku: searchPattern },
+        { brand: searchPattern },
+        { barcode: searchPattern }
       ];
     }
 
@@ -334,11 +336,12 @@ const getArchivedProducts = async (req, res, next) => {
     }
 
     if (search) {
+      const searchPattern = containsRegex(search);
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { sku: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } },
-        { archivedBy: { $regex: search, $options: 'i' } }
+        { name: searchPattern },
+        { sku: searchPattern },
+        { category: searchPattern },
+        { archivedBy: searchPattern }
       ];
     }
 
@@ -584,7 +587,7 @@ const updateProduct = async (req, res, next) => {
     if (barcode !== undefined) product.barcode = barcode.trim();
     if (cost !== undefined) product.cost = parseFloat(cost);
     if (price !== undefined) product.price = parseFloat(price);
-    if (stock !== undefined) product.stock = parseInt(stock);
+    if (stock !== undefined) return res.status(400).json({ message: 'Use Stock Management to change existing stock. No product changes were saved.' });
     if (reorderLevel !== undefined) product.reorderLevel = Math.max(0, parseInt(reorderLevel) || 0);
     if (reorderQuantity !== undefined) product.reorderQuantity = Math.max(0, parseInt(reorderQuantity) || 0);
     if (condition !== undefined && ['New', 'Damaged', 'Returned'].includes(condition)) product.condition = condition;

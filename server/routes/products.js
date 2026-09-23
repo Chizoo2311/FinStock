@@ -6,85 +6,106 @@ const productController = require('../controllers/productController');
 const router = express.Router();
 router.use(authenticateToken);
 
-const requireProductReadAccess = requireAnyPermission(['productCatalog', 'pointOfSale', 'transactions']);
+const requireProductReadAccess = requireAnyPermission(['productCatalog', 'pointOfSale', 'transactions', 'inventoryStatus', 'stockManagement', 'inventoryReports', 'salesReports', 'supplyProcurement']);
 
 const objectIdParam = z.object({
   id: z.string().regex(/^[0-9a-fA-F]{24}$/)
 });
 
 const categoryParam = z.object({
-  category: z.string().min(1)
+  category: z.string().trim().min(1).max(64)
 });
 
 const listQuerySchema = z.object({
-  category: z.string().optional(),
-  status: z.string().optional(),
-  search: z.string().optional()
+  category: z.string().trim().max(64).optional(),
+  status: z.string().trim().max(32).optional(),
+  search: z.string().trim().max(100).optional()
 });
 
 const categoryCreateSchema = z.object({
-  name: z.string().min(1).max(64),
-  description: z.string().max(500).optional(),
-  image: z.string().optional(),
-  type: z.string().max(32).optional()
+  name: z.string().trim().min(1).max(64),
+  description: z.string().trim().max(500).optional(),
+  image: z.string().trim().max(250000).optional(),
+  type: z.string().trim().max(32).optional()
 });
 
+const productImageSchema = z.string().trim().max(250000);
+
+const productVariantSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  sku: z.string().trim().min(1).max(80),
+  price: z.number().finite().nonnegative().max(100000000)
+}).strict();
+
+const productSupplierSchema = z.union([
+  z.string().trim().min(1).max(64),
+  z.object({
+    supplierId: z.string().regex(/^[0-9a-fA-F]{24}$/).nullable().optional(),
+    name: z.string().trim().min(1).max(64),
+    contact: z.string().trim().max(64).optional(),
+    supplierContact: z.string().trim().max(64).optional(),
+    phone: z.string().trim().max(30).optional(),
+    supplierPhone: z.string().trim().max(30).optional(),
+    cost: z.number().finite().nonnegative().max(100000000).optional()
+  }).strict()
+]);
+
 const productCreateSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-  category: z.string().optional(),
-  subcategory: z.string().optional(),
-  brand: z.string().optional(),
-  size: z.string().optional(),
-  weight: z.string().optional(),
-  material: z.string().optional(),
-  color: z.string().optional(),
-  sku: z.string().min(1),
-  barcode: z.string().optional(),
-  cost: z.number().nonnegative(),
-  price: z.number().nonnegative(),
-  stock: z.number().optional(),
-  reorderLevel: z.number().nonnegative().optional(),
-  reorderQuantity: z.number().nonnegative().optional(),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(1000).optional(),
+  category: z.string().trim().max(64).optional(),
+  subcategory: z.string().trim().max(64).optional(),
+  brand: z.string().trim().max(64).optional(),
+  size: z.string().trim().max(64).optional(),
+  weight: z.string().trim().max(64).optional(),
+  material: z.string().trim().max(64).optional(),
+  color: z.string().trim().max(64).optional(),
+  sku: z.string().trim().min(1).max(80),
+  barcode: z.string().trim().max(80).optional(),
+  cost: z.number().finite().nonnegative().max(100000000),
+  price: z.number().finite().nonnegative().max(100000000),
+  stock: z.number().finite().int().min(0).max(100000000).optional(),
+  reorderLevel: z.number().finite().int().nonnegative().max(100000000).optional(),
+  reorderQuantity: z.number().finite().int().nonnegative().max(100000000).optional(),
   condition: z.enum(['New', 'Damaged', 'Returned']).optional(),
-  discount: z.number().optional(),
-  variants: z.array(z.any()).optional(),
-  supplierName: z.string().optional(),
-  supplierContact: z.string().optional(),
-  supplierPhone: z.string().optional(),
-  suppliers: z.array(z.any()).optional(),
-  batchNumber: z.string().optional(),
-  expiryDate: z.string().optional(),
-  productImages: z.array(z.any()).optional()
+  discount: z.number().finite().min(0).max(100).optional(),
+  variants: z.array(productVariantSchema).max(100).optional(),
+  supplierName: z.string().trim().max(64).optional(),
+  supplierContact: z.string().trim().max(64).optional(),
+  supplierPhone: z.string().trim().max(30).optional(),
+  suppliers: z.array(productSupplierSchema).max(100).optional(),
+  batchNumber: z.string().trim().max(80).optional(),
+  expiryDate: z.string().trim().max(40).optional(),
+  productImages: z.array(productImageSchema).max(10).optional()
 });
 
 const productUpdateSchema = z.object({
-  name: z.string().optional(),
-  description: z.string().optional(),
-  category: z.string().optional(),
-  subcategory: z.string().optional(),
-  brand: z.string().optional(),
-  size: z.string().optional(),
-  weight: z.string().optional(),
-  material: z.string().optional(),
-  color: z.string().optional(),
-  sku: z.string().optional(),
-  barcode: z.string().optional(),
-  cost: z.number().nonnegative().optional(),
-  price: z.number().nonnegative().optional(),
-  stock: z.number().optional(),
-  reorderLevel: z.number().nonnegative().optional(),
-  reorderQuantity: z.number().nonnegative().optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().max(1000).optional(),
+  category: z.string().trim().max(64).optional(),
+  subcategory: z.string().trim().max(64).optional(),
+  brand: z.string().trim().max(64).optional(),
+  size: z.string().trim().max(64).optional(),
+  weight: z.string().trim().max(64).optional(),
+  material: z.string().trim().max(64).optional(),
+  color: z.string().trim().max(64).optional(),
+  sku: z.string().trim().min(1).max(80).optional(),
+  barcode: z.string().trim().max(80).optional(),
+  cost: z.number().finite().nonnegative().max(100000000).optional(),
+  price: z.number().finite().nonnegative().max(100000000).optional(),
+  stock: z.number().finite().int().min(0).max(100000000).optional(),
+  reorderLevel: z.number().finite().int().nonnegative().max(100000000).optional(),
+  reorderQuantity: z.number().finite().int().nonnegative().max(100000000).optional(),
   condition: z.enum(['New', 'Damaged', 'Returned']).optional(),
-  discount: z.number().optional(),
-  variants: z.array(z.any()).optional(),
-  supplierName: z.string().optional(),
-  supplierContact: z.string().optional(),
-  supplierPhone: z.string().optional(),
-  suppliers: z.array(z.any()).optional(),
-  batchNumber: z.string().optional(),
-  expiryDate: z.string().optional(),
-  productImages: z.array(z.any()).optional()
+  discount: z.number().finite().min(0).max(100).optional(),
+  variants: z.array(productVariantSchema).max(100).optional(),
+  supplierName: z.string().trim().max(64).optional(),
+  supplierContact: z.string().trim().max(64).optional(),
+  supplierPhone: z.string().trim().max(30).optional(),
+  suppliers: z.array(productSupplierSchema).max(100).optional(),
+  batchNumber: z.string().trim().max(80).optional(),
+  expiryDate: z.string().trim().max(40).optional(),
+  productImages: z.array(productImageSchema).max(10).optional()
 });
 
 // ===== ROUTES =====

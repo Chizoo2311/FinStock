@@ -1,10 +1,11 @@
 const CashAdjustment = require('../models/CashAdjustment');
+const mongoose = require('mongoose');
 const CashBalance = require('../models/CashBalance');
 const CashOpeningBalance = require('../models/CashOpeningBalance');
 const CashReconciliation = require('../models/CashReconciliation');
 const ExchangeSettlement = require('../models/ExchangeSettlement');
 const Sale = require('../models/Sale');
-const { safeAuditLog } = require('../utils/auditLog');
+const { logAudit, safeAuditLog } = require('../utils/auditLog');
 const { actorFromRequest, createForAuthorizedUsers, formatMoney } = require('../utils/notifications');
 const { logSuspicious } = require('../utils/suspicious');
 const {
@@ -204,15 +205,15 @@ const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, 
   adjustments.forEach((adjustment) => {
     rows.push({
       dateTime: adjustment.createdAt,
-      reference: `ADJ-${String(adjustment._id || '').slice(-4).toUpperCase() || '0000'}`,
-      type: adjustment.type === 'remove' ? 'Manual Cash Out' : 'Manual Cash In',
+      reference: adjustment.supplierPayment ? adjustment.referenceNo : `ADJ-${String(adjustment._id || '').slice(-4).toUpperCase() || '0000'}`,
+      type: adjustment.supplierPayment ? 'Supplier Payment' : adjustment.type === 'remove' ? 'Manual Cash Out' : 'Manual Cash In',
       description: `${adjustment.reason || 'Cash adjustment'}${adjustment.referenceNo ? ` · Ref ${adjustment.referenceNo}` : ''}${adjustment.linkedTransactionCode ? ` · ${adjustment.linkedTransactionCode}` : ''}`,
       cashIn: adjustment.type === 'remove' ? 0 : roundCurrency(adjustment.amount || 0),
       cashOut: adjustment.type === 'remove' ? roundCurrency(adjustment.amount || 0) : 0,
       businessDate: getBusinessDateKey(adjustment.createdAt, timeZone),
       recordedBy: adjustment.adjustedBy || '',
-      sourceId: String(adjustment._id || ''),
-      sourceType: 'adjustment',
+      sourceId: String(adjustment.purchaseOrder || adjustment._id || ''),
+      sourceType: adjustment.supplierPayment ? 'supplier_payment' : 'adjustment',
       stableId: String(adjustment._id || '')
     });
   });
@@ -273,7 +274,9 @@ const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, 
     if (!searchValue) return true;
     return [row.reference, row.type, row.description, row.sourceId, row.recordedBy]
       .some((value) => String(value || '').toLowerCase().includes(searchValue));
-  });
+  // Compute balances chronologically, then present newest entries first for
+  // both the paginated ledger and CSV export. Reverse supplies stable tie order.
+  }).reverse().sort((a, b) => new Date(b.dateTime || 0).getTime() - new Date(a.dateTime || 0).getTime());
 };
 
 const buildCashChart = ({ sales, adjustments, settlements, range, timeZone }) => {
@@ -373,7 +376,10 @@ const getCashBalance = async (req, res, next) => {
 // Opening cash is an immutable business-day fact. Corrections require a
 // separately governed workflow; this endpoint never overwrites the first count.
 const setOpeningCash = async (req, res, next) => {
+  let session;
   try {
+    const replay = await findCashReplay(CashOpeningBalance, req);
+    if (replay) return res.status(200).json(openingResult(replay, true));
     const openingBalance = Number(req.body?.openingAmount ?? req.body?.openingBalance);
     const timeZone = getBusinessTimeZone();
     const effectiveDate = getBusinessDateKey(new Date(), timeZone);
@@ -396,40 +402,46 @@ const setOpeningCash = async (req, res, next) => {
     }
 
     const actorId = String(req.user?.id || req.user?._id || '');
-    const historyEntry = await CashOpeningBalance.create({
-      userId: req.user.effectiveUserId,
-      amount: openingBalance,
-      effectiveDate,
-      sourceType: 'opening_cash',
-      recordedByUserId: /^[0-9a-fA-F]{24}$/.test(actorId) ? actorId : null,
-      locked: true,
-      previousAmount: null,
-      action: 'create',
-      reason: remarks,
-      remarks,
-      enteredBy: getActorLabel(req),
-      enteredAt: new Date()
-    });
-
-    // Maintain the legacy balance document for read compatibility. The dated
-    // opening record above remains the accounting source of truth.
-    await CashBalance.findOneAndUpdate(
-      { userId: req.user.effectiveUserId },
-      { openingBalance, updatedAt: new Date() },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    ).catch(() => null);
-
-    await safeAuditLog({
-      req,
-      entity: 'CashOpeningBalance',
-      action: 'Create',
-      details: {
-        detail: 'opening_cash_create',
-        openingCash: historyEntry,
-        businessDate: effectiveDate,
+    let historyEntry;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      [historyEntry] = await CashOpeningBalance.create([{
+        clientRequestId: req.body?.clientRequestId || undefined,
+        userId: req.user.effectiveUserId,
         amount: openingBalance,
-        remarks
-      }
+        effectiveDate,
+        sourceType: 'opening_cash',
+        recordedByUserId: /^[0-9a-fA-F]{24}$/.test(actorId) ? actorId : null,
+        locked: true,
+        previousAmount: null,
+        action: 'create',
+        reason: remarks,
+        remarks,
+        enteredBy: getActorLabel(req),
+        enteredAt: new Date()
+      }], { session });
+
+      // Maintain the legacy balance document for read compatibility. The dated
+      // opening record above remains the accounting source of truth.
+      await CashBalance.findOneAndUpdate(
+        { userId: req.user.effectiveUserId },
+        { openingBalance, updatedAt: new Date() },
+        { new: true, upsert: true, setDefaultsOnInsert: true, session }
+      );
+
+      await logAudit({
+        req,
+        session,
+        entity: 'CashOpeningBalance',
+        action: 'Create',
+        details: {
+          detail: 'opening_cash_create',
+          openingCash: historyEntry,
+          businessDate: effectiveDate,
+          amount: openingBalance,
+          remarks
+        }
+      });
     });
     logSuspicious(req, 'sensitive_action', 'opening_cash_create', {
       entityId: historyEntry?._id?.toString?.() || null,
@@ -472,11 +484,16 @@ const setOpeningCash = async (req, res, next) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
+      const replay = await findCashReplay(CashOpeningBalance, req);
+      if (replay) return res.status(200).json(openingResult(replay, true));
       return res.status(409).json({
         message: 'Opening cash has already been set for this business day and cannot be overwritten'
       });
     }
+    if (/Transaction numbers are only allowed|replica set/i.test(error.message || '')) return res.status(503).json({ message: 'Safe transaction processing is unavailable. No opening cash was recorded.' });
     next(error);
+  } finally {
+    if (session) await session.endSession();
   }
 };
 
@@ -888,7 +905,10 @@ const getCashReconciliations = async (req, res, next) => {
 };
 
 const createCashReconciliation = async (req, res, next) => {
+  let session;
   try {
+    const replay = await findCashReplay(CashReconciliation, req);
+    if (replay) return res.status(200).json({ success: true, duplicate: true, reconciliation: replay });
     const timeZone = getBusinessTimeZone();
     const todayKey = getBusinessDateKey(new Date(), timeZone);
     const businessDate = String(req.body?.businessDate || todayKey).trim();
@@ -904,27 +924,38 @@ const createCashReconciliation = async (req, res, next) => {
     const existing = await CashReconciliation.findOne({ userId: req.user.effectiveUserId, businessDate }).lean();
     if (existing) return res.status(409).json({ message: 'This business day already has a finalized cash count' });
 
-    const daily = await getBusinessDayPosition({ userId: req.user.effectiveUserId, businessDate, timeZone, through: new Date() });
-    if (!daily?.opening) return res.status(400).json({ message: 'Set opening cash before confirming the daily cash count' });
+    let reconciliation;
+    let expectedCash;
+    let difference;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      const opening = await CashOpeningBalance.findOneAndUpdate({ userId: req.user.effectiveUserId, effectiveDate: businessDate }, { $inc: { paymentRevision: 1 } }, { session, new: true });
+      if (!opening) throw Object.assign(new Error('Set opening cash before confirming the daily cash count'), { statusCode: 400 });
+      const bounds = getBusinessDayBoundsFromKey(businessDate, timeZone);
+      const filter = { userId: req.user.effectiveUserId, createdAt: { $gte: bounds.start, $lt: new Date() } };
+      const sales = await Sale.find(filter).session(session).lean();
+      const adjustments = await CashAdjustment.find(filter).session(session).lean();
+      const settlements = await ExchangeSettlement.find({ userId: req.user.effectiveUserId, processedAt: filter.createdAt }).session(session).lean();
+      expectedCash = calculateDrawerPosition({ openingAmount: opening.amount, sales, adjustments, settlements }).expectedCash;
+      difference = roundCurrency(actualCash - expectedCash);
+      if (difference !== 0 && !notes) {
+        throw Object.assign(new Error('Explain the cash shortage or overage before confirming'), { statusCode: 400 });
+      }
 
-    const expectedCash = daily.position.expectedCash;
-    const difference = roundCurrency(actualCash - expectedCash);
-    if (difference !== 0 && !notes) {
-      return res.status(400).json({ message: 'Explain the cash shortage or overage before confirming' });
-    }
-
-    const reconciliation = await CashReconciliation.create({
-      userId: req.user.effectiveUserId,
-      businessDate,
-      expectedCash,
-      actualCash,
-      difference,
-      status: reconciliationStatus(difference),
-      notes,
-      reconciledBy: getActorLabel(req),
-      reconciledAt: new Date()
+      [reconciliation] = await CashReconciliation.create([{
+        clientRequestId: req.body?.clientRequestId || undefined,
+        userId: req.user.effectiveUserId,
+        businessDate,
+        expectedCash,
+        actualCash,
+        difference,
+        status: reconciliationStatus(difference),
+        notes,
+        reconciledBy: getActorLabel(req),
+        reconciledAt: new Date()
+      }], { session });
+      await logAudit({ req, session, entity: 'CashReconciliation', action: 'Create', details: { reconciliation } });
     });
-    await safeAuditLog({ req, entity: 'CashReconciliation', action: 'Create', details: { reconciliation } });
     logSuspicious(req, 'sensitive_action', 'cash_reconciliation_create', {
       entityId: reconciliation?._id?.toString?.() || null,
       businessDate,
@@ -970,12 +1001,39 @@ const createCashReconciliation = async (req, res, next) => {
     }).catch(() => null);
     res.status(201).json({ success: true, reconciliation });
   } catch (error) {
-    if (error?.code === 11000) return res.status(409).json({ message: 'This business day already has a finalized cash count' });
+    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
+    if (error?.code === 11000) {
+      const replay = await findCashReplay(CashReconciliation, req);
+      if (replay) return res.status(200).json({ success: true, duplicate: true, reconciliation: replay });
+      return res.status(409).json({ message: 'This business day already has a finalized cash count' });
+    }
+    if (/Transaction numbers are only allowed|replica set/i.test(error.message || '')) return res.status(503).json({ message: 'Safe transaction processing is unavailable. No cash reconciliation was recorded.' });
     next(error);
+  } finally {
+    if (session) await session.endSession();
   }
 };
 
 // ===== EXPORTS =====
+const findCashReplay = (Model, req) => req.body?.clientRequestId
+  ? Model.findOne({ userId: req.user.effectiveUserId, clientRequestId: req.body.clientRequestId }).lean()
+  : null;
+
+const openingResult = (entry, duplicate = false) => ({
+  success: true,
+  duplicate,
+  balance: {
+    openingBalance: entry.amount,
+    hasOpeningCash: true,
+    businessDate: entry.effectiveDate,
+    effectiveDate: entry.effectiveDate,
+    enteredBy: entry.enteredBy,
+    recordedByUserId: entry.recordedByUserId || null,
+    remarks: entry.remarks || '',
+    enteredAt: entry.enteredAt
+  }
+});
+
 module.exports = {
   getCashBalance,
   setOpeningCash,

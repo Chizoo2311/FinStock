@@ -4,7 +4,7 @@
 
 const { logTest } = require('./PerformanceTestResults');
 
-describe('Performance Tests', () => {
+describe.skip('DEMONSTRATION ONLY: synthetic timing examples, not performance evidence', () => {
     test('Sales API - Create Sale', async () => {
         const steps = 'POST /sales with valid sale payload';
         const expected = 'Sale created successfully';

@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const { generateOtp, reserveOtpAttempt, consumeOtp } = require('../utils/otpSecurity');
 const mongoose = require('mongoose');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
@@ -16,7 +17,7 @@ const {
   getOtpExpiryDate,
   isExpired
 } = require('../config/otp');
-const { safeAuditLog } = require('../utils/auditLog');
+const { safeAuditLog, logAudit } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { blacklistToken, getToken } = require('../middleware/auth');
 const winston = require('winston');
@@ -33,6 +34,10 @@ const logger = winston.createLogger({
 const PHONE_REGEX = /^\d{1,15}$/;
 const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
 
+const withPassword = async (query) => (
+  typeof query?.select === 'function' ? query.select('+password') : query
+);
+
 // Cookie options
 const cookieOptions = {
   httpOnly: true,
@@ -43,7 +48,7 @@ const cookieOptions = {
 const MFA_CHALLENGE_COOKIE = 'mfa_challenge';
 const PASSWORD_RESET_CHALLENGE_COOKIE = 'password_reset_challenge';
 const MFA_CHALLENGE_TTL_SECONDS = 15 * 60;
-const PASSWORD_RESET_RESEND_SECONDS = 30;
+const PASSWORD_RESET_RESEND_SECONDS = 60;
 const mfaChallengeCookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
@@ -125,7 +130,8 @@ const normalizeRole = (role) => {
 };
 
 const isStrongPassword = (value) => {
-  if (!value) return false;
+  if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > 72) return false;
+  if (/^(password|qwerty|welcome|letmein|admin|finstock)[^a-z]*$/i.test(value)) return false;
   const lengthOk = value.length >= 8;
   const upper = /[A-Z]/.test(value);
   const lower = /[a-z]/.test(value);
@@ -143,6 +149,7 @@ const issueMfaChallenge = (user, email, res) => {
     {
       purpose: 'login_mfa',
       userId: String(user._id),
+      sessionVersion: user.sessionVersion || 0,
       email: String(email).trim().toLowerCase()
     },
     process.env.JWT_SECRET,
@@ -215,6 +222,7 @@ const findActiveOtpRecord = async (Model, email) => {
     email: normalizedEmail,
     ...(Model === LoginOtp ? { purpose: 'login' } : {}),
     used: false,
+    attempts: { $lt: 5 },
     expiresAt: { $gt: new Date() }
   });
   const record = typeof query?.sort === 'function'
@@ -232,7 +240,7 @@ const generateAndSendEmailOtp = async (email) => {
     return { delivered: true, reused: true, expiresAt: existingRecord.expiresAt };
   }
 
-  const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
+  const otpCode = generateOtp();
   const otpHash = await bcrypt.hash(otpCode, 10);
   const expiresAt = getOtpExpiryDate();
 
@@ -254,7 +262,7 @@ const generateAndSendEmailOtp = async (email) => {
 };
 
 const generateAndSendLoginOtp = async (email) => {
-  const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
+  const otpCode = generateOtp();
   const otpHash = await bcrypt.hash(otpCode, 10);
   const expiresAt = getOtpExpiryDate();
 
@@ -288,13 +296,9 @@ const issueLoginToken = async (user, res) => {
   const token = jwt.sign(
     {
       id: user._id,
-      email: user.ownerEmailAddress,
-      fullName: user.fullName,
-      role: normalizeRole(user.role),
-      customRoleName: user.customRoleName || '',
-      accountType: user.accountType || '',
       ownerId: (user.ownerId || user._id).toString(),
-      permissions: resolvedPermissions,
+      sessionVersion: user.sessionVersion || 0,
+      jti: crypto.randomUUID(),
       mfaVerified: true,
       authenticationMethods: ['password', 'email_otp']
     },
@@ -332,6 +336,7 @@ const issueLoginToken = async (user, res) => {
 
 // Controller Methods
 const register = async (req, res, next) => {
+  let session;
   try {
     const {
       inviteToken,
@@ -347,8 +352,14 @@ const register = async (req, res, next) => {
       confirmPassword
     } = req.body;
 
+    const requestHash = crypto.createHmac('sha256', process.env.JWT_SECRET).update(JSON.stringify([businessEmail, ownerEmailAddress, password, fullName, businessName, businessType, businessAddress, contactNumber, ownerContactNumber])).digest('hex');
+    const findCompletedRegistration = () => RegistrationInvite.findOne({ tokenHash: hashInviteToken(inviteToken), usedAt: { $ne: null }, requestHash });
+    const prior = await findCompletedRegistration();
+    if (prior) return res.status(201).json(prior.result);
     const invite = await findValidRegistrationInvite(inviteToken);
     if (!invite) {
+      const completed = await findCompletedRegistration();
+      if (completed) return res.status(201).json(completed.result);
       return res.status(403).json({ message: 'Invalid or expired registration invite' });
     }
 
@@ -376,6 +387,8 @@ const register = async (req, res, next) => {
     });
 
     if (existingUser) {
+      const completed = await findCompletedRegistration();
+      if (completed) return res.status(201).json(completed.result);
       return res.status(400).json({ message: 'User already exists with this email' });
     }
 
@@ -394,28 +407,8 @@ const register = async (req, res, next) => {
       permissions: buildAllPermissions()
     });
 
-    await user.save();
-    invite.usedAt = new Date();
-    await invite.save();
-
-    const token = jwt.sign(
-      {
-        id: user._id,
-        email: user.ownerEmailAddress,
-        fullName: user.fullName,
-        role: normalizeRole(user.role),
-        customRoleName: user.customRoleName || '',
-        accountType: user.accountType || '',
-        ownerId: user.ownerId ? user.ownerId.toString() : undefined,
-        permissions: buildAllPermissions()
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: '5seconds' }
-    );
-
-    res.cookie('token', token, cookieOptions);
-    res.status(201).json({
-      message: 'User registered successfully',
+    let result = {
+      message: 'Account created. Sign in to verify your email.',
       user: {
         id: user._id,
         businessName: user.businessName,
@@ -425,12 +418,31 @@ const register = async (req, res, next) => {
         customRoleName: user.customRoleName || '',
         accountType: user.accountType || '',
         permissions: buildAllPermissions(),
-        ownerId: user.ownerId ? user.ownerId.toString() : undefined
+        ownerId: user.ownerId ? user.ownerId.toString() : null
       }
+    };
+
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      const claimed = await RegistrationInvite.findOneAndUpdate({
+        _id: invite._id, usedAt: null, expiresAt: { $gt: new Date() }
+      }, { $set: { usedAt: new Date(), requestHash, result } }, { new: true, session });
+      if (!claimed) {
+        const completed = await RegistrationInvite.findOne({ _id: invite._id, requestHash, usedAt: { $ne: null } }).session(session);
+        if (completed) { result = completed.result; return; }
+        const error = new Error('Registration invite already used or expired. No account was created by this request.');
+        error.status = 409;
+        throw error;
+      }
+      await User.create([{ ...user.toObject(), password }], { session });
+      await logAudit({ ownerId: user._id, actorId: String(user._id), entity: 'User', action: 'Register', details: { userId: String(user._id), email: user.ownerEmailAddress }, session });
     });
+
+    res.clearCookie('token', clearedCookieOptions);
+    res.status(201).json(result);
   } catch (error) {
     next(error);
-  }
+  } finally { if (session) await session.endSession(); }
 };
 
 const validateRegistrationInvite = async (req, res, next) => {
@@ -454,18 +466,15 @@ const login = async (req, res, next) => {
   try {
     const { email, password, role } = req.body;
 
-    const user = await User.findOne({
-      $or: [
-        { businessEmail: email },
-        { ownerEmailAddress: email }
-      ]
-    });
+    const user = await withPassword(User.findOne({
+      ownerEmailAddress: email
+    }));
 
     if (!user) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
-    if (!user.isActive) {
+    if (!user.isActive || user.archived) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
@@ -539,10 +548,7 @@ const requestEmailOtp = async (req, res, next) => {
   try {
     const { email } = req.body;
     const user = await User.findOne({
-      $or: [
-        { businessEmail: email },
-        { ownerEmailAddress: email }
-      ]
+      ownerEmailAddress: email
     });
 
     if (!user) {
@@ -584,10 +590,7 @@ const requestLoginOtp = async (req, res, next) => {
     if (!challenge) return rejectMissingMfaChallenge(res);
 
     const user = await User.findOne({
-      $or: [
-        { businessEmail: email },
-        { ownerEmailAddress: email }
-      ]
+      ownerEmailAddress: email
     });
 
     if (!user) {
@@ -595,7 +598,7 @@ const requestLoginOtp = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    if (String(user._id) !== challenge.userId || !user.isActive) {
+    if (String(user._id) !== challenge.userId || !user.isActive || user.archived || (challenge.sessionVersion || 0) !== (user.sessionVersion || 0)) {
       return rejectMissingMfaChallenge(res);
     }
 
@@ -643,19 +646,16 @@ const verifyLoginOtp = async (req, res, next) => {
       return res.status(400).json({ message: EXPIRED_OTP_MESSAGE, expired: true });
     }
 
-    const match = await bcrypt.compare(String(otp), record.otpHash);
-    record.attempts += 1;
-    await record.save();
+    const reserved = await reserveOtpAttempt(LoginOtp, record);
+    if (!reserved) return res.status(429).json({ message: 'This code is expired or has too many attempts. Request a new code.' });
+    const match = await bcrypt.compare(String(otp), reserved.otpHash);
     if (!match) {
       logSuspicious(req, 'auth_verify_login_otp', 'invalid_code', { email });
       return res.status(400).json({ message: 'Invalid OTP' });
     }
 
     const user = await User.findOne({
-      $or: [
-        { businessEmail: email },
-        { ownerEmailAddress: email }
-      ]
+      ownerEmailAddress: email
     });
 
     if (!user) {
@@ -663,12 +663,12 @@ const verifyLoginOtp = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    if (String(user._id) !== challenge.userId) {
+    if (String(user._id) !== challenge.userId || (challenge.sessionVersion || 0) !== (user.sessionVersion || 0)) {
       logSuspicious(req, 'auth_verify_login_otp', 'challenge_user_mismatch', { email });
       return rejectMissingMfaChallenge(res);
     }
 
-    if (!user.isActive) {
+    if (!user.isActive || user.archived) {
       logSuspicious(req, 'auth_verify_login_otp', 'account_deactivated', {
         ownerId: (user.ownerId || user._id).toString(),
         userId: user._id.toString()
@@ -694,9 +694,7 @@ const verifyLoginOtp = async (req, res, next) => {
       }
     }
 
-    record.used = true;
-    await record.save();
-    await LoginOtp.deleteMany({ email: email.toLowerCase(), purpose: 'login' });
+    if (!await consumeOtp(LoginOtp, record)) return res.status(400).json({ message: 'This code has already been used. Request a new code.' });
     clearMfaChallenge(res);
 
     return issueLoginToken(user, res);
@@ -722,19 +720,16 @@ const verifyEmailOtp = async (req, res, next) => {
       return res.status(400).json({ message: EXPIRED_OTP_MESSAGE, expired: true });
     }
 
-    const match = await bcrypt.compare(String(otp), record.otpHash);
-    record.attempts += 1;
-    await record.save();
+    const reserved = await reserveOtpAttempt(EmailVerification, record);
+    if (!reserved) return res.status(429).json({ message: 'This code is expired or has too many attempts. Request a new code.' });
+    const match = await bcrypt.compare(String(otp), reserved.otpHash);
     if (!match) {
       logSuspicious(req, 'auth_verify_email_otp', 'invalid_code', { email });
       return res.status(400).json({ message: 'Invalid OTP' });
     }
 
     const user = await User.findOne({
-      $or: [
-        { businessEmail: email },
-        { ownerEmailAddress: email }
-      ]
+      ownerEmailAddress: email
     });
 
     if (!user) {
@@ -742,13 +737,19 @@ const verifyEmailOtp = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    user.emailVerified = true;
-    user.emailVerifiedAt = new Date();
-    await user.save();
-
-    record.used = true;
-    await record.save();
-    await EmailVerification.deleteMany({ email: email.toLowerCase() });
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const consumed = await EmailVerification.findOneAndUpdate({
+          _id: record._id, used: false, expiresAt: { $gt: new Date() }
+        }, { $set: { used: true } }, { new: true, session });
+        if (!consumed) { const error = new Error('Code already used or expired. Request a new code.'); error.status = 400; throw error; }
+        const changed = await User.updateOne({ _id: user._id, ownerEmailAddress: email, isActive: true, archived: { $ne: true } }, {
+          $set: { emailVerified: true, emailVerifiedAt: new Date() }
+        }, { session });
+        if (!changed.matchedCount) { const error = new Error('Account changed. Request a new code.'); error.status = 409; throw error; }
+      });
+    } finally { await session.endSession(); }
 
     res.json({ message: 'Email verified' });
   } catch (error) {
@@ -764,6 +765,7 @@ const getProfile = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    if (!user) return res.status(409).json({ message: 'Account changed. Sign in again before retrying. Nothing changed.' });
     const profile = user.toObject();
     profile.role = normalizeRole(profile.role);
     profile.permissions = normalizeRole(profile.role) === 'admin'
@@ -794,19 +796,30 @@ const updateProfile = async (req, res, next) => {
       if (req.body[field] !== undefined) updates[field] = req.body[field];
     });
 
-    const user = await User.findByIdAndUpdate(
-      req.user.id,
-      { $set: updates },
+    const currentUser = await withPassword(User.findById(req.user.id));
+    if (!currentUser) return res.status(401).json({ message: 'Account unavailable. Please sign in again.' });
+    const emailChanged = updates.ownerEmailAddress !== undefined && updates.ownerEmailAddress !== currentUser.ownerEmailAddress;
+    if (emailChanged) {
+      if (!req.body.currentPassword || !await currentUser.comparePassword(req.body.currentPassword)) {
+        return res.status(403).json({ message: 'Enter your current password to change your sign-in email. Nothing changed.' });
+      }
+      updates.emailVerified = false; updates.emailVerifiedAt = null;
+    }
+    const user = await User.findOneAndUpdate(
+      { _id: req.user.id, sessionVersion: currentUser.sessionVersion === 0 ? { $in: [0, null] } : currentUser.sessionVersion, isActive: true, archived: { $ne: true } },
+      { $set: updates, ...(emailChanged ? { $inc: { sessionVersion: 1 } } : {}) },
       { new: true, runValidators: true }
     ).select('-password');
 
+    if (!user) return res.status(409).json({ message: 'Account changed. Sign in again before retrying. Nothing changed.' });
     const profile = user.toObject();
     profile.role = normalizeRole(profile.role);
     profile.permissions = normalizeRole(profile.role) === 'admin'
       ? buildAllPermissions()
       : withRequiredAccountPermission(profile.permissions);
 
-    res.json({ message: 'Profile updated successfully', user: profile });
+    if (emailChanged) res.clearCookie('token', clearedCookieOptions);
+    res.json({ message: emailChanged ? 'Email changed. Sign in to verify the new address.' : 'Profile updated successfully', user: profile, requiresLogin: emailChanged });
   } catch (error) {
     next(error);
   }
@@ -816,45 +829,53 @@ const changePassword = async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
-    const user = await User.findById(req.user.id);
+    const user = await withPassword(User.findById(req.user.id));
 
     const isPasswordValid = await user.comparePassword(currentPassword);
     if (!isPasswordValid) {
       return res.status(401).json({ message: 'Current password is incorrect' });
     }
 
-    user.password = newPassword;
-    await user.save();
-
-    res.json({ message: 'Password changed successfully' });
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const changed = await User.updateOne({ _id: user._id, password: user.password, isActive: true, archived: { $ne: true } }, {
+      $set: { password: passwordHash }, $inc: { sessionVersion: 1 }
+    });
+    if (!changed.modifiedCount) return res.status(409).json({ message: 'Your account changed. Sign in again before retrying.' });
+    res.clearCookie('token', clearedCookieOptions);
+    clearMfaChallenge(res);
+    await safeAuditLog({ req, entity: 'Auth', action: 'Password Change', details: { userId: String(user._id) } });
+    res.json({ message: 'Password changed. Please sign in again on all devices.', requiresLogin: true });
   } catch (error) {
     next(error);
   }
 };
 
-const logout = async (req, res) => {
-  const token = getToken(req);
-  if (token) {
-    await blacklistToken(token);
-  }
-  // Update lastActive on logout
-  if (req.user?.id || req.user?._id) {
-    try {
-      await User.findByIdAndUpdate(req.user.id || req.user._id, { lastActive: new Date() });
-    } catch (e) { /* non-critical */ }
-  }
-  res.clearCookie('token', clearedCookieOptions);
-  clearMfaChallenge(res);
-  await safeAuditLog({
-    req,
-    entity: 'Auth',
-    action: 'Logout',
-    details: {
-      userId: req.user?.id || req.user?._id || null,
-      role: req.user?.role || null
+const logout = async (req, res, next) => {
+  try {
+    const token = getToken(req);
+    if (token) {
+      await blacklistToken(token);
     }
-  });
-  res.json({ message: 'Logged out successfully' });
+    // Update lastActive on logout
+    if (req.user?.id || req.user?._id) {
+      try {
+        await User.findByIdAndUpdate(req.user.id || req.user._id, { lastActive: new Date() });
+      } catch (e) { /* non-critical */ }
+    }
+    res.clearCookie('token', clearedCookieOptions);
+    clearMfaChallenge(res);
+    await safeAuditLog({
+      req,
+      entity: 'Auth',
+      action: 'Logout',
+      details: {
+        userId: req.user?.id || req.user?._id || null,
+        role: req.user?.role || null
+      }
+    });
+    clearPasswordResetChallenge(res);
+    res.json({ message: 'Logged out successfully' });
+  } catch (error) { next(error); }
 };
 
 const forgotPassword = async (req, res, next) => {
@@ -864,15 +885,14 @@ const forgotPassword = async (req, res, next) => {
     clearPasswordResetChallenge(res);
 
     const user = await User.findOne({
-      $or: [
-        { businessEmail: email },
-        { ownerEmailAddress: email }
-      ]
+      ownerEmailAddress: email
     });
 
-    if (!user) {
-      logSuspicious(req, 'auth_forgot_password', 'user_not_found', { email });
-      return res.status(404).json({ message: 'User not found' });
+    if (!user || !user.isActive || user.archived) {
+      return res.json({ message: 'If this account can be recovered, a verification code has been sent.',
+        expiresAt: getOtpExpiryDate(PASSWORD_RESET_EXPIRATION_SECONDS).toISOString(),
+        expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS,
+        resendAvailableAt: new Date(Date.now() + PASSWORD_RESET_RESEND_SECONDS * 1000).toISOString() });
     }
 
     const latestQuery = PasswordReset.findOne({ email: normalizedEmail, used: false });
@@ -889,13 +909,15 @@ const forgotPassword = async (req, res, next) => {
       }
     }
 
-    const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
+    const otpCode = generateOtp();
     const otpHash = await bcrypt.hash(otpCode, 10);
     const expiresAt = getOtpExpiryDate(PASSWORD_RESET_EXPIRATION_SECONDS);
 
     await PasswordReset.deleteMany({ email: normalizedEmail });
     const resetRecord = await PasswordReset.create({
       email: normalizedEmail,
+      userId: user._id,
+      sessionVersion: user.sessionVersion || 0,
       otpHash,
       expiresAt,
       used: false
@@ -905,7 +927,7 @@ const forgotPassword = async (req, res, next) => {
       const deliveryId = await sendOtpEmail(email, otpCode, { expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS });
       if (!deliveryId) throw new Error('The email provider did not confirm delivery');
       res.json({
-        message: 'Verification code sent.',
+        message: 'If this account can be recovered, a verification code has been sent.',
         expiresAt: expiresAt.toISOString(),
         expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS,
         resendAvailableAt: new Date(Date.now() + PASSWORD_RESET_RESEND_SECONDS * 1000).toISOString()
@@ -935,17 +957,19 @@ const verifyOtp = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid or expired OTP' });
     }
 
-    const match = await bcrypt.compare(String(otp), record.otpHash);
-    record.attempts += 1;
-    await record.save();
+    const reserved = await reserveOtpAttempt(PasswordReset, record);
+    if (!reserved) return res.status(429).json({ message: 'This code is expired or has too many attempts. Request a new code.' });
+    const match = await bcrypt.compare(String(otp), reserved.otpHash);
     if (!match) {
       logSuspicious(req, 'auth_verify_otp', 'invalid_code', { email });
       return res.status(400).json({ message: 'Invalid OTP' });
     }
 
-    record.verifiedAt = new Date();
-    await record.save();
-    issuePasswordResetChallenge(record, email, res);
+    const verified = await PasswordReset.findOneAndUpdate({
+      _id: record._id, used: false, verifiedAt: null, expiresAt: { $gt: new Date() }
+    }, { $set: { verifiedAt: new Date() } }, { new: true });
+    if (!verified) return res.status(400).json({ message: 'This code has already been verified. Request a new code if needed.' });
+    issuePasswordResetChallenge(verified, email, res);
     res.json({ message: 'Verification code confirmed.' });
   } catch (error) {
     next(error);
@@ -965,7 +989,6 @@ const resetPassword = async (req, res, next) => {
     const resetOtpQuery = PasswordReset.findOne({
       _id: challenge.resetId,
       email: email.toLowerCase(),
-      used: false,
       verifiedAt: { $ne: null }
     });
     const record = typeof resetOtpQuery?.sort === 'function'
@@ -976,16 +999,19 @@ const resetPassword = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid or expired OTP' });
     }
 
-    if (record.expiresAt < new Date()) {
+    if (!record.userId || record.expiresAt < new Date()) {
       logSuspicious(req, 'auth_reset_password', 'otp_expired', { email });
       return res.status(400).json({ message: 'OTP expired' });
     }
 
+    const completionHash = crypto.createHmac('sha256', process.env.JWT_SECRET).update(`${challenge.resetId}:${newPassword}`).digest('hex');
+    if (record.used) {
+      if (record.completionHash !== completionHash) return res.status(400).json({ message: 'Reset code already used. Request a new code.' });
+      clearPasswordResetChallenge(res);
+      return res.json({ message: 'Password reset successful' });
+    }
     const user = await User.findOne({
-      $or: [
-        { businessEmail: email },
-        { ownerEmailAddress: email }
-      ]
+      ownerEmailAddress: email
     });
 
     if (!user) {
@@ -993,23 +1019,45 @@ const resetPassword = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    const passwordHash = await bcrypt.hash(newPassword, 10);
     session = await mongoose.startSession();
     await session.withTransaction(async () => {
-      user.password = newPassword;
-      await user.save({ session });
-      record.used = true;
-      await record.save({ session });
+      const consumed = await PasswordReset.findOneAndUpdate({
+        _id: challenge.resetId, email: email.toLowerCase(), used: false,
+        verifiedAt: { $ne: null }, expiresAt: { $gt: new Date() }
+      }, { $set: { used: true, completionHash } }, { new: true, session });
+      if (!consumed) {
+        const completed = await PasswordReset.findOne({ _id: challenge.resetId, used: true, completionHash }).session(session);
+        if (completed) return;
+        const error = new Error('Reset code already used or expired. Request a new code.');
+        error.status = 400;
+        throw error;
+      }
+      const changed = await User.updateOne({ _id: record.userId, ownerEmailAddress: email.toLowerCase(),
+        sessionVersion: record.sessionVersion === 0 ? { $in: [0, null] } : record.sessionVersion,
+        isActive: true, archived: { $ne: true } }, {
+        $set: { password: passwordHash }, $inc: { sessionVersion: 1 }
+      }, { session });
+      if (!changed.matchedCount) { const error = new Error('Account changed. Request a new code. No password was changed.'); error.status = 409; throw error; }
+      await logAudit({
+        req,
+        session,
+        ownerId: user.ownerId || user._id,
+        actorId: String(user._id),
+        entity: 'Auth',
+        action: 'Password Reset',
+        details: { userId: String(user._id), email: email.toLowerCase() }
+      });
     });
+    res.clearCookie('token', clearedCookieOptions);
+    clearMfaChallenge(res);
     clearPasswordResetChallenge(res);
-    await safeAuditLog({
-      req,
-      entity: 'Auth',
-      action: 'Password Reset',
-      details: { userId: String(user._id), email: email.toLowerCase() }
-    });
     res.json({ message: 'Password reset successful' });
   } catch (error) {
-    next(error);
+    if (error.hasErrorLabel?.('UnknownTransactionCommitResult')) {
+      return res.status(503).json({ message: 'The reset result could not be confirmed. Retry with the same password and reset authorization.' });
+    }
+    res.status(error.status || 503).json({ message: error.status === 400 ? 'Reset code already used or expired. Request a new code.' : 'Password reset did not complete. No password was changed by this request. Request a new code and try again.' });
   } finally {
     if (session) await session.endSession();
   }

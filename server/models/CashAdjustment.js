@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 
 const cashAdjustmentSchema = new mongoose.Schema({
+  supplierPayment: { type: mongoose.Schema.Types.ObjectId, ref: 'SupplierPayment', default: null },
+  purchaseOrder: { type: mongoose.Schema.Types.ObjectId, ref: 'PurchaseOrder', default: null },
   type: {
     type: String,
     enum: ['add', 'remove'],

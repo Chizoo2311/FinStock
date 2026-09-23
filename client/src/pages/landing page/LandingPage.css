@@ -7,7 +7,9 @@
   --landing-line: #d9e2ef;
   min-height: 100vh;
   min-height: 100dvh;
-  overflow-x: hidden;
+  /* Clip decorative horizontal overflow without creating a nested scroll container. */
+  overflow-x: clip;
+  overflow-y: visible;
   background: #ffffff;
   color: var(--landing-ink);
   font-family: var(--font-sans);
@@ -541,22 +543,6 @@
   border-radius: 999px;
   background: var(--feature-rule);
   box-shadow: 17px 0 0 -1px color-mix(in srgb, var(--feature-rule) 28%, transparent);
-}
-
-.landing-feature-card-arrow {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #edf3ff;
-  color: var(--landing-blue);
-  transition: transform 0.25s ease, background-color 0.25s ease;
-}
-
-.landing-feature-card:hover .landing-feature-card-arrow {
-  transform: translateX(5px);
-  background: #e2ebff;
 }
 
 .landing-operations {

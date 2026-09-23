@@ -9,6 +9,8 @@ const passwordResetSchema = new mongoose.Schema(
       trim: true,
       index: true
     },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    sessionVersion: { type: Number, default: 0 },
     otpHash: {
       type: String,
       required: true
@@ -26,6 +28,7 @@ const passwordResetSchema = new mongoose.Schema(
       type: Boolean,
       default: false
     },
+    completionHash: { type: String },
     verifiedAt: {
       type: Date,
       default: null

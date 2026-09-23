@@ -36,6 +36,7 @@ import SystemState, { ProcessingButton, TableStateRow } from '../../../component
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
+import { sanitizePrintableHtml } from '../../../utils/printHtml';
 import '../CSS/ReplacementWorkspace.css';
 
 const STEPS = [
@@ -949,7 +950,7 @@ export const ReplacementReceipt = ({ replacement, onClose }) => {
       .ir-receipt-row > strong{text-align:right;overflow-wrap:anywhere;max-width:22mm}
       .ir-receipt-settlement-heading{margin:8px 0 4px;font-size:10.5px;font-weight:900!important;text-transform:uppercase;overflow-wrap:anywhere}
       .ir-receipt-amount{font-size:11.5px;font-weight:800}
-    </style></head><body>${receiptBodyRef.current.innerHTML}</body></html>`);
+    </style></head><body>${sanitizePrintableHtml(receiptBodyRef.current.innerHTML)}</body></html>`);
     printWindow.document.close();
     printWindow.focus();
     setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
@@ -1036,7 +1037,7 @@ export const ReplacementReport = ({ replacement, onClose }) => {
       .ir-report-money > span:nth-child(even){text-align:right;font-weight:700}
       .ir-report-money .net{border-top:1px solid #10233d;padding-top:4px;font-weight:800}
       .ir-report-footer{display:none}
-    </style></head><body>${reportBodyRef.current.innerHTML}</body></html>`);
+    </style></head><body>${sanitizePrintableHtml(reportBodyRef.current.innerHTML)}</body></html>`);
     printWindow.document.close();
     printWindow.focus();
     setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);

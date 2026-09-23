@@ -187,7 +187,6 @@ export default function FinStockLanding() {
                   <p>{description}</p>
                   <span className="landing-feature-card-footer" aria-hidden="true">
                     <span className="landing-feature-card-rule" />
-                    <span className="landing-feature-card-arrow"><ArrowRight size={19} /></span>
                   </span>
                 </article>
               ))}

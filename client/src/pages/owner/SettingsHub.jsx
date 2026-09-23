@@ -1,3 +1,4 @@
+import { passwordPolicyError } from '../../utils/passwordPolicy';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -497,10 +498,8 @@ const SettingsHub = ({
   const validatePassword = () => {
     const errors = {};
     if (!passwordForm.currentPassword) errors.currentPassword = 'Enter your current password.';
-    if (passwordForm.newPassword.length < 8) errors.newPassword = 'Use at least 8 characters.';
-    else if (!/[A-Z]/.test(passwordForm.newPassword) || !/[a-z]/.test(passwordForm.newPassword) || !/\d/.test(passwordForm.newPassword) || !/[^A-Za-z0-9]/.test(passwordForm.newPassword)) {
-      errors.newPassword = 'Include uppercase, lowercase, number, and symbol.';
-    }
+    const policyError = passwordPolicyError(passwordForm.newPassword);
+    if (policyError) errors.newPassword = policyError;
     if (passwordForm.confirmPassword !== passwordForm.newPassword) errors.confirmPassword = 'Passwords do not match.';
     setPasswordErrors(errors);
     return Object.keys(errors).length === 0;
@@ -517,6 +516,11 @@ const SettingsHub = ({
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setPasswordErrors({});
       notify.success(response?.message || 'Password changed successfully.');
+      if (response?.requiresLogin) {
+        localStorage.clear();
+        sessionStorage.clear();
+        window.location.href = '/login';
+      }
     } catch (error) {
       notify.error(error.response?.data?.message || 'Failed to change password.');
     } finally {
@@ -727,7 +731,7 @@ const SettingsHub = ({
             <Field label="Current Password" icon={KeyRound} error={passwordErrors.currentPassword} className="settings-hub-span-full">
               <input type={showPasswords ? 'text' : 'password'} value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((form) => ({ ...form, currentPassword: event.target.value }))} autoComplete="current-password" />
             </Field>
-            <Field label="New Password" error={passwordErrors.newPassword} hint="At least 8 characters with uppercase, lowercase, number, and symbol.">
+            <Field label="New Password" error={passwordErrors.newPassword} hint="8+ characters with uppercase, lowercase, number and symbol; maximum 72 UTF-8 bytes.">
               <input type={showPasswords ? 'text' : 'password'} value={passwordForm.newPassword} onChange={(event) => setPasswordForm((form) => ({ ...form, newPassword: event.target.value }))} autoComplete="new-password" />
             </Field>
             <Field label="Confirm New Password" error={passwordErrors.confirmPassword}>
@@ -880,11 +884,17 @@ const SettingsHub = ({
         <SystemState state="restricted" compact icon={Lock} title="Archive access required" message="Ask the owner to grant Product Catalog or User Management permission before viewing archived records." />
       ) : (
         <>
-          <section className="settings-filter-panel settings-archive-filters">
-            <div className="settings-search-control">
-              <Search size={17} />
-              <input placeholder="Search records, purchase orders, SKU, category, or email" value={archiveSearch} onChange={(event) => setArchiveSearch(event.target.value)} />
-            </div>
+          <section className="settings-table-panel settings-archive-panel">
+            <div className="settings-archive-toolbar">
+              <div className="settings-archive-heading">
+                <h3>Archived records</h3>
+                <span>{filteredArchiveItems.length}</span>
+              </div>
+              <div className="settings-archive-actions">
+              <div className="settings-search-control settings-archive-search">
+                <Search size={17} />
+                <input placeholder="Search records, purchase orders, SKU, category, or email" value={archiveSearch} onChange={(event) => setArchiveSearch(event.target.value)} />
+              </div>
             <ActivityFilterDropdown
               id="Filter archived records by module"
               value={archiveType}
@@ -901,10 +911,9 @@ const SettingsHub = ({
                 setOpenArchiveFilter('');
               }}
             />
-            <button type="button" className="settings-hub-secondary-btn" onClick={() => { setArchiveSearch(''); setArchiveType('all'); }}><X size={16} /> Clear</button>
-          </section>
-          <section className="settings-table-panel settings-archive-panel">
-            <div className="settings-table-summary">{filteredArchiveItems.length} archived {filteredArchiveItems.length === 1 ? 'record' : 'records'}</div>
+                <button type="button" className="settings-hub-secondary-btn" onClick={() => { setArchiveSearch(''); setArchiveType('all'); }}><X size={16} /> Clear</button>
+              </div>
+            </div>
             {archiveError && <div className="settings-state-message error"><span>{archiveError}</span><button type="button" onClick={() => setArchiveReloadToken((token) => token + 1)}>Retry</button></div>}
             {archiveLoading ? (
               <LoadingSkeleton rows={5} compact label="Loading archived records" />

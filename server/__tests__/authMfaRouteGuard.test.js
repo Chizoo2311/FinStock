@@ -1,3 +1,4 @@
+jest.mock('../models/RevokedToken', () => ({ exists: jest.fn().mockResolvedValue(null), updateOne: jest.fn().mockResolvedValue({}) }));
 const jwt = require('jsonwebtoken');
 
 jest.mock('../utils/redisClient', () => ({

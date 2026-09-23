@@ -46,8 +46,10 @@ const userSchema = new mongoose.Schema({
   password: {
     type: String,
     required: true,
-    minlength: 6
+    minlength: 6,
+    select: false
   },
+  sessionVersion: { type: Number, default: 0 },
   role: {
     type: String,
     enum: ['owner', 'admin', 'employee', 'staff'],
@@ -119,6 +121,9 @@ userSchema.pre('save', async function(next) {
   if (!this.isModified('password')) return next();
 
   try {
+    if (Buffer.byteLength(this.password, 'utf8') > 72) {
+      throw new Error('Password must be at most 72 UTF-8 bytes');
+    }
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
     next();

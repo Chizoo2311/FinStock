@@ -21,6 +21,7 @@ import {
   DEFAULT_TAX_RATE, calculateSalePricing, formatDiscountLabel, validateDiscount
 } from '../../../utils/salePricing';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
+import { sanitizePrintableHtml } from '../../../utils/printHtml';
 
 const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#071c42"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/></svg>')}`;
 
@@ -60,6 +61,7 @@ const PointOfSale = () => {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [sortOrder, setSortOrder] = useState('name-asc');
   const [showSortDropdown, setShowSortDropdown] = useState(false);
+  const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -94,6 +96,7 @@ const PointOfSale = () => {
   const posReceiptRef = useRef(null);
   const posContainerRef = useRef(null);
   const sortDropdownRef = useRef(null);
+  const categoryDropdownRef = useRef(null);
   const productRequestRef = useRef(0);
   const saleRequestKeyRef = useRef(null);
   const saleSubmissionInFlightRef = useRef(false);
@@ -117,17 +120,20 @@ const PointOfSale = () => {
     || Boolean(currentUser?.permissions?.applySaleDiscount);
 
   useEffect(() => {
-    if (!showSortDropdown) return undefined;
+    if (!showSortDropdown && !showCategoryDropdown) return undefined;
 
     const handleOutsidePointerDown = (event) => {
       if (!sortDropdownRef.current?.contains(event.target)) {
         setShowSortDropdown(false);
       }
+      if (!categoryDropdownRef.current?.contains(event.target)) {
+        setShowCategoryDropdown(false);
+      }
     };
 
     document.addEventListener('pointerdown', handleOutsidePointerDown);
     return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
-  }, [showSortDropdown]);
+  }, [showCategoryDropdown, showSortDropdown]);
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(products.map((product) => product.category).filter(Boolean)))],
@@ -596,7 +602,8 @@ const PointOfSale = () => {
         discountEvents
       };
       let sale;
-      if (!discount && !discountEvents.length) {
+      if (!navigator.onLine) {
+        if (discount || discountEvents.length) throw new Error('Discounted sales require a connection. Keep this order and reconnect.');
         sale = await saveOfflineSale(scope, salePayload, {
           ...pricing, amountTendered: tenderedValue, changeAmount,
           customerName, customerEmail, customerPhone, customerAddress,
@@ -604,7 +611,11 @@ const PointOfSale = () => {
         });
         synchronize();
       } else {
-      if (!navigator.onLine || pendingSales(offlineState).length) throw new Error('Discounted sales require a connection and all pending sales synced. Keep this order and reconnect.');
+      const deviceState = await readPos(scope);
+      if (pendingSales(deviceState).length) {
+        synchronize();
+        throw new Error('Sync pending device sales before completing an online sale. Your order is preserved; retry after syncing.');
+      }
       try {
         sale = await salesAPI.complete(salePayload);
       } catch (firstError) {
@@ -746,7 +757,7 @@ const PointOfSale = () => {
       .receipt-row.highlight{color:#000!important;font-weight:600!important}
       .receipt-inline-divider{border-top:1px dashed #777;margin:5px 0 1px}
       .receipt-footer-note{text-align:center;font-size:10px;color:#000!important;font-weight:700!important;margin-top:8px}
-    </style></head><body>${posReceiptRef.current.innerHTML}</body></html>`);
+    </style></head><body>${sanitizePrintableHtml(posReceiptRef.current.innerHTML)}</body></html>`);
     frameDocument.close();
     window.setTimeout(() => {
       try {
@@ -782,7 +793,7 @@ const PointOfSale = () => {
                 <strong>{syncSummary.title}</strong>
                 <span>{syncSummary.detail}</span>
               </div>
-              {connected && !sessionExpired && (
+              {connected && pendingDeviceSales.length > 0 && !sessionExpired && (
                 <button type="button" disabled={syncing || isProcessingSale} onClick={() => synchronize({ force: true })}>
                   {syncing ? 'Syncing...' : syncSummary.tone === 'error' ? 'Retry sync' : 'Sync now'}
                 </button>
@@ -833,7 +844,10 @@ const PointOfSale = () => {
             <button
               type="button"
               className="pos-sort-trigger"
-              onClick={() => setShowSortDropdown((open) => !open)}
+              onClick={() => {
+                setShowSortDropdown((open) => !open);
+                setShowCategoryDropdown(false);
+              }}
               aria-haspopup="listbox"
               aria-expanded={showSortDropdown}
             >
@@ -865,13 +879,41 @@ const PointOfSale = () => {
               </div>
             )}
           </div>
-        </div>
-
-        <div className="category-filters" aria-label="Product categories">
-          {categories.map((category) => (
-            <button type="button" key={category} className={`category-btn ${selectedCategory === category ? 'active' : ''}`}
-              onClick={() => setSelectedCategory(category)}>{category}</button>
-          ))}
+          <div className={`pos-category-dropdown filter-dropdown-container ${showCategoryDropdown ? 'active' : ''}`} ref={categoryDropdownRef}>
+            <button
+              type="button"
+              className={`filter-dropdown-btn ${(selectedCategory !== 'All' || showCategoryDropdown) ? 'active' : ''}`}
+              onClick={() => {
+                setShowCategoryDropdown((open) => !open);
+                setShowSortDropdown(false);
+              }}
+              aria-haspopup="listbox"
+              aria-expanded={showCategoryDropdown}
+            >
+              <span>{selectedCategory === 'All' ? 'All Categories' : selectedCategory}</span>
+              <ChevronDown size={16} className="chevron-icon" />
+            </button>
+            {showCategoryDropdown && (
+              <div className="filter-dropdown-menu" role="listbox" aria-label="Product categories">
+                {categories.map((category) => (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={selectedCategory === category}
+                    key={category}
+                    className={`filter-dropdown-item ${selectedCategory === category ? 'active' : ''}`}
+                    onClick={() => {
+                      setSelectedCategory(category);
+                      setShowCategoryDropdown(false);
+                    }}
+                  >
+                    {selectedCategory === category ? <span className="checkmark">✓</span> : null}
+                    <span>{category === 'All' ? 'All Categories' : category}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="product-grid">

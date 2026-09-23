@@ -130,6 +130,12 @@ const saleSchema = new mongoose.Schema({
     default: '',
     trim: true
   },
+  processedByUserId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+    index: true
+  },
   paymentMethod: {
     type: String,
     enum: ['Cash', 'GCash', 'Card', 'Bank Transfer', 'Other'],
@@ -391,6 +397,7 @@ const saleSchema = new mongoose.Schema({
 });
 
 saleSchema.index({ userId: 1, createdAt: -1 });
+saleSchema.index({ userId: 1, processedByUserId: 1, createdAt: -1 });
 saleSchema.index(
   { userId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }

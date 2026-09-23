@@ -3,7 +3,9 @@ jest.mock('mongoose', () => ({
 }));
 
 jest.mock('../models/User', () => ({
-  findOne: jest.fn()
+  findOne: jest.fn(),
+  updateOne: jest.fn(),
+  findOneAndUpdate: jest.fn()
 }));
 
 jest.mock('../models/EmailVerification', () => ({}));
@@ -13,14 +15,16 @@ jest.mock('../models/RegistrationInvite', () => ({}));
 jest.mock('../models/PasswordReset', () => ({
   deleteMany: jest.fn(),
   create: jest.fn(),
-  findOne: jest.fn()
+  findOne: jest.fn(),
+  updateOne: jest.fn(),
+  findOneAndUpdate: jest.fn()
 }));
 
 jest.mock('../utils/mailer', () => ({
   sendOtpEmail: jest.fn()
 }));
 
-jest.mock('../utils/auditLog', () => ({ safeAuditLog: jest.fn().mockResolvedValue() }));
+jest.mock('../utils/auditLog', () => ({ safeAuditLog: jest.fn().mockResolvedValue(), logAudit: jest.fn().mockResolvedValue() }));
 jest.mock('../middleware/auth', () => ({ blacklistToken: jest.fn(), getToken: jest.fn() }));
 
 const bcrypt = require('bcryptjs');
@@ -56,7 +60,15 @@ describe('progressive password reset flow', () => {
     jest.clearAllMocks();
     jest.useFakeTimers().setSystemTime(NOW);
     process.env.JWT_SECRET = 'password-reset-test-secret';
-    User.findOne.mockResolvedValue({ _id: 'user-1' });
+    User.findOne.mockResolvedValue({ _id: 'user-1', isActive: true, sessionVersion: 0 });
+    User.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    PasswordReset.findOneAndUpdate.mockImplementation(async (filter, update) => {
+      const record = await PasswordReset.findOne();
+      if (!record || record.used || record.attempts >= 5) return null;
+      if (update.$inc) record.attempts += update.$inc.attempts;
+      if (update.$set) Object.assign(record, update.$set);
+      return record;
+    });
     PasswordReset.findOne.mockResolvedValue(null);
     PasswordReset.deleteMany.mockResolvedValue({ deletedCount: 1 });
     PasswordReset.create.mockResolvedValue({ _id: 'reset-1' });
@@ -65,7 +77,7 @@ describe('progressive password reset flow', () => {
 
   afterEach(() => jest.useRealTimers());
 
-  test('issues a delivered code with server-authoritative five-minute expiry and 30-second resend timing', async () => {
+  test('issues a delivered code with server-authoritative five-minute expiry and 60-second resend timing', async () => {
     const res = makeRes();
     await authController.forgotPassword(makeReq({ email: EMAIL }), res, jest.fn());
 
@@ -74,7 +86,7 @@ describe('progressive password reset flow', () => {
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       expiresAt: '2026-09-16T07:05:00.000Z',
       expiresInSeconds: 300,
-      resendAvailableAt: '2026-09-16T07:00:30.000Z'
+      resendAvailableAt: '2026-09-16T07:01:00.000Z'
     }));
   });
 
@@ -94,6 +106,8 @@ describe('progressive password reset flow', () => {
     const otpHash = await bcrypt.hash('123456', 4);
     const record = {
       _id: 'reset-1',
+      userId: 'user-1',
+      sessionVersion: 0,
       otpHash,
       expiresAt: new Date(NOW.getTime() + 300000),
       attempts: 0,
@@ -105,7 +119,7 @@ describe('progressive password reset flow', () => {
     await authController.verifyOtp(makeReq({ email: EMAIL, otp: '123456' }), res, jest.fn());
 
     expect(record.verifiedAt).toEqual(NOW);
-    expect(record.save).toHaveBeenCalled();
+    expect(PasswordReset.findOneAndUpdate).toHaveBeenCalled();
     expect(res.cookie).toHaveBeenCalledWith('password_reset_challenge', expect.any(String), expect.objectContaining({
       httpOnly: true,
       maxAge: 300000
@@ -126,12 +140,14 @@ describe('progressive password reset flow', () => {
     const challenge = jwt.sign({ purpose: 'password_reset', resetId: 'reset-1', email: EMAIL }, process.env.JWT_SECRET, { expiresIn: 300 });
     const record = {
       _id: 'reset-1',
+      userId: 'user-1',
+      sessionVersion: 0,
       expiresAt: new Date(NOW.getTime() + 300000),
       verifiedAt: NOW,
       used: false,
       save: jest.fn().mockResolvedValue()
     };
-    const user = { password: 'old', save: jest.fn().mockResolvedValue() };
+    const user = { _id: 'user-1', password: 'old', save: jest.fn().mockResolvedValue() };
     PasswordReset.findOne.mockResolvedValue(record);
     User.findOne.mockResolvedValue(user);
     const session = {
@@ -147,10 +163,11 @@ describe('progressive password reset flow', () => {
       jest.fn()
     );
 
-    expect(user.password).toBe('StrongPass!1');
-    expect(user.save).toHaveBeenCalledWith({ session });
+    expect(User.updateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: 'user-1', isActive: true }), expect.objectContaining({ $inc: { sessionVersion: 1 } }), { session });
+    const passwordHash = User.updateOne.mock.calls[0][1].$set.password;
+    expect(await bcrypt.compare('StrongPass!1', passwordHash)).toBe(true);
     expect(record.used).toBe(true);
-    expect(record.save).toHaveBeenCalledWith({ session });
+    expect(PasswordReset.findOneAndUpdate).toHaveBeenCalledWith(expect.objectContaining({ used: false, verifiedAt: { $ne: null } }), { $set: { used: true, completionHash: expect.any(String) } }, { new: true, session });
     expect(res.clearCookie).toHaveBeenCalledWith('password_reset_challenge', expect.objectContaining({ httpOnly: true }));
     expect(res.json).toHaveBeenCalledWith({ message: 'Password reset successful' });
     expect(session.endSession).toHaveBeenCalled();

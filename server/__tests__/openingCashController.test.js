@@ -9,6 +9,7 @@ jest.mock('../models/CashBalance', () => ({
 }));
 jest.mock('../models/CashOpeningBalance', () => ({
   findOne: jest.fn(),
+  findOneAndUpdate: jest.fn(),
   create: jest.fn()
 }));
 jest.mock('../models/CashReconciliation', () => ({
@@ -17,7 +18,7 @@ jest.mock('../models/CashReconciliation', () => ({
 }));
 jest.mock('../models/ExchangeSettlement', () => ({ find: jest.fn() }));
 jest.mock('../models/Sale', () => ({ find: jest.fn(), findOne: jest.fn() }));
-jest.mock('../utils/auditLog', () => ({ safeAuditLog: jest.fn().mockResolvedValue(null) }));
+jest.mock('../utils/auditLog', () => ({ safeAuditLog: jest.fn().mockResolvedValue(null), logAudit: jest.fn().mockResolvedValue(null) }));
 jest.mock('../utils/notifications', () => ({
   actorFromRequest: jest.fn(() => ({})),
   createForAuthorizedUsers: jest.fn().mockResolvedValue(null),
@@ -32,6 +33,9 @@ const CashReconciliation = require('../models/CashReconciliation');
 const ExchangeSettlement = require('../models/ExchangeSettlement');
 const Sale = require('../models/Sale');
 const cashController = require('../controllers/cashController');
+const mongoose = require('mongoose');
+const session = { withTransaction: async (work) => work(), endSession: jest.fn() };
+jest.spyOn(mongoose, 'startSession').mockResolvedValue(session);
 
 const OWNER_ID = '507f1f77bcf86cd799439011';
 const ACTOR_ID = '507f191e810c19729de860ea';
@@ -39,7 +43,7 @@ const ACTOR_ID = '507f191e810c19729de860ea';
 const sortedLeanQuery = (value) => ({
   sort: jest.fn(() => ({ lean: jest.fn().mockResolvedValue(value) }))
 });
-const leanQuery = (value) => ({ lean: jest.fn().mockResolvedValue(value) });
+const leanQuery = (value) => ({ lean: jest.fn().mockResolvedValue(value), session: jest.fn(() => leanQuery(value)) });
 const response = () => ({
   status: jest.fn().mockReturnThis(),
   json: jest.fn().mockReturnThis()
@@ -68,10 +72,10 @@ describe('opening cash workflow', () => {
 
   test('records the first opening cash for the server business day with actor and remarks', async () => {
     CashOpeningBalance.findOne.mockReturnValue(sortedLeanQuery(null));
-    CashOpeningBalance.create.mockImplementation(async (entry) => ({
+    CashOpeningBalance.create.mockImplementation(async ([entry]) => [{
       _id: '64b64cafeed123456789abcd',
       ...entry
-    }));
+    }]);
     const res = response();
     const next = jest.fn();
 
@@ -81,7 +85,7 @@ describe('opening cash workflow', () => {
     }), res, next);
 
     expect(next).not.toHaveBeenCalled();
-    expect(CashOpeningBalance.create).toHaveBeenCalledWith(expect.objectContaining({
+    expect(CashOpeningBalance.create).toHaveBeenCalledWith([expect.objectContaining({
       userId: OWNER_ID,
       effectiveDate: '2026-09-05',
       amount: 5000,
@@ -91,7 +95,7 @@ describe('opening cash workflow', () => {
       action: 'create',
       remarks: 'Counted before opening the register',
       enteredBy: 'Trixie Santillan'
-    }));
+    })], { session });
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       success: true,
@@ -229,14 +233,18 @@ describe('opening cash workflow', () => {
     });
 
     expect(ledger.map((row) => row.sourceType)).toEqual([
-      'opening_cash', 'sale', 'adjustment', 'adjustment', 'replacement', 'replacement'
+      'replacement', 'replacement', 'adjustment', 'adjustment', 'sale', 'opening_cash'
     ]);
-    expect(ledger[0]).toEqual(expect.objectContaining({
+    expect(ledger.at(-1)).toEqual(expect.objectContaining({
       type: 'Opening Cash',
       reference: 'OPN-20260905',
       runningBalance: 1000
     }));
-    expect(ledger.at(-1).runningBalance).toBe(1600);
+    expect(ledger[0].runningBalance).toBe(1600);
+    expect(ledger.map(row => row.runningBalance)).toEqual([1600, 1625, 1550, 1600, 1500, 1000]);
+    expect(ledger.map(row => new Date(row.dateTime).getTime())).toEqual(
+      ledger.map(row => new Date(row.dateTime).getTime()).sort((a, b) => b - a)
+    );
   });
 
   test('makes the opening and all daily movements available to end-of-day reconciliation', async () => {
@@ -256,11 +264,12 @@ describe('opening cash workflow', () => {
       { paymentMethod: 'Cash', direction: 'payment', amount: 75 },
       { paymentMethod: 'Cash', direction: 'refund', amount: 25 }
     ]));
-    CashReconciliation.create.mockImplementation(async (entry) => ({
+    CashOpeningBalance.findOneAndUpdate.mockResolvedValue({ amount: 1000, effectiveDate: '2026-09-05' });
+    CashReconciliation.create.mockImplementation(async ([entry]) => [{
       _id: '64b64cafeed123456789abce',
       reconciledAt: new Date(),
       ...entry
-    }));
+    }]);
     const res = response();
 
     await cashController.createCashReconciliation(request({
@@ -269,14 +278,14 @@ describe('opening cash workflow', () => {
       notes: ''
     }), res, jest.fn());
 
-    expect(CashReconciliation.create).toHaveBeenCalledWith(expect.objectContaining({
+    expect(CashReconciliation.create).toHaveBeenCalledWith([expect.objectContaining({
       businessDate: '2026-09-05',
       expectedCash: 1600,
       actualCash: 1600,
       difference: 0,
       status: 'balanced',
       reconciledBy: 'Trixie Santillan'
-    }));
+    })], { session });
     expect(res.status).toHaveBeenCalledWith(201);
   });
 });

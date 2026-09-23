@@ -3473,6 +3473,8 @@
 
 .sales-report-container .sales-insights-overview > .system-state .system-state__supporting {
   position: relative;
+  width: 100%;
+  align-self: stretch;
   border-top: 0;
 }
 
@@ -5106,7 +5108,7 @@
 }
 
 .sales-report-container :is(.reports-table, .sales-report-data-table) {
-  width: max-content;
+  width: 100%;
   min-width: 900px;
 }
 

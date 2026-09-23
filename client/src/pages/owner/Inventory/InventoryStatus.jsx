@@ -35,6 +35,7 @@ import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchVal
 import { useLocation, useNavigate } from 'react-router-dom';
 import SystemState, { InlineLoader, LoadingSkeleton } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
+import { csvRows } from '../../../utils/csvExport';
 
 
 const InventoryStatus = ({ setHeaderActions }) => {
@@ -307,7 +308,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
   });
 
   const handleExportInventoryStatus = () => {
-    const escapeCsvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
     let csvContent = '';
     let filename = `inventory-status-${new Date().toISOString().slice(0, 10)}.csv`;
     let exportCount = 0;
@@ -332,7 +332,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
         ['Date', 'Original SKU', 'Original Product', 'Category', 'Replacement Qty', 'Replacement Value', 'Status', 'Customer', 'Replacement Reason'],
         ...rows
       ]
-        .map((row) => row.map(escapeCsvValue).join(','))
+        .map((row) => csvRows([row]))
         .join('\n');
       filename = `item-replacement-history-${new Date().toISOString().slice(0, 10)}.csv`;
       exportCount = filteredReplacementEntries.length;
@@ -362,7 +362,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
         ['SKU', 'Product Name', 'Category', 'Quantity', 'Unit', 'Reorder Level', 'Status', 'Condition', 'Unit Price'],
         ...rows
       ]
-        .map((row) => row.map(escapeCsvValue).join(','))
+        .map((row) => csvRows([row]))
         .join('\n');
       exportCount = filteredProducts.length;
     }

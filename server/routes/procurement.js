@@ -3,6 +3,7 @@ const { z } = require('zod');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
 const { validateBody, validateParams } = require('../middleware/validation');
 const procurementController = require('../controllers/procurementController');
+const supplierPayments = require('../controllers/supplierPaymentController');
 
 const router = express.Router();
 router.use(authenticateToken, requirePermission('supplyProcurement'));
@@ -31,22 +32,10 @@ const poCreateSchema = z.object({
 });
 
 const poUpdateSchema = z.object({
-  supplier: z.string().optional(),
-  supplierId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
-  items: z.number().int().positive().optional(),
-  total: z.number().nonnegative().optional(),
-  itemDetails: z.array(z.object({
-    productId: z.string().optional(),
-    productName: z.string().min(1),
-    sku: z.string().optional(),
-    quantity: z.number().int().positive(),
-    unitCost: z.number().nonnegative().optional()
-  })).optional(),
   expectedDelivery: z.string().optional(),
   notes: z.string().max(500).optional(),
-  status: z.string().optional(),
-  poNumber: z.string().optional()
-});
+  status: z.literal('Cancelled').optional()
+}).strict().refine((value) => Object.keys(value).length > 0, 'No changes supplied');
 
 const receivingSchema = z.object({
   clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
@@ -72,8 +61,14 @@ router.get('/purchase-orders', procurementController.getAllPurchaseOrders);
 router.get('/purchase-orders/archived', procurementController.getArchivedPurchaseOrders);
 router.post('/purchase-orders', validateBody(poCreateSchema), procurementController.createPurchaseOrder);
 router.patch('/purchase-orders/:id', validateParams(objectIdParam), validateBody(poUpdateSchema), procurementController.updatePurchaseOrder);
-router.delete('/purchase-orders/:id', procurementController.deletePurchaseOrder);
+router.delete('/purchase-orders/:id', validateParams(objectIdParam), procurementController.deletePurchaseOrder);
 router.patch('/purchase-orders/:id/restore', validateParams(objectIdParam), procurementController.restorePurchaseOrder);
+router.get('/purchase-orders/:id/payments', validateParams(objectIdParam), supplierPayments.list);
+router.post('/purchase-orders/:id/payments', requirePermission('paymentsCash'), validateParams(objectIdParam), validateBody(z.object({
+  clientRequestId: z.string().trim().min(8).max(100).regex(/^[A-Za-z0-9._:-]+$/),
+  amount: z.number().finite().positive().max(99999999),
+  notes: z.string().trim().max(500).optional()
+}).strict()), supplierPayments.create);
 
 // Receivings
 router.get('/receivings', procurementController.getAllReceivings);

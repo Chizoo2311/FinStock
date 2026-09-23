@@ -17,6 +17,8 @@ const registrationInviteSchema = new mongoose.Schema({
     required: true,
     index: true
   },
+  result: { type: mongoose.Schema.Types.Mixed },
+  requestHash: { type: String },
   usedAt: {
     type: Date,
     default: null

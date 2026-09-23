@@ -4,6 +4,8 @@ const { GoogleGenerativeAI, SchemaType } = require('@google/generative-ai'); // 
 const Product = require('../models/Product');
 const { generateSalesTrend, calculateInventoryRisk } = require('../utils/forecasting');
 const router = express.Router();
+const { validateInsightRequest, authorizeInsightRequest } = require('../middleware/insightValidation');
+const insightGate = require('../middleware/insightGate');
 
 const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || '').trim();
 const genAI = GEMINI_API_KEY ? new GoogleGenerativeAI(GEMINI_API_KEY) : null;
@@ -501,7 +503,7 @@ const buildFallbackForecast = (type, enrichedData, horizonNum, dynamicSalesThres
   };
 };
 
-router.post('/generate', async (req, res) => {
+router.post('/generate', validateInsightRequest, authorizeInsightRequest, insightGate, async (req, res) => {
   try {
     const { horizon, type, reportData } = req.body; 
     const horizonNum = Number(horizon) || 7;
@@ -725,6 +727,7 @@ router.post('/generate', async (req, res) => {
       horizonNum
     );
     
+    if (req.releaseInsightGate) await req.releaseInsightGate();
     res.json({
       ...parsedData,
       forecastDays: horizonNum,
@@ -734,6 +737,9 @@ router.post('/generate', async (req, res) => {
 
   } catch (error) {
     console.error("Gemini API Error:", error);
+    if (req.releaseInsightGate) {
+      try { await req.releaseInsightGate(); } catch { /* Keep the expiring lease if storage is unavailable. */ }
+    }
     res.status(500).json({ error: "Failed to generate insights." });
   }
 });

@@ -24,7 +24,6 @@ import {
   BarChart,
 } from 'lucide-react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-import { confirmAction } from '../../../services/notify';
 import NotificationBell from '../../../components/NotificationBell';
 import AccountProfile from '../../../components/AccountProfile';
 import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
@@ -103,17 +102,7 @@ const OwnerInventory = () => {
     navigate(route);
   };
 
-  const handleLogout = async () => {
-    const confirmLogout = await confirmAction({
-      title: 'Logout?',
-      text: 'Are you sure you want to logout?',
-      confirmText: 'Logout',
-      cancelText: 'Stay'
-    });
-    if (confirmLogout) {
-      window.location.href = '/';
-    }
-  };
+
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -377,7 +366,6 @@ const OwnerInventory = () => {
               user={storedUser}
               open={dropdownOpen}
               onToggle={toggleDropdown}
-              onSignOut={handleLogout}
             />
           </div>
         </header>

@@ -4,10 +4,9 @@ import { roundCurrency } from '../utils/salePricing';
 
 const DB_NAME = 'finstock-offline-pos';
 const STORE = 'cashier';
-// Sale queues stay per cashier, but the authorized product catalog belongs to
-// the device: whoever prepares it, every signed-in account of that business can
-// then sell offline. Reserved key, so it cannot collide with a user scope.
-const SHARED_CATALOG_KEY = '__finstock-device-catalog__';
+// Queues remain per cashier; catalogs are shared only within a known business.
+const businessScopes = new Map();
+const catalogKey = (businessId) => `__finstock-business-catalog__:${businessId}`;
 
 // Durable queue states. PENDING/SYNCED keep their historic values so queues
 // written by earlier builds keep working; legacy 'review' migrates to ATTENTION.
@@ -38,7 +37,12 @@ export const canUseOfflinePos = (user) => Boolean(user && (
   || user.permissions?.pointOfSale
 ));
 
-export const offlineScope = (user) => String(user?._id || user?.id || user?.email || '');
+export const offlineScope = (user) => {
+  const scope = String(user?._id || user?.id || user?.email || '');
+  const businessId = String(user?.effectiveUserId || user?.ownerId || (['admin', 'owner'].includes(String(user?.role || '').toLowerCase()) ? scope : ''));
+  if (scope && businessId) businessScopes.set(scope, businessId);
+  return scope;
+};
 let connection;
 const database = () => {
   connection ||= new Promise((resolve, reject) => {
@@ -83,11 +87,11 @@ const readRecord = async (key) => {
 export const readPos = async (scope) => {
   const value = (await readRecord(scope)) || { catalog: null, sales: [] };
   value.sales ||= [];
-  // A cashier who has never been online on this device still inherits the
-  // catalog it was prepared with, instead of being unable to sell offline.
-  if (!value.catalog) {
-    const shared = await readRecord(SHARED_CATALOG_KEY);
-    if (shared?.catalog) value.catalog = shared.catalog;
+  const businessId = businessScopes.get(scope) || value.businessId;
+  if (!businessId || value.catalog?.businessId !== businessId) value.catalog = null;
+  if (!value.catalog && businessId) {
+    const shared = await readRecord(catalogKey(businessId));
+    if (shared?.catalog?.businessId === businessId) value.catalog = shared.catalog;
   }
   return traceRestored(restore(value));
 };
@@ -132,14 +136,15 @@ export const preparePos = async (scope) => {
   // Keep the original stock snapshot until every sale against it is confirmed.
   if (pendingSales(initial).length || !navigator.onLine) return initial;
   const catalog = await salesAPI.offlineCatalog();
-  if (!Array.isArray(catalog.products) || !catalog.token) throw new Error('Offline catalog was incomplete. Retry preparation.');
+  if (!Array.isArray(catalog.products) || !catalog.token || !catalog.businessId) throw new Error('Offline catalog was incomplete. Retry preparation.');
+  if (businessScopes.has(scope) && businessScopes.get(scope) !== catalog.businessId) throw new Error('The business session changed. Sign in again before preparing offline sales.');
   return exclusive(async () => {
     const state = await readPos(scope);
     if (!pendingSales(state).length && (state.revision || 0) === (initial.revision || 0)) {
       state.catalog = catalog;
+      state.businessId = catalog.businessId;
       await writePos(scope, state);
-      // Published for every other account that signs in on this device.
-      await writePos(SHARED_CATALOG_KEY, { catalog, sales: [] });
+      await writePos(catalogKey(catalog.businessId), { catalog, sales: [] });
       navigator.storage?.persist?.().catch(() => {});
     }
     return state;

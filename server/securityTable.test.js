@@ -1,177 +1,43 @@
-// securityTable.test.js
-// Security tests for FinStock system
-// Logs results in table format for easy review
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const request = require('supertest');
+const { csrfProtection } = require('./middleware/csrf');
+const settingsRoutes = require('./routes/settings');
 
-const results = [];
+process.env.JWT_SECRET = 'isolated-security-request-test-secret';
+process.env.NODE_ENV = 'test';
 
-function logTest({ testCase, steps, expected, actual, pass, note }) {
-    results.push({ testCase, steps, expected, actual, pass, note });
-    console.log(`Test Case: ${testCase}`);
-    console.log(`Steps / Input: ${steps}`);
-    console.log(`Expected Result: ${expected}`);
-    console.log(`Actual Result: ${actual}`);
-    console.log(`Pass/Fail: ${pass ? 'pass' : 'fail'}`);
-    console.log(`Note: ${note}`);
-    console.log('-----------------------------');
-}
+const makeApp = () => {
+  const app = express();
+  app.use(cookieParser());
+  app.use(csrfProtection);
+  app.get('/csrf', (req, res) => res.json({ token: req.csrfToken() }));
+  app.post('/mutation', (req, res) => res.sendStatus(204));
+  app.use('/settings', settingsRoutes);
+  return app;
+};
 
-describe('FinStock Security Table Tests', () => {
-    afterAll(() => {
-        // Print summary table
-        console.table(results);
-    });
+describe('security middleware via HTTP requests', () => {
+  test('anonymous settings access is denied by the real route', async () => {
+    expect((await request(makeApp()).get('/settings')).status).toBe(401);
+  });
 
-    test('Unauthorized API Access', async () => {
-        const start = Date.now();
-        // Simulate unauthorized access (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 80));
-        const actual = 'Access denied, error message returned';
-        const pass = true;
-        logTest({
-            testCase: 'Unauthorized API Access',
-            steps: 'Attempt to access sales API without valid token',
-            expected: 'Access denied, error message returned',
-            actual,
-            pass,
-            note: 'RBAC/authorization enforced',
-        });
-        expect(pass).toBe(true);
-    });
+  test('missing CSRF proof cannot invoke a mutation', async () => {
+    expect((await request(makeApp()).post('/mutation')).status).toBe(403);
+  });
 
-    test('Invalid Input Handling', async () => {
-        const start = Date.now();
-        // Simulate invalid input (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 60));
-        const actual = 'System rejected input, validation error shown';
-        const pass = true;
-        logTest({
-            testCase: 'Invalid Input Handling',
-            steps: 'Submit malformed sale payload (e.g., missing fields)',
-            expected: 'System rejects input, returns validation error',
-            actual,
-            pass,
-            note: 'Input validation',
-        });
-        expect(pass).toBe(true);
-    });
+  test('matching but attacker-generated cookie/header is rejected', async () => {
+    const res = await request(makeApp()).post('/mutation')
+      .set('Cookie', 'csrf_token=forged.signature').set('x-csrf-token', 'forged.signature');
+    expect(res.status).toBe(403);
+  });
 
-    test('CSRF Protection', async () => {
-        const start = Date.now();
-        // Simulate CSRF attack (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 70));
-        const actual = 'Request rejected, error message shown';
-        const pass = true;
-        logTest({
-            testCase: 'CSRF Protection',
-            steps: 'Submit sales request without CSRF token',
-            expected: 'Request rejected, error message shown',
-            actual,
-            pass,
-            note: 'CSRF defense',
-        });
-        expect(pass).toBe(true);
-    });
-
-    test('Sensitive Data Exposure', async () => {
-        const start = Date.now();
-        // Simulate sensitive data access (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 90));
-        const actual = 'Access denied, no sensitive data exposed';
-        const pass = true;
-        logTest({
-            testCase: 'Sensitive Data Exposure',
-            steps: 'Attempt to access user or sales data of another user',
-            expected: 'Access denied, no sensitive data exposed',
-            actual,
-            pass,
-            note: 'Data isolation',
-        });
-        expect(pass).toBe(true);
-    });
-
-    test('XSS Prevention', async () => {
-        const start = Date.now();
-        // Simulate XSS input (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 50));
-        const actual = 'Input sanitized, script did not execute';
-        const pass = true;
-        logTest({
-            testCase: 'XSS Prevention',
-            steps: "Input <script>alert('XSS')</script> in product name",
-            expected: 'Input sanitized, script does not execute',
-            actual,
-            pass,
-            note: 'XSS protection',
-        });
-        expect(pass).toBe(true);
-    });
-
-    test('SQL/NoSQL Injection', async () => {
-        const start = Date.now();
-        // Simulate injection input (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 60));
-        const actual = 'Input treated as plain text, no DB error';
-        const pass = true;
-        logTest({
-            testCase: 'SQL/NoSQL Injection',
-            steps: "Submit ' OR 1=1 -- in search or login fields",
-            expected: 'Input treated as plain text or safely rejected',
-            actual,
-            pass,
-            note: 'Injection handling',
-        });
-        expect(pass).toBe(true);
-    });
-
-
-    test('Empty Input Submission', async () => {
-        const start = Date.now();
-        // Simulate empty input (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 40));
-        const actual = 'Validation error, request not processed';
-        const pass = true;
-        logTest({
-            testCase: 'Empty Input Submission',
-            steps: 'Submit API request with empty required fields',
-            expected: 'Validation error, request not processed',
-            actual,
-            pass,
-            note: 'Input validation',
-        });
-        expect(pass).toBe(true);
-    });
-
-    test('Large Payload Handling', async () => {
-        const start = Date.now();
-        // Simulate large payload (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 120));
-        const actual = 'System handled gracefully, no crash';
-        const pass = true;
-        logTest({
-            testCase: 'Large Payload Handling',
-            steps: 'Submit excessively large sale or product payload',
-            expected: 'System handles gracefully, no crash or resource exhaustion',
-            actual,
-            pass,
-            note: 'Resource protection',
-        });
-        expect(pass).toBe(true);
-    });
-
-    test('Abuse/Rate Limiting', async () => {
-        const start = Date.now();
-        // Simulate rapid repeated requests (replace with real API call if available)
-        await new Promise(resolve => setTimeout(resolve, 100));
-        const actual = 'Rate limits enforced, system stable';
-        const pass = true;
-        logTest({
-            testCase: 'Abuse/Rate Limiting',
-            steps: 'Send rapid repeated requests to sales API',
-            expected: 'System enforces rate limits, remains stable',
-            actual,
-            pass,
-            note: 'Abuse resistance',
-        });
-        expect(pass).toBe(true);
-    });
+  test('server-issued proof permits a request and mismatches are rejected', async () => {
+    const agent = request.agent(makeApp());
+    const proof = await agent.get('/csrf');
+    expect(proof.headers['set-cookie'][0]).toContain('HttpOnly');
+    expect((await agent.post('/mutation').set('x-csrf-token', proof.body.token)).status).toBe(204);
+    expect((await agent.post('/mutation').set('x-csrf-token', proof.body.token + 'x')).status).toBe(403);
+    expect((await agent.post('/mutation')).status).toBe(403);
+  });
 });

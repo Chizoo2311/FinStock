@@ -22,10 +22,9 @@ import {
   Tooltip as RechartsTooltip
 } from 'recharts';
 import {
-  auditLogAPI, authAPI, cashAPI, procurementAPI, productAPI,
+  auditLogAPI, cashAPI, procurementAPI, productAPI,
   replacementAPI, salesAPI, stockAPI
 } from '../../services/api';
-import { confirmAction } from '../../services/notify';
 import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
@@ -176,27 +175,7 @@ const Dashboard = () => {
     navigate(route);
   };
 
-  const handleLogout = async () => {
-    const confirmLogout = await confirmAction({
-      title: 'Logout?',
-      text: 'Are you sure you want to logout?',
-      confirmText: 'Logout',
-      cancelText: 'Stay'
-    });
-    if (confirmLogout) {
-      try {
-        // Call logout endpoint to invalidate JWT token on server
-        await authAPI.logout();
-      } catch (error) {
-        console.error('Logout error:', error);
-      } finally {
-        // Clear all storage to prevent back-history access
-        localStorage.clear();
-        sessionStorage.clear();
-        navigate('/');
-      }
-    }
-  };
+
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -841,7 +820,6 @@ const Dashboard = () => {
               user={storedUser}
               open={dropdownOpen}
               onToggle={toggleDropdown}
-              onSignOut={handleLogout}
             />
           </div>
         </header>
@@ -890,7 +868,7 @@ const Dashboard = () => {
             })}
           </div>
 
-          {/* Row 1 — Sales Overview · Inventory Health · Needs Attention */}
+          {/* Row 1 — Sales Overview · Inventory Health */}
           <div className="dash-row dash-row-main">
             {sources.sales && (
               <section className="dash-card dash-sales">
@@ -1052,43 +1030,6 @@ const Dashboard = () => {
                 )}
               </section>
             )}
-
-
-            <section className="dash-card dash-attention">
-              <div className="dash-card-head">
-                <div className="dash-card-title">
-                  <span className="dash-card-icon red"><Bell size={18} /></span>
-                  <div>
-                    <h3>Needs Attention</h3>
-                    <p>Items that may require your action</p>
-                  </div>
-                </div>
-                {overview.alerts.length > 0 && (
-                  <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/notifications')}>View all</button>
-                )}
-              </div>
-              {overview.alerts.length ? (
-                <div className="dash-alert-list">
-                  {overview.alerts.slice(0, 5).map((alert) => {
-                    const Icon = alert.icon;
-                    return (
-                      <button type="button" className={`dash-alert ${alert.tone}`} key={alert.key} onClick={() => navigate(alert.route, alert.state ? { state: alert.state } : undefined)} title={alert.actionLabel}>
-                        <span className="dash-alert-icon"><Icon size={17} /></span>
-                        <span className="dash-alert-copy">
-                          <strong>{alert.title}</strong>
-                          <small>{alert.meta}</small>
-                        </span>
-                        <ArrowRight size={16} className="dash-alert-chevron" />
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : failures.length ? (
-                <SystemState state="error" compact title="Attention items could not be verified" message="Some data could not be refreshed. Retry to check current alerts." actionLabel="Retry" onAction={loadDashboardData} />
-              ) : (
-                <SystemState state="empty" compact icon={CheckCircle2} title="You're all caught up" message="No items currently require attention." />
-              )}
-            </section>
           </div>
 
           {/* Operational Status beside products, quick actions and activity */}
@@ -1127,6 +1068,70 @@ const Dashboard = () => {
 
             <div className="dash-secondary-right">
               <div className="dash-secondary-top">
+                <section className="dash-card dash-attention">
+                  <div className="dash-card-head">
+                    <div className="dash-card-title">
+                      <span className="dash-card-icon red"><Bell size={18} /></span>
+                      <div>
+                        <h3>Needs Attention</h3>
+                        <p>Items that may require your action</p>
+                      </div>
+                    </div>
+                    {overview.alerts.length > 0 && (
+                      <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/notifications')}>View all</button>
+                    )}
+                  </div>
+                  {overview.alerts.length ? (
+                    <div className="dash-alert-list">
+                      {overview.alerts.slice(0, 5).map((alert) => {
+                        const Icon = alert.icon;
+                        return (
+                          <button type="button" className={`dash-alert ${alert.tone}`} key={alert.key} onClick={() => navigate(alert.route, alert.state ? { state: alert.state } : undefined)} title={alert.actionLabel}>
+                            <span className="dash-alert-icon"><Icon size={17} /></span>
+                            <span className="dash-alert-copy">
+                              <strong>{alert.title}</strong>
+                              <small>{alert.meta}</small>
+                            </span>
+                            <ArrowRight size={16} className="dash-alert-chevron" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : failures.length ? (
+                    <SystemState state="error" compact title="Attention items could not be verified" message="Some data could not be refreshed. Retry to check current alerts." actionLabel="Retry" onAction={loadDashboardData} />
+                  ) : (
+                    <SystemState state="empty" compact icon={CheckCircle2} title="You're all caught up" message="No items currently require attention." />
+                  )}
+                </section>
+
+                {quickActions.length > 0 && (
+                  <section className="dash-card dash-quick">
+                    <div className="dash-card-head">
+                      <div className="dash-card-title">
+                        <span className="dash-card-icon amber"><Zap size={18} /></span>
+                        <div><h3>Quick Actions</h3><p>Frequently used actions</p></div>
+                      </div>
+                    </div>
+                    <div className="dash-quick-list">
+                      {quickActions.map((action, index) => {
+                        const Icon = action.icon;
+                        return (
+                          <button
+                            type="button"
+                            key={action.key}
+                            className={`dash-quick-btn ${index === 0 ? 'primary' : action.tone || ''}`}
+                            onClick={() => navigate(action.route, action.state ? { state: action.state } : undefined)}
+                          >
+                            <Icon size={17} />
+                            <span>{action.label}</span>
+                            <ArrowRight size={15} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
                 {sources.sales && (
                   <section className="dash-card dash-top-products">
                     <div className="dash-card-head">
@@ -1154,34 +1159,6 @@ const Dashboard = () => {
                     ) : (
                       <SystemState state="empty" compact icon={Package} title="No products sold this month" message="Completed sales will rank products here." />
                     )}
-                  </section>
-                )}
-
-                {quickActions.length > 0 && (
-                  <section className="dash-card dash-quick">
-                    <div className="dash-card-head">
-                      <div className="dash-card-title">
-                        <span className="dash-card-icon amber"><Zap size={18} /></span>
-                        <div><h3>Quick Actions</h3><p>Frequently used actions</p></div>
-                      </div>
-                    </div>
-                    <div className="dash-quick-list">
-                      {quickActions.map((action, index) => {
-                        const Icon = action.icon;
-                        return (
-                          <button
-                            type="button"
-                            key={action.key}
-                            className={`dash-quick-btn ${index === 0 ? 'primary' : action.tone || ''}`}
-                            onClick={() => navigate(action.route, action.state ? { state: action.state } : undefined)}
-                          >
-                            <Icon size={17} />
-                            <span>{action.label}</span>
-                            <ArrowRight size={15} />
-                          </button>
-                        );
-                      })}
-                    </div>
                   </section>
                 )}
               </div>

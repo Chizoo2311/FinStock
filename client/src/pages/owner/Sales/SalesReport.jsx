@@ -1,3 +1,4 @@
+import { useInsightAction } from '../../../hooks/useInsightAction';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ResponsiveContainer,
@@ -41,6 +42,8 @@ import '../CSS/SalesReport.css';
 import { cashAPI, productAPI, replacementAPI, salesAPI, insightsAPI } from '../../../services/api';
 import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
+import { csvRows } from '../../../utils/csvExport';
+import { loadAllReplacements } from '../../../utils/reportSources';
 
 const toDateInputValue = (date) => date.toISOString().slice(0, 10);
 const toBusinessDateValue = (date) => new Intl.DateTimeFormat('en-CA', {
@@ -105,11 +108,16 @@ const SalesReport = ({ setHeaderActions }) => {
   const [cashSummary, setCashSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [failedSources, setFailedSources] = useState([]);
+  const loadedSources = useRef(new Set());
+  const [loadedSourceKeys, setLoadedSourceKeys] = useState([]);
+  const failedSourcesRef = useRef(null);
+  const [cashSummaryError, setCashSummaryError] = useState('');
   const [reportReloadToken, setReportReloadToken] = useState(0);
   const [forecastHorizon, setForecastHorizon] = useState('7');
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
-  const [forecastLoading, setForecastLoading] = useState(false);
+  const { processing: forecastLoading, cooldown: insightCooldown, run: runForecast } = useInsightAction();
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
   const [salesInsightFilter, setSalesInsightFilter] = useState('all');
@@ -122,30 +130,38 @@ const SalesReport = ({ setHeaderActions }) => {
     let mounted = true;
     const load = async () => {
       try {
-        setIsLoading(true);
+        setIsLoading(loadedSources.current.size === 0);
         setLoadError('');
-        const [salesData, productData, balanceData, adjustmentsData, replacementData] = await Promise.all([
-          salesAPI.getAll(),
-          productAPI.getAll(),
-          cashAPI.getBalance(),
-          cashAPI.getAdjustments(),
-          replacementAPI.list({ limit: 100 })
-        ]);
+        const sources = [
+          ['Sales', () => salesAPI.getAll(), setSales],
+          ['Products', () => productAPI.getAll(), setProducts],
+          ['Cash balance', () => cashAPI.getBalance(), setCashBalance],
+          ['Cash adjustments', () => cashAPI.getAdjustments(), setCashAdjustments],
+          ['Replacements', () => loadAllReplacements((query) => replacementAPI.list(query)), setReplacementRequests]
+        ].filter(([key]) => !failedSourcesRef.current || failedSourcesRef.current.includes(key));
+        const results = await Promise.allSettled(sources.map(([, fetch]) => fetch()));
         if (!mounted) return;
-        setSales(salesData || []);
-        setProducts(productData || []);
-        setCashBalance(balanceData || null);
-        setCashAdjustments(adjustmentsData || []);
-        setReplacementRequests(replacementData?.replacements || []);
+        const failed = [];
+        results.forEach((result, index) => {
+          const [key, , apply] = sources[index];
+          if (result.status === 'fulfilled' && result.value != null) {
+            apply(result.value);
+            loadedSources.current.add(key);
+          } else {
+            failed.push(key);
+            if ([401, 403].includes(result.reason?.response?.status)) {
+              loadedSources.current.delete(key);
+              apply(key === 'Cash balance' ? null : []);
+            }
+          }
+        });
+        failedSourcesRef.current = failed;
+        setLoadedSourceKeys([...loadedSources.current]);
+        setFailedSources(failed);
+        setLoadError(failed.length ? `Unavailable: ${failed.join(', ')}. Previously loaded values may be out of date.` : '');
       } catch (err) {
         console.error('Failed to load sales report data', err);
         if (!mounted) return;
-        setSales([]);
-        setProducts([]);
-        setCashBalance(null);
-        setCashAdjustments([]);
-        setReplacementRequests([]);
-        setCashSummary(null);
         setLoadError(getErrorMessage(err, 'Sales report data could not be loaded. Check your connection and try again.'));
       } finally {
         if (mounted) setIsLoading(false);
@@ -361,11 +377,13 @@ const SalesReport = ({ setHeaderActions }) => {
   useEffect(() => {
     let active = true;
     const { start, end } = resolveRange(dateFilter);
+    setCashSummary(null);
+    setCashSummaryError('Preparing cash totals for this period.');
     cashAPI.getSummary({ startDate: toBusinessDateValue(start), endDate: toBusinessDateValue(end) })
-      .then((result) => { if (active) setCashSummary(result || null); })
-      .catch(() => { if (active) setCashSummary(null); });
+      .then((result) => { if (active) { setCashSummary(result || null); setCashSummaryError(result ? '' : 'Cash totals were incomplete. Retry the report.'); } })
+      .catch(() => { if (active) setCashSummaryError('Cash totals could not be loaded. Retry the report.'); });
     return () => { active = false; };
-  }, [dateFilter, resolveRange]);
+  }, [dateFilter, resolveRange, reportReloadToken]);
 
   const normalizeForecast = (forecast) => {
     if (!forecast) return null;
@@ -381,8 +399,8 @@ const SalesReport = ({ setHeaderActions }) => {
     return { ...forecast, groups };
   };
 
-  const handleGenerateInsights = async () => {
-    setForecastLoading(true);
+  const handleGenerateInsights = () => runForecast(async () => {
+
     setForecastError('');
 
     try {
@@ -527,10 +545,8 @@ const SalesReport = ({ setHeaderActions }) => {
       const message = error?.response?.data?.error || error?.response?.data?.message || error?.message;
       setForecastError(message || 'Failed to generate insights. Please check your connection and try again.');
       setForecastData(null);
-    } finally {
-      setForecastLoading(false);
     }
-  };
+  });
 
   const getTrendSeries = (item, horizonOverride) => {
     const horizon = Number(horizonOverride || forecastData?.forecastDays || forecastHorizon || 7);
@@ -587,13 +603,6 @@ const SalesReport = ({ setHeaderActions }) => {
     );
   };
 
-  const toCsvSafe = (value) => {
-    const text = String(value ?? '');
-    if (text.includes(',') || text.includes('"') || text.includes('\n')) {
-      return `"${text.replaceAll('"', '""')}"`;
-    }
-    return text;
-  };
 
   const downloadTextFile = (filename, content, mimeType) => {
     const blob = new Blob([content], { type: mimeType });
@@ -621,7 +630,7 @@ const SalesReport = ({ setHeaderActions }) => {
       ['Narrative', item.narrative || ''],
       ['Recommendation', item.recommendation || '']
     ];
-    const csv = rows.map((row) => row.map((cell) => toCsvSafe(cell)).join(',')).join('\n');
+    const csv = csvRows(rows);
     downloadTextFile(`sales-insight-${item.sku || item.productId || 'report'}.csv`, csv, 'text/csv;charset=utf-8;');
   };
 
@@ -1131,6 +1140,7 @@ const SalesReport = ({ setHeaderActions }) => {
     : reportData.reconciliationData.cashAdjustmentRecords.slice(0, 5);
 
   const handleExportReport = useCallback(() => {
+    if (!loadedSourceKeys.includes('Sales') || failedSources.includes('Sales')) return;
     const rows = reportData.recentTransactions.map((transaction) => ([
       transaction.code,
       transaction.dateLabel,
@@ -1147,10 +1157,10 @@ const SalesReport = ({ setHeaderActions }) => {
       transaction.status
     ]));
     const csv = [['Transaction', 'Date', 'Time', 'Customer', 'Items', 'Gross Subtotal', 'Discount Type', 'Discount Value', 'Discount Amount', 'Net Sales', 'VAT', 'Final Total', 'Status'], ...rows]
-      .map((row) => row.map((cell) => toCsvSafe(cell)).join(','))
+      .map((row) => csvRows([row]))
       .join('\n');
     downloadTextFile(`sales-report-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8;');
-  }, [reportData]);
+  }, [reportData, loadedSourceKeys, failedSources]);
 
   const renderSalesInsights = () => (
     <div className="smart-insights-section sales-insights-overview">
@@ -1186,9 +1196,9 @@ const SalesReport = ({ setHeaderActions }) => {
               </div>
             )}
           </div>
-          <button type="button" className="insights-generate-btn active" disabled={forecastLoading} onClick={handleGenerateInsights}>
+          <button type="button" className="insights-generate-btn active" disabled={forecastLoading || insightCooldown > 0} onClick={handleGenerateInsights}>
             <Sparkles size={16} />
-            {forecastLoading ? 'Generating...' : 'Generate Insights'}
+            {forecastLoading ? 'Generating...' : insightCooldown > 0 ? `Try again in ${insightCooldown}s` : 'Generate Insights'}
           </button>
         </div>
       </div>
@@ -1362,10 +1372,7 @@ const SalesReport = ({ setHeaderActions }) => {
           state="empty"
           icon={Lightbulb}
           title="No sales insights generated yet"
-          message="Select a forecast horizon, then generate insights to see demand expectations and recommended actions."
-          actionLabel={forecastLoading ? undefined : 'Generate insights'}
-          onAction={forecastLoading ? undefined : handleGenerateInsights}
-          actionIcon={Sparkles}
+          message="Select a forecast horizon, then use Generate Insights beside Horizon to see demand expectations and recommended actions."
           supportingTitle="Insights use completed transaction history"
           supportingMessage="Products without enough history are identified clearly instead of showing placeholder forecasts."
           supportingIcon={Activity}
@@ -1415,6 +1422,7 @@ const SalesReport = ({ setHeaderActions }) => {
           className="export-report-btn sales-header-action owner-export-icon-btn"
           type="button"
           onClick={handleExportReport}
+          disabled={!loadedSourceKeys.includes('Sales') || failedSources.includes('Sales')}
           aria-label="Export sales report"
           title="Export sales report"
         >
@@ -1423,19 +1431,26 @@ const SalesReport = ({ setHeaderActions }) => {
       </div>
     );
     return () => setHeaderActions(null);
-  }, [dateFilter, handleExportReport, isDateMenuOpen, openCustomRangeModal, setHeaderActions]);
+  }, [dateFilter, handleExportReport, isDateMenuOpen, openCustomRangeModal, setHeaderActions, loadedSourceKeys, failedSources]);
 
   if (isLoading) {
     return <div className="sales-report-container"><LoadingSkeleton rows={8} label="Loading sales report" /></div>;
   }
 
-  if (loadError) {
-    return <div className="sales-report-container"><SystemState state="error" title="Sales report could not be loaded" message={loadError} actionLabel="Retry report" onAction={() => setReportReloadToken((token) => token + 1)} /></div>;
-  }
+  const unavailable = (keys) => keys.some((key) => !loadedSourceKeys.includes(key));
+  const tabUnavailable = {
+    summary: unavailable(['Sales', 'Products']),
+    'performance-trend': unavailable(['Sales']),
+    'product-category': unavailable(['Sales', 'Products']),
+    replacements: unavailable(['Replacements', 'Sales']),
+    'cash-reconciliation': unavailable(['Sales', 'Cash balance', 'Cash adjustments']) || Boolean(cashSummaryError)
+  };
+  const visibleTab = tabUnavailable[activeTab] ? '' : activeTab;
 
   return (
     <div className="sales-report-container">
-      {renderSalesInsights()}
+      {loadError && <SystemState state="error" compact title="Report is incomplete" message={loadError} actionLabel="Retry unavailable sources" onAction={() => setReportReloadToken((token) => token + 1)} />}
+      {!unavailable(['Sales', 'Products']) && renderSalesInsights()}
       <div className="report-tabs">
         <button type="button" className={`tab-btn ${activeTab === 'summary' ? 'active' : ''}`} onClick={() => setActiveTab('summary')}><Clock size={16} />Summary</button>
         <button type="button" className={`tab-btn ${activeTab === 'performance-trend' ? 'active' : ''}`} onClick={() => setActiveTab('performance-trend')}><TrendingUp size={16} />Performance &amp; Trend</button>
@@ -1444,7 +1459,8 @@ const SalesReport = ({ setHeaderActions }) => {
         <button type="button" className={`tab-btn ${activeTab === 'cash-reconciliation' ? 'active' : ''}`} onClick={() => setActiveTab('cash-reconciliation')}><Wallet size={16} />Cash &amp; Reconciliation</button>
       </div>
 
-      {activeTab === 'summary' && (
+      {tabUnavailable[activeTab] && <SystemState state="error" title="This section is unavailable" message={activeTab === 'cash-reconciliation' && cashSummaryError ? cashSummaryError : `Missing sources: ${failedSources.join(', ')}. Other report sections remain available.`} actionLabel="Retry" onAction={() => setReportReloadToken((token) => token + 1)} />}
+      {visibleTab === 'summary' && (
         <div className="summary-content inventory-summary-dashboard sales-report-summary-layout">
           <div className="ir-kpi-grid">
             {reportData.summaryCards.map((card) => {
@@ -1572,7 +1588,7 @@ const SalesReport = ({ setHeaderActions }) => {
         </div>
       )}
 
-      {activeTab === 'performance-trend' && (
+      {visibleTab === 'performance-trend' && (
         <div className="inventory-summary-dashboard sales-report-tab-dashboard">
           <div className="summary-stats-grid">
             <div className="stat-card primary">
@@ -1695,7 +1711,7 @@ const SalesReport = ({ setHeaderActions }) => {
         </div>
       )}
 
-      {activeTab === 'product-category' && (
+      {visibleTab === 'product-category' && (
         <div className="inventory-summary-dashboard sales-report-tab-dashboard">
           <div className="ir-kpi-grid product-performance-kpis">
             <div className="ir-kpi-card ir-kpi-feature">
@@ -1841,7 +1857,7 @@ const SalesReport = ({ setHeaderActions }) => {
         </div>
       )}
 
-      {activeTab === 'replacements' && (
+      {visibleTab === 'replacements' && (
         <div className="inventory-summary-dashboard sales-report-tab-dashboard">
           <div className="ir-kpi-grid replacement-kpi-grid">
             <div className="ir-kpi-card ir-kpi-feature">
@@ -1925,7 +1941,7 @@ const SalesReport = ({ setHeaderActions }) => {
           </div>
       )}
 
-      {activeTab === 'cash-reconciliation' && (
+      {visibleTab === 'cash-reconciliation' && (
         <div className="inventory-summary-dashboard sales-report-tab-dashboard">
           <div className="ir-kpi-grid cash-reconciliation-kpis">
             <div className="ir-kpi-card ir-kpi-feature"><div className="ir-kpi-head"><span>Current Cash Balance</span><div className="ir-kpi-icon"><Wallet size={20} /></div></div><strong>{formatCurrency(reportData.reconciliationData.currentBalance)}</strong><p>All recorded cash activity</p></div>

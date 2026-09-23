@@ -3872,12 +3872,18 @@
 
 /* Shared card shell */
 .dash-row { display: grid; gap: 13px; align-items: stretch; }
-.dash-row-main { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1.02fr) minmax(0, 1.14fr); }
+.dash-row-main { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.dash-row-main > :only-child { grid-column: 1 / -1; }
 .dash-row-secondary { grid-template-columns: minmax(0, 1.62fr) minmax(0, 2.16fr); align-items: start; }
-.dash-secondary-right { min-width: 0; display: grid; gap: 13px; }
+.dash-secondary-right { min-width: 0; display: grid; gap: 13px; container-type: inline-size; }
 .dash-secondary-right:only-child { grid-column: 1 / -1; }
-.dash-secondary-top { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 13px; }
+.dash-secondary-top { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.dash-secondary-top > .dash-top-products { grid-column: 1 / -1; }
+.dash-secondary-top > .dash-attention:not(:has(~ .dash-quick)) { grid-column: 1 / -1; }
 .dash-secondary-top:empty { display: none; }
+@container (max-width: 532px) {
+  .dash-secondary-top { grid-template-columns: minmax(0, 1fr); }
+}
 .dash-card {
   min-width: 0; display: flex; flex-direction: column; padding: 15px 16px; box-sizing: border-box;
   border: 1px solid var(--dash-line); border-radius: var(--dash-radius); background: #fff;
@@ -4039,14 +4045,12 @@
 
 @media (max-width: 1500px) {
   .dash-row-main { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
-  .dash-row-main > .dash-attention { grid-column: 1 / -1; }
   .dash-quick-list { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 }
 
 @media (max-width: 1100px) {
   .dash-row-main,
   .dash-row-secondary { grid-template-columns: minmax(0, 1fr); }
-  .dash-row-main > .dash-attention { grid-column: auto; }
 }
 
 @media (max-width: 720px) {
@@ -4202,6 +4206,11 @@
 }
 
 /* Branded primary actions used in owner module headers. */
+#root .dashboard-container .main-content > .header .owner-header-primary.new-return-btn {
+  gap: 20px !important;
+  padding: 5px 10px !important;
+}
+
 #root .dashboard-container .main-content > .header .owner-header-primary {
   display: inline-flex !important;
   align-items: center !important;

@@ -18,7 +18,7 @@ const issueCatalog = (products, user, now = Date.now()) => {
     issuedAt: now, validUntil,
     prices: Object.fromEntries(products.map((p) => [String(p._id), Number(p.price)]))
   }, signingKey(), { algorithm: 'HS256' });
-  return { products, token, issuedAt: now, validUntil };
+  return { products, token, businessId: String(user.effectiveUserId), issuedAt: now, validUntil };
 };
 
 // Validate sale time against the signed authorization window, not sync time:

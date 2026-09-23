@@ -11,6 +11,7 @@ import {
 } from './ReplacementWorkspace';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
+import { csvRows } from '../../../utils/csvExport';
 
 const DATE_FILTERS = [
   ['today', 'Today'],
@@ -126,12 +127,11 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
   const exportReport = useCallback(() => {
     if (!filtered.length) return notify.warning('There are no item replacements to export.');
-    const safe = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
     const rows = [
       ['Replacement ID', 'Original Transaction', 'Date', 'Customer', 'Items', 'Status', 'Financial Difference'],
       ...filtered.map((record) => [record.code, record.originalSale?.transactionNumber, dateLabel(record.createdAt), record.originalSale?.customerLabel, record.items.length, record.status, record.priceDifference])
     ];
-    const blob = new Blob([rows.map((row) => row.map(safe).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([csvRows(rows)], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = `item-replacements-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -160,7 +160,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
   useEffect(() => {
     if (!setHeaderActions) return undefined;
-    setHeaderActions(<div className="sales-header-actions"><button type="button" className="export-report-btn sales-header-action owner-export-icon-btn" onClick={exportReport} aria-label="Export item replacements" title="Export item replacements"><Download size={18} /></button><button type="button" className="new-return-btn sales-header-action owner-header-primary" onClick={() => setShowWorkflow(true)}><span className="owner-header-primary__icon" aria-hidden="true"><RotateCcw size={18} /></span><span className="owner-header-primary__label"><span aria-hidden="true">+</span> New Replacement</span></button></div>);
+    setHeaderActions(<div className="sales-header-actions"><button type="button" className="export-report-btn sales-header-action owner-export-icon-btn" onClick={exportReport} aria-label="Export item replacements" title="Export item replacements"><Download size={18} /></button><button type="button" className="new-return-btn sales-header-action owner-header-primary" onClick={() => setShowWorkflow(true)}><span className="owner-header-primary__icon" aria-hidden="true"><RotateCcw size={18} /></span><span className="owner-header-primary__label">New Replacement</span></button></div>);
     return () => setHeaderActions(null);
   }, [exportReport, setHeaderActions]);
 

@@ -1,6 +1,3 @@
-// A standalone mongod cannot run multi-document transactions. These tests pin
-// the behaviour that unblocked POS sync on such a deployment: sales are still
-// recorded, stock cannot be oversold, and a failed attempt gives its stock back.
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'fallback-test-secret';
 
 jest.mock('../models/Product', () => ({
@@ -125,64 +122,22 @@ describe('recordSale on a deployment without transactions', () => {
     });
   };
 
-  test('records the sale instead of refusing it', async () => {
+  test('refuses unsupported transactions without any compensating writes', async () => {
     withFailingTransactions();
-    const sale = await recordSale(request());
-
-    expect(sale.total).toBe(336);
-    expect(saveSpy).toHaveBeenCalledTimes(1);
-    expect(StockMovement.insertMany).toHaveBeenCalledTimes(1);
-    expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({ entity: 'Sale', action: 'Create' }));
-  });
-
-  test('takes stock with a conditional update that cannot oversell', async () => {
-    withFailingTransactions();
-    await recordSale(request());
-
-    const [filter, update] = Product.updateOne.mock.calls[0];
-    expect(filter).toEqual(expect.objectContaining({
-      _id: PRODUCT_ID,
-      userId: OWNER_ID,
-      archived: false,
-      stock: { $gte: 2 }
-    }));
-    expect(update).toEqual({ $inc: { stock: -2 } });
-  });
-
-  test('stops the sale and reports the conflict when stock moved first', async () => {
-    withFailingTransactions();
-    Product.updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
-
-    await expect(recordSale(request())).rejects.toMatchObject({
-      status: 409,
-      code: 'SALE_STOCK_CONFLICT'
-    });
+    await expect(recordSale(request())).rejects.toMatchObject({ code: 20 });
+    expect(Product.updateOne).not.toHaveBeenCalled();
     expect(saveSpy).not.toHaveBeenCalled();
-  });
-
-  test('gives the stock back when a later step fails', async () => {
-    withFailingTransactions();
-    saveSpy.mockRejectedValue(new Error('E11000 duplicate key error: clientRequestId'));
-
-    await expect(recordSale(request())).rejects.toThrow(/duplicate key/);
-
-    // One conditional decrement, then a compensating increment of the same size.
-    const increments = Product.updateOne.mock.calls.filter(([, update]) => update.$inc.stock > 0);
-    expect(increments).toHaveLength(1);
-    expect(increments[0][1]).toEqual({ $inc: { stock: 2 } });
     expect(StockMovement.insertMany).not.toHaveBeenCalled();
+    expect(logAudit).not.toHaveBeenCalled();
   });
 
-  test('only probes transactions once, then goes straight to the fallback', async () => {
+  test('retries transaction support instead of switching to non-atomic writes', async () => {
     withFailingTransactions();
-    expect(isTransactionFallbackActive()).toBe(false);
-    await recordSale(request());
-    expect(isTransactionFallbackActive()).toBe(true);
-    expect(sessionSpy).toHaveBeenCalledTimes(1);
-
-    await recordSale(request());
-    expect(sessionSpy).toHaveBeenCalledTimes(1);
-    expect(saveSpy).toHaveBeenCalledTimes(2);
+    await expect(recordSale(request())).rejects.toMatchObject({ code: 20 });
+    await expect(recordSale(request())).rejects.toMatchObject({ code: 20 });
+    expect(sessionSpy).toHaveBeenCalledTimes(2);
+    expect(Product.updateOne).not.toHaveBeenCalled();
+    expect(saveSpy).not.toHaveBeenCalled();
   });
 
   test('a business rejection inside a transaction is never treated as a fallback trigger', async () => {
@@ -198,8 +153,8 @@ describe('recordSale on a deployment without transactions', () => {
 });
 
 describe('an administrator can still demand atomic commits', () => {
-  test('SALE_REQUIRE_TRANSACTIONS=true refuses a sale that cannot be committed atomically', async () => {
-    process.env.SALE_REQUIRE_TRANSACTIONS = 'true';
+  test.each(['true', 'false', ''])('requires atomic commits even with setting %s', async (setting) => {
+    process.env.SALE_REQUIRE_TRANSACTIONS = setting;
     await expect(processSale(request(), null)).rejects.toMatchObject({
       status: 503,
       code: 'SALE_TRANSACTIONS_UNAVAILABLE'

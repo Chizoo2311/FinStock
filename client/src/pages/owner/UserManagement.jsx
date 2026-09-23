@@ -36,7 +36,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { authAPI, userAPI } from '../../services/api';
+import { userAPI } from '../../services/api';
 import { notify, confirmAction } from '../../services/notify';
 import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
@@ -64,7 +64,13 @@ const UserManagement = () => {
     const digits = '23456789';
     const symbols = '!@#$%';
     const all = `${upper}${lower}${digits}${symbols}`;
-    const pick = (set) => set[Math.floor(Math.random() * set.length)];
+    const randomIndex = (max) => {
+      const values = new Uint32Array(1);
+      const ceiling = Math.floor(0x100000000 / max) * max;
+      do { crypto.getRandomValues(values); } while (values[0] >= ceiling);
+      return values[0] % max;
+    };
+    const pick = (set) => set[randomIndex(set.length)];
     const passwordChars = [
       pick(upper),
       pick(lower),
@@ -74,7 +80,11 @@ const UserManagement = () => {
     while (passwordChars.length < length) {
       passwordChars.push(pick(all));
     }
-    return passwordChars.sort(() => Math.random() - 0.5).join('');
+    for (let i = passwordChars.length - 1; i > 0; i -= 1) {
+      const j = randomIndex(i + 1);
+      [passwordChars[i], passwordChars[j]] = [passwordChars[j], passwordChars[i]];
+    }
+    return passwordChars.join('');
   };
 
   const permissionGroupsConfig = useMemo(() => [
@@ -280,27 +290,7 @@ const UserManagement = () => {
     navigate(route);
   };
 
-  const handleLogout = async () => {
-    const confirmLogout = await confirmAction({
-      title: 'Logout?',
-      text: 'Are you sure you want to logout?',
-      confirmText: 'Logout',
-      cancelText: 'Stay'
-    });
-    if (confirmLogout) {
-      try {
-        // Call logout endpoint to invalidate JWT token on server
-        await authAPI.logout();
-      } catch (error) {
-        console.error('Logout error:', error);
-      } finally {
-        // Clear all storage to prevent back-history access
-        localStorage.clear();
-        sessionStorage.clear();
-        window.location.href = '/';
-      }
-    }
-  };
+
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -424,10 +414,7 @@ const UserManagement = () => {
     if (hasSalesAccess || hasInventoryAccess) return 'Employee';
     return 'Employee';
   }, [settingsPermissionKeys]);
-  const getRoleValue = (label) => {
-    const normalized = String(label || '').toLowerCase();
-    return normalized === 'admin' ? 'admin' : 'employee';
-  };
+  const getRoleValue = () => 'employee';
 
   // Function to create initials from name
   const getInitials = useCallback((firstName, lastName) => {
@@ -1360,7 +1347,6 @@ const UserManagement = () => {
               user={storedUser}
               open={dropdownOpen}
               onToggle={toggleDropdown}
-              onSignOut={handleLogout}
             />
           </div>
         </header>

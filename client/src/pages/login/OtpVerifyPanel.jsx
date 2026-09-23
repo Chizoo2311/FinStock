@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import OtpCodeInput from './OtpCodeInput';
 
-// Resend becomes available after 30 seconds; code expiry is tracked separately.
-const RESEND_COOLDOWN_SECONDS = 30;
+// Resend becomes available after 60 seconds; code expiry is tracked separately.
+const RESEND_COOLDOWN_SECONDS = 60;
 const EXPIRED_MESSAGE = 'This code has expired. Request a new code.';
 
 const formatCooldown = (totalSeconds) => {

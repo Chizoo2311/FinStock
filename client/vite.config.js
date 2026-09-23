@@ -16,8 +16,8 @@ const buildDevCsp = (apiUrl) => {
   const connectSrc = [
     "'self'",
     apiOrigin,
-    'ws://localhost:5173',
-    'ws://127.0.0.1:5173'
+    'ws://localhost:*',
+    'ws://127.0.0.1:*'
   ]
 
   return [

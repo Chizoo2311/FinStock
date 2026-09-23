@@ -15,7 +15,7 @@ function logTest({ testCase, steps, expected, actual, pass, note }) {
     console.log('-----------------------------');
 }
 
-describe('FinStock Performance Table Tests', () => {
+describe.skip('DEMONSTRATION ONLY: synthetic table examples, not performance evidence', () => {
     afterAll(() => {
         // Print summary table
         console.table(results);

@@ -1,11 +1,13 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
+const { generateOtp, reserveOtpAttempt, consumeOtp } = require('../utils/otpSecurity');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const Settings = require('../models/Settings');
 const User = require('../models/User');
 const LoginOtp = require('../models/LoginOtp');
 const { SETTINGS_OTP_EXPIRATION_SECONDS, getOtpExpiryDate } = require('../config/otp');
-const { safeAuditLog } = require('../utils/auditLog');
+const { logAudit } = require('../utils/auditLog');
 const { actorFromRequest, createForAuthorizedUsers } = require('../utils/notifications');
 const { logSuspicious } = require('../utils/suspicious');
 
@@ -26,6 +28,7 @@ const generateAndSendSettingsOtp = async (email) => {
     email: normalizedEmail,
     purpose: 'settings_edit',
     used: false,
+    attempts: { $lt: 5 },
     expiresAt: { $gt: new Date() }
   });
   const existingRecord = typeof query?.sort === 'function'
@@ -36,7 +39,7 @@ const generateAndSendSettingsOtp = async (email) => {
     return { delivered: true, reused: true };
   }
 
-  const otpCode = `${Math.floor(100000 + Math.random() * 900000)}`;
+  const otpCode = generateOtp();
   const otpHash = await bcrypt.hash(otpCode, 10);
   const expiresAt = getOtpExpiryDate(SETTINGS_OTP_EXPIRATION_SECONDS);
 
@@ -170,17 +173,15 @@ const verifySettingsEditOtp = async (req, res, next) => {
     }
 
     const otp = String(req.body?.otp || '').trim();
-    const match = await bcrypt.compare(otp, record.otpHash);
-    record.attempts += 1;
-    await record.save();
+    const reserved = await reserveOtpAttempt(LoginOtp, record);
+    if (!reserved) return res.status(429).json({ message: 'This code is expired or has too many attempts. Request a new code.' });
+    const match = await bcrypt.compare(otp, reserved.otpHash);
 
     if (!match) {
       return res.status(400).json({ message: 'Invalid OTP.' });
     }
 
-    record.used = true;
-    await record.save();
-    await LoginOtp.deleteMany({ email, purpose: 'settings_edit' });
+    if (!await consumeOtp(LoginOtp, record)) return res.status(400).json({ message: 'This code has already been used. Request a new code.' });
 
     const editToken = jwt.sign(
       {
@@ -205,63 +206,70 @@ const verifySettingsEditOtp = async (req, res, next) => {
 
 // ===== UPDATE SETTINGS =====
 const updateSettings = async (req, res, next) => {
+  let session;
   try {
     const payload = req.body || {};
     const userId = req.user.effectiveUserId;
-    const normalizedPayload = { ...payload };
-    const existingSettings = await Settings.findOne({ userId }).lean();
-    const existingUser = await User.findById(userId).lean();
+    let updated;
+    let mergedSettings;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      const normalizedPayload = { ...payload };
+      const existingSettings = await Settings.findOne({ userId }).session(session).lean();
+      const existingUser = await User.findById(userId).session(session).lean();
 
-    if (payload.company) {
-      const company = payload.company;
-      const existingCompany = buildMergedSettings(existingSettings, existingUser, userId)?.company || {};
-      const normalizedCompany = {
-        ...existingCompany,
-        ...company,
-        businessName: company.businessName ?? existingCompany.businessName ?? '',
-        businessType: company.businessType ?? existingCompany.businessType ?? '',
-        businessAddress: company.businessAddress ?? company.address ?? existingCompany.businessAddress ?? existingCompany.address ?? '',
-        contactNumber: company.contactNumber ?? company.phone ?? existingCompany.contactNumber ?? existingCompany.phone ?? '',
-        businessEmail: company.businessEmail ?? company.email ?? existingCompany.businessEmail ?? existingCompany.email ?? '',
-        address: company.businessAddress ?? company.address ?? existingCompany.businessAddress ?? existingCompany.address ?? '',
-        phone: company.contactNumber ?? company.phone ?? existingCompany.contactNumber ?? existingCompany.phone ?? '',
-        email: company.businessEmail ?? company.email ?? existingCompany.businessEmail ?? existingCompany.email ?? ''
-      };
+      if (payload.company) {
+        const company = payload.company;
+        const existingCompany = buildMergedSettings(existingSettings, existingUser, userId)?.company || {};
+        const normalizedCompany = {
+          ...existingCompany,
+          ...company,
+          businessName: company.businessName ?? existingCompany.businessName ?? '',
+          businessType: company.businessType ?? existingCompany.businessType ?? '',
+          businessAddress: company.businessAddress ?? company.address ?? existingCompany.businessAddress ?? existingCompany.address ?? '',
+          contactNumber: company.contactNumber ?? company.phone ?? existingCompany.contactNumber ?? existingCompany.phone ?? '',
+          businessEmail: company.businessEmail ?? company.email ?? existingCompany.businessEmail ?? existingCompany.email ?? '',
+          address: company.businessAddress ?? company.address ?? existingCompany.businessAddress ?? existingCompany.address ?? '',
+          phone: company.contactNumber ?? company.phone ?? existingCompany.contactNumber ?? existingCompany.phone ?? '',
+          email: company.businessEmail ?? company.email ?? existingCompany.businessEmail ?? existingCompany.email ?? ''
+        };
 
-      normalizedPayload.company = normalizedCompany;
+        normalizedPayload.company = normalizedCompany;
 
-      await User.findByIdAndUpdate(userId, {
-        $set: {
-          businessName: normalizedCompany.businessName,
-          businessType: normalizedCompany.businessType,
-          businessAddress: normalizedCompany.businessAddress,
-          contactNumber: normalizedCompany.contactNumber,
-          businessEmail: normalizedCompany.businessEmail
+        await User.findByIdAndUpdate(userId, {
+          $set: {
+            businessName: normalizedCompany.businessName,
+            businessType: normalizedCompany.businessType,
+            businessAddress: normalizedCompany.businessAddress,
+            contactNumber: normalizedCompany.contactNumber,
+            businessEmail: normalizedCompany.businessEmail
+          }
+        }, { session, runValidators: true });
+      }
+
+      if (payload.branding) {
+        normalizedPayload.branding = normalizeBranding(payload.branding);
+      }
+
+      updated = await Settings.findOneAndUpdate(
+        { userId },
+        { $set: normalizedPayload },
+        { new: true, upsert: true, setDefaultsOnInsert: true, session, runValidators: true }
+      ).lean();
+      const user = await User.findById(userId).session(session).lean();
+      mergedSettings = buildMergedSettings(updated, user, userId);
+      await logAudit({
+        req,
+        session,
+        entity: 'Settings',
+        action: 'Update',
+        details: {
+          companyUpdated: Boolean(payload.company),
+          brandingUpdated: Boolean(payload.branding),
+          hasLogo: Boolean(mergedSettings?.branding?.logoUrl),
+          logoLength: mergedSettings?.branding?.logoUrl?.length || 0
         }
       });
-    }
-
-    if (payload.branding) {
-      normalizedPayload.branding = normalizeBranding(payload.branding);
-    }
-
-    const updated = await Settings.findOneAndUpdate(
-      { userId },
-      { $set: normalizedPayload },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
-    ).lean();
-    const user = await User.findById(userId).lean();
-    const mergedSettings = buildMergedSettings(updated, user, userId);
-    await safeAuditLog({
-      req,
-      entity: 'Settings',
-      action: 'Update',
-      details: {
-        companyUpdated: Boolean(payload.company),
-        brandingUpdated: Boolean(payload.branding),
-        hasLogo: Boolean(mergedSettings?.branding?.logoUrl),
-        logoLength: mergedSettings?.branding?.logoUrl?.length || 0
-      }
     });
     const changedSections = [
       payload.company ? 'company information' : '',
@@ -297,7 +305,12 @@ const updateSettings = async (req, res, next) => {
     });
     res.json({ success: true, settings: mergedSettings });
   } catch (error) {
+    if (/Transaction numbers are only allowed|replica set/i.test(error.message || '')) {
+      return res.status(503).json({ message: 'Safe transaction processing is unavailable. No settings were changed. Try again later.' });
+    }
     next(error);
+  } finally {
+    if (session) await session.endSession();
   }
 };
 

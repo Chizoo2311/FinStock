@@ -1,4 +1,5 @@
 const { safeAuditLog } = require('./auditLog');
+const { redactSensitive } = require('./redactSensitive');
 
 const logSuspicious = (req, type, detail, meta = {}) => {
   const payload = {
@@ -31,7 +32,7 @@ const logSuspicious = (req, type, detail, meta = {}) => {
   }).catch(() => {
   });
 
-  console.warn('Suspicious activity', payload);
+  console.warn('Suspicious activity', redactSensitive(payload));
 };
 
 module.exports = {

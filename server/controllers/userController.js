@@ -1,6 +1,10 @@
 const crypto = require('crypto');
 const User = require('../models/User');
-const { safeAuditLog, serializeDoc } = require('../utils/auditLog');
+const { safeAuditLog, serializeDoc: serializeRecord } = require('../utils/auditLog');
+const serializeDoc = (doc) => {
+  const { password, sessionVersion, ...safeUser } = serializeRecord(doc);
+  return safeUser;
+};
 const { actorFromRequest, createForAuthorizedUsers } = require('../utils/notifications');
 const { normalizeRole } = require('./authController');
 
@@ -19,7 +23,7 @@ const hasAnyPermissionEnabled = (permissions) => (
 // Get all staff users for the current owner
 const getAllUsers = async (req, res, next) => {
   try {
-    const owner = await User.findById(req.user.id).lean();
+    const owner = await User.findById(req.user.effectiveUserId || req.user.ownerId || req.user.id).lean();
     if (!owner) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -27,7 +31,7 @@ const getAllUsers = async (req, res, next) => {
     const staff = await User.find({ ownerId: owner._id, accountType: 'staff', archived: { $ne: true } }).lean();
     res.json({
       users: staff.map((user) => ({
-        ...user,
+        ...serializeDoc(user),
         permissions: withRequiredAccountPermission(user.permissions)
       }))
     });
@@ -55,7 +59,7 @@ const formatUserResponse = (user) => ({
 
 const getArchivedUsers = async (req, res, next) => {
   try {
-    const owner = await User.findById(req.user.id).lean();
+    const owner = await User.findById(req.user.effectiveUserId || req.user.ownerId || req.user.id).lean();
     if (!owner) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -75,12 +79,15 @@ const getArchivedUsers = async (req, res, next) => {
 // Create new staff user
 const createUser = async (req, res, next) => {
   try {
-    const owner = await User.findById(req.user.id).lean();
+    const owner = await User.findById(req.user.effectiveUserId || req.user.ownerId || req.user.id).lean();
     if (!owner) {
       return res.status(404).json({ message: 'User not found' });
     }
 
     const { fullName, email, role, permissions, ownerContactNumber, phone, customRoleName, password } = req.body;
+    if (!['employee', 'staff'].includes(role)) {
+      return res.status(400).json({ message: 'Staff accounts must use a staff role' });
+    }
     const resolvedPermissions = withRequiredAccountPermission(permissions);
     if (!fullName || !email || !role) {
       return res.status(400).json({ message: 'Missing required fields' });
@@ -102,14 +109,18 @@ const createUser = async (req, res, next) => {
       const digits = '23456789';
       const symbols = '!@#$%';
       const all = `${upper}${lower}${digits}${symbols}`;
-      const pick = (set) => set[Math.floor(Math.random() * set.length)];
+      const pick = (set) => set[crypto.randomInt(set.length)];
       const passwordChars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
       while (passwordChars.length < length) {
         passwordChars.push(pick(all));
       }
-      return passwordChars.sort(() => Math.random() - 0.5).join('');
+      for (let i = passwordChars.length - 1; i > 0; i -= 1) {
+        const j = crypto.randomInt(i + 1);
+        [passwordChars[i], passwordChars[j]] = [passwordChars[j], passwordChars[i]];
+      }
+      return passwordChars.join('');
     }
-    const temporaryPassword = String(password || '').trim() || generatePassword(12);
+    const temporaryPassword = String(password || '') || generatePassword(12);
     const normalizedEmail = String(email).trim().toLowerCase();
 
     const existingUser = await User.findOne({
@@ -138,28 +149,28 @@ const createUser = async (req, res, next) => {
 
     await user.save();
 
-    // Send email with credentials
-    const { sendUserCredentialsEmail } = require('../utils/mailer');
+    // Send setup instructions; never email passwords.
+    const { sendEmail } = require('../utils/mailer');
     const loginUrl = process.env.SYSTEM_LOGIN_URL || 'https://fin-stock-six.vercel.app/login';
     const subject = 'Your Account Has Been Created - David Home Finishing Center';
     const html = `
       <div style="font-family:system-ui,Segoe UI,Roboto,Arial">
         <h2>Hello ${fullName.split(' ')[0]},</h2>
         <p>Your staff account for the David Home Finishing Center System has been successfully created by the administrator.</p>
-        <p>You can now log in using the credentials below:</p>
-        <p><b>Email:</b> ${normalizedEmail}<br/>
-        <b>Temporary Password:</b> ${temporaryPassword}</p>
-        <p>For security purposes, please change your password after your first login.</p>
+        <p>Your sign-in email is <b>${normalizedEmail}</b>.</p>
+        <p>Open the login page and choose Forgot Password to securely set your own password using the code sent to your email.</p>
         <p><a href="${loginUrl}" style="color:#2563eb;text-decoration:none;font-weight:600">Login here</a></p>
         <br/>
         <p>Welcome to the system.</p>
         <p>Best regards,<br/>David Home Finishing Center<br/>System Administration</p>
       </div>
     `;
+    let invitationDelivered = false;
     try {
-      await sendUserCredentialsEmail(normalizedEmail, temporaryPassword, subject, html);
+      await sendEmail({ to: normalizedEmail, subject, html });
+      invitationDelivered = true;
     } catch (mailErr) {
-      console.error('Failed to send user credentials email:', mailErr);
+      console.error('Account invitation delivery failed');
     }
 
     await safeAuditLog({
@@ -191,7 +202,7 @@ const createUser = async (req, res, next) => {
     }).catch(() => null);
 
     res.status(201).json({
-      message: 'User account created successfully. Login credentials have been sent to the user\'s email.',
+      message: invitationDelivered ? 'User account created. Password setup instructions were emailed to the user.' : 'User account created, but the invitation email could not be sent. Ask the user to choose Forgot Password on the login page.',
       user: {
         id: user._id,
         fullName: user.fullName,
@@ -213,12 +224,15 @@ const createUser = async (req, res, next) => {
 // Update staff user
 const updateUser = async (req, res, next) => {
   try {
-    const owner = await User.findById(req.user.id).lean();
+    const owner = await User.findById(req.user.effectiveUserId || req.user.ownerId || req.user.id).lean();
     if (!owner) {
       return res.status(404).json({ message: 'User not found' });
     }
 
     const { fullName, email, role, permissions, isActive, ownerContactNumber, phone, customRoleName } = req.body;
+    if (role !== undefined && !['employee', 'staff'].includes(role)) {
+      return res.status(400).json({ message: 'Staff accounts must use a staff role' });
+    }
     const resolvedPermissions = permissions === undefined
       ? undefined
       : withRequiredAccountPermission(permissions);
@@ -243,9 +257,12 @@ const updateUser = async (req, res, next) => {
 
     Object.keys(updatePayload).forEach((key) => updatePayload[key] === undefined && delete updatePayload[key]);
 
+    const currentUser = await User.findOne({ _id: req.params.id, ownerId: owner._id, accountType: 'staff' }).lean();
+    if (!currentUser) return res.status(404).json({ message: 'User not found' });
+    if (email !== undefined && email !== currentUser.ownerEmailAddress) { updatePayload.emailVerified = false; updatePayload.emailVerifiedAt = null; }
     const user = await User.findOneAndUpdate(
-      { _id: req.params.id, ownerId: owner._id },
-      { $set: updatePayload },
+      { _id: req.params.id, ownerId: owner._id, accountType: 'staff' },
+      { $set: updatePayload, $inc: { sessionVersion: 1 } },
       { new: true, runValidators: true }
     ).lean();
 
@@ -309,7 +326,7 @@ const updateUser = async (req, res, next) => {
 // Toggle only the isActive status for a staff user
 const updateUserStatus = async (req, res, next) => {
   try {
-    const owner = await User.findById(req.user.id).lean();
+    const owner = await User.findById(req.user.effectiveUserId || req.user.ownerId || req.user.id).lean();
     if (!owner) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -320,8 +337,8 @@ const updateUserStatus = async (req, res, next) => {
     }
 
     const user = await User.findOneAndUpdate(
-      { _id: req.params.id, ownerId: owner._id },
-      { $set: { isActive } },
+      { _id: req.params.id, ownerId: owner._id, accountType: 'staff' },
+      { $set: { isActive }, $inc: { sessionVersion: 1 } },
       { new: true, runValidators: true }
     ).lean();
 
@@ -381,7 +398,7 @@ const updateUserStatus = async (req, res, next) => {
 
 const archiveUser = async (req, res, next) => {
   try {
-    const owner = await User.findById(req.user.id).lean();
+    const owner = await User.findById(req.user.effectiveUserId || req.user.ownerId || req.user.id).lean();
     if (!owner) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -400,7 +417,8 @@ const archiveUser = async (req, res, next) => {
           archivedAt: new Date(),
           archivedBy,
           isActive: false
-        }
+        },
+        $inc: { sessionVersion: 1 }
       },
       { new: true, runValidators: true }
     ).lean();
@@ -449,7 +467,7 @@ const archiveUser = async (req, res, next) => {
 
 const restoreUser = async (req, res, next) => {
   try {
-    const owner = await User.findById(req.user.id).lean();
+    const owner = await User.findById(req.user.effectiveUserId || req.user.ownerId || req.user.id).lean();
     if (!owner) {
       return res.status(404).json({ message: 'User not found' });
     }

@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const Product = require('../models/Product');
+const NotificationRetry = require('../models/NotificationRetry');
+const { randomUUID } = require('crypto');
 
 const SETTINGS_PERMISSION_KEYS = [
   'settings',
@@ -48,7 +50,7 @@ const getOwnerUsers = async (ownerId, permissionKey) => {
   return users.filter((user) => hasPermission(user, permissionKey));
 };
 
-const createForAuthorizedUsers = async ({ ownerId, permissionKey, recipientIds, ...notification }) => {
+const deliverForAuthorizedUsers = async ({ ownerId, permissionKey, recipientIds, ...notification }) => {
   const recipients = (await getOwnerUsers(ownerId, permissionKey)).filter((user) => (
     !recipientIds || recipientIds.map(String).includes(String(user._id))
   ));
@@ -63,7 +65,7 @@ const createForAuthorizedUsers = async ({ ownerId, permissionKey, recipientIds, 
       ] }
       : { _id: new mongoose.Types.ObjectId() };
     const update = {
-      $setOnInsert: { ownerId, recipientId: recipient._id, permissionKey, ...notification, dedupeRecipientKey }
+      $setOnInsert: { ownerId, recipientId: recipient._id, permissionKey, ...notification }
     };
     if (dedupeRecipientKey) update.$set = { dedupeRecipientKey };
     return Notification.updateOne(filter, update, { upsert: true }).catch((error) => {
@@ -72,6 +74,37 @@ const createForAuthorizedUsers = async ({ ownerId, permissionKey, recipientIds, 
     });
   });
   await Promise.all(writes);
+};
+
+const createForAuthorizedUsers = async (payload) => {
+  const delivery = { ...payload, dedupeKey: payload.dedupeKey || `event:${randomUUID()}` };
+  try {
+    await deliverForAuthorizedUsers(delivery);
+  } catch (error) {
+    console.warn('Notification delivery failed; scheduling retry', { eventType: payload.eventType, ownerId: String(payload.ownerId) });
+    try { await NotificationRetry.create({ ownerId: payload.ownerId, payload: delivery }); }
+    catch (queueError) { console.error('Notification retry could not be persisted', { eventType: payload.eventType, ownerId: String(payload.ownerId) }); }
+  }
+};
+
+const retryFailedNotifications = async (ownerId) => {
+  for (let count = 0; count < 10; count += 1) {
+    const job = await NotificationRetry.findOneAndUpdate(
+      { ownerId, attempts: { $lt: 5 }, nextAttemptAt: { $lte: new Date() } },
+      { $inc: { attempts: 1 }, $set: { nextAttemptAt: new Date(Date.now() + 60000) } },
+      { new: true, sort: { nextAttemptAt: 1 } }
+    );
+    if (!job) break;
+    try {
+      await deliverForAuthorizedUsers(job.payload);
+      await NotificationRetry.deleteOne({ _id: job._id });
+    } catch (error) {
+      await NotificationRetry.updateOne({ _id: job._id }, { $set: {
+        lastFailureAt: new Date(), nextAttemptAt: new Date(Date.now() + Math.min(3600000, 60000 * 2 ** job.attempts))
+      } });
+      console.warn('Notification retry failed', { retryId: String(job._id), attempts: job.attempts });
+    }
+  }
 };
 
 const createForUser = async ({ ownerId, user, permissionKey, ...notification }) => {
@@ -86,7 +119,7 @@ const createForUser = async ({ ownerId, user, permissionKey, ...notification }) 
     ] }
     : { _id: new mongoose.Types.ObjectId() };
   const update = {
-    $setOnInsert: { ownerId, recipientId: user._id, permissionKey, ...notification, dedupeRecipientKey }
+    $setOnInsert: { ownerId, recipientId: user._id, permissionKey, ...notification }
   };
   if (dedupeRecipientKey) update.$set = { dedupeRecipientKey };
   await Notification.updateOne(filter, update, { upsert: true }).catch((error) => {
@@ -178,6 +211,7 @@ const backfillExistingNotifications = async ({ ownerId, user }) => {
 };
 
 module.exports = {
+  retryFailedNotifications,
   actorFromRequest,
   backfillExistingNotifications,
   createForAuthorizedUsers,

@@ -27,6 +27,7 @@ const {
   normalizeCustomerLabel,
   enrichSalesWithRecordedCashiers
 } = require('../utils/salePresentation');
+const { containsRegex, escapeRegex } = require('../utils/querySafety');
 
 const RETURN_HANDLING_OPTIONS = [
   'Return to Sellable Stock',
@@ -50,7 +51,6 @@ const pageOptions = (query) => ({
   page: Math.max(1, Number(query.page) || 1),
   limit: Math.min(100, Math.max(1, Number(query.limit) || 12))
 });
-const escapeRegex = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const availableReplacementQuantity = (purchased, completed = 0, reserved = 0) => (
   Math.max(0, Number(purchased || 0) - Number(completed || 0) - Number(reserved || 0))
 );
@@ -372,7 +372,7 @@ exports.findTransactions = handle(async (req, res) => {
   if (req.query.month) and.push({ $expr: { $eq: [{ $month: { date: '$createdAt', timezone: timeZone } }, Number(req.query.month)] } });
   if (req.query.year) and.push({ $expr: { $eq: [{ $year: { date: '$createdAt', timezone: timeZone } }, Number(req.query.year)] } });
   if (and.length) match.$and = and;
-  const search = escapeRegex(req.query.search || '');
+  const search = String(req.query.search || '').trim();
   const pipeline = [
     { $match: match },
     { $addFields: {
@@ -381,9 +381,10 @@ exports.findTransactions = handle(async (req, res) => {
     } }
   ];
   if (search) {
+    const searchPattern = containsRegex(search);
     pipeline.push({ $match: { $or: [
-      { transactionNumber: { $regex: search, $options: 'i' } },
-      { customerLabel: { $regex: search, $options: 'i' } },
+      { transactionNumber: searchPattern },
+      { customerLabel: searchPattern },
       ...(mongoose.Types.ObjectId.isValid(req.query.search) ? [{ _id: new mongoose.Types.ObjectId(req.query.search) }] : [])
     ] } });
   }
@@ -440,11 +441,12 @@ exports.transactionItems = handle(async (req, res) => {
 });
 
 exports.products = handle(async (req, res) => {
-  const search = escapeRegex(req.query.search || '');
+  const search = String(req.query.search || '').trim();
+  const searchPattern = search ? containsRegex(search) : null;
   const products = await Product.find({
     userId: req.user.effectiveUserId,
     archived: false,
-    ...(search ? { $or: [{ name: { $regex: search, $options: 'i' } }, { sku: { $regex: search, $options: 'i' } }] } : {})
+    ...(searchPattern ? { $or: [{ name: searchPattern }, { sku: searchPattern }] } : {})
   }).select('name sku price stock category productImages archived').sort({ name: 1 }).limit(50).lean();
   res.json({ products });
 });
@@ -867,7 +869,7 @@ exports.retiredSettlement = (req, res) => res.status(409).json({
   message: 'Exchange settlements are created automatically when the replacement is completed. Do not use Adjust Cash.'
 });
 
-exports.retired = (req, res) => res.status(409).json({
+exports.retired = (req, res) => res.status(410).json({
   message: 'Use the Item Replacement workflow to create and fulfill a linked request. The old sale-changing return workflow is no longer available.'
 });
 
