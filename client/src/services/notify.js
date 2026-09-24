@@ -12,6 +12,7 @@ const toastDefaults = {
 };
 
 export const notify = {
+  dismiss: (id) => toast.dismiss(id),
   success: (message, options = {}) => toast.success(message, { ...toastDefaults, ...options }),
   error: (message, options = {}) => toast.error(message, { ...toastDefaults, ...options }),
   info: (message, options = {}) => toast.info(message, { ...toastDefaults, ...options }),

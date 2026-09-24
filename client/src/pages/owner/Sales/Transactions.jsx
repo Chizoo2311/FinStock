@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { 
   Search, 
   Calendar, 
@@ -21,7 +22,6 @@ import { salesAPI, replacementAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
-import { getErrorMessage } from '../../../utils/errorMessages';
 import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
 import { csvRows } from '../../../utils/csvExport';
 import { sanitizePrintableHtml } from '../../../utils/printHtml';
@@ -106,17 +106,12 @@ const ExchangeReceiptBody = ({ transaction }) => {
 const Transactions = ({ setHeaderActions }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const [purchaseActivity, setPurchaseActivity] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [transactions, setTransactions] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
   const [dateFilter, setDateFilter] = useState('today');
   const [typeFilter, setTypeFilter] = useState('all');
   const [showTypeDD, setShowTypeDD] = useState(false);
-  const [exchanges, setExchanges] = useState([]);
   const [visibleTransactionCount, setVisibleTransactionCount] = useState(10);
   const [showStatusDD, setShowStatusDD] = useState(false);
   const [showDateDD, setShowDateDD] = useState(false);
@@ -214,36 +209,21 @@ const Transactions = ({ setHeaderActions }) => {
     { value: 'all', label: 'All Time' }
   ];
 
-  const loadTransactions = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError('');
-    try {
-      // Completed replacements are a separate record type, never Sales, so they
-      // are fetched alongside rather than derived from the sales list. A user
-      // without the Item Replacement permission gets a rejection here; the page
-      // then simply shows POS sales instead of failing.
-      const [data, exchangeResult, purchaseResult] = await Promise.all([
-        salesAPI.getAll(),
-        replacementAPI.list({ status: 'Completed', limit: 100 })
-          .then((response) => response?.replacements || [])
-          .catch(() => null),
-        salesAPI.getPurchaseOrderTransactions()
-      ]);
-      setTransactions(data || []);
-      setExchanges(exchangeResult || []);
-      if (!Array.isArray(purchaseResult)) throw new Error('Purchase order activity was incomplete. Retry.');
-      setPurchaseActivity(purchaseResult);
-    } catch (error) {
-      console.error('Failed to load transactions', error);
-      setLoadError(getErrorMessage(error, 'Transactions could not be loaded. Check your connection and try again.'));
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
+  const salesRead = useCachedQuery('sales', {}, () => salesAPI.getAll(), { fallback: [] });
+  const exchangesRead = useCachedQuery('replacements', { status: 'Completed', limit: 100 },
+    () => replacementAPI.list({ status: 'Completed', limit: 100 }));
+  const purchaseRead = useCachedQuery('purchase-activity', {}, async () => {
+    const result = await salesAPI.getPurchaseOrderTransactions();
+    if (!Array.isArray(result)) throw new Error('Purchase order activity was incomplete. Retry.');
+    return result;
+  }, { fallback: [] });
+  const transactions = salesRead.data;
+  const exchanges = exchangesRead.data?.replacements || [];
+  const purchaseActivity = purchaseRead.data;
+  const isLoading = salesRead.loading || purchaseRead.loading || exchangesRead.loading;
+  const loadError = [salesRead.error, purchaseRead.error,
+    exchangesRead.failure?.response?.status === 403 ? '' : exchangesRead.error].filter(Boolean).join(' ');
+  const loadTransactions = () => Promise.all([salesRead.reload(), exchangesRead.reload(), purchaseRead.reload()]);
 
   const getDateRange = (filter) => {
     const now = new Date();

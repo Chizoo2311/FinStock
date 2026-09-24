@@ -41,8 +41,8 @@ import {
 import '../CSS/SalesReport.css';
 import { cashAPI, productAPI, replacementAPI, salesAPI, insightsAPI } from '../../../services/api';
 import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
-import { getErrorMessage } from '../../../utils/errorMessages';
 import { csvRows } from '../../../utils/csvExport';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { loadAllReplacements } from '../../../utils/reportSources';
 
 const toDateInputValue = (date) => date.toISOString().slice(0, 10);
@@ -100,20 +100,23 @@ const SalesReport = ({ setHeaderActions }) => {
     return { start: toDateInputValue(start), end: toDateInputValue(end) };
   });
   const [isCustomRangeModalOpen, setIsCustomRangeModalOpen] = useState(false);
-  const [sales, setSales] = useState([]);
-  const [replacementRequests, setReplacementRequests] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [cashBalance, setCashBalance] = useState(null);
-  const [cashAdjustments, setCashAdjustments] = useState([]);
-  const [cashSummary, setCashSummary] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [failedSources, setFailedSources] = useState([]);
-  const loadedSources = useRef(new Set());
-  const [loadedSourceKeys, setLoadedSourceKeys] = useState([]);
-  const failedSourcesRef = useRef(null);
-  const [cashSummaryError, setCashSummaryError] = useState('');
-  const [reportReloadToken, setReportReloadToken] = useState(0);
+  const salesRead = useCachedQuery('sales', {}, () => salesAPI.getAll(), { fallback: [] });
+  const productsRead = useCachedQuery('products', {}, () => productAPI.getAll(), { fallback: [] });
+  const balanceRead = useCachedQuery('cash-balance', {}, () => cashAPI.getBalance());
+  const adjustmentsRead = useCachedQuery('cash-adjustments', {}, () => cashAPI.getAdjustments(), { fallback: [] });
+  const replacementsRead = useCachedQuery('all-replacements', {}, () => loadAllReplacements((query) => replacementAPI.list(query)), { fallback: [] });
+  const sales = salesRead.data;
+  const products = productsRead.data;
+  const cashBalance = balanceRead.data;
+  const cashAdjustments = adjustmentsRead.data;
+  const replacementRequests = replacementsRead.data;
+  const sources = [['Sales', salesRead], ['Products', productsRead], ['Cash balance', balanceRead], ['Cash adjustments', adjustmentsRead], ['Replacements', replacementsRead]];
+  const failedSourcesKey = sources.filter(([, read]) => read.error).map(([key]) => key).join('|');
+  const loadedSourcesKey = sources.filter(([, read]) => read.hasData).map(([key]) => key).join('|');
+  const failedSources = useMemo(() => failedSourcesKey ? failedSourcesKey.split('|') : [], [failedSourcesKey]);
+  const loadedSourceKeys = useMemo(() => loadedSourcesKey ? loadedSourcesKey.split('|') : [], [loadedSourcesKey]);
+  const isLoading = sources.some(([, read]) => read.loading);
+  const loadError = failedSources.length ? `Unavailable: ${failedSources.join(', ')}. Previously loaded values may be out of date.` : '';
   const [forecastHorizon, setForecastHorizon] = useState('7');
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
@@ -126,50 +129,6 @@ const SalesReport = ({ setHeaderActions }) => {
   const demandChartRef = useRef(null);
   const salesChartRef = useRef(null);
 
-  useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        setIsLoading(loadedSources.current.size === 0);
-        setLoadError('');
-        const sources = [
-          ['Sales', () => salesAPI.getAll(), setSales],
-          ['Products', () => productAPI.getAll(), setProducts],
-          ['Cash balance', () => cashAPI.getBalance(), setCashBalance],
-          ['Cash adjustments', () => cashAPI.getAdjustments(), setCashAdjustments],
-          ['Replacements', () => loadAllReplacements((query) => replacementAPI.list(query)), setReplacementRequests]
-        ].filter(([key]) => !failedSourcesRef.current || failedSourcesRef.current.includes(key));
-        const results = await Promise.allSettled(sources.map(([, fetch]) => fetch()));
-        if (!mounted) return;
-        const failed = [];
-        results.forEach((result, index) => {
-          const [key, , apply] = sources[index];
-          if (result.status === 'fulfilled' && result.value != null) {
-            apply(result.value);
-            loadedSources.current.add(key);
-          } else {
-            failed.push(key);
-            if ([401, 403].includes(result.reason?.response?.status)) {
-              loadedSources.current.delete(key);
-              apply(key === 'Cash balance' ? null : []);
-            }
-          }
-        });
-        failedSourcesRef.current = failed;
-        setLoadedSourceKeys([...loadedSources.current]);
-        setFailedSources(failed);
-        setLoadError(failed.length ? `Unavailable: ${failed.join(', ')}. Previously loaded values may be out of date.` : '');
-      } catch (err) {
-        console.error('Failed to load sales report data', err);
-        if (!mounted) return;
-        setLoadError(getErrorMessage(err, 'Sales report data could not be loaded. Check your connection and try again.'));
-      } finally {
-        if (mounted) setIsLoading(false);
-      }
-    };
-    load();
-    return () => { mounted = false; };
-  }, [reportReloadToken]);
 
   useEffect(() => {
     if (!selectedInsight || !modalRef.current) return;
@@ -374,16 +333,12 @@ const SalesReport = ({ setHeaderActions }) => {
     return String(sale?.status || '').trim().toLowerCase() === 'completed';
   };
 
-  useEffect(() => {
-    let active = true;
-    const { start, end } = resolveRange(dateFilter);
-    setCashSummary(null);
-    setCashSummaryError('Preparing cash totals for this period.');
-    cashAPI.getSummary({ startDate: toBusinessDateValue(start), endDate: toBusinessDateValue(end) })
-      .then((result) => { if (active) { setCashSummary(result || null); setCashSummaryError(result ? '' : 'Cash totals were incomplete. Retry the report.'); } })
-      .catch(() => { if (active) setCashSummaryError('Cash totals could not be loaded. Retry the report.'); });
-    return () => { active = false; };
-  }, [dateFilter, resolveRange, reportReloadToken]);
+  const { start: cashStart, end: cashEnd } = resolveRange(dateFilter);
+  const cashParams = { startDate: toBusinessDateValue(cashStart), endDate: toBusinessDateValue(cashEnd) };
+  const cashRead = useCachedQuery('cash-summary', cashParams, () => cashAPI.getSummary(cashParams));
+  const cashSummary = cashRead.data;
+  const cashSummaryError = cashRead.error || (cashRead.loading ? 'Preparing cash totals for this period.' : '');
+  const reloadReport = () => Promise.all([...sources.filter(([, read]) => read.error || !read.hasData).map(([, read]) => read.reload()), ...(cashRead.error || !cashRead.hasData ? [cashRead.reload()] : [])]);
 
   const normalizeForecast = (forecast) => {
     if (!forecast) return null;
@@ -1443,13 +1398,13 @@ const SalesReport = ({ setHeaderActions }) => {
     'performance-trend': unavailable(['Sales']),
     'product-category': unavailable(['Sales', 'Products']),
     replacements: unavailable(['Replacements', 'Sales']),
-    'cash-reconciliation': unavailable(['Sales', 'Cash balance', 'Cash adjustments']) || Boolean(cashSummaryError)
+    'cash-reconciliation': unavailable(['Sales', 'Cash balance', 'Cash adjustments']) || !cashRead.hasData
   };
   const visibleTab = tabUnavailable[activeTab] ? '' : activeTab;
 
   return (
     <div className="sales-report-container">
-      {loadError && <SystemState state="error" compact title="Report is incomplete" message={loadError} actionLabel="Retry unavailable sources" onAction={() => setReportReloadToken((token) => token + 1)} />}
+      {loadError && <SystemState state="error" compact title="Report is incomplete" message={loadError} actionLabel="Retry unavailable sources" onAction={() => reloadReport()} />}
       {!unavailable(['Sales', 'Products']) && renderSalesInsights()}
       <div className="report-tabs">
         <button type="button" className={`tab-btn ${activeTab === 'summary' ? 'active' : ''}`} onClick={() => setActiveTab('summary')}><Clock size={16} />Summary</button>
@@ -1459,7 +1414,10 @@ const SalesReport = ({ setHeaderActions }) => {
         <button type="button" className={`tab-btn ${activeTab === 'cash-reconciliation' ? 'active' : ''}`} onClick={() => setActiveTab('cash-reconciliation')}><Wallet size={16} />Cash &amp; Reconciliation</button>
       </div>
 
-      {tabUnavailable[activeTab] && <SystemState state="error" title="This section is unavailable" message={activeTab === 'cash-reconciliation' && cashSummaryError ? cashSummaryError : `Missing sources: ${failedSources.join(', ')}. Other report sections remain available.`} actionLabel="Retry" onAction={() => setReportReloadToken((token) => token + 1)} />}
+      {activeTab === 'cash-reconciliation' && cashRead.error && cashRead.hasData && <SystemState state="error" compact title="Cash totals may be out of date" message={cashRead.error} actionLabel="Retry" onAction={cashRead.reload} />}
+      {tabUnavailable[activeTab] && (activeTab === 'cash-reconciliation' && cashRead.loading
+        ? <LoadingSkeleton compact label="Loading cash totals" />
+        : <SystemState state="error" title="This section is unavailable" message={activeTab === 'cash-reconciliation' && cashSummaryError ? cashSummaryError : `Missing sources: ${failedSources.join(', ')}. Other report sections remain available.`} actionLabel="Retry" onAction={() => reloadReport()} />)}
       {visibleTab === 'summary' && (
         <div className="summary-content inventory-summary-dashboard sales-report-summary-layout">
           <div className="ir-kpi-grid">

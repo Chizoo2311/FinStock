@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { Banknote } from 'lucide-react';
 import { procurementAPI } from '../../../services/api';
 import { notify, confirmAction } from '../../../services/notify';
@@ -14,23 +15,13 @@ export default function SupplierPayments({ order, onPaid }) {
     try { return JSON.parse(sessionStorage.getItem(storageKey) || 'null'); }
     catch { return null; }
   });
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const { data, loading, error: loadError, reload: load } = useCachedQuery('supplier-payments', { orderId: order._id }, async () => {
+    const result = await procurementAPI.getSupplierPayments(order._id);
+    if (!Array.isArray(result?.payments) || !Number.isFinite(result.amountPaid) || !Number.isFinite(result.remainingBalance)) throw new Error('Payment history was incomplete. Retry.');
+    return result;
+  }, { fallback: null });
   const [notes, setNotes] = useState(() => pending?.notes || '');
   const { processing, error, run } = useAsyncAction();
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const result = await procurementAPI.getSupplierPayments(order._id);
-      if (!Array.isArray(result?.payments) || !Number.isFinite(result.amountPaid) || !Number.isFinite(result.remainingBalance)) throw new Error('Payment history was incomplete. Retry.');
-      setData(result);
-    }
-    catch (failure) { setLoadError(getErrorMessage(failure, 'Payment history could not be loaded. Retry.')); }
-    finally { setLoading(false); }
-  }, [order._id]);
-  useEffect(() => { load(); }, [load]);
 
   const pay = (event) => {
     event.preventDefault();

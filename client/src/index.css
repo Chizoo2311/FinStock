@@ -93,6 +93,14 @@ button:disabled,
   background: #ba2632;
 }
 
+.global-status--refreshing {
+  border-color: #d5dce5;
+  background: #fff;
+  color: #374151;
+  padding: 6px 10px;
+  pointer-events: none;
+}
+
 .global-status--online {
   border-color: #087443;
   background: #0b8050;

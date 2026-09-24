@@ -3871,3 +3871,18 @@
     white-space: nowrap !important;
   }
 }
+.inventory-status-error-toast {
+  display: grid;
+  gap: 8px;
+}
+.inventory-status-error-toast button {
+  justify-self: start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}

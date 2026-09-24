@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { settingsAPI } from '../services/api';
 import fallbackLogo from '../assets/david.svg';
+import { useCachedQuery } from './useCachedQuery';
 
 const COMPANY_LOGO_EVENT = 'company-logo-updated';
 
@@ -12,37 +13,23 @@ export const emitCompanyLogoUpdated = (logoUrl) => {
 };
 
 export const useCompanyLogo = () => {
-  const [companyLogo, setCompanyLogo] = useState(fallbackLogo);
+  const settingsRead = useCachedQuery('settings', {}, () => settingsAPI.get());
+  const [previewLogo, setPreviewLogo] = useState(null);
 
   useEffect(() => {
-    let mounted = true;
-
-    const loadCompanyLogo = async () => {
-      try {
-        const settings = await settingsAPI.get();
-        if (!mounted) return;
-        setCompanyLogo(settings?.branding?.logoUrl || fallbackLogo);
-      } catch {
-        if (!mounted) return;
-        setCompanyLogo(fallbackLogo);
-      }
-    };
-
     const handleLogoUpdated = (event) => {
       const nextLogo = event?.detail?.logoUrl || fallbackLogo;
-      setCompanyLogo(nextLogo);
+      setPreviewLogo(nextLogo);
     };
 
-    loadCompanyLogo();
     window.addEventListener(COMPANY_LOGO_EVENT, handleLogoUpdated);
 
     return () => {
-      mounted = false;
       window.removeEventListener(COMPANY_LOGO_EVENT, handleLogoUpdated);
     };
   }, []);
 
-  return companyLogo;
+  return previewLogo ?? (settingsRead.data?.branding?.logoUrl || fallbackLogo);
 };
 
 export default useCompanyLogo;

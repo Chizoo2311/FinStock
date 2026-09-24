@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { userAPI } from '../../services/api';
+import { useCachedQuery } from '../../hooks/useCachedQuery';
 import { notify, confirmAction } from '../../services/notify';
 import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
@@ -258,9 +259,6 @@ const UserManagement = () => {
     permissions: buildDefaultPermissions()
   });
 
-  const [users, setUsers] = useState([]);
-  const [usersLoading, setUsersLoading] = useState(true);
-  const [usersLoadError, setUsersLoadError] = useState('');
   const [savingUser, setSavingUser] = useState('');
   const userSubmissionInFlightRef = useRef(false);
 
@@ -852,23 +850,12 @@ const UserManagement = () => {
     setActiveUserMenu(null);
   };
 
-  const loadUsers = useCallback(async () => {
-    setUsersLoading(true);
-    setUsersLoadError('');
-    try {
-      const data = await userAPI.getAll();
-      setUsers((data || []).map(mapApiUser));
-    } catch (err) {
-      console.error('Failed to load users', err);
-      setUsersLoadError(getErrorMessage(err, 'User accounts could not be loaded. Check your connection and try again.'));
-    } finally {
-      setUsersLoading(false);
-    }
-  }, [mapApiUser]);
-
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+  const usersRead = useCachedQuery('users-view', {}, async () => (await userAPI.getAll()).map(mapApiUser), { fallback: [] });
+  const users = usersRead.data;
+  const setUsers = usersRead.setData;
+  const usersLoading = usersRead.loading;
+  const usersLoadError = usersRead.error;
+  const loadUsers = usersRead.reload;
 
   useEffect(() => {
     requestAnimationFrame(() => {

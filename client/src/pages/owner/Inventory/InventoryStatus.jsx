@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { businessQueryOptions, readableQueryData } from '../../../services/queryCache';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Search, 
   ChevronDown,
@@ -42,13 +42,27 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const productsQuery = useQuery(businessQueryOptions('products', {}, productAPI.getAll));
-  const salesQuery = useQuery(businessQueryOptions('sales', {}, () => salesAPI.getAll()));
+  const salesQuery = useQuery(businessQueryOptions('inventory-replacement-history', {}, () => salesAPI.getInventoryReplacementHistory()));
   const readableProducts = readableQueryData(productsQuery);
   const readableSales = readableQueryData(salesQuery);
   const loading = productsQuery.isPending || salesQuery.isPending;
   const loadError = productsQuery.error || salesQuery.error
     ? getErrorMessage(productsQuery.error || salesQuery.error, 'Inventory or replacement history could not be refreshed. Previously loaded data may be out of date. Try again.') : '';
-  const fetchInventoryStatus = () => Promise.all([productsQuery.refetch({ cancelRefetch: false }), salesQuery.refetch({ cancelRefetch: false })]);
+  const { refetch: refreshProducts } = productsQuery;
+  const { refetch: refreshHistory } = salesQuery;
+  const fetchInventoryStatus = () => Promise.all([refreshProducts({ cancelRefetch: false }), refreshHistory({ cancelRefetch: false })]);
+  const lastLoadError = useRef('');
+  useEffect(() => {
+    if (loadError && lastLoadError.current !== loadError) {
+      notify.error(<div className="inventory-status-error-toast"><span>{loadError}</span><button type="button" onClick={() => {
+        void refreshProducts({ cancelRefetch: false });
+        void refreshHistory({ cancelRefetch: false });
+      }}>Retry</button></div>, { toastId: 'inventory-status-load-error', autoClose: false, closeOnClick: false });
+    }
+    if (!loadError) notify.dismiss('inventory-status-load-error');
+    lastLoadError.current = loadError;
+  }, [loadError, refreshProducts, refreshHistory]);
+  useEffect(() => () => notify.dismiss('inventory-status-load-error'), []);
   const [activeTab, setActiveTab] = useState('All Stock');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
@@ -252,7 +266,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
     allStock: products.length,
     lowStock: products.filter((p) => getStockStatus(p.quantity, p.reorderPoint) === 'Low Stock').length,
     outOfStock: products.filter((p) => getStockStatus(p.quantity, p.reorderPoint) === 'Out of Stock').length,
-    itemReplacements: replacementHistory.length,
+    itemReplacements: readableSales ? replacementHistory.length : 'Unavailable',
   };
 
   const criticalAlerts = useMemo(() => (
@@ -640,10 +654,12 @@ const InventoryStatus = ({ setHeaderActions }) => {
     );
   }
 
-  if (loadError && products.length === 0 && replacementHistory.length === 0) {
+  if (loadError && (!readableProducts || (activeTab === 'Item Replacement History' && !readableSales))) {
     return (
       <div className="inventory-status-container">
-        <SystemState state="error" title="Inventory status could not be loaded" message={loadError} actionLabel="Retry" onAction={fetchInventoryStatus} />
+        <p>Inventory data unavailable.</p>
+        <button type="button" onClick={fetchInventoryStatus}>Retry</button>
+        {readableProducts && <button type="button" onClick={() => setActiveTab('All Stock')}>View stock</button>}
       </div>
     );
   }
@@ -651,7 +667,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
   return (
     <div className="inventory-status-container">
       {(productsQuery.isFetching || salesQuery.isFetching) && <InlineLoader label="Refreshing inventory status..." />}
-      {loadError && <SystemState state="error" compact title="Some inventory status data is unavailable" message={loadError} actionLabel="Retry" onAction={fetchInventoryStatus} />}
       {!isReplacementTab && criticalAlerts.length > 0 && (
         <section className="inventory-alert-spotlight" aria-labelledby="inventory-alert-spotlight-title">
           <div className="inventory-alert-spotlight-header">

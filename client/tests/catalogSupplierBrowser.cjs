@@ -12,6 +12,7 @@ const supplierId = '507f1f77bcf86cd799439013';
       let supplierRequests = 0;
       let productRequests = 0;
       let productPayload;
+      let createdSupplier;
       await page.route(/\/api\//, async (route) => {
         const endpoint = new URL(route.request().url()).pathname.replace(/^.*\/api/, '');
         let body = {};
@@ -36,8 +37,9 @@ const supplierId = '507f1f77bcf86cd799439013';
           if (route.request().method() === 'POST') {
             supplierRequests++;
             if (supplierRequests === 1) { status = 400; body = { message: 'Please check supplier details.' }; }
-            else { body = { supplier: { ...route.request().postDataJSON(), _id: supplierId } }; status = 201; }
+            else { createdSupplier = { ...route.request().postDataJSON(), _id: supplierId }; body = { supplier: createdSupplier }; status = 201; }
           } else body = { suppliers: [
+            ...(createdSupplier ? [createdSupplier] : []),
             { _id: '507f1f77bcf86cd799439021', company: 'Matching Supplier', status: 'Active', categories: [' tiles '] },
             { _id: '507f1f77bcf86cd799439022', company: 'Unrelated Supplier', status: 'Active', categories: ['Fixtures'] },
             { _id: '507f1f77bcf86cd799439023', company: 'Uncategorized Supplier', status: 'Active', categories: [] }

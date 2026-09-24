@@ -196,17 +196,36 @@ const PointOfSale = () => {
 
   const loadProducts = useCallback(async () => {
     const requestId = ++productRequestRef.current;
-    setIsLoading(true);
     setProductLoadError('');
     try {
-      let state;
-      try { state = await preparePos(scope); setSyncMessage(''); }
+      let state = await readPos(scope);
+      if (requestId !== productRequestRef.current) return false;
+      if (state.catalog && !sessionExpiredRef.current) {
+        setOfflineState(state);
+        setProducts(availableProducts(state));
+        setIsLoading(false);
+        setSyncMessage('Refreshing saved products...');
+      } else {
+        setIsLoading(true);
+      }
+      const verifiesSession = navigator.onLine && !pendingSales(state).length;
+      try {
+        state = await preparePos(scope);
+        if (requestId !== productRequestRef.current) return false;
+        if (verifiesSession) sessionExpiredRef.current = false;
+        setSyncMessage('');
+      }
       catch (error) {
         state = await readPos(scope);
         if (!state.catalog || error.response?.status === 401 || error.response?.status === 403) throw error;
         setSyncMessage('Using saved products. Server could not be reached; check sync status.');
       }
       if (requestId !== productRequestRef.current) return false;
+      if (sessionExpiredRef.current) {
+        setProducts([]);
+        setProductLoadError('Your session has expired. Log in again before loading products. Saved sales remain on this device.');
+        return false;
+      }
       setOfflineState(state);
       setProducts(availableProducts(state));
       if (!state.catalog) throw new Error('Connect once to prepare this device for offline cash sales.');
@@ -214,6 +233,10 @@ const PointOfSale = () => {
     } catch (error) {
       console.error('Failed to load products for POS', error);
       if (requestId !== productRequestRef.current) return false;
+      if ([401, 403].includes(error.response?.status)) {
+        setProducts([]);
+        sessionExpiredRef.current = true;
+      }
       setProductLoadError(getErrorMessage(error, 'Connect once and retry to prepare products for offline sales.'));
       return false;
     } finally {

@@ -50,6 +50,7 @@ import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchVal
 import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { useInsightAction } from '../../../hooks/useInsightAction';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { csvRows } from '../../../utils/csvExport';
 
 const InventoryInsightTooltip = ({ active, payload, label, valueFormatter }) => {
@@ -101,7 +102,6 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [movementTypeFilter, setMovementTypeFilter] = useState('all');
   const dateFilter = 'Last 30 Days';
   const [insightHorizon, setInsightHorizon] = useState('7');
-  const [insightRefreshToken] = useState(0);
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
   const { processing: forecastLoading, cooldown: insightCooldown, run: runForecast } = useInsightAction();
@@ -121,7 +121,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [insightChartWidths, setInsightChartWidths] = useState({ demand: 0, sales: 0 });
   const demandChartRef = useRef(null);
   const salesChartRef = useRef(null);
-  const [reportData, setReportData] = useState({
+  const reportRead = useCachedQuery('inventory-report', { dateFilter }, () => inventoryReportAPI.getReport({ dateFilter }), { fallback: {
     summary: {
       totalInventoryValue: 0,
       totalSkus: 0,
@@ -135,30 +135,10 @@ const InventoryReports = ({ setHeaderActions }) => {
     categoryValueData: [],
     stockDistribution: [],
     movementHistory: []
-  });
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [reportReloadToken, setReportReloadToken] = useState(0);
-
-  useEffect(() => {
-    const loadReport = async () => {
-      try {
-        setIsLoading(true);
-        setLoadError('');
-        const data = await inventoryReportAPI.getReport({
-          dateFilter
-        });
-        setReportData(data);
-      } catch (error) {
-        console.error('Failed to load inventory report', error);
-        setLoadError(getErrorMessage(error, 'Inventory report data could not be loaded. Check your connection and try again.'));
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadReport();
-  }, [dateFilter, insightRefreshToken, reportReloadToken]);
+  } });
+  const reportData = reportRead.data;
+  const isLoading = reportRead.loading;
+  const loadError = reportRead.error;
 
   useEffect(() => {
     if (!selectedInsight) return undefined;
@@ -2153,8 +2133,8 @@ const InventoryReports = ({ setHeaderActions }) => {
 
         {isLoading ? (
           <LoadingSkeleton rows={3} label="Loading inventory for insights" />
-        ) : loadError ? (
-          <SystemState state="error" title="Inventory data is not ready" message={loadError} actionLabel="Retry report" onAction={() => setReportReloadToken((token) => token + 1)} />
+        ) : loadError && !reportRead.hasData ? (
+          <SystemState state="error" title="Inventory data is not ready" message={loadError} actionLabel="Retry report" onAction={() => reportRead.reload()} />
         ) : forecastError && !forecastData?.items?.length && !forecastLoading ? (
           <SystemState state="error" title="Inventory insights could not be generated" message={forecastError} actionLabel={insightCooldown > 0 ? undefined : 'Retry insights'} onAction={insightCooldown > 0 ? undefined : handleGenerateForecast} />
         ) : forecastLoading ? (
@@ -2716,10 +2696,11 @@ const InventoryReports = ({ setHeaderActions }) => {
 
       {/* Tab Content */}
       <div className="tab-content">
+        {loadError && reportRead.hasData && <SystemState state="error" compact title="Inventory report may be out of date" message={loadError} actionLabel="Retry report" onAction={reportRead.reload} />}
         {isLoading ? (
           <LoadingSkeleton rows={8} label="Loading inventory report" />
-        ) : loadError ? (
-          <SystemState state="error" title="Inventory report could not be loaded" message={loadError} actionLabel="Retry report" onAction={() => setReportReloadToken((token) => token + 1)} />
+        ) : loadError && !reportRead.hasData ? (
+          <SystemState state="error" title="Inventory report could not be loaded" message={loadError} actionLabel="Retry report" onAction={() => reportRead.reload()} />
         ) : (
           <>
         {activeTab === 'summary' && renderSummaryTab()}

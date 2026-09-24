@@ -14,6 +14,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import '../CSS/PaymentsCash.css';
 import { cashAPI } from '../../../services/api';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { notify } from '../../../services/notify';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
@@ -209,14 +210,6 @@ const ReasonPicker = ({ value, options, onChange }) => {
 const Payments = ({ setHeaderActions }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
-  // The debounced filter-change load and the 60s/focus poll can overlap; this
-  // guards against the older of the two resolving second and overwriting
-  // newer data (see load() below).
-  const loadRequestRef = useRef(0);
   const handledDashboardActionRef = useRef('');
   const [tab, setTab] = useState('ledger');
   const [preset, setPreset] = useState('today');
@@ -227,8 +220,6 @@ const Payments = ({ setHeaderActions }) => {
   const [activityType, setActivityType] = useState('all');
   const [adjustmentType, setAdjustmentType] = useState('all');
   const [pages, setPages] = useState({ ledger: 1, sales: 1, adjustments: 1 });
-  const [reconciliations, setReconciliations] = useState([]);
-  const [todayReconciliation, setTodayReconciliation] = useState(null);
   const [focusedReconciliationId, setFocusedReconciliationId] = useState('');
   const [dialog, setDialog] = useState(null);
   const { processing: saving, run: runSave } = useAsyncAction();
@@ -285,58 +276,16 @@ const Payments = ({ setHeaderActions }) => {
 
   const periodParams = useMemo(() => ({ preset, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}) }), [endDate, preset, startDate]);
 
-  const load = useCallback(async (mode = 'initial') => {
-    const requestId = ++loadRequestRef.current;
-    try {
-      if (mode === 'initial') setLoading(true);
-      if (mode === 'refresh') setRefreshing(true);
-      setError('');
-      const [data, history, today] = await Promise.all([
-        cashAPI.getSummary(params),
-        cashAPI.getReconciliations(periodParams),
-        cashAPI.getReconciliations({ preset: 'today' })
-      ]);
-      // A later call (e.g. a poll tick firing while a filter-change load is
-      // still in flight) may have already applied its own, newer result.
-      if (requestId !== loadRequestRef.current) return;
-      setSummary(data);
-      setReconciliations(history);
-      setTodayReconciliation(today[0] || null);
-    } catch (requestError) {
-      if (requestId !== loadRequestRef.current) return;
-      setError(getErrorMessage(requestError, 'Payments & Cash records could not be loaded.'));
-    } finally {
-      // Not gated on requestId being current: this call is the only one of
-      // its mode in flight to have set its own flag true (only 'initial' sets
-      // loading, only 'refresh' sets refreshing), so it must be the one to
-      // clear that flag even if a call of the OTHER mode resolved first and
-      // became current. Gating on requestId here would let a same-page
-      // version of the Dashboard bug happen: a 'refresh' tick racing ahead of
-      // the page's own 'initial' load could leave `loading` stuck true and
-      // the page pinned on its loading skeleton indefinitely.
-      if (mode === 'initial') setLoading(false);
-      if (mode === 'refresh') setRefreshing(false);
-    }
-  }, [params, periodParams]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => load(), 120);
-    return () => window.clearTimeout(timer);
-  }, [load]);
-
-  useEffect(() => {
-    const refreshVisibleData = () => {
-      if (document.visibilityState === 'visible') load('refresh');
-    };
-    const timer = window.setInterval(refreshVisibleData, 60_000);
-    window.addEventListener('focus', refreshVisibleData);
-    document.addEventListener('visibilitychange', refreshVisibleData);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refreshVisibleData);
-      document.removeEventListener('visibilitychange', refreshVisibleData);
-    };
-  }, [load]);
+  const summaryRead = useCachedQuery('cash-summary', params, () => cashAPI.getSummary(params));
+  const historyRead = useCachedQuery('cash-reconciliations', periodParams, () => cashAPI.getReconciliations(periodParams), { fallback: [] });
+  const todayRead = useCachedQuery('cash-reconciliations', { preset: 'today' }, () => cashAPI.getReconciliations({ preset: 'today' }), { fallback: [] });
+  const summary = summaryRead.data;
+  const reconciliations = historyRead.data;
+  const todayReconciliation = todayRead.data[0] || null;
+  const loading = summaryRead.loading || historyRead.loading || todayRead.loading;
+  const refreshing = summaryRead.refreshing || historyRead.refreshing || todayRead.refreshing;
+  const error = [summaryRead.error, historyRead.error, todayRead.error].filter(Boolean).join(' ');
+  const load = () => Promise.all([summaryRead.reload(), historyRead.reload(), todayRead.reload()]);
 
   useEffect(() => {
     setPages((state) => ({ ...state, [tab]: 1 }));
@@ -788,7 +737,7 @@ const Payments = ({ setHeaderActions }) => {
       {error && <SystemState state="error" compact icon={AlertTriangle} title="Payments & Cash may be out of date" message={error} actionLabel="Try again" onAction={() => load('refresh')} />}
       <div className="pc-tabs-row"><div className="pc-tabs" role="tablist">{[['ledger','Cash ledger'],['sales','Cash sales'],['adjustments','Cash adjustments']].map(([value,label]) => { const selectTab = () => { setTab(value); setPages((state) => ({...state, [value]: 1})); }; return <span role="tab" tabIndex={0} aria-selected={tab === value} className={`pc-tab${tab === value ? ' active' : ''}`} key={value} onClick={selectTab} onKeyDown={(event) => runOnActivationKey(event, selectTab)}>{label}</span>; })}</div><span className="pc-period-pill"><CalendarDays size={14}/>{periodText}</span></div>
       {renderFilterCard()}
-      {loading && !summary ? <LoadingSkeleton rows={7} label="Loading Payments & Cash" /> : <>{tab === 'ledger' && renderLedgerView()}{tab === 'sales' && renderSalesView()}{tab === 'adjustments' && renderAdjustmentsView()}</>}
+      {loading && !summary ? <LoadingSkeleton rows={7} label="Loading Payments & Cash" /> : summary ? <>{tab === 'ledger' && renderLedgerView()}{tab === 'sales' && renderSalesView()}{tab === 'adjustments' && renderAdjustmentsView()}</> : null}
       {refreshing && <div className="pc-refresh-indicator">Updating cash records…</div>}
       {dialog === 'adjustment' && renderAdjustmentModal()}
       {(dialog === 'opening' || dialog === 'reconcile') && renderSimpleModal()}

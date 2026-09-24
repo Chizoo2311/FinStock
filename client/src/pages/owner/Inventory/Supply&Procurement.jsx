@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { createPortal } from 'react-dom';
 import SupplierFormModal from '../../../components/SupplierFormModal';
 import {
@@ -126,16 +127,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
-  const [suppliers, setSuppliers] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
   const [isSavingPO, setIsSavingPO] = useState(false);
   const [isSavingReceiving, setIsSavingReceiving] = useState(false);
   const [visibleSupplierCount, setVisibleSupplierCount] = useState(10);
 
-  const [purchaseOrders, setPurchaseOrders] = useState([]);
-  const [linkedArchivedPO, setLinkedArchivedPO] = useState(null);
-  const [receivingHistory, setReceivingHistory] = useState([]);
   const [visiblePurchaseOrderCount, setVisiblePurchaseOrderCount] = useState(10);
   const [visibleReceivingCount, setVisibleReceivingCount] = useState(10);
   const [showCreatePOModal, setShowCreatePOModal] = useState(false);
@@ -146,8 +141,31 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const poMenuRefs = useRef({});
   const floatingActionMenuRef = useRef(null);
   const floatingActionTriggerRef = useRef(null);
-  const [products, setProducts] = useState([]);
-  const [catalogCategories, setCatalogCategories] = useState([]);
+  const suppliersRead = useCachedQuery('suppliers', {}, supplierAPI.getAll, { fallback: [] });
+  const ordersRead = useCachedQuery('purchaseOrders', {}, procurementAPI.getPurchaseOrders, { fallback: [] });
+  const receivingsRead = useCachedQuery('receivings', {}, procurementAPI.getReceivings, { fallback: [] });
+  const productsRead = useCachedQuery('products', {}, productAPI.getAll, { fallback: [] });
+  const categoriesRead = useCachedQuery('product-categories', {}, productAPI.getCategories, { fallback: [] });
+  const suppliers = suppliersRead.data;
+  const setSuppliers = suppliersRead.setData;
+  const purchaseOrders = ordersRead.data;
+  const setPurchaseOrders = ordersRead.setData;
+  const receivingHistory = receivingsRead.data;
+  const setReceivingHistory = receivingsRead.setData;
+  const products = useMemo(() => productsRead.data.filter((product) => !product.archived), [productsRead.data]);
+  const setProducts = productsRead.setData;
+  const catalogCategories = categoriesRead.data;
+  const linkedOrderId = new URLSearchParams(location.search).get('purchaseOrder');
+  const archivedRead = useCachedQuery('archived-purchase-orders', {}, procurementAPI.getArchivedPurchaseOrders, {
+    fallback: [], enabled: Boolean(linkedOrderId) && ordersRead.hasData && !purchaseOrders.some((order) => order._id === linkedOrderId)
+  });
+  const linkedArchivedPO = archivedRead.data.find((order) => order._id === linkedOrderId) || null;
+  const workspaceReads = [suppliersRead, ordersRead, receivingsRead, productsRead, categoriesRead, archivedRead];
+  const isLoading = workspaceReads.some((read) => read.loading);
+  const linkedOrderMissing = linkedOrderId && ordersRead.hasData && archivedRead.hasData
+    && !purchaseOrders.some((order) => order._id === linkedOrderId) && !linkedArchivedPO;
+  const loadError = [...workspaceReads.map((read) => read.error), linkedOrderMissing ? 'The linked purchase order was not found. Refresh or return to the purchase order list.' : ''].filter(Boolean).join(' ');
+  const loadWorkspace = () => Promise.all(workspaceReads.filter((read) => read !== archivedRead || linkedOrderId).map((read) => read.reload()));
   const [selectedProducts, setSelectedProducts] = useState([]);
   const [productQuantities, setProductQuantities] = useState({});
   const [productUnitCosts, setProductUnitCosts] = useState({});
@@ -530,50 +548,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
     };
   }, [showAddUserModal, showEditModal]);
 
-  const loadWorkspace = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError('');
-    const results = await Promise.allSettled([
-      supplierAPI.getAll(),
-      procurementAPI.getPurchaseOrders().then(async (orders) => {
-        const id = new URLSearchParams(location.search).get('purchaseOrder');
-        setLinkedArchivedPO(null);
-        if (id && !orders.some(order => order._id === id)) {
-          const archived = await procurementAPI.getArchivedPurchaseOrders();
-          const match = archived.find(order => order._id === id);
-          if (!match) throw new Error('The linked purchase order is unavailable.');
-          setLinkedArchivedPO(match);
-        }
-        return orders;
-      }),
-      procurementAPI.getReceivings(),
-      productAPI.getAll(),
-      productAPI.getCategories()
-    ]);
-    const labels = ['suppliers', 'purchase orders', 'receiving history', 'products', 'product categories'];
-    const failed = [];
-    results.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        failed.push(labels[index]);
-        console.error(`Error fetching ${labels[index]}:`, result.reason);
-        return;
-      }
-      if (index === 0) setSuppliers(result.value || []);
-      if (index === 1) setPurchaseOrders(result.value || []);
-      if (index === 2) setReceivingHistory(result.value || []);
-      if (index === 3) setProducts((result.value || []).filter((product) => !product.archived));
-      if (index === 4) setCatalogCategories(result.value || []);
-    });
-    if (failed.length) {
-      const firstFailure = results.find((result) => result.status === 'rejected');
-      setLoadError(`${getErrorMessage(firstFailure?.reason, 'Some procurement data could not be loaded.')} Missing: ${failed.join(', ')}.`);
-    }
-    setIsLoading(false);
-  }, [location.search]);
-
-  useEffect(() => {
-    loadWorkspace();
-  }, [loadWorkspace]);
 
   useEffect(() => {
     const quickAction = location.state?.quickAction;

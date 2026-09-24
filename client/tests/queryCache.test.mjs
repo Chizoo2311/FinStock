@@ -61,7 +61,11 @@ test('stale revisit shows cached data while refreshing and preserves it after fa
 
 test('a business mutation invalidates every connected cached read', async () => {
   signIn();
-  const resources = ['products', 'sales', 'purchaseOrders', 'receivings', 'cashSummary', 'replacements', 'stockMovements', 'audit', 'notifications'];
+  const resources = ['products', 'sales', 'purchaseOrders', 'receivings', 'cashSummary', 'replacements', 'stockMovements', 'audit', 'notifications',
+    'suppliers', 'product-categories', 'product-category-options', 'archived-purchase-orders', 'purchase-activity',
+    'stock-movements-view', 'supplier-payments', 'inventory-report', 'cash-summary', 'cash-reconciliations',
+    'cash-balance', 'cash-adjustments', 'all-replacements', 'users-view', 'settings', 'profile', 'audit-history',
+    'audit-entries', 'audit-options', 'archive-view'];
   const options = resources.map((resource) => businessQueryOptions(resource, {}, async () => []));
   await Promise.all(options.map((option) => queryClient.fetchQuery(option)));
   publishBusinessChange('/sales/complete');
@@ -114,6 +118,23 @@ test('cross-tab mutation invalidates data and account removal clears it', async 
   assert.equal(queryClient.getQueryState(options.queryKey).isInvalidated, true);
   handleCacheStorage({ key: 'user', newValue: null });
   assert.equal(queryClient.getQueryData(options.queryKey), undefined);
+});
+
+test('cash periods and supplier payment records retain separate cached results', async () => {
+  signIn();
+  for (const [resource, firstParams, secondParams] of [
+    ['cash-summary', { preset: 'today' }, { preset: 'yesterday' }],
+    ['supplier-payments', { orderId: 'po-1' }, { orderId: 'po-2' }],
+    ['audit-entries', { q: 'sale' }, { q: 'stock' }],
+  ]) {
+    const first = businessQueryOptions(resource, firstParams, async () => ({ value: 100 }));
+    const second = businessQueryOptions(resource, secondParams, async () => ({ value: 200 }));
+    await queryClient.fetchQuery(first);
+    assert.equal(queryClient.getQueryData(second.queryKey), undefined);
+    await queryClient.fetchQuery(second);
+    assert.deepEqual(queryClient.getQueryData(first.queryKey), { value: 100 });
+    assert.deepEqual(queryClient.getQueryData(second.queryKey), { value: 200 });
+  }
 });
 
 test('session clearing prevents an in-flight response from repopulating cache', async () => {

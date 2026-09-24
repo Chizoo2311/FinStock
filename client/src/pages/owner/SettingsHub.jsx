@@ -35,8 +35,9 @@ import {
 import { auditLogAPI, authAPI, procurementAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
 import { confirmAction, notify } from '../../services/notify';
 import { useLocation } from 'react-router-dom';
-import { getErrorMessage } from '../../utils/errorMessages';
 import SystemState, { LoadingSkeleton } from '../../components/SystemState';
+import { useCachedQuery } from '../../hooks/useCachedQuery';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 
 const SETTINGS_TABS = [
   { id: 'company', label: 'Company Information', hint: 'Business details', icon: Building2, permission: 'settingsCompanyInformation' },
@@ -270,31 +271,23 @@ const SettingsHub = ({
 }) => {
   const location = useLocation();
   const [activeTab, setActiveTab] = useState('company');
-  const [profile, setProfile] = useState(storedUser || {});
-  const [profileName, setProfileName] = useState(storedUser?.fullName || storedUser?.name || '');
+  const profileRead = useCachedQuery('profile', {}, () => authAPI.getProfile());
+  const profile = profileRead.data?.user || storedUser || {};
+  const [profileNameDraft, setProfileName] = useState(null);
+  const profileName = profileNameDraft ?? profile.fullName ?? profile.name ?? '';
   const [profileLoading, setProfileLoading] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [passwordErrors, setPasswordErrors] = useState({});
   const [showPasswords, setShowPasswords] = useState(false);
   const [passwordLoading, setPasswordLoading] = useState(false);
-  const [activityEntries, setActivityEntries] = useState([]);
-  const [activityTotal, setActivityTotal] = useState(0);
-  const [activityOptions, setActivityOptions] = useState({ entities: [], actions: [] });
   const [activityFilters, setActivityFilters] = useState({ q: '', entity: '', action: '', days: '' });
-  const [activityLoading, setActivityLoading] = useState(false);
-  const [activityError, setActivityError] = useState('');
-  const [activityReloadToken, setActivityReloadToken] = useState(0);
   const [selectedActivity, setSelectedActivity] = useState(null);
   const [openActivityFilter, setOpenActivityFilter] = useState('');
   const [openArchiveFilter, setOpenArchiveFilter] = useState('');
   const [visibleActivityCount, setVisibleActivityCount] = useState(10);
   const [visibleArchiveCount, setVisibleArchiveCount] = useState(10);
-  const [archiveItems, setArchiveItems] = useState([]);
   const [archiveSearch, setArchiveSearch] = useState('');
   const [archiveType, setArchiveType] = useState('all');
-  const [archiveLoading, setArchiveLoading] = useState(false);
-  const [archiveError, setArchiveError] = useState('');
-  const [archiveReloadToken, setArchiveReloadToken] = useState(0);
 
   const normalizedRole = String(profile?.role || storedUser?.role || '').toLowerCase();
   const isOwner = normalizedRole === 'admin' || normalizedRole === 'owner';
@@ -322,63 +315,23 @@ const SettingsHub = ({
     }
   }, [location.search, accessibleSettingsTabs]);
 
-  useEffect(() => {
-    let mounted = true;
-    const loadProfile = async () => {
-      try {
-        const response = await authAPI.getProfile();
-        if (!mounted) return;
-        const nextProfile = response?.user || storedUser || {};
-        setProfile(nextProfile);
-        setProfileName(nextProfile.fullName || nextProfile.name || '');
-      } catch (error) {
-        console.error('Failed to load settings profile', error);
-      }
-    };
-    loadProfile();
-    return () => { mounted = false; };
-  }, [storedUser]);
-
-  useEffect(() => {
-    if (activeTab !== 'activity') return undefined;
-    let mounted = true;
-    const timer = setTimeout(async () => {
-      try {
-        setActivityLoading(true);
-        setActivityError('');
-        const response = await auditLogAPI.getEntries({
-          page: 1,
-          limit: 100,
-          ...(activityFilters.q.trim() ? { q: activityFilters.q.trim() } : {}),
-          ...(activityFilters.entity ? { entity: activityFilters.entity } : {}),
-          ...(activityFilters.action ? { action: activityFilters.action } : {}),
-          ...(activityFilters.days ? { days: activityFilters.days } : {})
-        });
-        if (!mounted) return;
-        setActivityEntries(response.entries || []);
-        setActivityTotal(response.total || 0);
-      } catch (error) {
-        console.error('Failed to load settings activity', error);
-        if (mounted) setActivityError(getErrorMessage(error, 'System activity could not be loaded.'));
-      } finally {
-        if (mounted) setActivityLoading(false);
-      }
-    }, 250);
-    return () => {
-      mounted = false;
-      clearTimeout(timer);
-    };
-  }, [activeTab, activityFilters, activityReloadToken]);
-
-  useEffect(() => {
-    if (activeTab !== 'activity') return;
-    auditLogAPI.getFilterOptions()
-      .then((response) => setActivityOptions({
-        entities: response.entities || [],
-        actions: response.actions || []
-      }))
-      .catch((error) => console.error('Failed to load activity filters', error));
-  }, [activeTab]);
+  const debouncedActivitySearch = useDebouncedValue(activityFilters.q);
+  const activityParams = {
+    page: 1, limit: 100,
+    ...(debouncedActivitySearch.trim() ? { q: debouncedActivitySearch.trim() } : {}),
+    ...(activityFilters.entity ? { entity: activityFilters.entity } : {}),
+    ...(activityFilters.action ? { action: activityFilters.action } : {}),
+    ...(activityFilters.days ? { days: activityFilters.days } : {})
+  };
+  const activityEnabled = activeTab === 'activity' && hasSettingsPermission('settingsSystemActivity');
+  const activityRead = useCachedQuery('audit-entries', activityParams, () => auditLogAPI.getEntries(activityParams), { enabled: activityEnabled });
+  const activityOptionsRead = useCachedQuery('audit-options', {}, () => auditLogAPI.getFilterOptions(), { enabled: activityEnabled, fallback: { entities: [], actions: [] } });
+  const activityEntries = activityRead.data?.entries || [];
+  const activityTotal = activityRead.data?.total || 0;
+  const activityOptions = activityOptionsRead.data;
+  const activityLoading = activityRead.loading;
+  const activityError = activityRead.error || activityOptionsRead.error;
+  const reloadActivity = () => Promise.all([activityRead.reload(), activityOptionsRead.reload()]);
 
   useEffect(() => {
     if (!openActivityFilter && !openArchiveFilter) return undefined;
@@ -400,37 +353,24 @@ const SettingsHub = ({
     };
   }, [openActivityFilter, openArchiveFilter]);
 
-  useEffect(() => {
-    if (activeTab !== 'archive' || !canViewArchive) return;
-    let mounted = true;
-    const loadArchive = async () => {
-      try {
-        setArchiveLoading(true);
-        setArchiveError('');
+  const archiveRead = useCachedQuery('archive-view', { canRestoreProducts, canRestoreUsers, canRestoreSuppliers, canRestorePurchaseOrders }, async () => {
         const [products, users, suppliers, purchaseOrders] = await Promise.all([
           canRestoreProducts ? productAPI.getArchived() : Promise.resolve([]),
           canRestoreUsers ? userAPI.getArchived() : Promise.resolve([]),
           canRestoreSuppliers ? supplierAPI.getArchived() : Promise.resolve([]),
           canRestorePurchaseOrders ? procurementAPI.getArchivedPurchaseOrders() : Promise.resolve([])
         ]);
-        if (mounted) {
-          setArchiveItems([
-            ...(products || []).map((item) => ({ ...item, archiveType: 'product' })),
-            ...(users || []).map((item) => ({ ...item, archiveType: 'user' })),
-            ...(suppliers || []).map((item) => ({ ...item, archiveType: 'supplier' })),
-            ...(purchaseOrders || []).map((item) => ({ ...item, archiveType: 'purchaseOrder' }))
-          ]);
-        }
-      } catch (error) {
-        console.error('Failed to load archive', error);
-        if (mounted) setArchiveError(getErrorMessage(error, 'Archived records could not be loaded.'));
-      } finally {
-        if (mounted) setArchiveLoading(false);
-      }
-    };
-    loadArchive();
-    return () => { mounted = false; };
-  }, [activeTab, archiveReloadToken, canRestoreProducts, canRestorePurchaseOrders, canRestoreSuppliers, canRestoreUsers, canViewArchive]);
+    return [
+      ...(products || []).map((item) => ({ ...item, archiveType: 'product' })),
+      ...(users || []).map((item) => ({ ...item, archiveType: 'user' })),
+      ...(suppliers || []).map((item) => ({ ...item, archiveType: 'supplier' })),
+      ...(purchaseOrders || []).map((item) => ({ ...item, archiveType: 'purchaseOrder' }))
+    ];
+  }, { enabled: activeTab === 'archive' && canViewArchive, fallback: [] });
+  const archiveItems = archiveRead.data;
+  const setArchiveItems = archiveRead.setData;
+  const archiveLoading = archiveRead.loading;
+  const archiveError = archiveRead.error;
 
   useEffect(() => {
     if (!accessibleSettingsTabs.length) return;
@@ -482,7 +422,8 @@ const SettingsHub = ({
       setProfileLoading(true);
       const response = await authAPI.updateProfile({ fullName: name });
       const updated = response?.user || { ...profile, fullName: name };
-      setProfile(updated);
+      profileRead.setData({ user: updated });
+      setProfileName(null);
       const storageKey = localStorage.getItem('user') ? 'local' : 'session';
       const mergedUser = { ...(storedUser || {}), ...updated, fullName: name };
       if (storageKey === 'local') localStorage.setItem('user', JSON.stringify(mergedUser));
@@ -708,6 +649,7 @@ const SettingsHub = ({
           <div className="settings-hub-grid">
             <Field label="Display Name">
               <input value={profileName} onChange={(event) => setProfileName(event.target.value)} maxLength={100} />
+              {profileRead.error && <SystemState state="error" compact message={profileRead.error} actionLabel="Retry" onAction={profileRead.reload} />}
             </Field>
             <Field label="Role" hint="Roles are managed by the owner in User Management.">
               <input value={startCase(profile?.customRoleName || profile?.role || 'User')} disabled />
@@ -809,7 +751,7 @@ const SettingsHub = ({
             </button>
           </div>
         </div>
-        {activityError && <div className="settings-state-message error"><span>{activityError}</span><button type="button" onClick={() => setActivityReloadToken((token) => token + 1)}>Retry</button></div>}
+        {activityError && <div className="settings-state-message error"><span>{activityError}</span><button type="button" onClick={() => reloadActivity()}>Retry</button></div>}
         {activityLoading ? (
           <LoadingSkeleton rows={5} compact label="Loading system activity" />
         ) : activityEntries.length === 0 ? (
@@ -914,7 +856,7 @@ const SettingsHub = ({
                 <button type="button" className="settings-hub-secondary-btn" onClick={() => { setArchiveSearch(''); setArchiveType('all'); }}><X size={16} /> Clear</button>
               </div>
             </div>
-            {archiveError && <div className="settings-state-message error"><span>{archiveError}</span><button type="button" onClick={() => setArchiveReloadToken((token) => token + 1)}>Retry</button></div>}
+            {archiveError && <div className="settings-state-message error"><span>{archiveError}</span><button type="button" onClick={() => archiveRead.reload()}>Retry</button></div>}
             {archiveLoading ? (
               <LoadingSkeleton rows={5} compact label="Loading archived records" />
             ) : filteredArchiveItems.length === 0 ? (

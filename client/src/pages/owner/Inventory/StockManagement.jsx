@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Upload,
@@ -87,8 +88,6 @@ const StockManagement = ({ setHeaderActions }) => {
   const [visibleMovementCount, setVisibleMovementCount] = useState(10);
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
   const [savingAction, setSavingAction] = useState('');
   const submissionInFlightRef = useRef(false);
   const handledDashboardActionRef = useRef('');
@@ -118,8 +117,36 @@ const StockManagement = ({ setHeaderActions }) => {
     notes: '',
   });
 
-  // Start with empty stock movement history
-  const [stockMovements, setStockMovements] = useState([]);
+  const productRead = useCachedQuery('products', {}, productAPI.getAll, { fallback: [] });
+  const movementRead = useCachedQuery('stock-movements-view', {}, async () => {
+    return (await stockAPI.getAll() || []).map((m) => ({
+          id: m._id,
+          type: m.type,
+          typeClass: m.type === 'Stock In' ? 'stock-in' : m.type === 'Stock Out' ? 'stock-out' : 'adjustment',
+          product: m.product?.name || 'Unknown',
+          sku: m.product?.sku || '',
+          quantity: m.quantity,
+          reason: m.reason || '-',
+          reference: m.reference || '',
+          performedBy: m.performedBy || '',
+          performerName: formatPerformerName(m),
+          date: new Date(m.date).toLocaleString(),
+          rawDate: m.date,
+          icon: m.type === 'Stock In' ? TrendingUp : m.type === 'Stock Out' ? TrendingDown : RefreshCw,
+          supplier: m.supplier || '',
+          notes: m.notes || '',
+          currentStock: m.currentStock || 0
+      }));
+  }, { fallback: [] });
+  const supplierRead = useCachedQuery('suppliers', {}, supplierAPI.getAll, { fallback: [] });
+  const productsList = productRead.data;
+  const setProductsList = productRead.setData;
+  const stockMovements = movementRead.data;
+  const setStockMovements = movementRead.setData;
+  const supplierOptions = useMemo(() => supplierRead.data.filter((supplier) => supplier?.status === 'Active').map((supplier) => supplier.company).filter(Boolean), [supplierRead.data]);
+  const isLoading = [productRead, movementRead, supplierRead].some((read) => read.loading);
+  const loadError = [productRead, movementRead, supplierRead].map((read) => read.error).filter(Boolean).join(' ');
+  const loadStockData = () => Promise.all([productRead.reload(), movementRead.reload(), supplierRead.reload()]);
 
   const stats = useMemo(() => {
     const today = new Date();
@@ -185,67 +212,8 @@ const StockManagement = ({ setHeaderActions }) => {
     ];
   }, [stockMovements]);
 
-  const [productsList, setProductsList] = useState([]);
-  const [supplierOptions, setSupplierOptions] = useState([]);
 
-  const loadStockData = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError('');
-    const results = await Promise.allSettled([
-      productAPI.getAll(),
-      stockAPI.getAll(),
-      supplierAPI.getAll()
-    ]);
-    const failed = [];
-    if (results[0].status === 'fulfilled') {
-      setProductsList(results[0].value || []);
-    } else {
-      failed.push('products');
-      console.error('Failed to load stock products', results[0].reason);
-    }
-    if (results[1].status === 'fulfilled') {
-      const mapped = (results[1].value || []).map((m) => ({
-          id: m._id,
-          type: m.type,
-          typeClass: m.type === 'Stock In' ? 'stock-in' : m.type === 'Stock Out' ? 'stock-out' : 'adjustment',
-          product: m.product?.name || 'Unknown',
-          sku: m.product?.sku || '',
-          quantity: m.quantity,
-          reason: m.reason || '-',
-          reference: m.reference || '',
-          performedBy: m.performedBy || '',
-          performerName: formatPerformerName(m),
-          date: new Date(m.date).toLocaleString(),
-          rawDate: m.date,
-          icon: m.type === 'Stock In' ? TrendingUp : m.type === 'Stock Out' ? TrendingDown : RefreshCw,
-          supplier: m.supplier || '',
-          notes: m.notes || '',
-          currentStock: m.currentStock || 0
-      }));
-      setStockMovements(mapped);
-    } else {
-      failed.push('movement history');
-      console.error('Failed to load stock movement history', results[1].reason);
-    }
-    if (results[2].status === 'fulfilled') {
-      setSupplierOptions((results[2].value || [])
-        .filter((supplier) => supplier?.status === 'Active')
-        .map((supplier) => supplier?.company)
-        .filter(Boolean));
-    } else {
-      failed.push('suppliers');
-      console.error('Failed to load stock suppliers', results[2].reason);
-    }
-    if (failed.length) {
-      const firstFailure = results.find((result) => result.status === 'rejected');
-      setLoadError(`${getErrorMessage(firstFailure?.reason, 'Some stock records could not be loaded.')} Missing: ${failed.join(', ')}.`);
-    }
-    setIsLoading(false);
-  }, []);
 
-  useEffect(() => {
-    loadStockData();
-  }, [loadStockData]);
 
   useEffect(() => {
     const quickAction = location.state?.quickAction;

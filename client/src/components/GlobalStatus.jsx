@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
 import { CloudOff, RefreshCw, Wifi } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { useIsFetching } from '@tanstack/react-query';
+import { InlineLoader } from './SystemState';
+import { getCacheScope } from '../services/queryCache';
 
 const GlobalStatus = () => {
   const { pathname } = useLocation();
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
   const [restored, setRestored] = useState(false);
+  const refreshing = useIsFetching({ predicate: (query) => query.queryKey[0] === 'business'
+    && query.queryKey[1] === getCacheScope() && query.queryKey[2] !== 'notifications'
+    && query.isActive() && query.state.data !== undefined });
 
   useEffect(() => {
     let restoredTimer;
@@ -29,7 +35,10 @@ const GlobalStatus = () => {
     };
   }, []);
 
-  if (pathname.replace(/\/+$/, '') === '/owner/sales/point-of-sale' || (online && !restored)) return null;
+  if (pathname.replace(/\/+$/, '') === '/owner/sales/point-of-sale') return null;
+  if (online && !restored) return refreshing ? (
+    <aside className="global-status global-status--refreshing"><InlineLoader label="Refreshing data" /></aside>
+  ) : null;
 
   const checkConnection = () => {
     const connected = navigator.onLine;

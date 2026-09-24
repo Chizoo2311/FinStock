@@ -28,6 +28,7 @@ import '../CSS/UserManagement.css';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, ProcessingButton, TableStateRow } from '../../../components/SystemState';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { csvRows } from '../../../utils/csvExport';
 
@@ -122,36 +123,20 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const loadError = productsQuery.error ? getErrorMessage(productsQuery.error, 'Products could not be refreshed. Previously loaded data may be out of date. Try again.') : '';
   const [submitting, setSubmitting] = useState(false);
 
-  // Load category choices for the product wizard
-  useEffect(() => {
-    const loadCategories = async () => {
-      try {
-        const data = await productAPI.getCategories();
-        const mergedByName = new Map();
-
-        initialCategoryOptions.forEach((category) => {
-          mergedByName.set(category.name.toLowerCase(), category);
-        });
-
-        data.forEach((category) => {
-          mergedByName.set(category.name.toLowerCase(), {
-            _id: category._id,
-            name: category.name,
-            description: category.description || 'Custom category',
-            type: category.type || 'Default',
-            image: category.image || DEFAULT_CATEGORY_IMAGE,
-            icon: Package
-          });
-        });
-
-      setCategoryOptions(Array.from(mergedByName.values()));
-      } catch (err) {
-        console.error('Failed to fetch categories:', err);
-      }
-    };
-
-    loadCategories();
-  }, []);
+  const categoriesRead = useCachedQuery('product-category-options', {}, async () => {
+    const data = await productAPI.getCategories();
+    const mergedByName = new Map(initialCategoryOptions.map((category) => [category.name.toLowerCase(), category]));
+    data.forEach((category) => mergedByName.set(category.name.toLowerCase(), {
+      _id: category._id, name: category.name,
+      description: category.description || 'Custom category',
+      type: category.type || 'Default',
+      image: category.image || DEFAULT_CATEGORY_IMAGE,
+      icon: Package
+    }));
+    return Array.from(mergedByName.values());
+  }, { fallback: initialCategoryOptions });
+  const categoryOptions = categoriesRead.data;
+  const setCategoryOptions = categoriesRead.setData;
 
   // Form data for the wizard
   const [formData, setFormData] = useState({
@@ -193,7 +178,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
     termsAccepted: false
   });
 
-  const [categoryOptions, setCategoryOptions] = useState(initialCategoryOptions);
   const categorySelectOptions = Array.from(
     new Set([...legacyCategories, ...categoryOptions.map((option) => option.name)])
   );
@@ -218,22 +202,9 @@ const ProductCatalog = ({ setHeaderActions }) => {
     'Davies'
   ];
   const [_brandOptions, _setBrandOptions] = useState(defaultBrands);
-  const [supplierOptions, setSupplierOptions] = useState([]);
-
-  useEffect(() => {
-    const loadSuppliers = async () => {
-      try {
-        const list = await supplierAPI.getAll();
-        const activeSuppliers = list
-          .filter((s) => s.status === 'Active')
-          .filter((s) => s.company);
-        setSupplierOptions(activeSuppliers);
-      } catch (err) {
-        console.error('Failed to load suppliers', err);
-      }
-    };
-    loadSuppliers();
-  }, []);
+  const suppliersRead = useCachedQuery('suppliers', {}, () => supplierAPI.getAll(), { fallback: [] });
+  const supplierOptions = useMemo(() => suppliersRead.data.filter((supplier) => supplier.status === 'Active' && supplier.company), [suppliersRead.data]);
+  const setSupplierOptions = suppliersRead.setData;
 
   const steps = [
     { number: 1, actualStep: 1, label: 'Category' },
@@ -1379,6 +1350,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const renderStep1Classification = () => (
     <div className="product-wizard-content">
       <h3 className="wizard-content-title">Select Product Category</h3>
+      {categoriesRead.loading && <InlineLoader label="Preparing categories" />}
+      {categoriesRead.error && <SystemState state="error" compact message={categoriesRead.error} actionLabel="Retry" onAction={categoriesRead.reload} />}
       <p className="wizard-content-subtitle">
         Select the product category to load the appropriate fields.
       </p>
@@ -2073,6 +2046,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const renderStep6Supplier = () => (
     <div className="product-wizard-content">
       <h3 className="wizard-content-title">Supplier</h3>
+      {suppliersRead.loading && <InlineLoader label="Preparing suppliers" />}
+      {suppliersRead.error && <SystemState state="error" compact message={suppliersRead.error} actionLabel="Retry" onAction={suppliersRead.reload} />}
       {(() => {
         const selectedSuppliers = Array.isArray(formData.suppliers) ? formData.suppliers : [];
         const getSupplierName = (supplier) => supplier?.name || supplier;

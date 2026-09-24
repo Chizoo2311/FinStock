@@ -1,4 +1,5 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Calendar, CheckCircle, ChevronDown, Clock, Download, Eye, Package, Plus, RotateCcw, Search } from 'lucide-react';
 import '../CSS/CSS.css';
@@ -10,7 +11,6 @@ import {
   ReplacementWorkflow
 } from './ReplacementWorkspace';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
-import { getErrorMessage } from '../../../utils/errorMessages';
 import { csvRows } from '../../../utils/csvExport';
 
 const DATE_FILTERS = [
@@ -43,10 +43,12 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const handledDashboardActionRef = useRef('');
-  const [records, setRecords] = useState([]);
-  const [stats, setStats] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const replacementRead = useCachedQuery('replacements', { limit: 100 }, () => replacementAPI.list({ limit: 100 }));
+  const records = useMemo(() => replacementRead.data?.replacements || [], [replacementRead.data]);
+  const stats = replacementRead.data?.stats || {};
+  const loading = replacementRead.loading;
+  const loadError = replacementRead.error;
+  const load = replacementRead.reload;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
   const [dateFilter, setDateFilter] = useState('today');
@@ -56,20 +58,8 @@ const ItemReplacement = ({ setHeaderActions }) => {
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setLoadError('');
-      const response = await replacementAPI.list({ limit: 100 });
-      setRecords(response.replacements || []);
-      setStats(response.stats || {});
-    } catch (error) {
-      setLoadError(getErrorMessage(error, 'Item replacements could not be loaded. Check your connection and try again.'));
-    } finally { setLoading(false); }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Synchronize an external router command with the current tab.
     if (location.state?.activeTab) setActiveTab(location.state.activeTab);
   }, [location.state?.activeTab]);
 
@@ -79,6 +69,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
     if (loading || quickAction !== 'new-replacement' || handledDashboardActionRef.current === actionKey) return;
 
     handledDashboardActionRef.current = actionKey;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Consume the dashboard command once after its data is ready.
     setShowWorkflow(true);
 
     const remainingState = { ...(location.state || {}) };
@@ -93,6 +84,7 @@ const ItemReplacement = ({ setHeaderActions }) => {
     const replacementId = new URLSearchParams(location.search).get('replacement');
     if (!replacementId) return undefined;
     let mounted = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A linked record overrides the list filters before opening its details.
     setActiveTab('all-replacements');
     setDateFilter('all');
     replacementAPI.get(replacementId)

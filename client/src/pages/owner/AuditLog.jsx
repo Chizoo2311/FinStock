@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Activity, Archive, Boxes, Building2, Calendar, ChevronRight, CircleDollarSign, LogIn, PackagePlus, Search, UserPlus, X } from 'lucide-react';
 import './CSS/AuditLog.css';
 import { auditLogAPI } from '../../services/api';
 import SystemState, { LoadingSkeleton } from '../../components/SystemState';
-import { getErrorMessage } from '../../utils/errorMessages';
+import { useCachedQuery } from '../../hooks/useCachedQuery';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 
 const FETCH_LIMIT = 200;
 const EMPTY_FILTERS = { actor: '', entity: '', action: '', days: '0' };
@@ -66,29 +67,37 @@ const detailRows = (entry) => {
 };
 
 const AuditLog = () => {
-  const [entries, setEntries] = useState([]); const [total, setTotal] = useState(0); const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(''); const [viewEntry, setViewEntry] = useState(null); const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [search, setSearch] = useState(''); const [options, setOptions] = useState({ entities: [], actions: [], actors: [] });
-
-  const loadEntries = useCallback(async (activeFilters, query = '') => {
-    try {
-      setLoading(true); setLoadError('');
-      const params = { page: 1, limit: FETCH_LIMIT };
-      if (activeFilters.entity) params.entity = activeFilters.entity;
-      if (activeFilters.action) params.action = activeFilters.action;
-      if (activeFilters.actor) params.actor = activeFilters.actor;
-      if (query.trim()) params.q = query.trim();
-      if (activeFilters.days === 'today') { const now = new Date(); params.startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString(); params.endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString(); }
-      else if (activeFilters.days !== '0') params.days = activeFilters.days;
-      const first = await auditLogAPI.getEntries(params); const all = [...(first.entries || [])]; const count = first.total || all.length;
-      for (let page = 2; page <= Math.ceil(count / FETCH_LIMIT); page += 1) { const response = await auditLogAPI.getEntries({ ...params, page }); all.push(...(response.entries || [])); }
-      setEntries(all); setTotal(count);
-    } catch (error) { console.error('Failed to load system activity', error); setLoadError(getErrorMessage(error, 'System activity could not be loaded. Check your connection and try again.')); setEntries([]); setTotal(0); }
-    finally { setLoading(false); }
-  }, []);
-
-  useEffect(() => { auditLogAPI.getFilterOptions().then((data) => setOptions({ entities: data.entities || [], actions: data.actions || [], actors: data.actors || [] })).catch(() => setOptions({ entities: [], actions: [], actors: [] })); }, []);
-  useEffect(() => { const timer = setTimeout(() => loadEntries(filters, search), 250); return () => clearTimeout(timer); }, [filters, search, loadEntries]);
+  const [viewEntry, setViewEntry] = useState(null);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [search, setSearch] = useState('');
+  const query = useDebouncedValue(search);
+  const params = { page: 1, limit: FETCH_LIMIT };
+  if (filters.entity) params.entity = filters.entity;
+  if (filters.action) params.action = filters.action;
+  if (filters.actor) params.actor = filters.actor;
+  if (query.trim()) params.q = query.trim();
+  if (filters.days === 'today') {
+    const now = new Date();
+    params.startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    params.endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString();
+  } else if (filters.days !== '0') params.days = filters.days;
+  const entriesRead = useCachedQuery('audit-history', params, async () => {
+    const first = await auditLogAPI.getEntries(params);
+    const all = [...(first.entries || [])];
+    const count = first.total || all.length;
+    for (let page = 2; page <= Math.ceil(count / FETCH_LIMIT); page += 1) {
+      const response = await auditLogAPI.getEntries({ ...params, page });
+      all.push(...(response.entries || []));
+    }
+    return { entries: all, total: count };
+  });
+  const optionsRead = useCachedQuery('audit-options', {}, () => auditLogAPI.getFilterOptions(), { fallback: { entities: [], actions: [], actors: [] } });
+  const entries = entriesRead.data?.entries || [];
+  const total = entriesRead.data?.total || 0;
+  const loading = entriesRead.loading;
+  const loadError = entriesRead.error || optionsRead.error;
+  const options = optionsRead.data;
+  const loadEntries = () => Promise.all([entriesRead.reload(), optionsRead.reload()]);
   const details = useMemo(() => viewEntry ? detailRows(viewEntry) : null, [viewEntry]);
   const updateFilter = (field, value) => setFilters((current) => ({ ...current, [field]: value }));
 
@@ -107,7 +116,8 @@ const AuditLog = () => {
           <label className="audit-time-filter"><Calendar size={16} /><select value={filters.days} onChange={(event) => updateFilter('days', event.target.value)} aria-label="Filter by time">{DAY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
       </header>
-      {loading ? <LoadingSkeleton rows={7} label="Loading activity history" /> : loadError ? <SystemState state="error" compact title="Activity history could not be loaded" message={loadError} actionLabel="Retry" onAction={() => loadEntries(filters, search)} /> : entries.length === 0 ? <SystemState state="empty" compact icon={Activity} title={filtersActive ? 'No activity matches these filters' : 'No recorded activity yet'} message={filtersActive ? 'Reset the filters or choose a wider time period.' : 'Audited system actions will appear here after they occur.'} actionLabel={filtersActive ? 'Reset filters' : undefined} onAction={filtersActive ? resetFilters : undefined} actionIcon={X} /> : <div className="audit-table-wrapper"><table className="audit-transactions-table"><thead><tr><th>Date &amp; Time</th><th>User</th><th>Activity</th><th>Module</th><th>Affected Record</th><th>Details</th></tr></thead><tbody>{entries.map((entry) => { const date = dateParts(entry.timestamp); const actor = entry.actor || entry.actorId || 'Unknown'; const secondary = entry.actorId && entry.actorId !== entry.actor ? entry.actorId : ''; return <tr key={entry.id}><td><div className="audit-date"><strong>{date.day}</strong><span>{date.time}</span></div></td><td><div className="audit-user"><span className="audit-avatar">{initials(actor)}</span><div><strong>{actor}</strong>{secondary && <span>{secondary}</span>}</div></div></td><td><span className={`audit-activity-pill ${activityTone(entry)}`}><ActivityIcon entry={entry} />{actionLabel(entry)}</span></td><td><span className={`audit-module-pill module-${String(entry.entity).toLowerCase()}`}>{entityLabel(entry.entity)}</span></td><td className="audit-record">{recordLabel(entry)}</td><td><button className="audit-view-btn" onClick={() => setViewEntry(entry)}>View <ChevronRight size={16} /></button></td></tr>; })}</tbody></table></div>}
+      {loadError && entries.length > 0 && <SystemState state="error" compact title="Activity may be out of date" message={loadError} actionLabel="Retry" onAction={loadEntries} />}
+      {loading ? <LoadingSkeleton rows={7} label="Loading activity history" /> : loadError && !entries.length ? <SystemState state="error" compact title="Activity history could not be loaded" message={loadError} actionLabel="Retry" onAction={() => loadEntries(filters, search)} /> : entries.length === 0 ? <SystemState state="empty" compact icon={Activity} title={filtersActive ? 'No activity matches these filters' : 'No recorded activity yet'} message={filtersActive ? 'Reset the filters or choose a wider time period.' : 'Audited system actions will appear here after they occur.'} actionLabel={filtersActive ? 'Reset filters' : undefined} onAction={filtersActive ? resetFilters : undefined} actionIcon={X} /> : <div className="audit-table-wrapper"><table className="audit-transactions-table"><thead><tr><th>Date &amp; Time</th><th>User</th><th>Activity</th><th>Module</th><th>Affected Record</th><th>Details</th></tr></thead><tbody>{entries.map((entry) => { const date = dateParts(entry.timestamp); const actor = entry.actor || entry.actorId || 'Unknown'; const secondary = entry.actorId && entry.actorId !== entry.actor ? entry.actorId : ''; return <tr key={entry.id}><td><div className="audit-date"><strong>{date.day}</strong><span>{date.time}</span></div></td><td><div className="audit-user"><span className="audit-avatar">{initials(actor)}</span><div><strong>{actor}</strong>{secondary && <span>{secondary}</span>}</div></div></td><td><span className={`audit-activity-pill ${activityTone(entry)}`}><ActivityIcon entry={entry} />{actionLabel(entry)}</span></td><td><span className={`audit-module-pill module-${String(entry.entity).toLowerCase()}`}>{entityLabel(entry.entity)}</span></td><td className="audit-record">{recordLabel(entry)}</td><td><button className="audit-view-btn" onClick={() => setViewEntry(entry)}>View <ChevronRight size={16} /></button></td></tr>; })}</tbody></table></div>}
     </section>
     {viewEntry && <div className="audit-modal-backdrop" onClick={() => setViewEntry(null)}><div className="audit-modal" onClick={(event) => event.stopPropagation()}><div className="audit-modal-header"><div><h3>{actionLabel(viewEntry)}</h3><p>{entityLabel(viewEntry.entity)} · {dateParts(viewEntry.timestamp).day} at {dateParts(viewEntry.timestamp).time}</p></div><button className="audit-modal-close" onClick={() => setViewEntry(null)} title="Close"><X size={18} /></button></div><div className="audit-modal-body">{details.rows.map(([label, value]) => <div className="audit-modal-row" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div></div></div>}
   </div>;

@@ -26,6 +26,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import './CSS/CSS.css';
 import './CSS/Settings.css';
 import { settingsAPI } from '../../services/api';
+import { useCachedQuery } from '../../hooks/useCachedQuery';
 import { notify, promptInput } from '../../services/notify';
 import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
@@ -43,7 +44,29 @@ const DIGITS_ONLY_REGEX = /^\d*$/;
 const NO_WHITESPACE_REGEX = /^\S*$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const companyValues = (data) => ({
+    businessName: data?.company?.businessName || '',
+    businessType: data?.company?.businessType || '',
+    businessAddress: data?.company?.businessAddress || data?.company?.address || '',
+    contactNumber: data?.company?.contactNumber || data?.company?.phone || '',
+    businessEmail: data?.company?.businessEmail || data?.company?.email || ''
+  });
+
 const Settings = () => {
+  const storedUser = (() => {
+    const raw = localStorage.getItem('user') || sessionStorage.getItem('user');
+    if (!raw || raw === 'undefined') return {};
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  })();
+  const userPermissions = storedUser.permissions || {};
+  const normalizedRole = String(storedUser.role || '').toLowerCase();
+  const isAdminUser = normalizedRole === 'admin' || normalizedRole === 'owner';
+  const canLoadBusinessSettings = isAdminUser || Boolean(userPermissions.settings || userPermissions.settingsCompanyInformation || userPermissions.settingsBranding);
+  const settingsRead = useCachedQuery('settings', {}, () => settingsAPI.get(), { enabled: canLoadBusinessSettings });
   const companyLogo = useCompanyLogo();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { sidebarCollapsed, toggleSidebarCollapsed } = useSidebarCollapse();
@@ -54,19 +77,10 @@ const Settings = () => {
   const [salesOpen, setSalesOpen] = useState(() => (
     sessionStorage.getItem('sidebar.salesOpen') !== 'false'
   ));
-  const [companyForm, setCompanyForm] = useState({
-    businessName: '',
-    businessType: '',
-    businessAddress: '',
-    contactNumber: '',
-    businessEmail: ''
-  });
-  const [brandingForm, setBrandingForm] = useState({
-    logoUrl: ''
-  });
-  const [loading, setLoading] = useState(true);
-  const [settingsLoadError, setSettingsLoadError] = useState('');
-  const [settingsReloadToken, setSettingsReloadToken] = useState(0);
+  const [companyForm, setCompanyForm] = useState(() => companyValues(settingsRead.data));
+  const [brandingForm, setBrandingForm] = useState(() => ({ logoUrl: settingsRead.data?.branding?.logoUrl || '' }));
+  const loading = settingsRead.loading;
+  const settingsLoadError = settingsRead.error;
   const [saveMessage, setSaveMessage] = useState('');
   const [saveTone, setSaveTone] = useState('success');
   const [savingSection, setSavingSection] = useState('');
@@ -131,55 +145,11 @@ const Settings = () => {
   }, []);
 
   useEffect(() => {
-    const rawUser = localStorage.getItem('user') || sessionStorage.getItem('user');
-    let accessUser = {};
-    try {
-      accessUser = rawUser && rawUser !== 'undefined' ? JSON.parse(rawUser) : {};
-    } catch {
-      accessUser = {};
-    }
-    const accessRole = String(accessUser.role || '').toLowerCase();
-    const accessPermissions = accessUser.permissions || {};
-    const canLoadBusinessSettings = accessRole === 'admin'
-      || accessRole === 'owner'
-      || Boolean(accessPermissions.settings)
-      || Boolean(accessPermissions.settingsCompanyInformation)
-      || Boolean(accessPermissions.settingsBranding);
-
-    if (!canLoadBusinessSettings) {
-      setLoading(false);
-      return undefined;
-    }
-
-    let mounted = true;
-    const load = async () => {
-      try {
-        setLoading(true);
-        setSettingsLoadError('');
-        const data = await settingsAPI.get();
-        if (!mounted) return;
-        setCompanyForm({
-          businessName: data?.company?.businessName || '',
-          businessType: data?.company?.businessType || '',
-          businessAddress: data?.company?.businessAddress || data?.company?.address || '',
-          contactNumber: data?.company?.contactNumber || data?.company?.phone || '',
-          businessEmail: data?.company?.businessEmail || data?.company?.email || ''
-        });
-        setBrandingForm({
-          logoUrl: data?.branding?.logoUrl || ''
-        });
-        emitCompanyLogoUpdated(data?.branding?.logoUrl || '');
-      } catch (error) {
-        console.error('Failed to load settings', error);
-        if (!mounted) return;
-        setSettingsLoadError(getErrorMessage(error, 'Settings could not be loaded.'));
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    load();
-    return () => { mounted = false; };
-  }, [settingsReloadToken]);
+    if (!settingsRead.data || isEditMode || savingSection) return;
+    setCompanyForm(companyValues(settingsRead.data));
+    setBrandingForm({ logoUrl: settingsRead.data.branding?.logoUrl || '' });
+    emitCompanyLogoUpdated(settingsRead.data.branding?.logoUrl || '');
+  }, [settingsRead.data, isEditMode, savingSection]);
 
   const validateCompanyForm = (values) => {
     const errors = {};
@@ -225,6 +195,7 @@ const Settings = () => {
   };
 
   const handleSettingsSaved = (updated) => {
+    settingsRead.setData(updated);
     setCompanyForm({
       businessName: updated?.company?.businessName || '',
       businessType: updated?.company?.businessType || '',
@@ -317,18 +288,6 @@ const Settings = () => {
     { id: 'settings', icon: SettingsIcon, label: 'Settings', route: '/owner/settings' },
   ];
 
-  const storedUser = (() => {
-    const raw = localStorage.getItem('user') || sessionStorage.getItem('user');
-    if (!raw || raw === 'undefined') return {};
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return {};
-    }
-  })();
-  const userPermissions = storedUser.permissions || {};
-  const normalizedRole = String(storedUser.role || '').toLowerCase();
-  const isAdminUser = normalizedRole === 'admin' || normalizedRole === 'owner';
 
   const settingsPermissionKeys = [
     'settingsCompanyInformation',
@@ -649,15 +608,16 @@ const Settings = () => {
         {/* SETTINGS CONTENT */}
         <div className="content">
           <div className="settings-container">
+            {settingsLoadError && settingsRead.hasData && <SystemState state="error" compact title="Settings may be out of date" message={settingsLoadError} actionLabel="Retry" onAction={settingsRead.reload} />}
             {loading ? (
               <LoadingSkeleton rows={7} label="Loading settings" />
-            ) : settingsLoadError ? (
+            ) : settingsLoadError && !settingsRead.hasData ? (
               <SystemState
                 state="error"
                 title="Settings could not be loaded"
                 message={settingsLoadError}
                 actionLabel="Retry"
-                onAction={() => setSettingsReloadToken((value) => value + 1)}
+                onAction={settingsRead.reload}
               />
             ) : (
               <SettingsHub

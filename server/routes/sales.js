@@ -10,6 +10,7 @@ const router = express.Router();
 router.use(authenticateToken);
 router.use('/replacements', require('./replacements'));
 router.get('/purchase-orders', requireAnyPermission(['transactions']), require('../controllers/supplierPaymentController').transactions);
+router.get('/inventory-replacement-history', requireAnyPermission(['inventoryStatus']), salesController.getInventoryReplacementHistory);
 
 
 const objectIdParam = z.object({

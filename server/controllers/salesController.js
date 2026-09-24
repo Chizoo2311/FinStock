@@ -1035,6 +1035,15 @@ const publishDiscountAuditEvents = async (req, sale, session) => {
 
 // ===== HANDLER FUNCTIONS =====
 
+const getInventoryReplacementHistory = async (req, res, next) => {
+  try {
+    const sales = await Sale.find({ userId: req.user.effectiveUserId, 'replacementItems.0': { $exists: true } })
+      .select('_id createdAt replacementItems issuedReplacementItems customerName returnReason')
+      .sort({ createdAt: -1 }).lean();
+    res.json({ sales });
+  } catch (error) { next(error); }
+};
+
 const getAllSales = async (req, res, next) => {
   try {
     const { getRedisClient } = require('../utils/redisClient');
@@ -1734,6 +1743,7 @@ module.exports = {
     } catch (error) { next(error); }
   },
   getAllSales,
+  getInventoryReplacementHistory,
   getSale,
   emailSaleReceipt,
   requestSaleReturn,
