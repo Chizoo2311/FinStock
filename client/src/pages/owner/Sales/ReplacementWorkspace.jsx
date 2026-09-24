@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
-  ClipboardCheck,
   FileCheck2,
   FileSearch,
   FileText,
@@ -32,6 +31,7 @@ import {
 } from 'lucide-react';
 import { replacementAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
+import Swal from 'sweetalert2';
 import SystemState, { ProcessingButton, TableStateRow } from '../../../components/SystemState';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
@@ -233,7 +233,6 @@ const SelectedTransaction = ({ sale, items, onChange, selectedLines, difference,
         <span className="ir-side-qty">Qty: {item.quantity || item.quantityPurchased || 1}</span>
       </div>)}
     </div>
-    {!selectedLines && <div className="ir-side-info"><Info size={18} /><span>{step === 2 ? 'You can only select items from this transaction. Other products cannot be added here.' : 'Only items from this transaction can be selected for replacement.'}</span></div>}
     {selectedLines && <FinancialSummary items={selectedLines} difference={difference} compact title={step === 3 ? 'Replacement Summary' : 'Financial Impact'} />}
   </aside>;
 };
@@ -272,6 +271,8 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
   const [transactionLoadError, setTransactionLoadError] = useState('');
   const [workflowNotice, setWorkflowNotice] = useState(null);
   const replacementRequestKeyRef = useRef(null);
+  const transactionSearchTimer = useRef(null);
+  const transactionSearchVersion = useRef(0);
   const { processing: busy, run: runWorkflowAction } = useAsyncAction();
 
   const selectedItems = useMemo(() => saleItems.filter((item) => Number(selectedQuantities[item.originalLineIndex] || 0) > 0).map((item) => ({
@@ -308,11 +309,21 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
   }, [currentNotice]);
 
   const showNotice = (state, title, message, retry = '') => {
+    if (state === 'error' && !retry) {
+      setWorkflowNotice(null);
+      void Swal.fire({
+        icon: 'warning', title, text: message, confirmButtonText: 'OK',
+        customClass: { container: 'ir-validation-alert' }
+      });
+      return;
+    }
     setWorkflowNotice({ step, state, title, message, retry });
   };
   const clearNotice = () => setWorkflowNotice(null);
 
   const searchTransactions = async (next = filters) => {
+    clearTimeout(transactionSearchTimer.current);
+    const version = ++transactionSearchVersion.current;
     try {
       setLoadingTransactions(true);
       setTransactionLoadError('');
@@ -320,20 +331,26 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
       const query = { ...next };
       const params = Object.fromEntries(Object.entries({ ...query, reportedDate: issueReportedDate, limit: 5 }).filter(([, value]) => value !== '' && value != null));
       const response = await replacementAPI.findTransactions(params);
+      if (version !== transactionSearchVersion.current) return;
       const rows = response.sales || [];
       setTransactions(rows);
       setTransactionTotal(Number(response.total || 0));
       setSelectedSale((current) => rows.find((sale) => String(sale._id) === String(current?._id)) || rows.find(isEligible) || null);
     } catch (error) {
+      if (version !== transactionSearchVersion.current) return;
       const message = getErrorMessage(error, 'Transactions could not be loaded. Check your connection and try again.');
       setTransactionLoadError(message);
       setWorkflowNotice({ step: 1, state: 'error', title: transactions.length ? 'Transactions may be out of date' : 'Transactions could not be loaded', message, retry: 'transactions' });
     } finally {
-      setLoadingTransactions(false);
+      if (version === transactionSearchVersion.current) setLoadingTransactions(false);
     }
   };
 
   useEffect(() => { searchTransactions(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    clearTimeout(transactionSearchTimer.current);
+    transactionSearchVersion.current += 1;
+  }, []);
   useEffect(() => {
     if (step !== 1 || !selectedSale?._id) return undefined;
     let active = true;
@@ -370,7 +387,14 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
     return () => { active = false; clearTimeout(timer); };
   }, [catalogSearch, step]);
 
-  const updateFilters = (updates) => setFilters((current) => ({ ...current, ...updates }));
+  const updateFilters = (updates) => {
+    const next = { ...filters, ...updates, page: 1 };
+    setFilters(next);
+    clearTimeout(transactionSearchTimer.current);
+    transactionSearchVersion.current += 1;
+    setLoadingTransactions(true);
+    transactionSearchTimer.current = setTimeout(() => searchTransactions(next), 250);
+  };
   const applyFilters = (updates) => {
     const next = { ...filters, ...updates, page: 1 };
     setFilters(next);
@@ -715,8 +739,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
           </>}
 
           {step === 2 && <>
-            <section className="ir-work-card"><SectionHeading icon={ShoppingBag} title="2. Select Affected Items" subtitle="Choose the item(s) from this transaction that need to be replaced. You can select one or more items." /></section>
-            <div className="ir-info-note"><Info size={19} /><span>Only items from the selected transaction are shown. Maximum quantity is based on the purchased quantity minus any previously replaced or currently reserved quantity.</span></div>
             {workflowState || (saleItems.length > 0 && !selectableItemCount ? <SystemState state="empty" compact className="ir-workflow-state" title="No items are available for replacement" message="Every purchased quantity has already been replaced or is reserved by an active request. Choose another transaction to continue." actionLabel="Choose another transaction" onAction={() => { clearNotice(); setStep(1); }} /> : null)}
             <section className="ir-work-card ir-items-table-card"><div className="ir-table-scroll"><table className="ir-data-table ir-items-table"><thead><tr><th aria-label="Select" /><th>Product</th><th>Price (₱)</th><th>Purchased Qty</th><th>Previously Replaced</th><th>Available Qty</th><th>Replacement Qty</th></tr></thead><tbody>{saleItems.length ? saleItems.map((item) => {
               const key = item.originalLineIndex;
@@ -742,12 +764,9 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
                 onClick={(event) => { if (!event.target.closest('button, input')) toggleItem(item); }}
               ><td><input type="checkbox" checked={Boolean(quantity)} disabled={!maximum} onChange={() => toggleItem(item)} aria-label={`${quantity ? 'Deselect' : 'Select'} ${productName(item)} for replacement`} aria-describedby={quantityHelpId} /></td><td><div className="ir-table-product"><ProductThumb item={item} /><div><strong title={productName(item)}>{productName(item)}</strong><span>SKU: {item.sku || '—'}</span></div></div></td><td>{Number(item.price || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td><td>{item.quantityPurchased}</td><td>{item.quantityPreviouslyReplaced}</td><td><strong>{maximum}</strong></td><td><div className="ir-quantity-block"><div className="ir-quantity-control"><button type="button" disabled={!quantity || quantity <= 1} onClick={() => setQuantity(item, quantity - 1)} aria-label={`Decrease ${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} title={quantity <= 1 ? 'Minimum quantity is 1. Uncheck the item to remove it.' : ''}><Minus size={13} /></button><input type="number" inputMode="numeric" min="1" max={maximum} step="1" disabled={!quantity} value={quantityDrafts[key] ?? quantity} onChange={(event) => handleQuantityInput(item, event.target.value)} onBlur={() => restoreQuantityDraft(item)} aria-label={`${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} aria-invalid={feedback?.tone === 'error'} /><button type="button" disabled={!quantity || maximumReached} onClick={() => setQuantity(item, quantity + 1)} aria-label={`Increase ${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} title={maximumReached ? `Maximum reached: ${maximum.toLocaleString()} available.` : ''}><Plus size={13} /></button></div><p id={quantityHelpId} className={`ir-quantity-guidance ${feedback?.tone || (maximumReached ? 'maximum' : '')}`} aria-live="polite">{guidance}</p></div></td></tr>;
             }) : <TableStateRow colSpan={7} state="empty" title="No transaction items were found" message="Choose another completed transaction to start a replacement request." actionLabel="Choose another transaction" onAction={() => setStep(1)} />}</tbody></table></div><div className="ir-items-total"><span>{selectedItems.length} item{selectedItems.length === 1 ? '' : 's'} selected</span><strong>Total Units to Replace: <b>{selectedItems.reduce((sum, item) => sum + item.quantity, 0)}</b></strong></div></section>
-            <div className="ir-next-hint"><span className="ir-hint-icon"><RefreshCcw size={22} /></span><div><strong>Need to replace a different product?</strong><span>If the customer wants to exchange to a different product, you can select the option in the next step after choosing the affected item(s) here.</span></div><button type="button" disabled={busy} onClick={enterDetails}><span>{busy ? 'Loading details…' : 'Next: Set Reason and Resolution'}</span><ArrowRight size={18} /></button></div>
           </>}
 
           {step === 3 && <>
-            <section className="ir-work-card"><SectionHeading icon={ClipboardCheck} title="3. Replacement Details" subtitle="Set the reason for replacement and the requested resolution for each selected item." /></section>
-            <div className="ir-info-note"><Info size={19} /><span>Provide accurate details for each item. The available resolution options may vary depending on the reason selected.</span></div>
             {workflowState}
             <div className="ir-detail-cards">{selectedItems.map((item) => {
               const detail = details[item.originalLineIndex] || {};
@@ -772,7 +791,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
           </>}
 
           {step === 4 && <>
-            <section className="ir-work-card"><SectionHeading icon={FileCheck2} title="4. Verification" subtitle="Confirm the proof of purchase and review important policy details." /></section>
             {workflowState}
             <section className="ir-work-card ir-verification-card">
               <div className="ir-card-title"><div><h3>Proof of Purchase <b>*</b></h3><p>Select how the customer verified their purchase.</p></div></div>
@@ -785,11 +803,9 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
               </div></div>
             </section>
             <section className="ir-policy-check"><div className="ir-card-title"><div><h3>Replacement Policy Check</h3><p>The system will automatically check if the request is within the allowed replacement period.</p></div></div><PolicyPanel policy={workingPolicy} /></section>
-            <div className="ir-info-note ir-reminders"><Info size={19} /><div><strong>Important Reminders</strong><ul><li>Standard replacement period is 7 calendar days from the delivery date (when available), otherwise from the transaction date.</li><li>Make sure all details are correct before proceeding.</li></ul></div></div>
           </>}
 
           {step === 5 && <>
-            <section className="ir-work-card"><SectionHeading icon={ReceiptText} title="5. Review & Submit" subtitle="Review all information below. Once submitted, the request will be sent for approval." /></section>
             {workflowState}
             <section className="ir-review-section"><div className="ir-review-title"><ShoppingBag size={18} /><h3>Original Transaction</h3><button type="button" onClick={() => setStep(1)}>Change</button></div><div className="ir-review-facts"><div><span>Transaction ID</span><strong>{selectedSale.transactionNumber}</strong></div><div><span>Transaction Date</span><strong>{dateLabel(selectedSale.createdAt)}</strong></div><div><span>Delivery Date</span><strong>{dateLabel(selectedSale.deliveryDate, '—')}</strong></div><div><span>Customer</span><strong>{selectedSale.customerLabel || 'N/A'}</strong></div><div><span>Total Amount</span><strong>{currency(selectedSale.total)}</strong></div><div><span>Total Items</span><strong>{itemCount(selectedSale)} items</strong></div><div><span>Cashier</span><strong>{selectedSale.processedBy || 'Not recorded'}</strong></div></div></section>
             <section className="ir-review-section"><div className="ir-review-title"><Package size={18} /><h3>Replacement Items ({workingItems.length})</h3><button type="button" onClick={() => setStep(3)}>Change</button></div><div className="ir-table-scroll"><table className="ir-data-table ir-review-table"><thead><tr><th>Product</th><th>Original Qty</th><th>Replacement Qty</th><th>Reason</th><th>Resolution</th><th>Details</th></tr></thead><tbody>{workingItems.map((item) => <tr key={item.originalLineIndex}><td><div className="ir-table-product"><ProductThumb item={item} /><div><strong title={productName(item)}>{productName(item)}</strong><span>SKU: {item.sku}</span></div></div></td><td>{item.quantityPurchased}</td><td>{item.quantity}</td><td>{item.reason}</td><td>{RESOLUTION_LABELS[item.resolution]}</td><td>{item.resolution === 'exchange' ? <><strong>Exchange: {item.exchangeName}</strong><span className={`ir-inline-money ${item.priceDifference < 0 ? 'refund' : item.priceDifference > 0 ? 'pay' : ''}`}>{item.priceDifference > 0 ? 'Customer Pays' : item.priceDifference < 0 ? 'Due to Customer' : 'Equal Value'}: {currency(Math.abs(item.priceDifference))}</span></> : item.remarks || '—'}</td></tr>)}</tbody></table></div></section>
@@ -799,7 +815,7 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
           </>}
         </main>
 
-        {step < 5 ? <SelectedTransaction sale={selectedSale} items={saleItems.length ? saleItems : undefined} selectedLines={step >= 3 ? detailedItems : undefined} difference={difference} step={step} onChange={step > 1 ? () => setStep(1) : selectedSale ? () => setSelectedSale(null) : undefined} /> : <aside className="ir-review-sidebar"><FinancialSummary items={workingItems} difference={preview?.priceDifference ?? difference} /><section className="ir-guidelines"><h3><ReceiptText size={18} />Replacement Guidelines</h3><ul><li>Standard replacement period is 7 calendar days from delivery date (when available), otherwise from the transaction date.</li><li>This request will be reviewed by an authorized personnel before approval.</li><li>You will be notified once the request has been processed.</li></ul></section></aside>}
+        {step < 5 ? <SelectedTransaction sale={selectedSale} items={saleItems.length ? saleItems : undefined} selectedLines={step >= 3 ? detailedItems : undefined} difference={difference} step={step} onChange={step > 1 ? () => setStep(1) : selectedSale ? () => setSelectedSale(null) : undefined} /> : <aside className="ir-review-sidebar"><FinancialSummary items={workingItems} difference={preview?.priceDifference ?? difference} /></aside>}
       </div>
 
       <footer className="ir-workflow-footer"><button type="button" className="ir-secondary-button" disabled={busy} onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancel' : 'Back'}</button><ProcessingButton type="button" className={`ir-primary-button ${step === 5 ? 'ir-submit-button' : ''}`} processing={busy} processingLabel={step === 5 ? 'Submitting…' : 'Loading…'} disabled={step === 1 && (!selectedSale || !isEligible(selectedSale))} onClick={goNext}>{step === 5 ? <><Send size={17} />Submit Replacement Request</> : <>Next<ArrowRight size={17} /></>}</ProcessingButton></footer>

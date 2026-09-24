@@ -44,6 +44,11 @@ const purchaseOrderSchema = new mongoose.Schema(
       required: true
     },
     amountPaid: { type: Number, min: 0, default: 0 },
+    paymentArrangement: { type: String, enum: ['Pay Now', 'Pay Upon Receiving'], default: 'Pay Upon Receiving' },
+    paymentStatus: { type: String, enum: ['Unpaid', 'Paid'], default: 'Unpaid' },
+    paidAt: { type: Date, default: null },
+    paidBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    supplierPayment: { type: mongoose.Schema.Types.ObjectId, ref: 'SupplierPayment', default: null },
     expectedDelivery: {
       type: Date
     },

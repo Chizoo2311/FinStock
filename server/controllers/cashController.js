@@ -1,3 +1,4 @@
+const SupplierPayment = require('../models/SupplierPayment');
 const CashAdjustment = require('../models/CashAdjustment');
 const mongoose = require('mongoose');
 const CashBalance = require('../models/CashBalance');
@@ -164,7 +165,7 @@ const buildSalesAnalytics = (sales = [], timeZone = getBusinessTimeZone()) => {
   };
 };
 
-const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, activityType, timeZone }) => {
+const buildLedger = ({ sales, adjustments, settlements, supplierPayments = [], openingEntries, search, activityType, timeZone }) => {
   const rows = [];
   openingEntries.forEach((openingEntry) => {
     const remarks = String(openingEntry.remarks || openingEntry.reason || '').trim();
@@ -202,7 +203,13 @@ const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, 
       });
     });
 
-  adjustments.forEach((adjustment) => {
+  supplierPayments.forEach((payment) => rows.push({
+    dateTime: payment.createdAt, reference: payment.poNumber, type: 'Cash Out',
+    description: `Purchase Order payment${payment.supplierName ? ' - ' + payment.supplierName : ''}`,
+    cashIn: 0, cashOut: roundCurrency(payment.amount), businessDate: getBusinessDateKey(payment.createdAt, timeZone),
+    recordedBy: payment.recordedBy, sourceId: String(payment.purchaseOrder), sourceType: 'supplier_payment', stableId: String(payment._id)
+  }));
+  adjustments.filter(item => !supplierPayments.some(payment => String(payment._id) === String(item.supplierPayment))).forEach((adjustment) => {
     rows.push({
       dateTime: adjustment.createdAt,
       reference: adjustment.supplierPayment ? adjustment.referenceNo : `ADJ-${String(adjustment._id || '').slice(-4).toUpperCase() || '0000'}`,
@@ -279,10 +286,11 @@ const buildLedger = ({ sales, adjustments, settlements, openingEntries, search, 
   }).reverse().sort((a, b) => new Date(b.dateTime || 0).getTime() - new Date(a.dateTime || 0).getTime());
 };
 
-const buildCashChart = ({ sales, adjustments, settlements, range, timeZone }) => {
+const buildCashChart = ({ sales, adjustments, settlements, supplierPayments = [], range, timeZone }) => {
   const activity = [
     ...sales.filter(isCashSale).map((sale) => ({ dateTime: sale.createdAt, cashIn: Number(sale.total || 0), cashOut: 0 })),
-    ...adjustments.map((adjustment) => ({
+    ...supplierPayments.map(payment => ({ dateTime: payment.createdAt, cashIn: 0, cashOut: Number(payment.amount) })),
+    ...adjustments.filter(item => !supplierPayments.some(payment => String(payment._id) === String(item.supplierPayment))).map((adjustment) => ({
       dateTime: adjustment.createdAt,
       cashIn: adjustment.type === 'remove' ? 0 : Number(adjustment.amount || 0),
       cashOut: adjustment.type === 'remove' ? Number(adjustment.amount || 0) : 0
@@ -323,18 +331,19 @@ const getBusinessDayPosition = async ({ userId, businessDate, timeZone, through 
   const bounds = getBusinessDayBoundsFromKey(businessDate, timeZone);
   if (!bounds) return null;
   const end = through && through < bounds.end ? through : bounds.end;
-  const [opening, sales, adjustments, settlements] = await Promise.all([
+  const [opening, sales, adjustments, settlements, supplierPayments] = await Promise.all([
     CashOpeningBalance.findOne({ userId, effectiveDate: businessDate }).sort({ enteredAt: -1 }).lean(),
     Sale.find({ userId, createdAt: { $gte: bounds.start, $lt: end } }).lean(),
     CashAdjustment.find({ userId, createdAt: { $gte: bounds.start, $lt: end } }).lean(),
-    ExchangeSettlement.find({ userId, processedAt: { $gte: bounds.start, $lt: end } }).lean()
+    ExchangeSettlement.find({ userId, processedAt: { $gte: bounds.start, $lt: end } }).lean(),
+    SupplierPayment.find({ userId, createdAt: { $gte: bounds.start, $lt: end } }).lean()
   ]);
   return {
     opening,
     sales,
     adjustments,
     settlements,
-    position: calculateDrawerPosition({ openingAmount: opening?.amount || 0, sales, adjustments, settlements })
+    position: calculateDrawerPosition({ openingAmount: opening?.amount || 0, sales, adjustments, settlements, supplierPayments })
   };
 };
 
@@ -574,11 +583,14 @@ const getCashSummary = async (req, res, next) => {
     ]);
     const salesWithCashiers = await enrichSalesWithRecordedCashiers(sales, req.user.effectiveUserId);
 
-    const periodPosition = calculateDrawerPosition({ sales, adjustments, settlements });
+    const supplierPayments = await SupplierPayment.find({ userId: req.user.effectiveUserId, createdAt: { $gte: range.start, $lt: range.end } }).lean();
+    const currentSupplierPayments = await SupplierPayment.find({ userId: req.user.effectiveUserId, createdAt: { $gte: todayBounds.start, $lt: now } }).lean();
+    const periodPosition = calculateDrawerPosition({ sales, adjustments, settlements, supplierPayments });
     const currentPosition = calculateDrawerPosition({
       openingAmount: currentOpening?.amount || 0,
       sales: currentSales,
       adjustments: currentAdjustments,
+      supplierPayments: currentSupplierPayments,
       settlements: currentSettlements
     });
 
@@ -595,7 +607,7 @@ const getCashSummary = async (req, res, next) => {
     const salesActivity = buildSalesActivity(matchingSales);
     const salesAnalytics = buildSalesAnalytics(matchingSales, timeZone);
     const adjustedByValue = String(req.query?.adjustedBy || '').trim().toLowerCase();
-    const adjustmentHistory = adjustments
+    const adjustmentHistory = adjustments.filter(item => !item.supplierPayment)
       .map(mapAdjustment)
       .filter((row) => {
         const type = String(req.query?.adjustmentType || 'all');
@@ -628,12 +640,13 @@ const getCashSummary = async (req, res, next) => {
       sales: salesWithCashiers,
       adjustments,
       settlements,
+      supplierPayments,
       openingEntries: periodOpenings,
       search: req.query?.search,
       activityType: req.query?.activityType,
       timeZone
     });
-    const chart = buildCashChart({ sales, adjustments, settlements, range, timeZone });
+    const chart = buildCashChart({ sales, adjustments, settlements, supplierPayments, range, timeZone });
 
     return res.json({
       success: true,
@@ -657,6 +670,7 @@ const getCashSummary = async (req, res, next) => {
         exchangeCashRefunds: currentPosition.exchangeRefunds,
         cashAdjustmentsIn: currentPosition.adjustmentsIn,
         cashAdjustmentsOut: currentPosition.adjustmentsOut,
+        supplierCashOut: currentPosition.supplierCashOut,
         totalCashIn: currentPosition.totalCashIn,
         totalCashOut: currentPosition.totalCashOut,
         currentCashBalance: currentPosition.expectedCash
@@ -703,7 +717,7 @@ const getCashAdjustments = async (req, res, next) => {
       if (endDate) filter.createdAt.$lte = new Date(endDate);
     }
 
-    const adjustments = await CashAdjustment.find(filter)
+    const adjustments = await CashAdjustment.find({ ...filter, supplierPayment: null })
       .sort({ createdAt: -1 })
       .lean();
 
@@ -936,7 +950,8 @@ const createCashReconciliation = async (req, res, next) => {
       const sales = await Sale.find(filter).session(session).lean();
       const adjustments = await CashAdjustment.find(filter).session(session).lean();
       const settlements = await ExchangeSettlement.find({ userId: req.user.effectiveUserId, processedAt: filter.createdAt }).session(session).lean();
-      expectedCash = calculateDrawerPosition({ openingAmount: opening.amount, sales, adjustments, settlements }).expectedCash;
+      const supplierPayments = await SupplierPayment.find(filter).session(session).lean();
+      expectedCash = calculateDrawerPosition({ openingAmount: opening.amount, sales, adjustments, settlements, supplierPayments }).expectedCash;
       difference = roundCurrency(actualCash - expectedCash);
       if (difference !== 0 && !notes) {
         throw Object.assign(new Error('Explain the cash shortage or overage before confirming'), { statusCode: 400 });

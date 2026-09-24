@@ -20,13 +20,14 @@ import {
   CheckCircle,
   Info
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import SupplierCreateModal from '../../../components/SupplierCreateModal';
 import { productAPI, supplierAPI } from '../../../services/api';
 import { confirmAction, notify } from '../../../services/notify';
 import '../CSS/ProductCatalog.css';
 import '../CSS/UserManagement.css';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
-import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, ProcessingButton, TableStateRow } from '../../../components/SystemState';
+import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { csvRows } from '../../../utils/csvExport';
 
@@ -55,9 +56,11 @@ const initialCategoryOptions = [
 const CATEGORY_NAME_REGEX = /^[A-Za-z\s]+$/;
 const PRODUCT_NAME_REGEX = /^[A-Za-z0-9\s]+$/;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const supplierSupportsCategory = (supplier, category) => (supplier.categories || []).some(
+  (value) => String(value).trim().toLowerCase() === String(category || '').trim().toLowerCase()
+);
 
 const ProductCatalog = ({ setHeaderActions }) => {
-  const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState(null);
   const [actionMenuPosition, setActionMenuPosition] = useState(null);
   const productMenuRefs = useRef({});
@@ -76,6 +79,10 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const [newCategoryDescription, setNewCategoryDescription] = useState('');
   const [newCategoryImage, setNewCategoryImage] = useState('');
   const [newCategoryImageName, setNewCategoryImageName] = useState('');
+  const categoryImageInputRef = useRef(null);
+  const categoryImageReaderRef = useRef(null);
+  const [readingCategoryImage, setReadingCategoryImage] = useState(false);
+  const categorySave = useAsyncAction();
   const [editingCategoryId, setEditingCategoryId] = useState(null);
   const [productImageName, setProductImageName] = useState('');
   const [showBasicInfoErrors, setShowBasicInfoErrors] = useState(false);
@@ -84,6 +91,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const [newAttributeName, setNewAttributeName] = useState('');
   const [newAttributeValue, setNewAttributeValue] = useState('');
   const [showSupplierDropdown, setShowSupplierDropdown] = useState(false);
+  const [showSupplierCreateModal, setShowSupplierCreateModal] = useState(false);
   const [supplierQuery, setSupplierQuery] = useState('');
   
   const [isEditingWizard, setIsEditingWizard] = useState(false);
@@ -189,7 +197,11 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const categorySelectOptions = Array.from(
     new Set([...legacyCategories, ...categoryOptions.map((option) => option.name)])
   );
-  const isDefaultCategoryImage = (image) => String(image || '').trim() === DEFAULT_CATEGORY_IMAGE;
+  const isDefaultCategoryImage = (image) => {
+    const value = String(image || '').trim();
+    return value === DEFAULT_CATEGORY_IMAGE
+      || value === `data:image/svg+xml;base64,${btoa(decodeURIComponent(DEFAULT_CATEGORY_IMAGE.split(',')[1]))}`;
+  };
   const isBuiltInCategory = (categoryName) =>
     initialCategoryOptions.some((category) => category.name.toLowerCase() === String(categoryName || '').toLowerCase());
   const categoryFilters = ['All Categories', ...categorySelectOptions];
@@ -304,15 +316,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
         return false;
       }
 
-      return true;
-    }
-
-    if (currentStep === 6) {
-      const selectedSuppliers = Array.isArray(formData.suppliers) ? formData.suppliers : [];
-      if (selectedSuppliers.length < 1) {
-        notify.warning('Please select at least one supplier.');
-        return false;
-      }
       return true;
     }
 
@@ -794,7 +797,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
                 return name && sku && price !== undefined && price !== null && price !== '';
               })
               .map((variant) => ({
-                ...variant,
                 name: String(variant.name || '').trim(),
                 sku: String(variant.sku || '').trim(),
                 price: parseFloat(variant.price) || 0
@@ -825,7 +827,15 @@ const ProductCatalog = ({ setHeaderActions }) => {
           supplierName: String(formData.supplierName || '').trim(),
           supplierContact: String(formData.supplierContact || '').trim(),
           supplierPhone: String(formData.supplierPhone || '').trim(),
-          suppliers: Array.isArray(formData.suppliers) ? formData.suppliers : [],
+          suppliers: (Array.isArray(formData.suppliers) ? formData.suppliers : []).map((supplier) => (
+            typeof supplier === 'string' ? supplier : {
+              supplierId: supplier.supplierId || null,
+              name: supplier.name,
+              contact: supplier.contact || supplier.supplierContact || '',
+              phone: supplier.phone || supplier.supplierPhone || '',
+              cost: Math.max(0, Number(supplier.cost) || 0)
+            }
+          )),
           productImages: normalizedProductImages,
           wholesalePrice: Math.max(0, parseFloat(formData.wholesalePrice) || 0),
           reorderLevel: Math.max(0, parseInt(formData.reorderLevel) || 0),
@@ -886,7 +896,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
         if (err.response?.status === 409) {
           setError('SKU already exists. Please use a unique product code.');
         } else {
-          const errorMsg = err.response?.data?.message || err.message || 'Failed to add product';
+          const errorMsg = getErrorMessage(err, 'Could not save the product. Your entries are kept; please try again.');
           setError(errorMsg);
         }
       } finally {
@@ -1054,16 +1064,29 @@ const ProductCatalog = ({ setHeaderActions }) => {
     setFormData({
       ...formData,
       category: selectedName,
+      suppliers: (formData.suppliers || []).filter((link) => supplierOptions.some((supplier) =>
+        (supplier._id === link.supplierId || supplier.company === (link.name || link))
+        && supplierSupportsCategory(supplier, selectedName))),
       productType: resolveCategoryType(selectedName)
     });
   };
 
   const resetCategoryCreateForm = () => {
+    handleRemoveCategoryImage();
     setEditingCategoryId(null);
     setNewCategoryName('');
     setNewCategoryDescription('');
     setNewCategoryImage('');
     setNewCategoryImageName('');
+  };
+
+  const handleRemoveCategoryImage = () => {
+    categoryImageReaderRef.current?.abort();
+    categoryImageReaderRef.current = null;
+    setReadingCategoryImage(false);
+    setNewCategoryImage('');
+    setNewCategoryImageName('');
+    if (categoryImageInputRef.current) categoryImageInputRef.current.value = '';
   };
 
   const handleCategoryImageChange = (event) => {
@@ -1082,11 +1105,24 @@ const ProductCatalog = ({ setHeaderActions }) => {
       return;
     }
 
+    categoryImageReaderRef.current?.abort();
     const reader = new FileReader();
+    categoryImageReaderRef.current = reader;
+    setReadingCategoryImage(true);
     reader.onload = () => {
+      if (categoryImageReaderRef.current !== reader) return;
       const result = typeof reader.result === 'string' ? reader.result : '';
       setNewCategoryImage(result);
       setNewCategoryImageName(file.name);
+      setReadingCategoryImage(false);
+      categoryImageReaderRef.current = null;
+    };
+    reader.onerror = () => {
+      if (categoryImageReaderRef.current !== reader) return;
+      setReadingCategoryImage(false);
+      categoryImageReaderRef.current = null;
+      if (categoryImageInputRef.current) categoryImageInputRef.current.value = '';
+      notify.error('Could not read the category image. Please select it again.');
     };
     reader.readAsDataURL(file);
   };
@@ -1174,12 +1210,13 @@ const ProductCatalog = ({ setHeaderActions }) => {
     setEditingCategoryId(selectedCategory._id || null);
     setNewCategoryName(selectedCategory.name || '');
     setNewCategoryDescription(selectedCategory.description || '');
-    setNewCategoryImage(selectedCategory.image || '');
+    setNewCategoryImage(isDefaultCategoryImage(selectedCategory.image) ? '' : selectedCategory.image || '');
     setNewCategoryImageName('');
     setShowCategoryCreateModal(true);
   };
 
-  const handleCreateCategory = async () => {
+  const handleCreateCategory = () => categorySave.run(async () => {
+    if (readingCategoryImage) return;
     const trimmedName = newCategoryName.trim();
     if (!trimmedName) {
       notify.warning('Category name is required.');
@@ -1203,6 +1240,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
     const alreadyExists = categorySelectOptions.some(
       (existing) => existing.toLowerCase() === trimmedName.toLowerCase()
+        && !categoryOptions.some((category) => category._id === editingCategoryId
+          && category.name.toLowerCase() === existing.toLowerCase())
     );
 
     if (alreadyExists) {
@@ -1254,14 +1293,14 @@ const ProductCatalog = ({ setHeaderActions }) => {
         );
         return [...withoutDuplicate, newCategory];
       });
-      setFormData({ ...formData, category: trimmedName, productType: 'Default' });
+      setFormData({ ...formData, category: trimmedName, productType: 'Default', suppliers: [] });
       resetCategoryCreateForm();
       setShowCategoryCreateModal(false);
       notify.success(`Category "${trimmedName}" ${isEditingCategory ? 'updated' : 'added'}.`);
     } catch (err) {
-      notify.error(err.response?.data?.message || `Failed to ${isEditingCategory ? 'update' : 'add'} category.`);
+      notify.error(getErrorMessage(err, `Failed to ${isEditingCategory ? 'update' : 'add'} category. Please try again.`));
     }
-  };
+  });
 
   const handleExportProducts = () => {
     if (!filteredList.length) {
@@ -2040,15 +2079,15 @@ const ProductCatalog = ({ setHeaderActions }) => {
         const getSupplierNames = () =>
           selectedSuppliers.map((supplier) => getSupplierName(supplier)).filter(Boolean);
         const selectedNames = getSupplierNames();
-        const filteredSupplierOptions = supplierOptions.filter((supplier) =>
+        const matchingSupplierOptions = supplierOptions.filter((supplier) => supplierSupportsCategory(supplier, formData.category));
+        const filteredSupplierOptions = matchingSupplierOptions.filter((supplier) =>
           supplier.company.toLowerCase().includes(supplierQuery.toLowerCase())
         );
 
         const goToAddSupplier = () => {
           setShowSupplierDropdown(false);
           setSupplierQuery('');
-          setShowAddProductModal(false);
-          navigate('/owner/inventory/supply-procurement');
+          setShowSupplierCreateModal(true);
         };
 
         const removeSupplier = (name) => {
@@ -2116,14 +2155,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
                   maxLength={SEARCH_MAX_LENGTH}
                 />
               </div>
-              <button
-                type="button"
-                className="supplier-add-action"
-                onClick={goToAddSupplier}
-              >
-                <Plus size={16} />
-                <span>Add Supplier</span>
-              </button>
               <div className="supplier-options">
                 {filteredSupplierOptions.length ? (
                   filteredSupplierOptions.map((supplier) => {
@@ -2149,7 +2180,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
                     );
                   })
                 ) : (
-                  <InlineEmptyState icon={Package} title={supplierOptions.length ? 'No suppliers match this search' : 'No suppliers available'} message={supplierOptions.length ? 'Try another supplier name.' : 'Add a supplier in Supply & Procurement.'} />
+                  <InlineEmptyState icon={Package} title={matchingSupplierOptions.length ? 'No suppliers match this search' : 'No suppliers for this category'} message={matchingSupplierOptions.length ? 'Try another supplier name.' : `No active suppliers provide ${formData.category}.`} />
                 )}
               </div>
             </div>
@@ -2909,8 +2940,32 @@ return (
       {showAddProductModal && (
         <div className="pc-modal-overlay">
           <div className="pc-modal-wide" onClick={(e) => e.stopPropagation()}>
+            {showSupplierCreateModal && (
+              <SupplierCreateModal
+                category={formData.category}
+                availableCategories={categorySelectOptions}
+                onClose={() => setShowSupplierCreateModal(false)}
+                onCreated={(supplier) => {
+                  setSupplierOptions((previous) => [...previous.filter((entry) => entry._id !== supplier._id), supplier]);
+                  const matchesCategory = supplierSupportsCategory(supplier, formData.category);
+                  if (matchesCategory) setFormData((previous) => ({
+                    ...previous,
+                    suppliers: [...(previous.suppliers || []), {
+                      supplierId: supplier._id, name: supplier.company,
+                      contact: supplier.contactPerson || '', phone: supplier.phone || '',
+                      cost: Math.max(0, Number(previous.cost) || 0)
+                    }]
+                  }));
+                  setShowSupplierCreateModal(false);
+                  notify.success(matchesCategory
+                    ? `Supplier "${supplier.company}" added and linked to this product draft.`
+                    : `Supplier "${supplier.company}" added. It does not supply this product category.`);
+                }}
+              />
+            )}
             {showCategoryCreateModal && (
               <div className="category-create-overlay" onClick={() => {
+                if (categorySave.processing) return;
                 setShowCategoryCreateModal(false);
                 resetCategoryCreateForm();
               }}>
@@ -2929,6 +2984,7 @@ return (
                         resetCategoryCreateForm();
                       }}
                       aria-label={editingCategoryId ? 'Close edit category modal' : 'Close add category modal'}
+                      disabled={categorySave.processing}
                       type="button"
                     >
                       <X size={20} />
@@ -2943,6 +2999,7 @@ return (
                         className="form-input wizard-input"
                         placeholder="Enter category name"
                         value={newCategoryName}
+                        disabled={categorySave.processing}
                         onChange={(e) => {
                           const nextValue = e.target.value.replace(/[^A-Za-z\s]/g, '');
                           setNewCategoryName(nextValue.slice(0, 64));
@@ -2957,6 +3014,7 @@ return (
                         className="form-textarea wizard-textarea"
                         placeholder="Enter a short category description"
                         value={newCategoryDescription}
+                        disabled={categorySave.processing}
                         onChange={(e) => setNewCategoryDescription(e.target.value)}
                         maxLength={500}
                       />
@@ -2967,6 +3025,8 @@ return (
                       <label className="category-image-upload" htmlFor="category-image-upload">
                         <input
                           id="category-image-upload"
+                          ref={categoryImageInputRef}
+                          disabled={categorySave.processing}
                           type="file"
                           accept="image/*"
                           className="category-image-input"
@@ -2984,12 +3044,24 @@ return (
                           </div>
                         )}
                       </label>
+                      {readingCategoryImage && <InlineLoader label="Reading image..." />}
+                      {(newCategoryImage || readingCategoryImage) && (
+                        <button
+                          type="button"
+                          className="category-image-remove"
+                          onClick={handleRemoveCategoryImage}
+                          disabled={categorySave.processing}
+                        >
+                          <X size={16} /> Remove Image
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   <div className="um-modal-footer">
                     <button
                       className="um-btn-secondary"
+                      disabled={categorySave.processing}
                       onClick={() => {
                         setShowCategoryCreateModal(false);
                         resetCategoryCreateForm();
@@ -2998,9 +3070,10 @@ return (
                     >
                       Cancel
                     </button>
-                    <button className="um-btn-primary" onClick={handleCreateCategory} type="button">
+                    <ProcessingButton className="um-btn-primary" onClick={handleCreateCategory}
+                      processing={categorySave.processing} processingLabel="Saving category..." disabled={readingCategoryImage}>
                       {editingCategoryId ? 'Save Changes' : 'Add Category'}
-                    </button>
+                    </ProcessingButton>
                   </div>
                 </div>
               </div>
@@ -3055,6 +3128,7 @@ return (
               </div>
 
               {/* Current Step Content */}
+              {error && <SystemState state="error" compact title="Product not saved" message={error} />}
               {renderStep()}
             </div>
 

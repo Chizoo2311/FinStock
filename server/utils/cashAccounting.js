@@ -30,16 +30,19 @@ const summarizeSettlements = (settlements = []) => ({
     .reduce((sum, settlement) => sum + Number(settlement.amount || 0), 0))
 });
 
-const calculateDrawerPosition = ({ openingAmount = 0, sales = [], adjustments = [], settlements = [] }) => {
+const calculateDrawerPosition = ({ openingAmount = 0, sales = [], adjustments = [], settlements = [], supplierPayments = [] }) => {
   const saleSummary = summarizeSales(sales);
-  const adjustmentSummary = summarizeAdjustments(adjustments);
+  const adjustmentSummary = summarizeAdjustments(adjustments.filter(item => !item.supplierPayment));
+  const supplierCashOut = roundCurrency(supplierPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+    + adjustments.filter(item => item.supplierPayment && !supplierPayments.some(payment => String(payment._id) === String(item.supplierPayment))).reduce((sum, item) => sum + Number(item.amount || 0), 0));
   const settlementSummary = summarizeSettlements(settlements);
   const cashIn = roundCurrency(saleSummary.cashSales + settlementSummary.exchangePayments + adjustmentSummary.adjustmentsIn);
-  const cashOut = roundCurrency(settlementSummary.exchangeRefunds + adjustmentSummary.adjustmentsOut);
+  const cashOut = roundCurrency(settlementSummary.exchangeRefunds + adjustmentSummary.adjustmentsOut + supplierCashOut);
   return {
     ...saleSummary,
     ...settlementSummary,
     ...adjustmentSummary,
+    supplierCashOut,
     openingCash: roundCurrency(openingAmount),
     totalCashIn: cashIn,
     totalCashOut: cashOut,

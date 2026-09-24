@@ -282,6 +282,7 @@ export const replacementAPI = {
   action: async (id, action, payload = {}) => (await api.post(`/sales/replacements/${id}/${action}`, payload)).data.replacement
 };
 export const salesAPI = {
+  getPurchaseOrderTransactions: async () => (await api.get('/sales/purchase-orders')).data.transactions,
   offlineCatalog: async () => (await api.get('/sales/offline-catalog', { timeout: 10000 })).data,
   getAll: async (params) => {
     const response = await api.get('/sales', { params });

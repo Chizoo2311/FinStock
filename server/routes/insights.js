@@ -93,6 +93,13 @@ const isRetryableGeminiError = (error) => {
   return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 };
 
+const isGeminiTimeout = error => error?.code === 'ETIMEDOUT' || error?.name === 'AbortError'
+  || /request aborted|operation was aborted/i.test(error?.message || '');
+const geminiFailureDetails = error => ({
+  reason: isGeminiTimeout(error) ? 'timeout' : error?.code || 'provider_error',
+  status: error?.status || error?.response?.status || null
+});
+
 const generateContentWithRetry = async (prompt) => {
   const deadline = Date.now() + GEMINI_REQUEST_TIMEOUT_MS;
   let useFallbackModel = false;
@@ -101,12 +108,15 @@ const generateContentWithRetry = async (prompt) => {
     if (remaining <= 0) throw Object.assign(new Error('Gemini insight generation budget exhausted'), { code: 'ETIMEDOUT' });
     const modelName = useFallbackModel || attempt === GEMINI_RETRY_DELAYS_MS.length
       ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL;
-    const attemptTimeout = Math.min(40000, remaining);
+    const attemptTimeout = useFallbackModel ? remaining : Math.min(60000, remaining);
+    const startedAt = Date.now();
     const model = genAI.getGenerativeModel({
       model: modelName,
       generationConfig: {
         responseMimeType: 'application/json', responseSchema: forecastSchema,
-        temperature: 0, topK: 1, topP: 0.1
+        temperature: 0, topK: 1, topP: 0.1,
+        ...(['gemini-3.5-flash', 'gemini-3.5-flash-lite'].includes(modelName.replace(/^models\//, ''))
+          ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {})
       }
     });
     try {
@@ -118,13 +128,13 @@ const generateContentWithRetry = async (prompt) => {
       return JSON.parse(result.response.text());
     } catch (error) {
       const unavailableModel = Number(error?.status) === 404;
-      const timedOut = error?.code === 'ETIMEDOUT' || error?.name === 'AbortError'
-        || /request aborted/i.test(error?.message || '');
+      const timedOut = isGeminiTimeout(error);
+      console.warn('Gemini insight attempt failed', { model: modelName, attempt: attempt + 1,
+        ...geminiFailureDetails(error), elapsedMs: Date.now() - startedAt, timeoutMs: attemptTimeout });
       if ((!isRetryableGeminiError(error) && !unavailableModel && !timedOut && !(error instanceof SyntaxError)) || attempt === GEMINI_RETRY_DELAYS_MS.length) {
         throw error;
       }
       if (unavailableModel || timedOut || error instanceof SyntaxError) useFallbackModel = true;
-      console.warn('Gemini insight attempt failed', { model: modelName, attempt: attempt + 1, status: error?.status });
       if (deadline - Date.now() <= GEMINI_RETRY_DELAYS_MS[attempt]) throw error;
       await sleep(GEMINI_RETRY_DELAYS_MS[attempt]);
     }
@@ -714,9 +724,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
     } catch (geminiError) {
       usedFallback = true;
       console.warn("Gemini insight generation unavailable, using local forecast fallback:", {
-        status: geminiError?.status,
-        statusText: geminiError?.statusText,
-        message: geminiError?.message
+        ...geminiFailureDetails(geminiError)
       });
       parsedData = buildFallbackForecast(type, enrichedData, horizonNum, SALES_THRESHOLDS);
     }

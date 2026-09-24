@@ -6,6 +6,15 @@ const {
 } = require('../utils/cashAccounting');
 
 describe('cash accounting', () => {
+  test('supplier cash out is separate from corrections and legacy links are counted once', () => {
+    const result = calculateDrawerPosition({ openingAmount: 1000,
+      supplierPayments: [{ _id: 'payment-1', amount: 100 }],
+      adjustments: [{ supplierPayment: 'payment-1', type: 'remove', amount: 100 }, { type: 'remove', amount: 25 }]
+    });
+    expect(result.supplierCashOut).toBe(100);
+    expect(result.adjustmentsOut).toBe(25);
+    expect(result.expectedCash).toBe(875);
+  });
   test('calculates the expected drawer from opening cash, completed sales, and adjustments', () => {
     const result = calculateDrawerPosition({
       openingAmount: 5000,
@@ -26,6 +35,7 @@ describe('cash accounting', () => {
 
     expect(result).toEqual({
       openingCash: 5000,
+      supplierCashOut: 0,
       cashSalesTransactions: 1,
       cashSales: 1000,
       exchangePayments: 150,

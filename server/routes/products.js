@@ -25,11 +25,18 @@ const listQuerySchema = z.object({
 const categoryCreateSchema = z.object({
   name: z.string().trim().min(1).max(64),
   description: z.string().trim().max(500).optional(),
-  image: z.string().trim().max(250000).optional(),
+  image: z.string().trim()
+    .max(4 * Math.ceil(5 * 1024 * 1024 / 3) + 256, 'Category image must be 5MB or less.')
+    .refine((image) => !image || Buffer.byteLength(image.slice(image.indexOf(',') + 1), 'base64') <= 5 * 1024 * 1024,
+      'Category image must be 5MB or less.')
+    .optional(),
   type: z.string().trim().max(32).optional()
 });
 
-const productImageSchema = z.string().trim().max(250000);
+const productImageSchema = z.string().trim()
+  .max(4 * Math.ceil(5 * 1024 * 1024 / 3) + 256, 'Product image must be 5MB or less.')
+  .refine((image) => !image.includes(';base64,') || Buffer.byteLength(image.slice(image.indexOf(',') + 1), 'base64') <= 5 * 1024 * 1024,
+    'Product image must be 5MB or less.');
 
 const productVariantSchema = z.object({
   name: z.string().trim().min(1).max(80),

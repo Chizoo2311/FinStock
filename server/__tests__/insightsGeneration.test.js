@@ -98,8 +98,8 @@ test('retries share a single two-minute deadline', async () => {
   const { res, done } = generate();
   await jest.advanceTimersByTimeAsync(120000);
   await done;
-  expect(mockGenerateContent).toHaveBeenCalledTimes(3);
-  expect(mockGenerateContent.mock.calls[2][1].timeout).toBe(38500);
+  expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+  expect(mockGenerateContent.mock.calls[1][1].timeout).toBe(59500);
   expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
 });
 
@@ -151,4 +151,34 @@ test('SDK request abort switches to fallback before the total budget expires', a
   await done;
   expect(mockGetModel.mock.calls[1][0].model).toBe('gemini-3.5-flash-lite');
   expect(res.json.mock.calls[0][0].source).toBe('gemini');
+});
+
+test('slow primary response succeeds beyond the old 40-second cutoff', async () => {
+  mockGenerateContent.mockImplementation(() => new Promise(resolve => {
+    setTimeout(() => resolve({ response: { text: () => '{"items":[]}' } }), 50000);
+  }));
+  const { res, done } = generate();
+  await jest.advanceTimersByTimeAsync(50000);
+  await done;
+  expect(res.json.mock.calls[0][0].source).toBe('gemini');
+  expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  expect(mockGetModel.mock.calls[0][0].generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
+});
+
+test('abort diagnostics identify timeout without an HTTP status', async () => {
+  mockGenerateContent.mockRejectedValue(new Error('This operation was aborted'));
+  const { res, done } = generate();
+  await jest.advanceTimersByTimeAsync(1500);
+  await done;
+  expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
+  expect(console.warn).toHaveBeenCalledWith('Gemini insight attempt failed', expect.objectContaining({
+    reason: 'timeout', status: null, timeoutMs: expect.any(Number)
+  }));
+});
+
+test('custom models do not receive model-specific thinking settings', async () => {
+  process.env.GEMINI_MODEL = 'custom-model';
+  mockGenerateContent.mockResolvedValue({ response: { text: () => '{"items":[]}' } });
+  await generate().done;
+  expect(mockGetModel.mock.calls[0][0].generationConfig.thinkingConfig).toBeUndefined();
 });

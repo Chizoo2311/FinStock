@@ -1,0 +1,16 @@
+dialog.supplier-management-page.supplier-form-dialog {
+  width: fit-content;
+  min-height: 0;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto !important;
+  inset: 0;
+  padding: 0 !important;
+  border: 0;
+  border-radius: 8px;
+  background: #fff !important;
+  overflow: hidden;
+}
+.supplier-form-dialog::backdrop { background: rgb(15 23 42 / 45%); }
+.supplier-form-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.supplier-form-dialog .sa-modal.supplier-form-modal { margin: 0; }

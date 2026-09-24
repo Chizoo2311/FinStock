@@ -9,6 +9,7 @@ const replacementController = require('../controllers/replacementController');
 const router = express.Router();
 router.use(authenticateToken);
 router.use('/replacements', require('./replacements'));
+router.get('/purchase-orders', requireAnyPermission(['transactions']), require('../controllers/supplierPaymentController').transactions);
 
 
 const objectIdParam = z.object({

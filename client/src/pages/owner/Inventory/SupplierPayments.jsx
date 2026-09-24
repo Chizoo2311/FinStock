@@ -17,7 +17,6 @@ export default function SupplierPayments({ order, onPaid }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [amount, setAmount] = useState(() => pending?.amount ? String(pending.amount) : '');
   const [notes, setNotes] = useState(() => pending?.notes || '');
   const { processing, error, run } = useAsyncAction();
   const load = useCallback(async () => {
@@ -36,8 +35,8 @@ export default function SupplierPayments({ order, onPaid }) {
   const pay = (event) => {
     event.preventDefault();
     run(async () => {
-      const value = Number(amount);
-      if (!pending && (!Number.isFinite(value) || value <= 0 || value > data.remainingBalance)) throw new Error('Enter an amount within the remaining balance.');
+      const value = Number(order.total);
+      if (data.legacyPartialPayment) throw new Error('Reconcile the historical partial payment before recording a full payment.');
       if (!pending) {
         const confirmed = await confirmAction({ title: `Record payment for ${order.poNumber}?`, text: `${money(value)} will be recorded as supplier Cash Out.`, confirmText: 'Record Payment', cancelText: 'Cancel' });
         if (!confirmed) return;
@@ -59,7 +58,6 @@ export default function SupplierPayments({ order, onPaid }) {
       }
       sessionStorage.removeItem(storageKey);
       setPending(null);
-      setAmount('');
       setNotes('');
       notify.success(`Payment for ${order.poNumber} recorded in the cash ledger.`);
       onPaid?.();
@@ -72,15 +70,17 @@ export default function SupplierPayments({ order, onPaid }) {
     {loading && <InlineLoader label="Preparing payment history" />}
     {loadError && <SystemState state="error" compact message={loadError} actionLabel="Retry" onAction={load} />}
     {data && <>
-      <p>{data.paymentStatus} | Paid: {money(data.amountPaid)} | Remaining: {money(data.remainingBalance)}</p>
+      <p>Payment Arrangement: {order.paymentArrangement || 'Pay Upon Receiving'}</p>
+      <p>Payment Status: {data.paymentStatus} | Paid: {money(data.amountPaid)} | Remaining: {money(data.remainingBalance)}</p>
+      {data.legacyPartialPayment && <SystemState state="error" compact title="Historical payment needs review" message="This order has an earlier partial payment. Reconcile its records before paying again." />}
       {data.payments.length ? <ul>{data.payments.map((payment) => <li key={payment._id}>{money(payment.amount)} | {new Date(payment.createdAt).toLocaleString()} | {payment.recordedBy}{payment.notes ? ` | ${payment.notes}` : ''}</li>)}</ul>
-        : <SystemState state="empty" compact title="No supplier payments recorded" message="The purchase order balance is unpaid." />}
-      {data.canPay && ((pending) || (!order.archived && order.status !== 'Cancelled' && data.remainingBalance > 0)) && <form onSubmit={pay} noValidate={Boolean(pending)}>
+        : <SystemState state="empty" compact title="No supplier payments recorded" message={data.paymentStatus === 'Paid' ? 'This historical order is marked paid, but no payment history is available.' : 'The purchase order balance is unpaid.'} />}
+      {data.canPay && !data.legacyPartialPayment && ((pending) || (!order.archived && order.status !== 'Cancelled' && data.remainingBalance > 0)) && <form onSubmit={pay} noValidate={Boolean(pending)}>
         <fieldset disabled={processing || loading || Boolean(loadError)} style={{ border: 0, padding: 0, display: 'grid', gap: 12, minWidth: 0 }}>
-          <label>Cash payment (PHP)<input disabled={Boolean(pending)} type="number" min="0.01" step="0.01" max={data.remainingBalance} required value={amount} onChange={(event) => setAmount(event.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></label>
+          <p>Full PO payment (Cash): {money(order.total)}</p>
           <label>Notes<textarea disabled={Boolean(pending)} maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></label>
           {error && <SystemState state="error" compact message={getErrorMessage(error, 'Payment was not confirmed. Retry with the same details.')} />}
-          <ProcessingButton type="submit" className="sv-detail-edit-btn" processing={processing} processingLabel="Recording payment"><Banknote size={16} /> {pending ? 'Retry Payment Confirmation' : 'Record Cash Payment'}</ProcessingButton>
+          <ProcessingButton type="submit" className="sv-detail-edit-btn" processing={processing} processingLabel="Recording payment"><Banknote size={16} /> {pending ? 'Retry Payment Confirmation' : 'Record Payment'}</ProcessingButton>
         </fieldset>
       </form>}
     </>}

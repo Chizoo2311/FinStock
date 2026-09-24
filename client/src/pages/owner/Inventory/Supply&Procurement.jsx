@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
+import SupplierFormModal from '../../../components/SupplierFormModal';
 import {
   Search,
   Plus,
@@ -133,6 +134,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [visibleSupplierCount, setVisibleSupplierCount] = useState(10);
 
   const [purchaseOrders, setPurchaseOrders] = useState([]);
+  const [linkedArchivedPO, setLinkedArchivedPO] = useState(null);
   const [receivingHistory, setReceivingHistory] = useState([]);
   const [visiblePurchaseOrderCount, setVisiblePurchaseOrderCount] = useState(10);
   const [visibleReceivingCount, setVisibleReceivingCount] = useState(10);
@@ -145,6 +147,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const floatingActionMenuRef = useRef(null);
   const floatingActionTriggerRef = useRef(null);
   const [products, setProducts] = useState([]);
+  const [catalogCategories, setCatalogCategories] = useState([]);
   const [selectedProducts, setSelectedProducts] = useState([]);
   const [productQuantities, setProductQuantities] = useState({});
   const [productUnitCosts, setProductUnitCosts] = useState({});
@@ -209,6 +212,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [receiveChecked, setReceiveChecked] = useState({});
   const [receiveQuantities, setReceiveQuantities] = useState({});
 
+  const [paymentArrangement, setPaymentArrangement] = useState('Pay Upon Receiving');
+  const [recordFullPayment, setRecordFullPayment] = useState(false);
   const [poForm, setPoForm] = useState({
     supplierId: '',
     supplier: '',
@@ -311,7 +316,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     return `${receiveForm.receivedDate}T${String(hour24).padStart(2, '0')}:${receiveMinute}`;
   };
 
-  const defaultCategoryOptions = [
+  const defaultCategoryOptions = [...new Map([
     'Tiles',
     'Doors',
     'Accessories',
@@ -328,7 +333,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
     'Lighting',
     'Furniture',
     'Adhesives',
-  ];
+    ...catalogCategories.map((category) => String(category.name || '').trim()).filter(Boolean)
+  ].map((name) => [name.toLowerCase(), name])).values()];
   const OTHER_CATEGORY_OPTION = 'Other';
   const persistedCategoryOptions = useMemo(() => {
     const savedCategories = suppliers.flatMap((supplier) => (
@@ -346,7 +352,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         ))
     ));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suppliers, hiddenCustomCategories]);
+  }, [suppliers, hiddenCustomCategories, catalogCategories]);
   const customCategoryOptions = formData.categories.filter(
     (category) => (
       category !== OTHER_CATEGORY_OPTION
@@ -529,11 +535,22 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setLoadError('');
     const results = await Promise.allSettled([
       supplierAPI.getAll(),
-      procurementAPI.getPurchaseOrders(),
+      procurementAPI.getPurchaseOrders().then(async (orders) => {
+        const id = new URLSearchParams(location.search).get('purchaseOrder');
+        setLinkedArchivedPO(null);
+        if (id && !orders.some(order => order._id === id)) {
+          const archived = await procurementAPI.getArchivedPurchaseOrders();
+          const match = archived.find(order => order._id === id);
+          if (!match) throw new Error('The linked purchase order is unavailable.');
+          setLinkedArchivedPO(match);
+        }
+        return orders;
+      }),
       procurementAPI.getReceivings(),
-      productAPI.getAll()
+      productAPI.getAll(),
+      productAPI.getCategories()
     ]);
-    const labels = ['suppliers', 'purchase orders', 'receiving history', 'products'];
+    const labels = ['suppliers', 'purchase orders', 'receiving history', 'products', 'product categories'];
     const failed = [];
     results.forEach((result, index) => {
       if (result.status === 'rejected') {
@@ -545,13 +562,14 @@ const SupplierManagement = ({ setHeaderActions }) => {
       if (index === 1) setPurchaseOrders(result.value || []);
       if (index === 2) setReceivingHistory(result.value || []);
       if (index === 3) setProducts((result.value || []).filter((product) => !product.archived));
+      if (index === 4) setCatalogCategories(result.value || []);
     });
     if (failed.length) {
       const firstFailure = results.find((result) => result.status === 'rejected');
       setLoadError(`${getErrorMessage(firstFailure?.reason, 'Some procurement data could not be loaded.')} Missing: ${failed.join(', ')}.`);
     }
     setIsLoading(false);
-  }, []);
+  }, [location.search]);
 
   useEffect(() => {
     loadWorkspace();
@@ -678,7 +696,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     if (!routeKey || handledNotificationRouteRef.current === routeKey) return;
 
     if (purchaseOrderId) {
-      const purchaseOrder = purchaseOrders.find((item) => item._id === purchaseOrderId);
+      const purchaseOrder = purchaseOrders.find((item) => item._id === purchaseOrderId) || (linkedArchivedPO?._id === purchaseOrderId ? linkedArchivedPO : null);
       if (!purchaseOrder) return;
       setActiveTab('purchase');
       setSelectedPO(purchaseOrder);
@@ -697,7 +715,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setPendingPOGroups([]);
     setShowCreatePOModal(true);
     handledNotificationRouteRef.current = routeKey;
-  }, [location.search, products, purchaseOrders]);
+  }, [location.search, products, purchaseOrders, linkedArchivedPO]);
 
   // Close all custom dropdowns on outside click
   useEffect(() => {
@@ -1047,6 +1065,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   };
 
   const resetCreatePOForm = () => {
+    setPaymentArrangement('Pay Upon Receiving');
     setPoForm({ supplierId: '', supplier: '', expectedDelivery: '', notes: '', status: 'Pending' });
     setSelectedProducts([]);
     setProductQuantities({});
@@ -1080,6 +1099,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   }
 
   const resetReceiveForm = () => {
+    setRecordFullPayment(false);
     const currentTime = getCurrentReceiveTimeParts();
     setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', supplierDocumentReference: '', items: '', notes: '', receiveStatus: 'Received' });
     setReceiveHour(currentTime.hour);
@@ -1877,7 +1897,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
     const confirmed = await confirmAction({
       title: 'Create Purchase Order?',
-      text: `Create PO for ${poForm.supplier} with ${selectedProducts.length} product(s) and total of ₱${totalAmount.toLocaleString()}?`,
+      text: `Create PO for ${poForm.supplier} with ${selectedProducts.length} product(s) and total of ₱${totalAmount.toLocaleString()}?${paymentArrangement === 'Pay Now' ? ' The full amount will be recorded as Cash Out.' : ' No payment will be recorded.'}`,
       confirmText: 'Create PO',
       cancelText: 'Cancel'
     });
@@ -1891,6 +1911,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         clientRequestId: poRequestKeyRef.current,
         supplier: poForm.supplier,
         supplierId: poForm.supplierId,
+        paymentArrangement,
         items: totalItems,
         total: totalAmount,
         itemDetails,
@@ -1902,6 +1923,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       setPurchaseOrders((prev) => [created, ...prev]);
       const [nextGroup, ...remainingGroups] = pendingPOGroups;
       if (nextGroup) {
+        setPaymentArrangement('Pay Upon Receiving');
         setPoForm({ supplierId: nextGroup.supplier?._id || '', supplier: nextGroup.supplier?.company || '', expectedDelivery: '', notes: '', status: 'Pending' });
         setSelectedProducts(nextGroup.entries.map((entry) => entry.product));
         setProductQuantities(Object.fromEntries(nextGroup.entries.map((entry) => [entry.product._id, entry.quantity])));
@@ -1912,11 +1934,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
         setProductSearchQuery('');
         setPoStep(1);
         setShowProductDropdown(false);
-        notify.success(`${created.poNumber} created. The next supplier draft is ready.`);
+        notify.success(`${created.poNumber} created (${created.paymentStatus || 'Unpaid'}). The next supplier draft is ready.`);
       } else {
         setShowCreatePOModal(false);
         resetCreatePOForm();
-        notify.success(`Purchase order for ${created.supplier || poForm.supplier} created successfully!`);
+        notify.success(`${created.poNumber} for ${created.supplier || poForm.supplier} created (${created.paymentStatus || 'Unpaid'}).`);
       }
     } catch (error) {
       console.error('Error creating purchase order:', error);
@@ -1989,7 +2011,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
     const confirmed = await confirmAction({
       title: 'Receive Items?',
-      text: `Confirm receiving ${receivedItems.length} product(s) (${totalReceivedItems} total items) for ${po?.poNumber || 'this PO'} from ${po?.supplier || 'supplier'}? Stock will be updated.`,
+      text: `Confirm receiving ${receivedItems.length} product(s) (${totalReceivedItems} total items) for ${po?.poNumber || 'this PO'} from ${po?.supplier || 'supplier'}? Stock will be updated.${recordFullPayment ? ` Full PO cash payment of PHP ${Number(po.total).toLocaleString()} will also be recorded.` : ''}`,
       confirmText: 'Receive',
       cancelText: 'Cancel'
     });
@@ -2002,6 +2024,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       const receivingResult = await procurementAPI.createReceiving({
         clientRequestId: receivingRequestKeyRef.current,
         poNumber: receiveForm.poNumber,
+        recordFullPayment,
         receivedDate: receivedDateTime,
         receivedBy: trimmedReceivedBy,
         items: totalReceivedItems,
@@ -2025,7 +2048,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       setShowReceiveModal(false);
       resetReceiveForm();
-      notify.success(`${created.poNumber || receiveForm.poNumber} received ${totalReceivedItems} unit${totalReceivedItems === 1 ? '' : 's'}; inventory and PO status were updated.`);
+      notify.success(`${created.poNumber || receiveForm.poNumber} received ${totalReceivedItems} unit${totalReceivedItems === 1 ? '' : 's'}; inventory and PO status were updated.${recordFullPayment ? ' Full payment is recorded as Paid.' : ''}`);
     } catch (error) {
       console.error('Error receiving items:', error);
       notify.error(getErrorMessage(error, 'Receiving could not be recorded. Inventory was not changed; refresh the PO and try again.'));
@@ -2051,6 +2074,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       checked[item.productId] = remaining > 0;
       quantities[item.productId] = remaining;
     });
+    setRecordFullPayment(false);
     setReceiveForm((prev) => ({ ...prev, poId: po._id, poNumber: po.poNumber }));
     setReceiveChecked(checked);
     setReceiveQuantities(quantities);
@@ -3141,285 +3165,21 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       {/* Add Supplier Modal */}
       {showAddUserModal && (
-        <div className="um-modal-overlay" onClick={handleCloseModal}>
-          <div className="sa-modal supplier-form-modal add-supplier-modal" onClick={(e) => e.stopPropagation()}>
-            {/* Header with icon */}
-            <div className="sa-modal-header">
-              <div className="sa-modal-header-left">
-                <div className="sa-modal-icon">
-                  <Building2 size={22} />
-                </div>
-                <div>
-                  <h2 className="sa-modal-title">Add New Supplier</h2>
-                  <p className="sa-modal-subtitle">Fill in the details to register a new supplier</p>
-                </div>
-              </div>
-              <button 
-                className="modal-close-btn5"
-                onClick={handleCloseModal}
-                aria-label="Close modal"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="sa-modal-body">
-             <div className="sa-modal-columns">
-              <div className="sa-modal-column">
-              {/* Company Section */}
-              <div className="sa-section">
-                <div className="sa-section-label">
-                  <Building2 size={14} />
-                  <span>Company Information</span>
-                </div>
-                <div className="sa-form-group">
-                  <label className="sa-form-label">
-                    Company Name <span className="sa-required">*</span>
-                  </label>
-                  <div className="sa-input-wrap">
-                    <Building2 size={16} className="sa-input-icon" />
-                    <input
-                      type="text"
-                      name="companyName"
-                      className="sa-form-input has-icon"
-                      placeholder="Enter company name"
-                      value={formData.companyName}
-                      onChange={handleInputChange}
-                      maxLength={SUPPLIER_FIELD_LIMITS.companyName}
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Contact Section */}
-              <div className="sa-section">
-                <div className="sa-section-label">
-                  <User size={14} />
-                  <span>Contact Details</span>
-                </div>
-                <div className="sa-form-row">
-                  <div className="sa-form-group">
-                    <label className="sa-form-label">
-                      Contact Person <span className="sa-required">*</span>
-                    </label>
-                    <div className="sa-input-wrap">
-                      <User size={16} className="sa-input-icon" />
-                      <input
-                        type="text"
-                        name="contactPerson"
-                        className="sa-form-input has-icon"
-                        placeholder="Enter contact name"
-                        value={formData.contactPerson}
-                        onChange={handleInputChange}
-                        maxLength={SUPPLIER_FIELD_LIMITS.contactPerson}
-                        required
-                      />
-                    </div>
-                  </div>
-                  <div className="sa-form-group">
-                    <label className="sa-form-label">
-                      Phone <span className="sa-required">*</span>
-                    </label>
-                    <div className="sa-input-wrap sa-phone-input-wrap">
-                      <Phone size={16} className="sa-input-icon" />
-                      <span className="sa-phone-prefix" aria-hidden="true">+63</span>
-                      <input
-                        type="tel"
-                        name="phone"
-                        className="sa-form-input has-icon sa-phone-input"
-                        placeholder="9XXXXXXXXX"
-                        value={formData.phone}
-                        onChange={handleInputChange}
-                        inputMode="numeric"
-                        pattern="9[0-9]{9}"
-                        maxLength={SUPPLIER_FIELD_LIMITS.phone}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="sa-form-group">
-                  <label className="sa-form-label">
-                    Email <span className="sa-required">*</span>
-                  </label>
-                  <div className="sa-input-wrap">
-                    <Mail size={16} className="sa-input-icon" />
-                    <input
-                      type="email"
-                      name="email"
-                      className="sa-form-input has-icon"
-                      placeholder="email@company.com"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      maxLength={SUPPLIER_FIELD_LIMITS.email}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="sa-form-group">
-                  <label className="sa-form-label">Address</label>
-                  <div className="sa-input-wrap sa-address-wrap">
-                    <MapPin size={16} className="sa-input-icon" />
-                    <textarea
-                      name="address"
-                      className="sa-form-input has-icon sa-address-input"
-                      placeholder="Enter full address"
-                      rows={3}
-                      value={formData.address}
-                      onChange={handleInputChange}
-                      maxLength={SUPPLIER_FIELD_LIMITS.address}
-                    />
-                  </div>
-                </div>
-              </div>
-              </div>
-
-              <div className="sa-modal-column">
-              {/* Categories Section */}
-              <div className="sa-section">
-                <div className="sa-section-label sa-section-label-split">
-                  <span className="sa-section-label-main">
-                    <Tag size={14} />
-                    <span>Supplied Categories <span className="sa-required">*</span></span>
-                  </span>
-                  <span className="sa-category-count">
-                    {formData.categories.length}/{categoryPickerOptions.length} selected
-                  </span>
-                </div>
-                <p className="sa-section-hint">Select the product categories this supplier provides.</p>
-                <div className="sa-categories-wrap">
-                  <label className="sa-category-select-all">
-                    <input
-                      type="checkbox"
-                      className="sa-checkbox"
-                      checked={categoryOptions.every((c) => formData.categories.includes(c))}
-                      onChange={() => {
-                        const allChecked = categoryOptions.every((c) => formData.categories.includes(c));
-                        setFormData((prev) => {
-                          const preservedCategories = prev.categories.filter((category) => !categoryOptions.includes(category));
-                          return {
-                            ...prev,
-                            categories: allChecked
-                              ? preservedCategories
-                              : Array.from(new Set([...categoryOptions, ...preservedCategories])),
-                          };
-                        });
-                      }}
-                    />
-                    <span>Select All</span>
-                  </label>
-                  <div className="sa-categories-grid">
-                    {categoryPickerOptions.map((category) => (
-                      <label
-                        key={category}
-                        className={`sa-category-chip ${formData.categories.includes(category) ? 'selected' : ''} ${!defaultCategoryOptions.includes(category) && category !== OTHER_CATEGORY_OPTION ? 'custom' : ''}`}
-                      >
-                        <input 
-                          type="checkbox" 
-                          className="sa-checkbox-hidden"
-                          checked={formData.categories.includes(category)}
-                          onChange={() => handleCategoryChange(category)}
-                        />
-                        {formData.categories.includes(category) && <Check size={12} />}
-                        <span>{category}</span>
-                        {!defaultCategoryOptions.includes(category) && category !== OTHER_CATEGORY_OPTION && (
-                          <button
-                            type="button"
-                            className="sa-category-delete"
-                            aria-label={`Delete ${category} category`}
-                            title={`Delete ${category}`}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              handleDeleteCustomCategory(category);
-                            }}
-                          >
-                            <X size={12} />
-                          </button>
-                        )}
-                      </label>
-                    ))}
-                  </div>
-                  {formData.categories.includes(OTHER_CATEGORY_OPTION) && (
-                    <div className="sa-other-category-field">
-                      <label className="sa-other-category-label" htmlFor="edit-supplier-other-category">
-                        Specify other category
-                      </label>
-                      <div className="sa-other-category-row">
-                        <input
-                          id="edit-supplier-other-category"
-                          type="text"
-                          name="customCategory"
-                          className="sa-other-category-input"
-                          placeholder="Enter supplied category"
-                          value={formData.customCategory}
-                          onChange={handleInputChange}
-                          autoComplete="off"
-                          spellCheck="false"
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
-                              event.preventDefault();
-                              handleAddCustomCategory();
-                            }
-                          }}
-                          maxLength={SUPPLIER_FIELD_LIMITS.customCategory}
-                        />
-                        <button
-                          type="button"
-                          className="sa-other-category-add"
-                          onClick={handleAddCustomCategory}
-                          disabled={!formData.customCategory.trim()}
-                        >
-                          <Plus size={15} />
-                          Add
-                        </button>
-                      </div>
-                      <span className="sa-other-category-hint">
-                        {formData.customCategory.length}/{SUPPLIER_FIELD_LIMITS.customCategory}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Notes */}
-              <div className="sa-section">
-                <div className="sa-section-label">
-                  <FileText size={14} />
-                  <span>Additional Notes (Optional)</span>
-                </div>
-                <div className="sa-form-group sa-notes-field">
-                  <textarea
-                    name="notes"
-                    className="sa-form-textarea supplier-notes-field owner-notes-field"
-                    placeholder="Add any notes, payment terms, or other details..."
-                    rows={3}
-                    value={formData.notes}
-                    onChange={handleInputChange}
-                    maxLength={SUPPLIER_FIELD_LIMITS.notes}
-                  />
-                  <small className="sa-notes-count">{formData.notes.length}/{SUPPLIER_FIELD_LIMITS.notes}</small>
-                </div>
-              </div>
-              </div>
-             </div>
-
-              {/* Footer */}
-              <div className="sa-modal-footer">
-                <button type="button" className="sa-btn-cancel" onClick={handleCloseModal}>
-                  Cancel
-                </button>
-                <button type="submit" className="sa-btn-submit">
-                  <Plus size={16} />
-                  Add Supplier
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <SupplierFormModal
+          formData={formData}
+          setFormData={setFormData}
+          handleInputChange={handleInputChange}
+          handleCategoryChange={handleCategoryChange}
+          handleAddCustomCategory={handleAddCustomCategory}
+          handleDeleteCustomCategory={handleDeleteCustomCategory}
+          handleCloseModal={handleCloseModal}
+          handleSubmit={handleSubmit}
+          categoryOptions={categoryOptions}
+          categoryPickerOptions={categoryPickerOptions}
+          defaultCategoryOptions={defaultCategoryOptions}
+          OTHER_CATEGORY_OPTION={OTHER_CATEGORY_OPTION}
+          SUPPLIER_FIELD_LIMITS={SUPPLIER_FIELD_LIMITS}
+        />
       )}
       {/* View PO Details Modal */}
       {showViewPOModal && selectedPO && (
@@ -3621,7 +3381,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
               )}
             </div>
 
-            {selectedPO.status !== 'Received' && selectedPO.status !== 'Cancelled' && (
+            {!selectedPO.archived && selectedPO.status !== 'Received' && selectedPO.status !== 'Cancelled' && (
               <div className="sv-detail-footer">
                 <button 
                   type="button" 
@@ -3880,6 +3640,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           )}
                         </div>
                       </section>
+                      <label className="po-reference-notes"><span>Payment Arrangement</span><select className="po-date-field" value={paymentArrangement} onChange={(event) => setPaymentArrangement(event.target.value)} disabled={isSavingPO}><option>Pay Upon Receiving</option><option>Pay Now</option></select></label>
                       <label className="po-reference-notes"><span>Notes (Optional)</span><div className="po-reference-notes-field"><textarea placeholder="Add notes, instructions, or other details..." value={poForm.notes} onChange={(event) => setPoForm((prev) => ({ ...prev, notes: event.target.value.slice(0, 500) }))} maxLength={500} /><small>{poForm.notes.length}/500</small></div></label>
                     </main>
 
@@ -4254,11 +4015,20 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   );
                 })()
               )}
+                {receiveForm.poId && <div className="sa-section">
+                  <div className="sa-section-label"><FileText size={14} /><span>Payment</span></div>
+                  <p>Payment Status: {purchaseOrders.find(order => order._id === receiveForm.poId)?.paymentStatus || 'Unpaid'}</p>
+                  {purchaseOrders.find(order => order._id === receiveForm.poId)?.paymentStatus !== 'Paid' && <label>
+                    <input type="checkbox" checked={recordFullPayment} disabled={isSavingReceiving} onChange={event => setRecordFullPayment(event.target.checked)} />
+                    Record Full Payment (Cash): PHP {Number(purchaseOrders.find(order => order._id === receiveForm.poId)?.total || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}
+                  </label>}
+                </div>}
               <div className="sa-section">
                 <div className="sa-section-label">
                   <FileText size={14} />
                   <span>Notes</span>
                 </div>
+
                 <div className="sa-form-group">
                   <textarea
                     className="sa-form-textarea receiving-notes-field owner-notes-field"

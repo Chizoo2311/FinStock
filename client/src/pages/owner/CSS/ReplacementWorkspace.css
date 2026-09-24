@@ -1,3 +1,5 @@
+.swal2-container.ir-validation-alert { z-index: 13000; }
+
 .ir-workflow-backdrop {
   position: fixed;
   inset: 0;
@@ -30,10 +32,15 @@
   font-family: inherit;
 }
 
-.ir-workflow-modal {
-  width: min(1380px, calc(100vw - 40px));
-  height: min(800px, calc(100vh - 64px));
-  transform: translateY(-4px);
+.ir-workflow-backdrop:has(> .ir-workflow-modal) { padding: 0; }
+.ir-workflow-backdrop > .ir-workflow-modal {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  transform: none;
 }
 
 .ir-workflow-header,
@@ -895,4 +902,44 @@
   .ir-workflow-state.system-state--compact .system-state__content { grid-template-columns: 1fr; }
   .ir-workflow-state.system-state--compact .system-state__actions { grid-column: 1; grid-row: auto; margin-top: 10px; }
   .ir-segmented { grid-template-columns: 1fr; }
+}
+
+/* Keep transaction selection and details central in the fullscreen workflow. */
+.ir-workflow-modal .ir-workflow-header { padding: 10px 16px 6px; align-items: center; }
+.ir-workflow-modal .ir-workflow-header h1 { font-size: 20px; line-height: 1.25; letter-spacing: 0; }
+.ir-workflow-modal .ir-workflow-header p { display: none; }
+.ir-workflow-modal .ir-stepper { padding: 6px 16px 10px; gap: 12px; }
+.ir-workflow-modal .ir-step { display: flex; align-items: center; gap: 8px; text-align: left; }
+.ir-workflow-modal .ir-step-track { width: 26px; margin: 0; flex: 0 0 26px; }
+.ir-workflow-modal .ir-step-track span { width: 26px; height: 26px; font-size: 12px; }
+.ir-workflow-modal .ir-step-track i,
+.ir-workflow-modal .ir-step small { display: none; }
+.ir-workflow-modal .ir-step strong { font-size: 12px; }
+.ir-workflow-modal .ir-workflow-body { padding: 10px 14px; gap: 12px; }
+.ir-workflow-modal .ir-workflow-body.step-1 { grid-template-columns: minmax(0, 1fr) minmax(320px, 30%); }
+.ir-workflow-modal .step-1 .ir-work-area { gap: 8px; }
+.ir-workflow-modal .step-1 .ir-section-heading { min-height: 0; padding: 10px 12px; gap: 8px; align-items: center; }
+.ir-workflow-modal .step-1 .ir-section-heading > span { width: 28px; height: 28px; }
+.ir-workflow-modal .step-1 .ir-section-heading h2 { font-size: 14px; }
+.ir-workflow-modal .step-1 .ir-section-heading p { display: none; }
+.ir-workflow-modal .ir-policy-chip { padding: 5px 9px; }
+.ir-workflow-modal .ir-transaction-filters { padding: 8px 12px; gap: 6px 10px; }
+.ir-workflow-modal .ir-filter-actions { min-height: 0; }
+.ir-workflow-modal .step-1 .ir-card-title { min-height: 0; padding: 10px 12px; }
+.ir-workflow-modal .step-1 .ir-card-title p { margin-top: 3px; }
+.ir-workflow-modal .step-1 .ir-results-card { flex: 1 0 240px; }
+.ir-workflow-modal .ir-workflow-footer { padding: 8px 14px; }
+@media (max-width: 900px) {
+  .ir-workflow-modal .ir-workflow-body.step-1 { grid-template-columns: 1fr; }
+  .ir-workflow-modal .step-1 > .ir-side-panel { order: 1; height: auto; max-height: none; }
+  .ir-workflow-modal .ir-step strong { display: none; }
+  .ir-workflow-modal .ir-step { justify-content: center; }
+  .ir-workflow-modal .step-1 .ir-section-heading { flex-wrap: wrap; }
+  .ir-workflow-modal .ir-policy-chip { margin-left: 0; }
+  .ir-workflow-modal .ir-transaction-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ir-workflow-modal .ir-transaction-filters .wide { grid-column: 1 / -1; }
+  .ir-workflow-modal .ir-filter-actions { grid-column: auto; align-self: end; }
+  .ir-workflow-modal .step-1 .ir-results-card { flex: 0 0 auto; }
+  .ir-workflow-modal .step-1 .ir-table-scroll { max-height: 300px; }
+  .ir-workflow-modal .ir-workflow-header h1 { font-size: 17px; }
 }

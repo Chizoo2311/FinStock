@@ -15,7 +15,7 @@ import {
   Tag,
   ChevronDown
 } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import '../CSS/Transactions.css';
 import { salesAPI, replacementAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
@@ -105,6 +105,8 @@ const ExchangeReceiptBody = ({ transaction }) => {
 
 const Transactions = ({ setHeaderActions }) => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const [purchaseActivity, setPurchaseActivity] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -185,6 +187,8 @@ const Transactions = ({ setHeaderActions }) => {
 
   const statusOptions = [
     { value: 'all', label: 'All Status' },
+    { value: 'paid', label: 'Paid' },
+    { value: 'unpaid', label: 'Unpaid' },
     { value: 'completed', label: 'Completed' }
   ];
 
@@ -197,7 +201,9 @@ const Transactions = ({ setHeaderActions }) => {
   const typeFilterOptions = [
     { value: 'all', label: 'All Types' },
     { value: 'sale', label: 'POS Sales' },
-    { value: 'exchange', label: 'Item Exchanges' }
+    { value: 'exchange', label: 'Item Exchanges' },
+    { value: 'purchase-order', label: 'Purchase Orders' },
+    { value: 'supplier-payment', label: 'Supplier Payments' }
   ];
 
   const dateFilterOptions = [
@@ -216,14 +222,17 @@ const Transactions = ({ setHeaderActions }) => {
       // are fetched alongside rather than derived from the sales list. A user
       // without the Item Replacement permission gets a rejection here; the page
       // then simply shows POS sales instead of failing.
-      const [data, exchangeResult] = await Promise.all([
+      const [data, exchangeResult, purchaseResult] = await Promise.all([
         salesAPI.getAll(),
         replacementAPI.list({ status: 'Completed', limit: 100 })
           .then((response) => response?.replacements || [])
-          .catch(() => null)
+          .catch(() => null),
+        salesAPI.getPurchaseOrderTransactions()
       ]);
       setTransactions(data || []);
       setExchanges(exchangeResult || []);
+      if (!Array.isArray(purchaseResult)) throw new Error('Purchase order activity was incomplete. Retry.');
+      setPurchaseActivity(purchaseResult);
     } catch (error) {
       console.error('Failed to load transactions', error);
       setLoadError(getErrorMessage(error, 'Transactions could not be loaded. Check your connection and try again.'));
@@ -339,7 +348,15 @@ const Transactions = ({ setHeaderActions }) => {
     };
   });
 
-  const allRecords = [...mappedTransactions, ...mappedExchanges]
+  const purchaseRecords = purchaseActivity.map(record => {
+    const dateObj = new Date(record.createdAt);
+    return { id: record._id, code: record.poNumber, purchaseOrderId: record.purchaseOrderId, kind: record.kind,
+      customer: record.supplier, items: 0, total: record.kind === 'supplier-payment' ? -record.total : record.total,
+      dateObj, date: dateObj.toLocaleDateString(), time: dateObj.toLocaleTimeString(),
+      status: record.paymentStatus, statusNormalized: record.paymentStatus.toLowerCase(), recordedBy: record.recordedBy };
+  });
+  const transactionTypeLabel = record => ({ 'purchase-order': 'Purchase Order', 'supplier-payment': 'Supplier Payment', exchange: 'Item Exchange', sale: 'POS Sale' }[record.kind]);
+  const allRecords = [...mappedTransactions, ...mappedExchanges, ...purchaseRecords]
     .sort((a, b) => (b.dateObj?.getTime() || 0) - (a.dateObj?.getTime() || 0));
 
   useEffect(() => {
@@ -349,13 +366,17 @@ const Transactions = ({ setHeaderActions }) => {
       transaction.id === transactionId || transaction.code.toLowerCase() === transactionId.toLowerCase()
     ));
     if (match) {
+      if (match.purchaseOrderId) {
+        navigate(`/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(match.purchaseOrderId)}`);
+        return;
+      }
       setDateFilter('all');
       setSearchQuery(match.code);
       setSelectedTransaction(match);
     }
     // The mapped records change only when the loaded source lists change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search, transactions, exchanges]);
+  }, [location.search, transactions, exchanges, purchaseActivity, navigate]);
 
   const isReplacementTransaction = (transaction) => (
     (Array.isArray(transaction.rawReplacementItems) && transaction.rawReplacementItems.length > 0)
@@ -382,8 +403,9 @@ const Transactions = ({ setHeaderActions }) => {
   const totalRevenue = todayRevenueTransactions.reduce((sum, t) => sum + t.total, 0);
   const avgTransaction = totalRevenue / todayRevenueTransactions.length || 0;
   const todayExchangeCount = todayRecords.filter(t => t.kind === 'exchange').length;
-  const completedCount = allRecords.filter(t => t.kind === 'exchange' || isRevenueTransaction(t)).length;
-  const completionRate = allRecords.length ? Math.round((completedCount / allRecords.length) * 100) : 0;
+  const salesAndExchanges = allRecords.filter(t => t.kind === 'sale' || t.kind === 'exchange');
+  const completedCount = salesAndExchanges.filter(t => t.kind === 'exchange' || isRevenueTransaction(t)).length;
+  const completionRate = salesAndExchanges.length ? Math.round((completedCount / salesAndExchanges.length) * 100) : 0;
 
   // Filter transactions
   const filteredTransactions = allRecords.filter(transaction => {
@@ -408,6 +430,7 @@ const Transactions = ({ setHeaderActions }) => {
   }, [searchQuery, statusFilter, dateFilter, typeFilter]);
 
   const viewTransaction = (transaction) => {
+    if (transaction.purchaseOrderId) return navigate(`/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(transaction.purchaseOrderId)}`);
     setSelectedTransaction(transaction);
   };
 
@@ -447,7 +470,7 @@ const Transactions = ({ setHeaderActions }) => {
     ];
     const rows = filteredTransactions.map(t => ([
       t.code,
-      t.kind === 'exchange' ? 'Item Exchange' : 'POS Sale',
+      transactionTypeLabel(t),
       t.originalTransactionCode || '',
       t.id,
       t.date,
@@ -747,7 +770,7 @@ const Transactions = ({ setHeaderActions }) => {
                     <td>
                       <span className={`txn-type-badge txn-type-${transaction.kind}`}>
                         {transaction.kind === 'exchange' ? <RefreshCcw size={13} /> : <ShoppingBag size={13} />}
-                        {transaction.kind === 'exchange' ? 'Item Exchange' : 'POS Sale'}
+                        {transactionTypeLabel(transaction)}
                       </span>
                     </td>
                     <td>
@@ -756,9 +779,9 @@ const Transactions = ({ setHeaderActions }) => {
                         <span className="time">{transaction.time}</span>
                       </div>
                     </td>
-                    <td>{formatCustomerDisplay(transaction.customer)}</td>
+                    <td>{formatCustomerDisplay(transaction.customer)}{transaction.purchaseOrderId && <small className="receipt-muted">{transaction.recordedBy || 'Not recorded'}</small>}</td>
                     <td>
-                      <span className="items-count">{transaction.items} items</span>
+                      <span className="items-count">{transaction.purchaseOrderId ? '-' : `${transaction.items} items`}</span>
                     </td>
                     <td>
                       <span className={`total-amount ${transaction.kind === 'exchange' ? (transaction.total > 0 ? 'amount-in' : transaction.total < 0 ? 'amount-out' : 'amount-flat') : ''}`}>

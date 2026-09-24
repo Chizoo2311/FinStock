@@ -5,6 +5,7 @@ const Product = require('../models/Product');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const Supplier = require('../models/Supplier');
 const StockMovement = require('../models/StockMovement');
+const { paymentSummary, recordFullPayment } = require('../utils/supplierPayment');
 const { logAudit, safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { actorFromRequest, createForAuthorizedUsers, formatMoney, notifyInventoryStateChange } = require('../utils/notifications');
@@ -34,7 +35,7 @@ const getAllPurchaseOrders = async (req, res, next) => {
       return res.status(401).json({ message: 'Invalid user token' });
     }
     const purchaseOrders = await PurchaseOrder.find({ userId, archived: { $ne: true } }).sort({ createdAt: -1 }).lean();
-    res.json({ purchaseOrders });
+    res.json({ purchaseOrders: purchaseOrders.map(order => ({ ...order, ...paymentSummary(order) })) });
   } catch (error) {
     next(error);
   }
@@ -49,6 +50,9 @@ const createPurchaseOrder = async (req, res, next) => {
       return res.status(401).json({ message: 'Invalid user token' });
     }
     const { supplier, supplierId, itemDetails, expectedDelivery, notes } = req.body;
+    const paymentArrangement = req.body.paymentArrangement || 'Pay Upon Receiving';
+    if (!['Pay Now', 'Pay Upon Receiving'].includes(paymentArrangement)) return res.status(400).json({ message: 'Invalid payment arrangement' });
+    if (paymentArrangement === 'Pay Now' && !req.body.clientRequestId) return res.status(400).json({ message: 'A request key is required for Pay Now.' });
     const clientRequestId = String(req.body?.clientRequestId || '').trim();
     if (clientRequestId) {
       const existingPurchaseOrder = await PurchaseOrder.findOne({ userId, clientRequestId }).lean();
@@ -159,6 +163,7 @@ const createPurchaseOrder = async (req, res, next) => {
       items,
       itemDetails: normalizedItemDetails,
       total,
+      paymentArrangement,
       expectedDelivery: expectedDelivery ? new Date(expectedDelivery) : undefined,
       notes: String(notes || '').trim(),
       actualReceivedDate: null,
@@ -170,6 +175,7 @@ const createPurchaseOrder = async (req, res, next) => {
       try {
         await session.withTransaction(async () => {
           [purchaseOrder] = await PurchaseOrder.create([purchaseOrderPayload], { session });
+          if (paymentArrangement === 'Pay Now') await recordFullPayment({ req, order: purchaseOrder, session, clientRequestId: `po:${clientRequestId}` });
           await logAudit({ req, session, entity: 'PurchaseOrder', action: 'Create', details: { purchaseOrder } });
         });
         break;
@@ -211,6 +217,7 @@ const createPurchaseOrder = async (req, res, next) => {
     }).catch(() => null);
     res.status(201).json({ purchaseOrder });
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ message: error.message });
     if (error?.code === 11000 && req.body?.clientRequestId) {
       const existingPurchaseOrder = await PurchaseOrder.findOne({
         userId: req.user?.effectiveUserId,
@@ -312,6 +319,7 @@ const createReceiving = async (req, res, next) => {
       return res.status(401).json({ message: 'Invalid user token' });
     }
     const { poNumber, receivedDate, receivedBy, receivedItems, supplierDocumentReference, notes } = req.body;
+    if (req.body.recordFullPayment && !req.body.clientRequestId) return res.status(400).json({ message: 'A request key is required when recording payment.' });
     const clientRequestId = String(req.body?.clientRequestId || '').trim();
     if (clientRequestId) {
       const existingReceiving = await Receiving.findOne({ userId, clientRequestId }).lean();
@@ -396,6 +404,7 @@ const createReceiving = async (req, res, next) => {
         purchaseOrder.status = isComplete ? 'Received' : 'Partial';
         purchaseOrder.actualReceivedDate = isComplete ? parsedReceivedDate : null;
         await purchaseOrder.save({ session });
+        if (req.body.recordFullPayment) await recordFullPayment({ req, order: purchaseOrder, session, clientRequestId: `receiving:${clientRequestId}` });
 
         [receiving] = await Receiving.create([{ clientRequestId: clientRequestId || undefined, userId, poNumber: purchaseOrder.poNumber, purchaseOrderId: purchaseOrder._id, supplier: purchaseOrder.supplier, receivedDate: parsedReceivedDate, receivedBy: actorName, items: normalizedItems.reduce((sum, item) => sum + item.receivedQty, 0), receivedItems: normalizedItems, supplierDocumentReference: String(supplierDocumentReference || '').trim(), notes: (notes || '').trim() }], { session });
         await StockMovement.insertMany(movements, { session });
@@ -475,7 +484,7 @@ const getArchivedPurchaseOrders = async (req, res, next) => {
   try {
     const userId = req.user?.effectiveUserId;
     const purchaseOrders = await PurchaseOrder.find({ userId, archived: true }).sort({ archivedAt: -1 }).lean();
-    res.json({ purchaseOrders });
+    res.json({ purchaseOrders: purchaseOrders.map(order => ({ ...order, ...paymentSummary(order) })) });
   } catch (error) { next(error); }
 };
 

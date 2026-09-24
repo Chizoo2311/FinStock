@@ -6893,7 +6893,8 @@
   .supplier-management-page .create-po-modal > .sa-modal-header { flex-basis: 86px; min-height: 86px; }
   .supplier-management-page .po-reference-step-one::before { content: ''; display: block; height: 0; }
   .supplier-management-page .po-reference-supplier-row { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .supplier-management-page .po-reference-product-layout { grid-template-columns: 1fr; }
+  .supplier-management-page .po-reference-step-one { overflow-y: auto; }
+  .supplier-management-page .po-reference-product-layout { grid-template-columns: minmax(0, 1fr); flex: none; overflow: visible; }
   .supplier-management-page .po-reference-side { display: grid; grid-template-columns: 1fr 1fr; }
   .supplier-management-page .po-reference-products-toolbar { align-items: flex-start; flex-direction: column; }
   .supplier-management-page .po-reference-filters { width: 100%; }
@@ -6902,6 +6903,8 @@
 
 @media (max-width: 820px) {
   .supplier-management-page .create-po-modal { width: calc(100vw - 20px); height: calc(100vh - 20px); }
+  .supplier-management-page .create-po-modal > .sa-modal-header { flex: none; min-height: 0; height: auto; flex-wrap: wrap; gap: 10px; }
+  .supplier-management-page .create-po-modal .sa-modal-header-left { flex: 1 1 220px; min-width: 0; }
   .supplier-management-page .create-po-modal .sa-modal-title { font-size: 18px; }
   .supplier-management-page .create-po-modal .sa-modal-subtitle { font-size: 12px; }
   .supplier-management-page .create-po-modal .sa-modal-icon { width: 46px; height: 46px; }

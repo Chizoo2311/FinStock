@@ -17,6 +17,7 @@ jest.mock('../models/CashReconciliation', () => ({
   create: jest.fn()
 }));
 jest.mock('../models/ExchangeSettlement', () => ({ find: jest.fn() }));
+jest.mock('../models/SupplierPayment', () => ({ find: jest.fn(() => ({ session: () => ({ lean: async () => [] }) })) }));
 jest.mock('../models/Sale', () => ({ find: jest.fn(), findOne: jest.fn() }));
 jest.mock('../utils/auditLog', () => ({ safeAuditLog: jest.fn().mockResolvedValue(null), logAudit: jest.fn().mockResolvedValue(null) }));
 jest.mock('../utils/notifications', () => ({

@@ -15,6 +15,7 @@ const objectIdParam = z.object({
 const poCreateSchema = z.object({
   clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
   supplier: z.string().min(1),
+  paymentArrangement: z.enum(['Pay Now', 'Pay Upon Receiving']).optional(),
   supplierId: z.string().regex(/^[0-9a-fA-F]{24}$/),
   items: z.number().int().positive().optional(),
   total: z.number().nonnegative().optional(),
@@ -38,6 +39,7 @@ const poUpdateSchema = z.object({
 }).strict().refine((value) => Object.keys(value).length > 0, 'No changes supplied');
 
 const receivingSchema = z.object({
+  recordFullPayment: z.boolean().optional(),
   clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
   poNumber: z.string().min(1),
   receivedDate: z.string().min(1),
@@ -66,7 +68,7 @@ router.patch('/purchase-orders/:id/restore', validateParams(objectIdParam), proc
 router.get('/purchase-orders/:id/payments', validateParams(objectIdParam), supplierPayments.list);
 router.post('/purchase-orders/:id/payments', requirePermission('paymentsCash'), validateParams(objectIdParam), validateBody(z.object({
   clientRequestId: z.string().trim().min(8).max(100).regex(/^[A-Za-z0-9._:-]+$/),
-  amount: z.number().finite().positive().max(99999999),
+  amount: z.number().finite().positive().max(99999999).optional(),
   notes: z.string().trim().max(500).optional()
 }).strict()), supplierPayments.create);
 

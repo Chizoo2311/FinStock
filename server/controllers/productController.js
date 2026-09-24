@@ -78,7 +78,7 @@ const normalizeSuppliers = (suppliers) => {
 const sanitizeCategoryPayload = ({ name, description, image, type }) => ({
   name: String(name || '').trim(),
   description: String(description || '').trim(),
-  image: normalizeCategoryImage(image),
+  image: String(image || '').trim(),
   type: String(type || 'Default').trim() || 'Default'
 });
 

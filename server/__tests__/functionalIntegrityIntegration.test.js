@@ -101,6 +101,119 @@ const { getBusinessDateKey } = require('../utils/businessTime');
     expect((await invoke(procurement.createPurchaseOrder, req(orderBody()))).statusCode).toBe(400);
     expect(await PurchaseOrder.countDocuments()).toBe(0);
   });
+  test.each(['Pay Now', 'Pay Upon Receiving'])('%s preserves procurement and creates cash only on payment', async paymentArrangement => {
+    await openCash();
+    const body = { ...orderBody(), paymentArrangement };
+    const result = await invoke(procurement.createPurchaseOrder, req(body));
+    expect(result.error).toBeUndefined();
+    expect(result.statusCode).toBe(201);
+    const paid = paymentArrangement === 'Pay Now';
+    expect(result.body.purchaseOrder.status).toBe('Pending');
+    expect(result.body.purchaseOrder.paymentStatus).toBe(paid ? 'Paid' : 'Unpaid');
+    expect(await SupplierPayment.countDocuments()).toBe(paid ? 1 : 0);
+    expect(await CashAdjustment.countDocuments()).toBe(0);
+    expect((await Product.findById(product._id)).stock).toBe(10);
+    await invoke(procurement.createPurchaseOrder, req(body));
+    expect(await PurchaseOrder.countDocuments()).toBe(1);
+    expect(await SupplierPayment.countDocuments()).toBe(paid ? 1 : 0);
+    const history = await invoke(payments.transactions, req());
+    expect(history.body.transactions.filter(row => row.kind === 'purchase-order')[0].cashOut).toBe(0);
+    expect(history.body.transactions.filter(row => row.kind === 'supplier-payment').length).toBe(paid ? 1 : 0);
+    const summary = await invoke(cash.getCashSummary, req());
+    expect(summary.error).toBeUndefined();
+    expect(summary.body.currentPosition.currentCashBalance).toBe(paid ? 900 : 1000);
+    expect(summary.body.cashLedger.filter(row => row.sourceType === 'supplier_payment').length).toBe(paid ? 1 : 0);
+  });
+  test.each(['partial', 'remaining', 'after'])('full payment at %s receiving stage changes cash exactly once', async stage => {
+    await openCash(); const order = await createOrder();
+    const first = await invoke(procurement.createReceiving, req({ ...receiptBody(order, 2), recordFullPayment: stage === 'partial' }));
+    expect(first.error).toBeUndefined();
+    expect(first.body.purchaseOrder.status).toBe('Partial');
+    expect(first.body.purchaseOrder.paymentStatus).toBe(stage === 'partial' ? 'Paid' : 'Unpaid');
+    const remainingBody = { ...receiptBody(order, 2), recordFullPayment: stage !== 'after' };
+    const second = await invoke(procurement.createReceiving, req(remainingBody));
+    expect(second.error).toBeUndefined();
+    expect(second.body.purchaseOrder.status).toBe('Received');
+    if (stage === 'after') {
+      expect(second.body.purchaseOrder.paymentStatus).toBe('Unpaid');
+      expect((await invoke(payments.create, req({ clientRequestId: crypto.randomUUID() }, order._id))).statusCode).toBe(201);
+    }
+    await invoke(procurement.createReceiving, req(remainingBody));
+    expect(await SupplierPayment.countDocuments()).toBe(1);
+    expect(await CashAdjustment.countDocuments()).toBe(0);
+    expect((await Product.findById(product._id)).stock).toBe(14);
+    const position = await cash._test.getBusinessDayPosition({ userId: owner._id, businessDate: getBusinessDateKey(new Date()), timeZone: 'Asia/Manila' });
+    expect(position.position.expectedCash).toBe(900);
+  });
+  test('Pay Now without opening cash rolls back the PO and payment', async () => {
+    const result = await invoke(procurement.createPurchaseOrder, req({ ...orderBody(), paymentArrangement: 'Pay Now' }));
+    expect(result.statusCode).toBe(409);
+    expect(await PurchaseOrder.countDocuments()).toBe(0);
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+  });
+  test('payment failure during receiving rolls back received stock and movements', async () => {
+    const order = await createOrder();
+    const result = await invoke(procurement.createReceiving, req({ ...receiptBody(order), recordFullPayment: true }));
+    expect(result.statusCode).toBe(409);
+    expect((await Product.findById(product._id)).stock).toBe(10);
+    expect(await Receiving.countDocuments()).toBe(0);
+    expect(await StockMovement.countDocuments()).toBe(0);
+  });
+  test('insufficient drawer cash rolls back Pay Now and receiving payment', async () => {
+    await openCash();
+    await CashOpeningBalance.updateOne({ userId: owner._id }, { amount: 50 });
+    const result = await invoke(procurement.createPurchaseOrder, req({ ...orderBody(), paymentArrangement: 'Pay Now' }));
+    expect(result.statusCode).toBe(409);
+    expect(await PurchaseOrder.countDocuments()).toBe(0);
+    const order = await createOrder();
+    const receipt = await invoke(procurement.createReceiving, req({ ...receiptBody(order), recordFullPayment: true }));
+    expect(receipt.statusCode).toBe(409);
+    expect((await Product.findById(product._id)).stock).toBe(10);
+    expect(await Receiving.countDocuments()).toBe(0);
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+  });
+  test('inline payment requires delegated cash permission and records the authenticated actor', async () => {
+    await openCash();
+    const request = req({ ...orderBody(), paymentArrangement: 'Pay Now' });
+    const staffId = new mongoose.Types.ObjectId();
+    request.user = { ...request.user, id: String(staffId), role: 'inventory_staff', permissions: { supplyProcurement: true } };
+    expect((await invoke(procurement.createPurchaseOrder, request)).statusCode).toBe(403);
+    expect(await PurchaseOrder.countDocuments()).toBe(0);
+    request.user.permissions.paymentsCash = true;
+    expect((await invoke(procurement.createPurchaseOrder, request)).statusCode).toBe(201);
+    const payment = await SupplierPayment.findOne();
+    expect(String(payment.recordedById)).toBe(String(staffId));
+    expect(String(payment.userId)).toBe(String(owner._id));
+  });
+  test('receiving a Pay Now PO never creates a second payment', async () => {
+    await openCash();
+    const result = await invoke(procurement.createPurchaseOrder, req({ ...orderBody(), paymentArrangement: 'Pay Now' }));
+    const order = result.body.purchaseOrder;
+    const receipt = await invoke(procurement.createReceiving, req({ ...receiptBody(order, 4), recordFullPayment: true }));
+    expect(receipt.statusCode).toBe(201);
+    expect(receipt.body.purchaseOrder.status).toBe('Received');
+    expect(receipt.body.purchaseOrder.paymentStatus).toBe('Paid');
+    expect((await Product.findById(product._id)).stock).toBe(14);
+    expect(await SupplierPayment.countDocuments()).toBe(1);
+    expect(await CashAdjustment.countDocuments()).toBe(0);
+  });
+  test('historical orders without new fields load unpaid and can be paid without a supplier ID', async () => {
+    await openCash(); const order = await createOrder();
+    await PurchaseOrder.collection.updateOne({ _id: new mongoose.Types.ObjectId(order._id) }, { $unset: { paymentArrangement: '', paymentStatus: '', amountPaid: '', supplierId: '' } });
+    const history = await invoke(payments.list, req({}, order._id));
+    expect(history.body.paymentStatus).toBe('Unpaid');
+    expect(history.body.payments).toHaveLength(0);
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+    expect((await invoke(payments.create, req({ clientRequestId: crypto.randomUUID() }, order._id))).statusCode).toBe(201);
+    expect((await SupplierPayment.findOne()).supplierName).toBe(supplier.company);
+  });
+  test('partial supplier amounts are rejected and historical partial obligations are not charged again', async () => {
+    await openCash(); const order = await createOrder();
+    expect((await invoke(payments.create, req({ amount: 25, clientRequestId: crypto.randomUUID() }, order._id))).statusCode).toBe(400);
+    await PurchaseOrder.updateOne({ _id: order._id }, { amountPaid: 25 });
+    expect((await invoke(payments.create, req({ clientRequestId: crypto.randomUUID() }, order._id))).statusCode).toBe(409);
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+  });
   test('duplicate products are rejected before purchase-order creation', async () => {
     const body = orderBody(); body.itemDetails.push(body.itemDetails[0]);
     expect((await invoke(procurement.createPurchaseOrder, req(body))).statusCode).toBe(400);
@@ -177,21 +290,21 @@ const { getBusinessDateKey } = require('../utils/businessTime');
   });
   test('supplier payment creates exactly one linked cash out on concurrent replay', async () => {
     const order = await createOrder(); await openCash();
-    const body = { amount: 40, clientRequestId: crypto.randomUUID() };
+    const body = { amount: 100, clientRequestId: crypto.randomUUID() };
     const results = await Promise.all([1, 2].map(() => invoke(payments.create, req(body, order._id))));
     expect(results.every((result) => !result.error && result.statusCode < 300)).toBe(true);
     expect(await SupplierPayment.countDocuments()).toBe(1);
-    expect(await CashAdjustment.countDocuments()).toBe(1);
-    expect((await PurchaseOrder.findById(order._id)).amountPaid).toBe(40);
+    expect(await CashAdjustment.countDocuments()).toBe(0);
+    expect((await PurchaseOrder.findById(order._id)).amountPaid).toBe(100);
     const history = await invoke(payments.list, req({}, order._id));
-    expect(history.body.remainingBalance).toBe(60);
-    expect(history.body.paymentStatus).toBe('Partially Paid');
+    expect(history.body.remainingBalance).toBe(0);
+    expect(history.body.paymentStatus).toBe('Paid');
     const position = await cash._test.getBusinessDayPosition({ userId: owner._id, businessDate: getBusinessDateKey(new Date()), timeZone: 'Asia/Manila' });
-    expect(position.position.expectedCash).toBe(960);
+    expect(position.position.expectedCash).toBe(900);
   });
   test('payment audit failure rolls back obligation, payment history and cash out', async () => {
     const order = await createOrder(); await openCash(); rejectAudit();
-    const result = await invoke(payments.create, req({ amount: 40, clientRequestId: crypto.randomUUID() }, order._id));
+    const result = await invoke(payments.create, req({ amount: 100, clientRequestId: crypto.randomUUID() }, order._id));
     expect(result.error.message).toMatch(/Injected/);
     expect(await SupplierPayment.countDocuments()).toBe(0);
     expect(await CashAdjustment.countDocuments()).toBe(0);
@@ -199,32 +312,32 @@ const { getBusinessDateKey } = require('../utils/businessTime');
   });
   test('concurrent payments cannot exceed the order obligation', async () => {
     const order = await createOrder(); await openCash();
-    const results = await Promise.all([1, 2].map(() => invoke(payments.create, req({ amount: 75, clientRequestId: crypto.randomUUID() }, order._id))));
-    expect(results.map((result) => result.statusCode).sort()).toEqual([201, 409]);
-    expect((await PurchaseOrder.findById(order._id)).amountPaid).toBe(75);
-    expect(await CashAdjustment.countDocuments()).toBe(1);
+    const results = await Promise.all([1, 2].map(() => invoke(payments.create, req({ amount: 100, clientRequestId: crypto.randomUUID() }, order._id))));
+    expect(results.map((result) => result.statusCode).sort()).toEqual([201, 201]);
+    expect((await PurchaseOrder.findById(order._id)).amountPaid).toBe(100);
+    expect(await CashAdjustment.countDocuments()).toBe(0);
   });
   test('cross-business payment and payment history access are rejected', async () => {
     const order = await createOrder(); const other = String(new mongoose.Types.ObjectId());
     expect((await invoke(payments.list, req({}, order._id, other))).statusCode).toBe(404);
-    expect((await invoke(payments.create, req({ amount: 40, clientRequestId: crypto.randomUUID() }, order._id, other))).statusCode).toBe(404);
+    expect((await invoke(payments.create, req({ amount: 100, clientRequestId: crypto.randomUUID() }, order._id, other))).statusCode).toBe(404);
   });
   test('paid pending order cannot be cancelled', async () => {
     const order = await createOrder(); await openCash();
-    await invoke(payments.create, req({ amount: 40, clientRequestId: crypto.randomUUID() }, order._id));
+    await invoke(payments.create, req({ amount: 100, clientRequestId: crypto.randomUUID() }, order._id));
     expect((await invoke(procurement.updatePurchaseOrder, req({ status: 'Cancelled' }, order._id))).statusCode).toBe(409);
   });
   test('cash reconciliation replay returns original and includes supplier cash out', async () => {
     const order = await createOrder(); await openCash();
-    await invoke(payments.create, req({ amount: 40, clientRequestId: crypto.randomUUID() }, order._id));
-    const body = { actualCash: 960, clientRequestId: crypto.randomUUID() };
+    await invoke(payments.create, req({ amount: 100, clientRequestId: crypto.randomUUID() }, order._id));
+    const body = { actualCash: 900, clientRequestId: crypto.randomUUID() };
     const result = await invoke(cash.createCashReconciliation, req(body));
     expect(result.error).toBeUndefined();
-    expect(result.body.reconciliation.expectedCash).toBe(960);
+    expect(result.body.reconciliation.expectedCash).toBe(900);
     const replay = await invoke(cash.createCashReconciliation, req({ ...body, businessDate: '2000-01-01' }));
     expect(replay.body.duplicate).toBe(true);
     expect(await CashReconciliation.countDocuments()).toBe(1);
-    expect((await invoke(payments.create, req({ amount: 10, clientRequestId: crypto.randomUUID() }, order._id))).statusCode).toBe(409);
+    expect((await invoke(payments.create, req({ amount: 10, clientRequestId: crypto.randomUUID() }, order._id))).statusCode).toBe(400);
   });
   test('sale audit failure rolls back persisted sale, stock and movements', async () => {
     rejectAudit();
