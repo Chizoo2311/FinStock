@@ -34,7 +34,6 @@ import { emitCompanyLogoUpdated, useCompanyLogo } from '../../hooks/useCompanyLo
 import { useSidebarCollapse } from '../../hooks/useSidebarCollapse';
 import logoImage from '../../assets/david.svg';
 import SettingsHub from './SettingsHub';
-import SystemState, { LoadingSkeleton } from '../../components/SystemState';
 import { getErrorMessage } from '../../utils/errorMessages';
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
@@ -79,8 +78,6 @@ const Settings = () => {
   ));
   const [companyForm, setCompanyForm] = useState(() => companyValues(settingsRead.data));
   const [brandingForm, setBrandingForm] = useState(() => ({ logoUrl: settingsRead.data?.branding?.logoUrl || '' }));
-  const loading = settingsRead.loading;
-  const settingsLoadError = settingsRead.error;
   const [saveMessage, setSaveMessage] = useState('');
   const [saveTone, setSaveTone] = useState('success');
   const [savingSection, setSavingSection] = useState('');
@@ -608,19 +605,8 @@ const Settings = () => {
         {/* SETTINGS CONTENT */}
         <div className="content">
           <div className="settings-container">
-            {settingsLoadError && settingsRead.hasData && <SystemState state="error" compact title="Settings may be out of date" message={settingsLoadError} actionLabel="Retry" onAction={settingsRead.reload} />}
-            {loading ? (
-              <LoadingSkeleton rows={7} label="Loading settings" />
-            ) : settingsLoadError && !settingsRead.hasData ? (
-              <SystemState
-                state="error"
-                title="Settings could not be loaded"
-                message={settingsLoadError}
-                actionLabel="Retry"
-                onAction={settingsRead.reload}
-              />
-            ) : (
               <SettingsHub
+                settingsRead={settingsRead}
                 companyForm={companyForm}
                 brandingForm={brandingForm}
                 companyErrors={companyErrors}
@@ -637,7 +623,6 @@ const Settings = () => {
                 onSaveCompany={() => handleSave('company', companyForm)}
                 onSaveBranding={() => handleSave('branding', brandingForm)}
               />
-            )}
           </div>
         </div>
       </main>

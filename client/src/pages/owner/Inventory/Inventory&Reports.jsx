@@ -45,6 +45,7 @@ import {
   Truck
 } from 'lucide-react';
 import '../CSS/Inventoryreports.css';
+import '../CSS/CompactReports.css';
 import { inventoryReportAPI, insightsAPI } from '../../../services/api';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
@@ -1058,7 +1059,9 @@ const InventoryReports = ({ setHeaderActions }) => {
           <section className="ir-summary-panel ir-health-panel">
             <h3>Inventory Health</h3>
             <p>Products by current stock status.</p>
-            <ResponsiveContainer width="100%" height={300}>
+            <div className="report-health-layout">
+            <div className="report-health-donut">
+            <ResponsiveContainer width="100%" height={200}>
               <PieChart>
                 <Pie
                   data={stockHealthData}
@@ -1066,8 +1069,8 @@ const InventoryReports = ({ setHeaderActions }) => {
                   nameKey="status"
                   cx="50%"
                   cy="50%"
-                  innerRadius={78}
-                  outerRadius={132}
+                  innerRadius="64%"
+                  outerRadius="92%"
                   paddingAngle={2}
                   stroke="#ffffff"
                   strokeWidth={5}
@@ -1079,13 +1082,20 @@ const InventoryReports = ({ setHeaderActions }) => {
                 <RechartsTooltip content={<StockDistributionTooltip />} wrapperStyle={{ outline: 'none' }} />
               </PieChart>
             </ResponsiveContainer>
-            <div className="ir-health-legend">
+            <div className="report-health-total"><strong>{stockHealthData.reduce((sum, item) => sum + item.count, 0).toLocaleString()}</strong><span>products</span></div>
+            </div>
+            <div className="report-health-legend">
               {stockHealthData.map((item) => (
-                <span key={item.status}>
+                <div key={item.status}>
+                  <div className="report-health-label">
                   <i style={{ background: item.color }} />
-                  {item.status}
-                </span>
+                  <span>{item.status}</span><strong>{item.count.toLocaleString()}</strong>
+                  <small>{item.percentage}%</small>
+                  </div>
+                  <div className="report-health-track"><i style={{ background: item.color, width: `${item.percentage}%` }} /></div>
+                </div>
               ))}
+            </div>
             </div>
           </section>
         </div>
@@ -1395,7 +1405,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <div className="ir-movement-trend-meta">Peak daily volume: {movementTrendPeak.toLocaleString()}</div>
           </div>
           <div className="ir-movement-chart-shell">
-            <ResponsiveContainer width="100%" height={340}>
+            <ResponsiveContainer width="100%" height={260}>
               <AreaChart data={movementTrendData} margin={{ top: 12, right: 12, left: 4, bottom: 0 }}>
                 <defs>
                   <linearGradient id="irMovementIn" x1="0" y1="0" x2="0" y2="1">
@@ -1889,7 +1899,7 @@ const InventoryReports = ({ setHeaderActions }) => {
           <h3>Value Distribution by Category</h3>
           <p>Share of total inventory capital per category.</p>
           <div className="ir-value-donut-shell">
-            <ResponsiveContainer width="100%" height={320}>
+            <ResponsiveContainer width="100%" height={260}>
               <PieChart>
                 <Pie
                   data={inventoryValueDistribution}

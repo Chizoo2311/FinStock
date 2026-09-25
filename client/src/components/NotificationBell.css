@@ -1,6 +1,7 @@
 .live-notification-root {
   position: relative;
   display: inline-flex;
+  flex: 0 0 auto;
 }
 
 .live-notification-trigger {
@@ -43,8 +44,10 @@
   position: absolute;
   z-index: 1200;
   top: calc(100% + 13px);
-  right: -88px;
+  right: 0;
+  box-sizing: border-box;
   width: min(430px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
   overflow: visible;
   border: 1px solid #d9e5f2;
   border-radius: 17px;
@@ -56,7 +59,7 @@
 .live-notification-panel::before,
 .live-notification-panel::after {
   position: absolute;
-  right: 109px;
+  right: 12px;
   bottom: 100%;
   width: 0;
   height: 0;
@@ -70,6 +73,7 @@
 
 .live-notification-header {
   display: flex;
+  min-width: 0;
   min-height: 68px;
   padding: 13px 17px;
   align-items: center;
@@ -80,6 +84,7 @@
 
 .live-notification-header h3 {
   margin: 0;
+  overflow-wrap: anywhere;
   color: #0d2850;
   font-size: 18px;
   font-weight: 700;
@@ -131,6 +136,7 @@
 }
 
 .live-notification-tab {
+  flex: 0 0 auto;
   min-height: 32px;
   padding: 0 10px;
   border: 0;
@@ -155,6 +161,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   scrollbar-color: #c3cfdd transparent;
   scrollbar-width: thin;
 }
@@ -174,10 +181,11 @@
 
 .live-notification-item {
   display: grid;
+  box-sizing: border-box;
   width: 100%;
   min-height: 52px;
   padding: 7px 12px;
-  grid-template-columns: 30px minmax(0, 1fr) 48px;
+  grid-template-columns: 30px minmax(0, 1fr) max-content;
   align-items: center;
   gap: 8px;
   border: 0;
@@ -267,6 +275,7 @@
 
 .live-notification-time {
   align-self: start;
+  justify-self: end;
   padding-top: 2px;
   color: #647b9a;
   font-size: 10px;
@@ -325,7 +334,47 @@
     right: 12px;
     left: 12px;
     width: auto;
+    max-width: none;
   }
   .live-notification-panel::before,
   .live-notification-panel::after { display: none; }
+
+  .live-notification-header {
+    padding: 12px 14px;
+  }
+
+  .live-notification-mark-all {
+    padding: 0 10px;
+  }
+
+  .live-notification-list {
+    max-height: min(360px, calc(100vh - 245px));
+  }
+}
+
+@media (max-width: 390px) {
+  .live-notification-panel {
+    right: 8px;
+    left: 8px;
+  }
+
+  .live-notification-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .live-notification-mark-all {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .live-notification-item {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+
+  .live-notification-time {
+    grid-column: 2;
+    justify-self: start;
+    padding-top: 0;
+  }
 }

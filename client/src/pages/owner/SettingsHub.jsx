@@ -253,6 +253,7 @@ const ActivityFilterDropdown = ({ id, icon: Icon, value, options, open, onToggle
 };
 
 const SettingsHub = ({
+  settingsRead,
   companyForm,
   brandingForm,
   companyErrors,
@@ -301,6 +302,8 @@ const SettingsHub = ({
   const accessibleSettingsTabs = useMemo(() => (
     SETTINGS_TABS.filter((tab) => hasSettingsPermission(tab.permission))
   ), [hasSettingsPermission]);
+  const visibleTab = accessibleSettingsTabs.some((tab) => tab.id === activeTab)
+    ? activeTab : accessibleSettingsTabs[0]?.id;
   const canViewArchive = hasSettingsPermission('settingsArchive');
   const canRestoreProducts = isOwner || Boolean(userPermissions.productCatalog);
   const canRestoreUsers = isOwner || Boolean(userPermissions.userManagement);
@@ -941,11 +944,17 @@ const SettingsHub = ({
   );
 
   const renderActiveTab = () => {
-    if (activeTab === 'branding') return renderBranding();
-    if (activeTab === 'account') return renderAccount();
-    if (activeTab === 'activity') return renderActivity();
-    if (activeTab === 'archive') return renderArchive();
-    return renderCompany();
+    if (visibleTab === 'account') return renderAccount();
+    if (visibleTab === 'activity') return renderActivity();
+    if (visibleTab === 'archive') return renderArchive();
+    if (settingsRead.loading) return <LoadingSkeleton rows={7} label="Loading settings" />;
+    if (settingsRead.error && !settingsRead.hasData) {
+      return <SystemState state="error" title="Settings could not be loaded" message={settingsRead.error} actionLabel="Retry" onAction={settingsRead.reload} />;
+    }
+    return <>
+      {settingsRead.error && <SystemState state="error" compact title="Settings may be out of date" message={settingsRead.error} actionLabel="Retry" onAction={settingsRead.reload} />}
+      {visibleTab === 'branding' ? renderBranding() : renderCompany()}
+    </>;
   };
 
   return (
@@ -953,7 +962,7 @@ const SettingsHub = ({
       <nav className="settings-hub-tabs" aria-label="Settings sections">
         {accessibleSettingsTabs.map((tab) => {
           const Icon = tab.icon;
-          const active = activeTab === tab.id;
+          const active = visibleTab === tab.id;
           return (
             <button key={tab.id} type="button" className={active ? 'active' : ''} onClick={() => setActiveTab(tab.id)} title={tab.hint} aria-current={active ? 'page' : undefined}>
               <Icon size={17} />
@@ -962,7 +971,7 @@ const SettingsHub = ({
           );
         })}
       </nav>
-      <div className={`settings-hub-body settings-hub-body-${activeTab}`}>
+      <div className={`settings-hub-body settings-hub-body-${visibleTab}`}>
         {accessibleSettingsTabs.length ? renderActiveTab() : (
           <SystemState state="restricted" icon={Lock} title="No settings access" message="Ask the owner to grant access to at least one settings module." />
         )}

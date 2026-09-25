@@ -39,6 +39,7 @@ import {
   X
 } from 'lucide-react';
 import '../CSS/SalesReport.css';
+import '../CSS/CompactReports.css';
 import { cashAPI, productAPI, replacementAPI, salesAPI, insightsAPI } from '../../../services/api';
 import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { csvRows } from '../../../utils/csvExport';
@@ -1599,7 +1600,7 @@ const SalesReport = ({ setHeaderActions }) => {
               </div>
             </div>
             <div className="summary-trend-chart">
-              <ResponsiveContainer width="100%" height={320} minWidth={0}>
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <RechartsLineChart data={reportData.dailySalesData}>
                   <CartesianGrid stroke="#d8e3f0" strokeDasharray="4 5" vertical={false} />
                   <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 12 }} tickLine={false} axisLine={false} />

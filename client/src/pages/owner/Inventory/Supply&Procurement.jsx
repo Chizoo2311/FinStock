@@ -536,17 +536,25 @@ const SupplierManagement = ({ setHeaderActions }) => {
     };
   }, [floatingActionMenu]);
 
-  // Handle modal open/close for body scroll
+  const hasOpenModal = Boolean(showAddUserModal || showEditModal || showViewModal
+    || showCreatePOModal || showReceiveModal || showViewPOModal || selectedReceivingReport);
+
   useEffect(() => {
-    if (showAddUserModal || showEditModal) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
+    if (!hasOpenModal) return undefined;
+    const elements = [document.documentElement, document.body];
+    const previous = elements.map((element) => ({
+      value: element.style.getPropertyValue('overflow'),
+      priority: element.style.getPropertyPriority('overflow')
+    }));
+    elements.forEach((element) => element.style.setProperty('overflow', 'hidden', 'important'));
     return () => {
-      document.body.style.overflow = 'unset';
+      elements.forEach((element, index) => {
+        const { value, priority } = previous[index];
+        if (value) element.style.setProperty('overflow', value, priority);
+        else element.style.removeProperty('overflow');
+      });
     };
-  }, [showAddUserModal, showEditModal]);
+  }, [hasOpenModal]);
 
 
   useEffect(() => {
@@ -3376,8 +3384,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       {/* Create PO Modal */}
       {showCreatePOModal && (
-        <div className="um-modal-overlay" onClick={handleCloseCreatePOModal}>
-          <div className="sa-modal create-po-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="um-modal-overlay create-po-overlay" onClick={handleCloseCreatePOModal}>
+          <div className="sa-modal create-po-modal" role="dialog" aria-modal="true" aria-labelledby="create-po-title" aria-busy={isSavingPO} onClick={(e) => e.stopPropagation()}>
             {/* Header with icon */}
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">
@@ -3385,7 +3393,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   <ClipboardList size={22} />
                 </div>
                 <div>
-                  <h2 className="sa-modal-title">Create Purchase Order</h2>
+                  <h2 className="sa-modal-title" id="create-po-title">Create Purchase Order</h2>
                   <p className="sa-modal-subtitle">
                     {poStep === 1
                       ? 'Select a supplier and add the products you want to order.'

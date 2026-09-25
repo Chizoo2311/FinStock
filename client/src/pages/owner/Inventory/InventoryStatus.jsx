@@ -33,7 +33,7 @@ import { productAPI, salesAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import { useLocation, useNavigate } from 'react-router-dom';
-import SystemState, { InlineLoader, LoadingSkeleton } from '../../../components/SystemState';
+import SystemState, { LoadingSkeleton } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { csvRows } from '../../../utils/csvExport';
 
@@ -666,7 +666,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
   return (
     <div className="inventory-status-container">
-      {(productsQuery.isFetching || salesQuery.isFetching) && <InlineLoader label="Refreshing inventory status..." />}
       {!isReplacementTab && criticalAlerts.length > 0 && (
         <section className="inventory-alert-spotlight" aria-labelledby="inventory-alert-spotlight-title">
           <div className="inventory-alert-spotlight-header">
@@ -810,6 +809,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
       </div>
 
       {/* Desktop Table View - WITH CONTROLS INSIDE */}
+      <div className="inventory-results-panel">
       <div className="inventory-table-wrapper desktop-view">
         <div className="inventory-table-header">
           <div className="inventory-table-title-wrap">
@@ -1214,6 +1214,8 @@ const InventoryStatus = ({ setHeaderActions }) => {
         </div>
       )}
 
+
+      </div>
 
       {/* View Product Modal */}
       {showViewModal && <ViewProductModal />}

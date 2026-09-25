@@ -29,7 +29,7 @@ import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
 import { useCompanyLogo } from '../../hooks/useCompanyLogo';
 import { useSidebarCollapse } from '../../hooks/useSidebarCollapse';
-import SystemState, { InlineLoader, LoadingSkeleton } from '../../components/SystemState';
+import SystemState, { LoadingSkeleton } from '../../components/SystemState';
 import { getErrorMessage } from '../../utils/errorMessages';
 import './CSS/CSS.css';
 
@@ -325,7 +325,6 @@ const Dashboard = () => {
   const queries = useQueries({ queries: definitions.map(([resource, params, queryFn, allowed]) =>
     businessQueryOptions(resource, params, queryFn, { enabled: allowed, refetchInterval: 60_000 })) });
   const dashboardLoading = queries.some((query, index) => definitions[index][3] && query.isPending);
-  const dashboardRefreshing = !dashboardLoading && queries.some((query) => query.isFetching);
   const failures = queries.filter((query, index) => definitions[index][3] && query.error);
   const sectionErrors = Object.fromEntries(definitions.map((definition) => [definition[4],
     queries.some((query, index) => definitions[index][4] === definition[4] && definitions[index][3] && Boolean(query.error) && readableQueryData(query) === undefined)]));
@@ -829,7 +828,6 @@ const Dashboard = () => {
           ) : (
             <>
 
-          {dashboardRefreshing && <InlineLoader label="Refreshing dashboard..." />}
           {dashboardError && (
             <SystemState
               state="error"
@@ -868,7 +866,7 @@ const Dashboard = () => {
             })}
           </div>
 
-          {/* Row 1 — Sales Overview · Inventory Health */}
+          {/* Sales, attention and quick actions */}
           <div className="dash-row dash-row-main">
             {sources.sales && (
               <section className="dash-card dash-sales">
@@ -958,81 +956,72 @@ const Dashboard = () => {
               </section>
             )}
 
-            {sources.inventory && (
-              <section className="dash-card dash-inventory">
+            <section className="dash-card dash-attention">
+              <div className="dash-card-head">
+                <div className="dash-card-title">
+                  <span className="dash-card-icon red"><Bell size={18} /></span>
+                  <div>
+                    <h3>Needs Attention</h3>
+                    <p>Items that may require your action</p>
+                  </div>
+                </div>
+                {overview.alerts.length > 0 && (
+                  <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/notifications')}>View all</button>
+                )}
+              </div>
+              {overview.alerts.length ? (
+                <div className="dash-alert-list">
+                  {overview.alerts.slice(0, 5).map((alert) => {
+                    const Icon = alert.icon;
+                    return (
+                      <button type="button" className={`dash-alert ${alert.tone}`} key={alert.key} onClick={() => navigate(alert.route, alert.state ? { state: alert.state } : undefined)} title={alert.actionLabel}>
+                        <span className="dash-alert-icon"><Icon size={17} /></span>
+                        <span className="dash-alert-copy">
+                          <strong>{alert.title}</strong>
+                          <small>{alert.meta}</small>
+                        </span>
+                        <ArrowRight size={16} className="dash-alert-chevron" />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : failures.length ? (
+                <SystemState state="error" compact title="Attention items could not be verified" message="Some data could not be refreshed. Retry to check current alerts." actionLabel="Retry" onAction={loadDashboardData} />
+              ) : (
+                <SystemState state="empty" compact icon={CheckCircle2} title="You're all caught up" message="No items currently require attention." />
+              )}
+            </section>
+
+            {quickActions.length > 0 && (
+              <section className="dash-card dash-quick">
                 <div className="dash-card-head">
                   <div className="dash-card-title">
-                    <span className="dash-card-icon blue"><Package size={18} /></span>
-                    <div><h3>Inventory Health</h3><p>Current stock status across all products</p></div>
+                    <span className="dash-card-icon amber"><Zap size={18} /></span>
+                    <div><h3>Quick Actions</h3><p>Frequently used actions</p></div>
                   </div>
-                  {!sectionErrors.inventory && overview.products.length > 0 && (
-                    <div className="dash-total-chip">
-                      <span>Total Products</span>
-                      <strong>{overview.products.length.toLocaleString()}</strong>
-                    </div>
-                  )}
                 </div>
-                {sectionErrors.inventory ? (
-                  <SystemState state="error" compact title="Unable to load inventory" message="Stock status could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
-                ) : overview.products.length ? (
-                  <>
-                    <div className="dash-inventory-body">
-                      <div className="dash-donut">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <RechartsPieChart>
-                            <Pie data={overview.inventoryHealth} dataKey="value" innerRadius="66%" outerRadius="96%" paddingAngle={2} stroke="none"
-                              onMouseEnter={positionInventoryTooltip} onMouseMove={positionInventoryTooltip}>
-                              {overview.inventoryHealth.map((slice) => <Cell key={slice.key} fill={slice.color} />)}
-                            </Pie>
-                            <RechartsTooltip
-                              content={<InventoryHealthTooltip />}
-                              position={inventoryTooltipPosition}
-                              isAnimationActive={false}
-                              allowEscapeViewBox={{ x: true, y: true }}
-                              wrapperStyle={{ zIndex: 2 }}
-                            />
-                          </RechartsPieChart>
-                        </ResponsiveContainer>
-                        <div className="dash-donut-center">
-                          <strong>{overview.products.length.toLocaleString()}</strong>
-                          <span>products</span>
-                        </div>
-                      </div>
-                      <ul className="dash-legend">
-                        {overview.inventoryHealth.map((slice) => {
-                          const share = overview.stockShare(slice.value);
-                          return (
-                            <li key={slice.key}>
-                              <div className="dash-legend-head">
-                                <i style={{ background: slice.color }} />
-                                <span>{slice.name}</span>
-                                <strong>{slice.value.toLocaleString()}</strong>
-                                <em>{share}%</em>
-                              </div>
-                              <div className="dash-legend-bar">
-                                <div style={{ width: `${Math.min(100, Math.max(share > 0 ? 4 : 0, share))}%`, background: slice.color }} />
-                              </div>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                    <div className="dash-inventory-note">
-                      <Warehouse size={24} />
-                      <p>Monitor your stock levels to avoid disruptions and ensure products are always available.</p>
-                    </div>
-                    <button type="button" className="dash-card-link" onClick={() => navigate('/owner/inventory/inventory-reports')}>
-                      View Inventory Reports <ArrowRight size={15} />
-                    </button>
-                  </>
-                ) : (
-                  <SystemState state="empty" compact icon={Package} title="No products to evaluate" message="Add a product to start tracking inventory health." actionLabel="Product Catalog" onAction={() => navigate('/owner/inventory/product-catalog')} actionIcon={Package} />
-                )}
+                <div className="dash-quick-list">
+                  {quickActions.map((action, index) => {
+                    const Icon = action.icon;
+                    return (
+                      <button
+                        type="button"
+                        key={action.key}
+                        className={`dash-quick-btn ${index === 0 ? 'primary' : action.tone || ''}`}
+                        onClick={() => navigate(action.route, action.state ? { state: action.state } : undefined)}
+                      >
+                        <Icon size={17} />
+                        <span>{action.label}</span>
+                        <ArrowRight size={15} />
+                      </button>
+                    );
+                  })}
+                </div>
               </section>
             )}
           </div>
 
-          {/* Operational Status beside products, quick actions and activity */}
+          {/* Operations and inventory, followed by products and activity */}
           <div className="dash-row dash-row-secondary">
             {operationalGroups.length > 0 && (
               <section className="dash-card dash-operations">
@@ -1066,69 +1055,76 @@ const Dashboard = () => {
               </section>
             )}
 
-            <div className="dash-secondary-right">
-              <div className="dash-secondary-top">
-                <section className="dash-card dash-attention">
-                  <div className="dash-card-head">
-                    <div className="dash-card-title">
-                      <span className="dash-card-icon red"><Bell size={18} /></span>
-                      <div>
-                        <h3>Needs Attention</h3>
-                        <p>Items that may require your action</p>
-                      </div>
-                    </div>
-                    {overview.alerts.length > 0 && (
-                      <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/notifications')}>View all</button>
-                    )}
-                  </div>
-                  {overview.alerts.length ? (
-                    <div className="dash-alert-list">
-                      {overview.alerts.slice(0, 5).map((alert) => {
-                        const Icon = alert.icon;
-                        return (
-                          <button type="button" className={`dash-alert ${alert.tone}`} key={alert.key} onClick={() => navigate(alert.route, alert.state ? { state: alert.state } : undefined)} title={alert.actionLabel}>
-                            <span className="dash-alert-icon"><Icon size={17} /></span>
-                            <span className="dash-alert-copy">
-                              <strong>{alert.title}</strong>
-                              <small>{alert.meta}</small>
-                            </span>
-                            <ArrowRight size={16} className="dash-alert-chevron" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : failures.length ? (
-                    <SystemState state="error" compact title="Attention items could not be verified" message="Some data could not be refreshed. Retry to check current alerts." actionLabel="Retry" onAction={loadDashboardData} />
-                  ) : (
-                    <SystemState state="empty" compact icon={CheckCircle2} title="You're all caught up" message="No items currently require attention." />
-                  )}
-                </section>
-
-                {quickActions.length > 0 && (
-                  <section className="dash-card dash-quick">
+                {sources.inventory && (
+                  <section className="dash-card dash-inventory">
                     <div className="dash-card-head">
                       <div className="dash-card-title">
-                        <span className="dash-card-icon amber"><Zap size={18} /></span>
-                        <div><h3>Quick Actions</h3><p>Frequently used actions</p></div>
+                        <span className="dash-card-icon blue"><Package size={18} /></span>
+                        <div><h3>Inventory Health</h3><p>Current stock status across all products</p></div>
                       </div>
+                      {!sectionErrors.inventory && overview.products.length > 0 && (
+                        <div className="dash-total-chip">
+                          <span>Total Products</span>
+                          <strong>{overview.products.length.toLocaleString()}</strong>
+                        </div>
+                      )}
                     </div>
-                    <div className="dash-quick-list">
-                      {quickActions.map((action, index) => {
-                        const Icon = action.icon;
-                        return (
-                          <button
-                            type="button"
-                            key={action.key}
-                            className={`dash-quick-btn ${index === 0 ? 'primary' : action.tone || ''}`}
-                            onClick={() => navigate(action.route, action.state ? { state: action.state } : undefined)}
-                          >
-                            <Icon size={17} />
-                            <span>{action.label}</span>
-                            <ArrowRight size={15} />
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {sectionErrors.inventory ? (
+                      <SystemState state="error" compact title="Unable to load inventory" message="Stock status could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
+                    ) : overview.products.length ? (
+                      <>
+                        <div className="dash-inventory-body">
+                          <div className="dash-donut">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <RechartsPieChart>
+                                <Pie data={overview.inventoryHealth} dataKey="value" innerRadius="66%" outerRadius="96%" paddingAngle={2} stroke="none"
+                                  onMouseEnter={positionInventoryTooltip} onMouseMove={positionInventoryTooltip}>
+                                  {overview.inventoryHealth.map((slice) => <Cell key={slice.key} fill={slice.color} />)}
+                                </Pie>
+                                <RechartsTooltip
+                                  content={<InventoryHealthTooltip />}
+                                  position={inventoryTooltipPosition}
+                                  isAnimationActive={false}
+                                  allowEscapeViewBox={{ x: true, y: true }}
+                                  wrapperStyle={{ zIndex: 2 }}
+                                />
+                              </RechartsPieChart>
+                            </ResponsiveContainer>
+                            <div className="dash-donut-center">
+                              <strong>{overview.products.length.toLocaleString()}</strong>
+                              <span>products</span>
+                            </div>
+                          </div>
+                          <ul className="dash-legend">
+                            {overview.inventoryHealth.map((slice) => {
+                              const share = overview.stockShare(slice.value);
+                              return (
+                                <li key={slice.key}>
+                                  <div className="dash-legend-head">
+                                    <i style={{ background: slice.color }} />
+                                    <span>{slice.name}</span>
+                                    <strong>{slice.value.toLocaleString()}</strong>
+                                    <em>{share}%</em>
+                                  </div>
+                                  <div className="dash-legend-bar">
+                                    <div style={{ width: `${Math.min(100, Math.max(share > 0 ? 4 : 0, share))}%`, background: slice.color }} />
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                        <div className="dash-inventory-note">
+                          <Warehouse size={24} />
+                          <p>Monitor your stock levels to avoid disruptions and ensure products are always available.</p>
+                        </div>
+                        <button type="button" className="dash-card-link" onClick={() => navigate('/owner/inventory/inventory-reports')}>
+                          View Inventory Reports <ArrowRight size={15} />
+                        </button>
+                      </>
+                    ) : (
+                      <SystemState state="empty" compact icon={Package} title="No products to evaluate" message="Add a product to start tracking inventory health." actionLabel="Product Catalog" onAction={() => navigate('/owner/inventory/product-catalog')} actionIcon={Package} />
+                    )}
                   </section>
                 )}
 
@@ -1161,9 +1157,7 @@ const Dashboard = () => {
                     )}
                   </section>
                 )}
-              </div>
-
-              {/* Activity spans the cards above in the right-hand column. */}
+              {/* Activity pairs with product rankings. */}
               <section className="dash-card dash-activity">
                 <div className="dash-card-head">
                   <div className="dash-card-title">
@@ -1197,10 +1191,6 @@ const Dashboard = () => {
                   <SystemState state="empty" compact icon={ActivityIcon} title="No recent activity yet" message="Recorded system activity will appear here." />
                 )}
               </section>
-
-
-
-            </div>
           </div>
             </>
           )}

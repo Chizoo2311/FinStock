@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { randomUUID } = require('crypto');
+const { generatePoNumber } = require('../utils/purchaseOrderNumber');
 const Receiving = require('../models/Receiving');
 const Product = require('../models/Product');
 const PurchaseOrder = require('../models/PurchaseOrder');
@@ -11,13 +11,6 @@ const { logSuspicious } = require('../utils/suspicious');
 const { actorFromRequest, createForAuthorizedUsers, formatMoney, notifyInventoryStateChange } = require('../utils/notifications');
 
 // ===== HELPER FUNCTION =====
-const generatePoNumber = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const random = randomUUID().replace(/-/g, '').toUpperCase();
-  return `PO-${year}-${random}`;
-};
-
 const getStartOfToday = () => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -150,7 +143,7 @@ const createPurchaseOrder = async (req, res, next) => {
         return res.status(400).json({ message: 'Expected delivery date cannot be earlier than today' });
       }
     }
-    const poNumber = generatePoNumber();
+    const poNumber = await generatePoNumber();
     const { actorId, actorName } = actorFromRequest(req);
     const purchaseOrderPayload = {
       clientRequestId: clientRequestId || undefined,
@@ -181,7 +174,7 @@ const createPurchaseOrder = async (req, res, next) => {
         break;
       } catch (error) {
         if (error.code !== 11000 || !error.keyPattern?.poNumber || attempt === 2) throw error;
-        purchaseOrderPayload.poNumber = generatePoNumber();
+        purchaseOrderPayload.poNumber = await generatePoNumber();
       }
     }
     logSuspicious(req, 'sensitive_action', 'purchase_order_create', {

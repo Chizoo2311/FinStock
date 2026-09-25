@@ -203,6 +203,21 @@
    KEY FIX: overflow must be visible so
    the action dropdown is never clipped
    =================================== */
+.catalog-page .catalog-results-panel {
+  min-width: 0;
+  background: #fff;
+  border: 2px solid #e2e8f0;
+  border-radius: 14px;
+}
+
+.catalog-page .catalog-results-panel .products-table-wrapper::before { content: none; }
+.catalog-page .catalog-results-panel .products-table-wrapper { border-radius: 12px 12px 0 0; }
+.catalog-page .catalog-results-panel > .st-pagination {
+  box-sizing: border-box;
+  margin: 0;
+  border-radius: 0 0 12px 12px;
+}
+
 .products-table-wrapper {
   position: relative;
   background: white;

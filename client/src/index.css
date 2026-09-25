@@ -117,6 +117,37 @@ button:disabled,
   font-size: 12px;
 }
 
+/* Pagination belongs to its results frame, not a separate floating panel. */
+#root .st-pagination {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  border-radius: 0 0 12px 12px;
+  box-shadow: none;
+  background: #fff;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#root .st-pagination-info { min-width: 0; overflow-wrap: anywhere; }
+#root .st-pagination-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+
+#root .inventory-results-panel {
+  min-width: 0;
+  border: 2px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+#root .inventory-results-panel > .inventory-table-wrapper {
+  margin: 0;
+  border-radius: 12px 12px 0 0;
+}
+
+#root .inventory-results-panel > .inventory-table-wrapper::before { content: none; }
+
 /* Shared safety boundary for application dialogs. Existing dialog-specific sizes remain intact. */
 :where([role="dialog"], .modal-content, .sa-modal, .transaction-modal) {
   max-height: min(88vh, 820px);

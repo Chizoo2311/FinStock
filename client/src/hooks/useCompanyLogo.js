@@ -13,7 +13,15 @@ export const emitCompanyLogoUpdated = (logoUrl) => {
 };
 
 export const useCompanyLogo = () => {
-  const settingsRead = useCachedQuery('settings', {}, () => settingsAPI.get());
+  let user = {};
+  try {
+    user = JSON.parse(localStorage.getItem('user') || sessionStorage.getItem('user') || '{}') || {};
+  } catch { /* An unavailable session uses the default logo. */ }
+  const role = String(user.role || '').toLowerCase();
+  const permissions = user.permissions || {};
+  const canReadSettings = role === 'admin' || role === 'owner'
+    || Boolean(permissions.settings || permissions.settingsCompanyInformation || permissions.settingsBranding);
+  const settingsRead = useCachedQuery('settings', {}, () => settingsAPI.get(), { enabled: canReadSettings });
   const [previewLogo, setPreviewLogo] = useState(null);
 
   useEffect(() => {

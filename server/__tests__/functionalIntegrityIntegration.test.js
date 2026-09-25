@@ -92,6 +92,7 @@ const { getBusinessDateKey } = require('../utils/businessTime');
     expect(result.body.purchaseOrder.items).toBe(4);
     expect(result.body.purchaseOrder.itemDetails[0].unitCost).toBe(25);
     expect(result.body.purchaseOrder.poNumber).not.toBe('FORGED');
+    expect(result.body.purchaseOrder.poNumber).toMatch(/^PO-\d{4}-\d{4}$/);
     const replay = await invoke(procurement.createPurchaseOrder, req(body));
     expect(replay.body.duplicate).toBe(true);
     expect(await PurchaseOrder.countDocuments()).toBe(1);

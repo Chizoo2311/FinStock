@@ -2435,6 +2435,7 @@ return (
         <>
           {productsQuery.isFetching && !loading && <InlineLoader label="Refreshing products..." />}
           {loadError && <SystemState state="error" compact title="Product data may be out of date" message={loadError} actionLabel="Retry" onAction={fetchProducts} />}
+          <div className="catalog-results-panel">
           <div className="products-table-wrapper desktop-view">
             <div className="catalog-table-header">
               <div className="catalog-table-title-wrap">
@@ -2773,6 +2774,7 @@ return (
               )}
             </div>
           )}
+          </div>
         </>
       )}
 
