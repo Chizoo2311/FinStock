@@ -1317,14 +1317,15 @@ const UserManagement = () => {
           </div>
           <div className="header-right">
             <button
-              className="um-add-btn um-header-add-btn"
+              type="button"
+              className="um-add-btn um-header-add-btn owner-header-primary"
               onClick={() => {
                 setNewUser(buildDefaultNewUser());
                 setShowAddUserModal(true);
               }}
             >
-              <Plus size={18} />
-              <span>Add User</span>
+              <span className="owner-header-primary__icon" aria-hidden="true"><UserPlus size={18} /></span>
+              <span className="owner-header-primary__label">Add User</span>
             </button>
 
             <NotificationBell />

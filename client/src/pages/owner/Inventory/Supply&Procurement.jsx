@@ -1,3 +1,4 @@
+import { UsersRound, FilePlus2, PackageCheck } from 'lucide-react';
 import React, { useState, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { createPortal } from 'react-dom';
@@ -1671,19 +1672,19 @@ const SupplierManagement = ({ setHeaderActions }) => {
         </button>
         {activeTab === 'suppliers' && (
           <button className="um-add-btn supply-header-primary owner-header-primary" onClick={handleOpenModal} type="button">
-            <span className="owner-header-primary__icon" aria-hidden="true"><UserCheck size={18} /></span>
-            <span className="owner-header-primary__label"><span aria-hidden="true">+</span> Add Supplier</span>
+            <span className="owner-header-primary__icon" aria-hidden="true"><UsersRound size={18} /></span>
+            <span className="owner-header-primary__label">Add Supplier</span>
           </button>
         )}
         {activeTab === 'purchase' && (
           <button className="um-add-btn supply-header-primary owner-header-primary" type="button" onClick={() => setShowCreatePOModal(true)}>
-            <span className="owner-header-primary__icon" aria-hidden="true"><ClipboardList size={18} /></span>
-            <span className="owner-header-primary__label"><span aria-hidden="true">+</span> Create PO</span>
+            <span className="owner-header-primary__icon" aria-hidden="true"><FilePlus2 size={18} /></span>
+            <span className="owner-header-primary__label">Create PO</span>
           </button>
         )}
         {activeTab === 'receiving' && (
           <button className="um-add-btn supply-header-primary owner-header-primary" type="button" onClick={() => setShowReceiveModal(true)}>
-            <span className="owner-header-primary__icon" aria-hidden="true"><Truck size={18} /></span>
+            <span className="owner-header-primary__icon" aria-hidden="true"><PackageCheck size={18} /></span>
             <span className="owner-header-primary__label">Receive Items</span>
           </button>
         )}

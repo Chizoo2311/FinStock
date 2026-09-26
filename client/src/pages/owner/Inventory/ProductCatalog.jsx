@@ -1,3 +1,4 @@
+import { PackagePlus } from 'lucide-react';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { businessQueryOptions, readableQueryData, queryClient } from '../../../services/queryCache';
@@ -1337,8 +1338,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
           }}
           type="button"
         >
-          <span className="owner-header-primary__icon" aria-hidden="true"><Package size={18} /></span>
-          <span className="owner-header-primary__label"><span aria-hidden="true">+</span> Add Product</span>
+          <span className="owner-header-primary__icon" aria-hidden="true"><PackagePlus size={18} /></span>
+          <span className="owner-header-primary__label">Add Product</span>
         </button>
       </div>
     );

@@ -1,4 +1,45 @@
 /* Scope density to report content, leaving dialogs and insight workspaces alone. */
+/* Align inventory data with Sales Reports, including nested product labels. */
+#root .inventory-reports-container table :is(th, td),
+#root .inventory-reports-container table :is(.product-cell, .product-name, .sku-text, .product-code, .reference-text) {
+  text-align: left !important;
+}
+#root .inventory-reports-container table .product-cell {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+#root .inventory-reports-container table :is(.product-name, .sku-text, .product-code) {
+  background: transparent;
+  padding-inline: 0;
+}
+#root .inventory-reports-container table :is(.sales-insight-row-actions, .action-icon-btn, .sr-icon-btn, .ir-idle-pill, .ir-cat-count) {
+  justify-content: flex-start;
+  margin-inline: 0;
+}
+
+/* One continuous insights table, with local scrolling instead of clipped columns. */
+#root :is(.inventory-reports-container, .sales-report-container) .sales-insight-table-panel {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+#root :is(.inventory-reports-container, .sales-report-container) .sales-insight-table-panel .reports-table-wrapper {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-x: auto !important;
+}
+#root :is(.inventory-reports-container, .sales-report-container) .sales-insight-table {
+  border: 0;
+  border-radius: 0;
+  border-collapse: collapse;
+}
 #root :is(.inventory-reports-container, .sales-report-container) .inventory-summary-dashboard {
   display: grid;
   gap: 14px;

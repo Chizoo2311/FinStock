@@ -282,6 +282,7 @@
 }
 
 .module-loader__track {
+  animation: module-loader-orbit 1.2s linear infinite;
   border: 8px solid #e4ecfa;
   border-top-color: #0d43b5;
   border-left-color: #174ec1;
@@ -535,6 +536,7 @@
 @media (prefers-reduced-motion: reduce) {
   .system-state__spinner,
   .inline-loader__spinner,
+  .module-loader__track,
   .module-loader__orbit,
   .module-loader__dots i {
     animation-duration: 2.5s;
