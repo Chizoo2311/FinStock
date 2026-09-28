@@ -12,11 +12,11 @@ const buildApiUrl = (value) => {
 
 const isViteDev = import.meta.env.DEV;
 
-// ✅ Use Vite env in deployments, local backend during Vite dev, same-origin in single-host deployments.
-const API_URL = (isViteDev ? '/api' : buildApiUrl(import.meta.env.VITE_API_URL))
-  || (typeof window !== 'undefined' && window.location?.origin
-    ? `${window.location.origin}/api`
-    : 'http://localhost:5000/api');
+// Keep browser API calls same-origin in production so auth and CSRF cookies
+// stay attached while Vercel rewrites /api requests to the backend project.
+const API_URL = isViteDev
+  ? (buildApiUrl(import.meta.env.VITE_API_URL) || '/api')
+  : '/api';
 const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS) || 30000;
 const INSIGHTS_TIMEOUT_MS = Number(import.meta.env.VITE_INSIGHTS_TIMEOUT_MS) || 160000;
 
