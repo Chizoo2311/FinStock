@@ -1,8 +1,14 @@
 {
   "installCommand": "npm ci --omit=dev",
   "buildCommand": "",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index.js"
+    }
+  ],
   "functions": {
-    "app.js": {
+    "api/index.js": {
       "maxDuration": 150
     }
   }
