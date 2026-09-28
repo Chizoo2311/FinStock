@@ -144,6 +144,16 @@ const resolveLoginEmail = (user) => {
   return user?.ownerEmailAddress || user?.businessEmail || '';
 };
 
+const findUserByLoginEmail = (email) => {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  return User.findOne({
+    $or: [
+      { ownerEmailAddress: normalizedEmail },
+      { businessEmail: normalizedEmail }
+    ]
+  });
+};
+
 const issueMfaChallenge = (user, email, res) => {
   const challenge = jwt.sign(
     {
@@ -466,9 +476,7 @@ const login = async (req, res, next) => {
   try {
     const { email, password, role } = req.body;
 
-    const user = await withPassword(User.findOne({
-      ownerEmailAddress: email
-    }));
+    const user = await withPassword(findUserByLoginEmail(email));
 
     if (!user) {
       return res.status(401).json({ message: 'Invalid email or password' });
@@ -547,9 +555,7 @@ const login = async (req, res, next) => {
 const requestEmailOtp = async (req, res, next) => {
   try {
     const { email } = req.body;
-    const user = await User.findOne({
-      ownerEmailAddress: email
-    });
+    const user = await findUserByLoginEmail(email);
 
     if (!user) {
       logSuspicious(req, 'auth_request_email_otp', 'user_not_found', { email });
@@ -589,9 +595,7 @@ const requestLoginOtp = async (req, res, next) => {
     const challenge = readMfaChallenge(req, email);
     if (!challenge) return rejectMissingMfaChallenge(res);
 
-    const user = await User.findOne({
-      ownerEmailAddress: email
-    });
+    const user = await findUserByLoginEmail(email);
 
     if (!user) {
       logSuspicious(req, 'auth_request_login_otp', 'user_not_found', { email });
@@ -654,9 +658,7 @@ const verifyLoginOtp = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid OTP' });
     }
 
-    const user = await User.findOne({
-      ownerEmailAddress: email
-    });
+    const user = await findUserByLoginEmail(email);
 
     if (!user) {
       logSuspicious(req, 'auth_verify_login_otp', 'user_not_found', { email });
@@ -728,9 +730,7 @@ const verifyEmailOtp = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid OTP' });
     }
 
-    const user = await User.findOne({
-      ownerEmailAddress: email
-    });
+    const user = await findUserByLoginEmail(email);
 
     if (!user) {
       logSuspicious(req, 'auth_verify_email_otp', 'user_not_found', { email });
@@ -744,7 +744,7 @@ const verifyEmailOtp = async (req, res, next) => {
           _id: record._id, used: false, expiresAt: { $gt: new Date() }
         }, { $set: { used: true } }, { new: true, session });
         if (!consumed) { const error = new Error('Code already used or expired. Request a new code.'); error.status = 400; throw error; }
-        const changed = await User.updateOne({ _id: user._id, ownerEmailAddress: email, isActive: true, archived: { $ne: true } }, {
+        const changed = await User.updateOne({ _id: user._id, isActive: true, archived: { $ne: true } }, {
           $set: { emailVerified: true, emailVerifiedAt: new Date() }
         }, { session });
         if (!changed.matchedCount) { const error = new Error('Account changed. Request a new code.'); error.status = 409; throw error; }
@@ -884,9 +884,7 @@ const forgotPassword = async (req, res, next) => {
     const normalizedEmail = email.toLowerCase();
     clearPasswordResetChallenge(res);
 
-    const user = await User.findOne({
-      ownerEmailAddress: email
-    });
+    const user = await findUserByLoginEmail(email);
 
     if (!user || !user.isActive || user.archived) {
       return res.json({ message: 'If this account can be recovered, a verification code has been sent.',
@@ -1010,9 +1008,7 @@ const resetPassword = async (req, res, next) => {
       clearPasswordResetChallenge(res);
       return res.json({ message: 'Password reset successful' });
     }
-    const user = await User.findOne({
-      ownerEmailAddress: email
-    });
+    const user = await findUserByLoginEmail(email);
 
     if (!user) {
       logSuspicious(req, 'auth_reset_password', 'user_not_found', { email });
@@ -1033,7 +1029,7 @@ const resetPassword = async (req, res, next) => {
         error.status = 400;
         throw error;
       }
-      const changed = await User.updateOne({ _id: record.userId, ownerEmailAddress: email.toLowerCase(),
+      const changed = await User.updateOne({ _id: record.userId,
         sessionVersion: record.sessionVersion === 0 ? { $in: [0, null] } : record.sessionVersion,
         isActive: true, archived: { $ne: true } }, {
         $set: { password: passwordHash }, $inc: { sessionVersion: 1 }
