@@ -1,0 +1,9 @@
+{
+  "installCommand": "npm ci --omit=dev",
+  "buildCommand": "",
+  "functions": {
+    "app.js": {
+      "maxDuration": 150
+    }
+  }
+}
