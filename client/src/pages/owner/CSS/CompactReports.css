@@ -332,7 +332,6 @@
 #root .sales-report-container .performance-peak-grid small { font-size:11px; color:#718096; }
 #root .sales-report-container .performance-peak-grid strong { font-size:18px; overflow-wrap:anywhere; }
 #root .sales-report-container .performance-interval-control { display:flex; flex-wrap:wrap; gap:14px; align-items:center; font-size:12px; color:#63758b; }
-#root .sales-report-container .performance-interval-control select { margin-left:8px; padding:6px 10px; border:1px solid #dce5ef; border-radius:7px; background:white; }
 @media(max-width:1000px) { #root .sales-report-container .performance-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } #root .sales-report-container .performance-peak-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:650px) { #root .sales-report-container .performance-chart-grid { grid-template-columns:1fr; } #root .sales-report-container .performance-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 
@@ -374,3 +373,19 @@
 #root .sales-report-container .replacement-item-list { display:grid; gap:10px; }
 #root .sales-report-container .replacement-item-list > div { display:flex; align-items:baseline; gap:10px; justify-content:space-between; }
 #root .sales-report-container .replacement-item-list strong { white-space:nowrap; color:#315b86; }
+
+#root .sales-report-container .report-catalog-filter { display:flex; align-items:center; gap:10px; }
+#root .sales-report-container .report-catalog-filter > span { font-size:14px; white-space:nowrap; }
+#root .sales-report-container .report-catalog-filter .filter-dropdown-container { position:relative; width:160px; }
+#root .sales-report-container .report-catalog-filter .filter-dropdown-btn { width:100%; }
+#root .sales-report-container .report-catalog-filter .filter-dropdown-item { border:0; height:auto; min-height:40px; padding:10px 12px; }
+#root .sales-report-container .report-catalog-filter .filter-dropdown-item.active { background:#fffbeb; color:#d99a00; }
+#root .sales-report-container .report-catalog-filter .filter-dropdown-item:hover { background:#f8fafc; }
+
+/* Keep Performance Trend metrics aligned with the shared report KPI cards. */
+#root .sales-report-container .performance-kpis .ir-kpi-card { display:flex; flex-direction:column; height:100%; }
+#root .sales-report-container .performance-kpis .ir-kpi-head { display:flex; align-items:center; justify-content:space-between; min-height:32px; }
+#root .sales-report-container .performance-kpis .ir-kpi-head > span { flex:1; }
+#root .sales-report-container .performance-kpis .ir-kpi-icon { display:flex; align-items:center; justify-content:center; background:#e8f1ff; color:#3478db; }
+#root .sales-report-container .performance-kpis .ir-kpi-card > strong { display:block; font-size:clamp(18px,1.6vw,24px); margin:4px 0 8px; }
+#root .sales-report-container .performance-kpis .ir-kpi-card > p { margin-top:auto; }

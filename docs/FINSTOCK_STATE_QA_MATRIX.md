@@ -1298,3 +1298,16 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 - Regression covers blocked DDL permissions, tenant scoping, empty/error/retry, receipt payload and stale source handling. Actual authenticated Vercel verification remains pending deployment. Existing UI processing/recovery states retained.
 
 - Validation: client lint/build passed (existing bundle warnings); full server suite 251 passed / 102 gated skipped; isolated MongoDB view integration 7 passed; read-only local controller probe returned 8 rows successfully. Authenticated production verification remains pending.
+
+### Transaction supplier and recorder layout (2026-10-01)
+- Supplier/customer and recorder now use the existing date-time vertical layout; PO and supplier-payment recorder appears below supplier with muted styling. Presentation only: calculations, source records, exports, permissions, notifications and audit entries unchanged. Existing loading, empty, failure/retry, offline/session states retained; missing recorder remains Not recorded. Manual desktop/mobile visual verification pending; server tests not applicable (no server changes).
+
+### Sales performance interval control (2026-10-01)
+- Compact 40px pill select with aligned label, inset chevron and keyboard-only focus indicator. Native selection/keyboard behavior retained; Daily/Weekly/Monthly calculations and all async/recovery states unchanged. No database, permission, report data, notification or audit changes; no server tests applicable. Manual browser verification pending.
+
+### Catalog-style report filters (2026-10-01)
+- Chart interval and replacement Type/Status now use Product Catalog dropdown classes, selected checkmark and custom menu. Outside-click, blur and Escape dismiss; keyboard Tab/Enter selection retained with trigger focus restored. Existing setters, reset, report calculations and async/recovery states unchanged; no server mutation or permission impact. Supersedes native interval styling above. Manual visual/keyboard checks pending.
+
+### Performance Trend KPI alignment (2026-10-01)
+- All five metrics use shared report KPI markup instead of legacy stat cards: consistent white cards, visible icons, aligned header/value/comparison rows, responsive five/three/two columns. Financial values/calculations and async states unchanged. No source mutation, permissions or downstream changes; server tests not applicable. Manual browser verification pending.
+- Final validation for supplier layout, catalog-style filters and performance KPI cards: client lint and production build passed; existing bundle-size/SweetAlert import warnings remain. Manual browser checks remain pending.

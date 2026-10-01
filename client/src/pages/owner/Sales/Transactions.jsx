@@ -765,7 +765,14 @@ const Transactions = ({ setHeaderActions }) => {
                         <span className="time">{transaction.time}</span>
                       </div>
                     </td>
-                    <td>{formatCustomerDisplay(transaction.customer)}{transaction.purchaseOrderId && <small className="receipt-muted">{transaction.recordedBy || 'Not recorded'}</small>}</td>
+                    <td>
+                      <div className="date-time">
+                        <span>{formatCustomerDisplay(transaction.customer)}</span>
+                        {transaction.purchaseOrderId && (
+                          <small className="time">{transaction.recordedBy || 'Not recorded'}</small>
+                        )}
+                      </div>
+                    </td>
                     <td>
                       <span className="items-count">{transaction.purchaseOrderId ? '-' : `${transaction.items} items`}</span>
                     </td>

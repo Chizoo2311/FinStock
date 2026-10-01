@@ -55,6 +55,39 @@ import { csvRows } from '../../../utils/csvExport';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { loadAllReplacements } from '../../../utils/reportSources';
 
+function ReportCatalogFilter({ label, value, options, defaultValue, onChange }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const trigger = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event) => { if (!root.current?.contains(event.target)) setOpen(false); };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [open]);
+  return <div className="report-catalog-filter" ref={root} onBlur={(event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }} onKeyDown={(event) => {
+    if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); }
+  }}>
+    <span>{label}</span>
+    <div className="filter-dropdown-container">
+      <button ref={trigger} type="button" aria-label={`${label}: ${options.find(option => option.value === value)?.label}`} aria-expanded={open}
+        className={`filter-dropdown-btn ${open || value !== defaultValue ? 'active' : ''}`} onClick={() => setOpen(current => !current)}>
+        <span>{options.find(option => option.value === value)?.label}</span><ChevronDown size={16} className="chevron-icon" />
+      </button>
+      {open && <div className="filter-dropdown-menu">
+        {options.map(option => <button key={option.value} type="button" aria-pressed={value === option.value}
+          className={`filter-dropdown-item ${value === option.value ? 'active' : ''}`} onClick={() => {
+            onChange(option.value); setOpen(false); trigger.current?.focus();
+          }}>
+          {value === option.value && <span className="checkmark">&#10003;</span>}<span>{option.label}</span>
+        </button>)}
+      </div>}
+    </div>
+  </div>;
+}
+
 const toDateInputValue = (date) => date.toISOString().slice(0, 10);
 const toBusinessDateValue = (date) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Manila',
@@ -1563,9 +1596,21 @@ const SalesReport = ({ setHeaderActions }) => {
       {visibleTab === 'performance-trend' && (
         <div className="inventory-summary-dashboard sales-report-tab-dashboard sales-performance-dashboard">
           <div className="summary-stats-grid performance-kpis">
-            {[['net', 'Net Sales', true], ['transactions', 'Total Transactions'], ['average', 'Average Transaction Value', true], ['items', 'Items Sold'], ['discounts', 'Total Discounts', true]].map(([key, label, money], index) => <div className={`stat-card ${index === 0 ? 'primary' : 'secondary'}`} key={key}><div className="stat-content-wrapper"><div className="stat-content"><div className="stat-label">{label}</div><div className="stat-value">{money ? formatCurrency(reportData.performance[key]) : formatCount(reportData.performance[key])}</div><div className="stat-description">{performanceComparison(reportData.performance[key], reportData.previousPerformance[key], reportData.performanceHasHistory)}</div></div><div className="stat-icon"><Activity size={20} /></div></div></div>)}
+            {[
+              ['net', 'Net Sales', true, DollarSign],
+              ['transactions', 'Total Transactions', false, ShoppingCart],
+              ['average', 'Average Transaction Value', true, TrendingUp],
+              ['items', 'Items Sold', false, Package],
+              ['discounts', 'Total Discounts', true, Wallet]
+            ].map(([key, label, money, Icon]) => (
+              <div className="ir-kpi-card" key={key}>
+                <div className="ir-kpi-head"><span>{label}</span><div className="ir-kpi-icon">{React.createElement(Icon, { size: 18 })}</div></div>
+                <strong>{money ? formatCurrency(reportData.performance[key]) : formatCount(reportData.performance[key])}</strong>
+                <p>{performanceComparison(reportData.performance[key], reportData.previousPerformance[key], reportData.performanceHasHistory)}</p>
+              </div>
+            ))}
           </div>
-          <div className="performance-interval-control"><label>Chart interval <select value={performanceInterval} onChange={(event) => setPerformanceInterval(event.target.value)}><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><span>Completed transactions in {reportData.rangeLabel}. Net sales exclude VAT.</span></div>
+          <div className="performance-interval-control"><ReportCatalogFilter label="Chart interval" value={performanceInterval} defaultValue="day" onChange={setPerformanceInterval} options={[{ value: 'day', label: 'Daily' }, { value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }]} /><span>Completed transactions in {reportData.rangeLabel}. Net sales exclude VAT.</span></div>
           <div className="performance-chart-grid">
             {[['revenue', 'Net Sales Trend', true], ['transactions', 'Transaction Count Trend', false], ['average', 'Average Transaction Value Trend', true]].map(([key, title, money]) => <section className="tab-content performance-trend-panel" key={key}><div className="sr-panel-header"><h3 className="chart-title">{title}</h3></div><div className="performance-trend-plot"><ResponsiveContainer debounce={50} width="100%" height="100%"><RechartsLineChart data={performanceSeries}><CartesianGrid stroke="#d8e3f0" strokeDasharray="4 5" vertical={false} /><XAxis dataKey="name" tick={{ fontSize:10 }} tickLine={false} axisLine={false} /><YAxis allowDecimals={money} width={70} tick={{ fontSize:10 }} tickFormatter={(value) => money ? formatCurrency(value) : formatCount(value)} /><RechartsTooltip formatter={(value) => [money ? formatCurrency(value) : formatCount(value), title]} /><Line type="monotone" dataKey={key} stroke="#3f7ee8" strokeWidth={2} dot={false} /></RechartsLineChart></ResponsiveContainer></div></section>)}
             <section className="tab-content"><div className="sr-panel-header"><h3 className="chart-title">Sales Performance Summary</h3></div><dl className="performance-summary-fields">{[['gross','Gross Sales'],['discounts','Total Discounts'],['net','Net Sales (before VAT)'],['vat','VAT'],['final','Final Sales Total'],['transactions','Total Transactions'],['items','Items Sold'],['average','Average Transaction Value']].map(([key,label]) => <div key={key}><dt>{label}</dt><dd>{['items','transactions'].includes(key) ? formatCount(reportData.performance[key]) : formatCurrency(reportData.performance[key])}</dd></div>)}</dl><p className="insights-subtitle">Final total uses recorded transaction totals, including applicable charges.</p></section>
@@ -1804,7 +1849,7 @@ const SalesReport = ({ setHeaderActions }) => {
             </div>
           </div>
 
-          <div className="replacement-report-filters"><label>Type <select value={caseType} onChange={(event) => { setCaseType(event.target.value); setShowAllReplacementRecords(false); }}>{['All', 'Replacement', 'Exchange'].map((value) => <option key={value}>{value}</option>)}</select></label><label>Status <select value={caseStatus} onChange={(event) => { setCaseStatus(event.target.value); setShowAllReplacementRecords(false); }}>{['All', 'Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'].map((value) => <option key={value}>{value}</option>)}</select></label><button type="button" onClick={() => { setCaseType('All'); setCaseStatus('All'); setShowAllReplacementRecords(false); }}>Reset filters</button><span>Mixed cases with any exchanged line are classified as Exchange. Case rate = filtered cases / completed sales in the period.</span></div>
+          <div className="replacement-report-filters"><ReportCatalogFilter label="Type" value={caseType} defaultValue="All" onChange={(value) => { setCaseType(value); setShowAllReplacementRecords(false); }} options={['All', 'Replacement', 'Exchange'].map(value => ({ value, label: value }))} /><ReportCatalogFilter label="Status" value={caseStatus} defaultValue="All" onChange={(value) => { setCaseStatus(value); setShowAllReplacementRecords(false); }} options={['All', 'Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'].map(value => ({ value, label: value }))} /><button type="button" onClick={() => { setCaseType('All'); setCaseStatus('All'); setShowAllReplacementRecords(false); }}>Reset filters</button><span>Mixed cases with any exchanged line are classified as Exchange. Case rate = filtered cases / completed sales in the period.</span></div>
           <section className="ir-summary-panel replacement-activity-panel">
             <div className="sr-panel-header"><div><h3>Replacement & Exchange Activity Over Time</h3><p>Cases raised per day in this period.</p></div></div>
             {reportData.replacementActivity.length ? (
