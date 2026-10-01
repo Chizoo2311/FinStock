@@ -683,8 +683,93 @@
   gap: 6px 24px;
 }
 
+.supplier-management-page .po-payment-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+
+.supplier-management-page .po-payment-history {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.supplier-management-page .po-payment-history-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #e7eef6;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.supplier-management-page .po-payment-history-row > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.supplier-management-page .po-payment-history-row strong {
+  color: #162338;
+  font-size: 14px;
+}
+
+.supplier-management-page .po-payment-history-row span,
+.supplier-management-page .po-payment-history-row p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.supplier-management-page .po-payment-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 14px;
+  background: #f5f9ff;
+}
+
+.supplier-management-page .po-payment-callout span {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.supplier-management-page .po-payment-callout strong {
+  color: #0f2748;
+  font-size: 14px;
+}
+
+.supplier-management-page .po-payment-notes {
+  display: grid;
+  gap: 6px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.supplier-management-page .po-payment-notes textarea {
+  width: 100%;
+  min-height: 86px;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid #d7e3f2;
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #162338;
+  font: inherit;
+}
+
 @media (max-width: 720px) {
   .supplier-management-page .po-detail-modal .sv-detail-info-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .supplier-management-page .po-payment-summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -2661,10 +2746,52 @@
 }
 
 /* Receiving History Item Tags */
+.supplier-management-page .receiving-history-table {
+  table-layout: fixed;
+  min-width: 980px;
+}
+
+.supplier-management-page .receiving-history-table th:nth-child(1),
+.supplier-management-page .receiving-history-table td:nth-child(1) {
+  width: 144px;
+}
+
+.supplier-management-page .receiving-history-table th:nth-child(2),
+.supplier-management-page .receiving-history-table td:nth-child(2) {
+  width: 200px;
+}
+
+.supplier-management-page .receiving-history-table th:nth-child(3),
+.supplier-management-page .receiving-history-table td:nth-child(3) {
+  width: 145px;
+}
+
+.supplier-management-page .receiving-history-table th:nth-child(4),
+.supplier-management-page .receiving-history-table td:nth-child(4) {
+  width: auto;
+}
+
+.supplier-management-page .receiving-history-table th:nth-child(5),
+.supplier-management-page .receiving-history-table td:nth-child(5) {
+  width: 88px;
+  text-align: center;
+}
+
+.supplier-management-page .receiving-history-table th:nth-child(6),
+.supplier-management-page .receiving-history-table td:nth-child(6) {
+  width: 82px;
+  text-align: center;
+}
+
+.supplier-management-page .receiving-history-table td {
+  overflow-wrap: anywhere;
+}
+
 .receive-history-items {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  max-width: 100%;
 }
 
 .receive-history-tag {
@@ -7446,3 +7573,137 @@
     line-height: 1.35 !important;
   }
 }
+
+/* Creation is part of the module; keep global navigation and module tabs usable. */
+.supplier-management-page .create-po-overlay {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  display: block;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+  overflow: visible;
+}
+.supplier-management-page .create-po-overlay[hidden] { display: none; }
+/* This form is inline now: wheel/touch scrolling must continue on the page
+   when its former modal scroll container has no more content to scroll. */
+.supplier-management-page .create-po-overlay .po-reference-content {
+  overscroll-behavior: auto;
+}
+.supplier-management-page .create-po-overlay > .create-po-modal {
+  width: 100%;
+  height: auto;
+  min-height: 620px;
+  max-height: none;
+  border: 1px solid #d9e5f2;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.po-prefill-notice { padding: 12px 20px; margin: 0; background: #eff6ff; color: #183f82; line-height: 1.5; }
+
+.supplier-management-page .receiving-report-history {
+  display: grid;
+  gap: 12px;
+}
+
+.supplier-management-page .receiving-report-history-card {
+  border: 1px solid #dbe7f4;
+  border-radius: 14px;
+  background: #ffffff;
+  padding: 14px 16px;
+}
+
+.supplier-management-page .receiving-report-history-card.current {
+  border-color: #1d4ed8;
+  background: #f5f9ff;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.08);
+}
+
+.supplier-management-page .receiving-report-history-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.supplier-management-page .receiving-report-history-head div {
+  display: grid;
+  gap: 3px;
+}
+
+.supplier-management-page .receiving-report-history-head strong {
+  color: #10213d;
+  font-size: 14px;
+}
+
+.supplier-management-page .receiving-report-history-head span,
+.supplier-management-page .receiving-report-history-by {
+  color: #66758c;
+  font-size: 12px;
+}
+
+.supplier-management-page .receiving-report-history-pill {
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534 !important;
+  font-weight: 700;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+
+.supplier-management-page .receiving-report-history-items {
+  display: grid;
+  gap: 8px;
+}
+
+.supplier-management-page .receiving-report-history-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  border-top: 1px solid #edf2f7;
+  padding-top: 8px;
+}
+
+.supplier-management-page .receiving-report-history-item span,
+.supplier-management-page .receiving-report-history-item strong {
+  color: #10213d;
+  font-size: 13px;
+}
+
+.supplier-management-page .receiving-report-history-item small {
+  grid-column: 1 / -1;
+  color: #66758c;
+  font-size: 12px;
+}
+
+.live-po-watch { margin:16px 0; border:1px solid #fecdd3; border-radius:10px; padding:16px; background:linear-gradient(120deg,#fff8f8,#fff); }
+.live-po-watch-header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:14px; }
+.live-po-watch-header h2 { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; font-size:15px; color:#17365b; }
+.live-po-watch-header h2 > svg { color:#e64b58; }
+.live-po-watch-header h2 span { font-size:10px; color:#ca3747; background:#ffe4e8; padding:4px 8px; border-radius:12px; }
+.live-po-watch-header p { margin:6px 0 0; font-size:11px; color:#64748b; }
+.live-po-watch button:not(.shared-action-menu-button) { border:1px solid #d9e5f2; border-radius:7px; background:white; color:#194d83; padding:6px 10px; font-size:11px; cursor:pointer; }
+.live-po-watch-header > button { display:flex; align-items:center; gap:7px; flex-shrink:0; }
+.live-po-watch-scroll { overflow-x:auto; border:1px solid #e2e8f0; border-radius:8px; background:white; }
+.live-po-watch table { width:100%; min-width:1180px; border-collapse:collapse; }
+.live-po-watch :is(th,td) { padding:10px 12px; text-align:left; vertical-align:middle; font-size:11px; line-height:1.5; border-bottom:1px solid #edf2f7; max-width:200px; overflow-wrap:anywhere; }
+.live-po-watch th { font-size:9px; text-transform:uppercase; color:#70829a; background:#f7f9fc; overflow-wrap:normal; word-break:normal; }
+.live-po-watch th:last-child,
+.live-po-watch td:last-child { min-width:88px; width:88px; text-align:center; white-space:nowrap; }
+.live-po-watch td .st-status-pill { font-size:10px; white-space:nowrap; }
+.live-po-watch progress { width:100px; height:6px; accent-color:#347df1; display:block; }
+.live-po-watch small { display:block; color:#718096; margin-top:4px; }
+.live-po-watch .live-po-overdue { color:#d6394b; font-weight:600; }
+.live-po-payment { padding:3px 8px; border-radius:12px; background:#ffe4e8; color:#d6394b; white-space:nowrap; }
+.live-po-payment.paid { background:#def5ea; color:#11845b; }
+.live-po-actions { display:flex; flex-wrap:wrap; gap:5px; min-width:140px; }
+.live-po-actions button { font-size:10px; padding:4px 7px; }
+.live-po-more { margin-top:12px; }
+.live-po-payment-modal { background:white; width:min(650px,calc(100vw - 32px)); max-height:85dvh; overflow-y:auto; padding:24px; border-radius:12px; }
+.live-po-payment-modal header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:18px; }
+.live-po-payment-modal h3 { margin:0 0 5px; font-size:17px; }
+.live-po-payment-modal header p { color:#64748b; font-size:12px; margin:0; overflow-wrap:anywhere; }
+.live-po-payment-modal header button { border:0; background:#f1f5f9; border-radius:6px; padding:6px; cursor:pointer; }
+@media(max-width:700px) { .live-po-watch-header { flex-direction:column; } .live-po-watch { padding:12px; } }

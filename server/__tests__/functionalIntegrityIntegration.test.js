@@ -120,10 +120,12 @@ const { getBusinessDateKey } = require('../utils/businessTime');
     const history = await invoke(payments.transactions, req());
     expect(history.body.transactions.filter(row => row.kind === 'purchase-order')[0].cashOut).toBe(0);
     expect(history.body.transactions.filter(row => row.kind === 'supplier-payment').length).toBe(paid ? 1 : 0);
+    if (paid) expect(history.body.transactions.find(row => row.kind === 'supplier-payment').typeLabel).toBe('Purchase Order');
     const summary = await invoke(cash.getCashSummary, req());
     expect(summary.error).toBeUndefined();
     expect(summary.body.currentPosition.currentCashBalance).toBe(paid ? 900 : 1000);
     expect(summary.body.cashLedger.filter(row => row.sourceType === 'supplier_payment').length).toBe(paid ? 1 : 0);
+    if (paid) expect(summary.body.cashLedger.find(row => row.sourceType === 'supplier_payment').type).toBe('Purchase Order');
   });
   test.each(['partial', 'remaining', 'after'])('full payment at %s receiving stage changes cash exactly once', async stage => {
     await openCash(); const order = await createOrder();

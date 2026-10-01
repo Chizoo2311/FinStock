@@ -32,7 +32,8 @@ const loginOtpSchema = new mongoose.Schema(
     used: {
       type: Boolean,
       default: false
-    }
+    },
+    completionHash: { type: String, select: false }
   },
   { timestamps: true }
 );

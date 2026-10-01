@@ -4,6 +4,8 @@ const Replacement = require('../models/Replacement');
 const StockMovement = require('../models/StockMovement');
 const Supplier = require('../models/Supplier');
 const PurchaseOrder = require('../models/PurchaseOrder');
+const Receiving = require('../models/Receiving');
+const User = require('../models/User');
 
 const LOW_STOCK_THRESHOLD = 26;
 const OVERSTOCK_THRESHOLD = 1000;
@@ -41,43 +43,21 @@ const normalizeDateFilter = (rawFilter) => {
   return value || 'Last 30 Days';
 };
 
+const { resolveDateRange, getBusinessDateKey } = require('../utils/businessTime');
 const parseDateRange = ({ dateFilter, start, end }) => {
   const now = new Date();
-  let rangeStart = null;
-  let rangeEnd = null;
-
-  if (start) {
-    const parsed = new Date(start);
-    if (!Number.isNaN(parsed.getTime())) rangeStart = parsed;
+  if (start || end) {
+    if (!start || !end || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end) return null;
+    if ([start, end].some((value) => !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value)) return null;
+    return resolveDateRange({ startDate: start, endDate: end, now });
   }
-
-  if (end) {
-    const parsed = new Date(end);
-    if (!Number.isNaN(parsed.getTime())) rangeEnd = parsed;
-  }
-
-  if (!rangeStart || !rangeEnd) {
-    const normalizedFilter = normalizeDateFilter(dateFilter).toLowerCase();
-    rangeEnd = new Date(now);
-
-    if (normalizedFilter.includes('last 7')) {
-      rangeStart = new Date(now);
-      rangeStart.setDate(rangeStart.getDate() - 7);
-    } else if (normalizedFilter.includes('last 90')) {
-      rangeStart = new Date(now);
-      rangeStart.setDate(rangeStart.getDate() - 90);
-    } else if (normalizedFilter.includes('this year')) {
-      rangeStart = new Date(now.getFullYear(), 0, 1);
-    } else {
-      rangeStart = new Date(now);
-      rangeStart.setDate(rangeStart.getDate() - 30);
-    }
-  }
-
-  return {
-    start: rangeStart,
-    end: rangeEnd
-  };
+  const filter = normalizeDateFilter(dateFilter).toLowerCase();
+  if (filter === 'all time') return resolveDateRange({ preset: 'all', now });
+  const endKey = getBusinessDateKey(now);
+  const days = filter.includes('last 7') ? 7 : filter.includes('last 90') ? 90 : 30;
+  const first = new Date(`${endKey}T12:00:00Z`);
+  first.setUTCDate(first.getUTCDate() - days + 1);
+  return resolveDateRange({ startDate: filter === 'this year' ? `${endKey.slice(0, 4)}-01-01` : first.toISOString().slice(0, 10), endDate: endKey, now });
 };
 
 const buildStockDistribution = (products) => {
@@ -211,9 +191,11 @@ const getReport = async (req, res, next) => {
       return res.status(401).json({ message: 'Invalid user token' });
     }
 
-    const { dateFilter, start, end } = req.query;
+    const { dateFilter, start, end, poSearch = '', poSupplier = '', poReceiving = '', poPayment = '' } = req.query;
     const range = parseDateRange({ dateFilter, start, end });
-    const cacheKey = `inventoryInsights:v3:${userId}:${dateFilter || ''}:${start || ''}:${end || ''}`;
+    if (!range) return res.status(400).json({ message: 'Choose a valid start and end date in chronological order.' });
+    range.end = new Date(range.end.getTime() - 1);
+    const cacheKey = `inventoryInsights:v9:${userId}:${dateFilter || ''}:${start || ''}:${end || ''}:${JSON.stringify([poSearch, poSupplier, poReceiving, poPayment])}`;
 
     // Try cache first
     if (redisClient) {
@@ -232,22 +214,58 @@ const getReport = async (req, res, next) => {
 
     const totalSkus = products.length;
     const categoriesCount = new Set(products.map((p) => p.category).filter(Boolean)).size;
-    const insightItems = products.map((product) => ({
-      productId: String(product._id),
-      catalogProductId: product.productId || String(product._id),
-      sku: product.sku,
-      name: product.name,
-      category: product.category,
-      currentQty: Number(product.stock || 0),
-      reorderLevel: Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD),
-      maxStock: Number(product.reorderQuantity ?? 0),
-      shortage: Number(product.stock || 0) - Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD),
-      supplier: product.supplierName || product.suppliers?.[0]?.name || 'Unknown',
-      unit: product.unit || 'unit',
-      cost: Number(product.cost || 0),
-      price: Number(product.price || 0),
-      status: product.status || 'In Stock'
-    }));
+    const openPurchaseOrders = await PurchaseOrder.find({
+      userId,
+      archived: { $ne: true },
+      status: { $in: ['Pending', 'Partial'] }
+    }).select('poNumber status itemDetails').lean();
+    const openPONumbers = openPurchaseOrders.map((order) => order.poNumber).filter(Boolean);
+    const openReceipts = openPONumbers.length
+      ? await Receiving.find({ userId, poNumber: { $in: openPONumbers } }).select('poNumber receivedItems').lean()
+      : [];
+    const receivedByOrderProduct = openReceipts.reduce((totals, receipt) => {
+      (receipt.receivedItems || []).forEach((item) => {
+        const key = `${receipt.poNumber}:${String(item.productId || '').trim()}`;
+        if (!key.endsWith(':')) totals.set(key, (totals.get(key) || 0) + Math.max(0, Number(item.receivedQty || 0)));
+      });
+      return totals;
+    }, new Map());
+    const pendingPurchaseOrderQuantities = openPurchaseOrders.reduce((totals, order) => {
+      (order.itemDetails || []).forEach((item) => {
+        const key = String(item.productId || '').trim();
+        if (!key) return;
+        const orderedQuantity = Math.max(0, Number(item.quantity || 0));
+        const receivedQuantity = receivedByOrderProduct.get(`${order.poNumber}:${key}`) || 0;
+        const remainingQuantity = Math.max(0, orderedQuantity - receivedQuantity);
+        if (remainingQuantity <= 0) return;
+        totals.set(key, {
+          quantity: (totals.get(key)?.quantity || 0) + remainingQuantity,
+          orders: (totals.get(key)?.orders || 0) + 1
+        });
+      });
+      return totals;
+    }, new Map());
+    const insightItems = products.map((product) => {
+      const pendingPO = pendingPurchaseOrderQuantities.get(String(product._id)) || pendingPurchaseOrderQuantities.get(String(product.productId || '')) || { quantity: 0, orders: 0 };
+      return {
+        productId: String(product._id),
+        catalogProductId: product.productId || String(product._id),
+        sku: product.sku,
+        name: product.name,
+        category: product.category,
+        currentQty: Number(product.stock || 0),
+        reorderLevel: Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD),
+        maxStock: Number(product.reorderQuantity ?? 0),
+        shortage: Number(product.stock || 0) - Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD),
+        supplier: product.supplierName || product.suppliers?.[0]?.name || 'Unknown',
+        pendingPurchaseOrderQty: pendingPO.quantity,
+        pendingPurchaseOrderCount: pendingPO.orders,
+        unit: product.unit || 'unit',
+        cost: Number(product.cost || 0),
+        price: Number(product.price || 0),
+        status: product.status || 'In Stock'
+      };
+    });
     const lowStockItems = products
       .filter((product) => Number(product.stock || 0) > 0 && Number(product.stock || 0) <= Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD))
       .map((product) => ({
@@ -268,21 +286,63 @@ const getReport = async (req, res, next) => {
       date: { $gte: range.start, $lte: range.end }
     })
       .sort({ date: -1 })
-      .limit(200)
-      .populate('product', 'name sku')
+      .populate('product', 'name sku category supplierName suppliers')
       .lean();
 
-    const movementHistory = movements.map((movement) => ({
-      id: movement._id,
-      date: movement.date,
-      product: movement.product?.name || 'Unknown Product',
-      code: movement.product?.sku || resolveMovementReference(movement),
-      type: movement.type,
-      quantity: `${movement.type === 'Stock In' ? '+' : '-'}${Math.abs(movement.quantity)}`,
-      reference: resolveMovementReference(movement),
-      performedBy: movement.performedByName || movement.performedBy || 'N/A',
-      performedByEmail: movement.performedBy || 'N/A'
-    }));
+    const historyThroughEnd = await StockMovement.find({ userId, date: { $gte: new Date(0), $lte: range.end } })
+      .sort({ date: -1 }).select('product date').lean();
+    const latestMovementByProduct = {};
+    historyThroughEnd.forEach((movement) => {
+      const key = String(movement.product?._id || movement.product || '');
+      if (key && !latestMovementByProduct[key]) latestMovementByProduct[key] = movement.date;
+    });
+    insightItems.forEach((item) => {
+      item.lastMovementDate = latestMovementByProduct[item.productId] || null;
+      item.daysSinceLastMovement = item.lastMovementDate ? Math.max(0, Math.round((Date.parse(range.endKey) - Date.parse(getBusinessDateKey(item.lastMovementDate))) / 86400000)) : null;
+    });
+    const sourceOrders = await PurchaseOrder.find({ userId, poNumber: { $in: [...new Set(movements.filter((m) => m.reason === 'Purchase Order Receiving').map((m) => m.reference))] } }).select('_id poNumber').lean();
+    const replacementRefs = new Set(movements.filter((m) => /^REP-/.test(m.reference || '')).map((m) => m.reference));
+    const linkedReplacements = replacementRefs.size ? await Replacement.find({ userId, createdAt: { $lte: range.end } }).select('_id createdAt').lean() : [];
+    const replacementLinks = new Map();
+    linkedReplacements.forEach((record) => {
+      const code = `REP-${new Date(record.createdAt).getFullYear()}-${String(record._id).slice(-4).toUpperCase()}`;
+      if (replacementRefs.has(code)) replacementLinks.set(code, replacementLinks.has(code) ? null : String(record._id));
+    });
+    const performerEmails = [...new Set(movements.filter((movement) => !String(movement.performedByName || '').trim()).map((movement) => String(movement.performedBy || '').trim().toLowerCase()).filter((email) => email.includes('@')))];
+    const performers = performerEmails.length ? await User.find({
+      $and: [
+        { $or: [{ _id: userId }, { ownerId: userId }] },
+        { $or: [{ ownerEmailAddress: { $in: performerEmails } }, { businessEmail: { $in: performerEmails } }] }
+      ]
+    }).select('fullName ownerEmailAddress businessEmail').lean() : [];
+    const performerNames = new Map();
+    performers.forEach((performer) => {
+      const name = String(performer.fullName || '').trim();
+      if (name) [performer.ownerEmailAddress, performer.businessEmail].filter(Boolean).forEach((email) => performerNames.set(String(email).trim().toLowerCase(), name));
+    });
+    const movementHistory = movements.map((movement) => {
+      const quantity = Math.abs(Number(movement.quantity || 0));
+      const direction = movement.type === 'Stock In' ? 1 : movement.type === 'Stock Out' ? -1 : movement.direction === 'increase' ? 1 : movement.direction === 'decrease' ? -1 : null;
+      const legacyReplacement = /replacement/i.test(movement.reason || '') && /^[a-f0-9]{24}$/i.test(movement.reference || '');
+      const balance = !legacyReplacement && movement.currentStock != null && Number.isFinite(Number(movement.currentStock)) ? Number(movement.currentStock) : null;
+      const previous = balance !== null && direction !== null ? balance - direction * quantity : null;
+      const source = movement.reason === 'Purchase Order Receiving' ? 'Receiving / Purchase Order' : movement.reason === 'Sale' ? 'POS Sale' : /replacement/i.test(movement.reason || '') ? 'Item Replacement' : movement.type === 'Adjustment' ? 'Stock Adjustment' : 'Inventory Activity';
+      const replacementId = replacementLinks.get(movement.reference);
+      const po = sourceOrders.find((order) => order.poNumber === movement.reference);
+      const saleReference = /^[a-f0-9]{24}$/i.test(movement.reference || '') && ['POS Sale', 'Item Replacement'].includes(source);
+      return {
+        id: movement._id, date: movement.date, dateKey: getBusinessDateKey(movement.date),
+        productId: String(movement.product?._id || ''), product: movement.product?.name || 'Unknown Product',
+        code: movement.product?.sku || '', category: movement.product?.category || 'Uncategorized',
+        supplier: movement.product?.supplierName || movement.product?.suppliers?.[0]?.name || movement.supplier || 'Unknown',
+        type: movement.type, quantity: direction === null ? String(quantity) : `${direction > 0 ? '+' : '-'}${quantity}`,
+        previousStock: previous !== null && previous >= 0 ? previous : null, resultingStock: balance,
+        source, reason: movement.reason || 'Not recorded', notes: movement.notes || '',
+        reference: resolveMovementReference(movement),
+        sourceUrl: replacementId ? `/owner/sales/returns-refunds?replacement=${replacementId}` : po ? `/owner/inventory/supply-procurement?purchaseOrder=${po._id}` : saleReference ? `/owner/sales/transactions?transaction=${movement.reference}` : null,
+        performedBy: String(movement.performedByName || '').trim() || performerNames.get(String(movement.performedBy || '').trim().toLowerCase()) || (String(movement.performedBy || '').includes('@') ? 'Name unavailable' : movement.performedBy) || 'Not recorded', performedByEmail: movement.performedBy || ''
+      };
+    });
 
     const adjustmentCount = movements.filter((movement) => movement.type === 'Adjustment').length;
     const overstockedCount = stockDistribution.find((item) => item.status === 'Overstocked')?.count || 0;
@@ -357,6 +417,13 @@ const getReport = async (req, res, next) => {
 
     });
 
+    const replacedProductIds = new Set();
+    const replacementProductLookup = new Map();
+    products.forEach((product) => {
+      replacementProductLookup.set(`id:${product._id}`, product);
+      if (product.productId) replacementProductLookup.set(`id:${product.productId}`, product);
+      if (product.sku) replacementProductLookup.set(`sku:${product.sku}`, product);
+    });
     replacementRecords.forEach((record) => {
       const normalizedStatus = String(record.status || '').trim().toLowerCase();
       if (normalizedStatus === 'pending') replacementStats.pending += 1;
@@ -368,22 +435,57 @@ const getReport = async (req, res, next) => {
       if (policy.lateTileDamageReport) replacementStats.lateTileDamageReports += 1;
 
       (record.items || record.replacementItems || []).forEach((item) => {
-        const category = item.category || 'Uncategorized';
-        if (!categoryStatsMap.has(category)) {
-          categoryStatsMap.set(category, { category, products: 0, sufficient: 0, low: 0, out: 0, replaced: 0 });
-        }
-        categoryStatsMap.get(category).replaced += 1;
+        const matched = replacementProductLookup.get(`id:${item.product}`)
+          || replacementProductLookup.get(`id:${item.productId}`)
+          || replacementProductLookup.get(`sku:${item.sku}`);
+        if (matched) replacedProductIds.add(String(matched._id));
       });
     });
+
+    insightItems.forEach((item) => {
+      item.hasReplacementActivity = replacedProductIds.has(item.productId);
+      if (item.hasReplacementActivity) categoryStatsMap.get(item.category || 'Uncategorized').replaced += 1;
+    });
+    itemReplacedCount = replacedProductIds.size;
 
     const stockStatusByCategory = Array.from(categoryStatsMap.values()).sort((a, b) => a.category.localeCompare(b.category));
 
     
     // Procurement Aggregations
-    const purchaseOrders = await PurchaseOrder.find({
+    const periodOrders = await PurchaseOrder.find({
       userId,
       createdAt: { $gte: range.start, $lte: range.end }
     }).lean();
+
+    const supplierOptions = [...new Set(periodOrders.map((po) => po.supplier).filter(Boolean))].sort();
+    const purchaseOrders = periodOrders.filter((po) => (!poSupplier || po.supplier === poSupplier)
+      && (!poReceiving || po.status === poReceiving)
+      && (!poPayment || (po.paymentStatus || 'Unpaid') === poPayment)
+      && (!poSearch || [po.poNumber, po.supplier, ...(po.itemDetails || []).map((item) => `${item.productName} ${item.sku || ''}`)].some((value) => String(value || '').toLowerCase().includes(String(poSearch).toLowerCase()))));
+    const poReceipts = await Receiving.find({ userId, poNumber: { $in: purchaseOrders.map((po) => po.poNumber).filter(Boolean) } }).select('poNumber receivedItems receivedDate').lean();
+    const receiptsByPO = new Map();
+    poReceipts.forEach((receipt) => {
+      const totals = receiptsByPO.get(receipt.poNumber) || new Map();
+      (receipt.receivedItems || []).forEach((item) => totals.set(String(item.productId), (totals.get(String(item.productId)) || 0) + Number(item.receivedQty || 0)));
+      receiptsByPO.set(receipt.poNumber, totals);
+    });
+    const todayKey = getBusinessDateKey(new Date());
+    const orderReports = purchaseOrders.map((po) => {
+      const receipts = receiptsByPO.get(po.poNumber);
+      const items = (po.itemDetails || []).map((item) => {
+        const ordered = Math.max(0, Number(item.quantity || 0));
+        const received = Math.min(ordered, receipts?.get(String(item.productId)) || (po.status === 'Received' ? ordered : 0));
+        return { product: item.productName, ordered, received, remaining: Math.max(0, ordered - received) };
+      });
+      const orderedQty = items.reduce((sum, item) => sum + item.ordered, 0);
+      const receivedQty = items.reduce((sum, item) => sum + item.received, 0);
+      const daysUntil = po.expectedDelivery ? Math.round((Date.parse(getBusinessDateKey(po.expectedDelivery)) - Date.parse(todayKey)) / 86400000) : null;
+      const outstanding = ['Pending', 'Partial'].includes(po.status);
+      return { id: String(po._id || ''), poNumber: po.poNumber, supplier: po.supplier, orderDate: po.createdAt, expectedDate: po.expectedDelivery || null,
+        total: Number(po.total || 0), receivingStatus: po.status === 'Partial' ? 'Partially Received' : po.status, paymentStatus: po.paymentStatus || 'Unpaid',
+        orderedQty, receivedQty, remainingQty: orderedQty ? orderedQty - receivedQty : null, remainingItems: items.filter((item) => item.remaining > 0),
+        progress: orderedQty ? Math.round(receivedQty / orderedQty * 100) : null, outstanding, delayed: outstanding && daysUntil !== null && daysUntil < 0, daysUntil };
+    });
 
     let procurementSpend = 0;
     let purchaseOrdersCount = purchaseOrders.length;
@@ -394,35 +496,25 @@ const getReport = async (req, res, next) => {
     const spendByDate = new Map();
     const supplierStats = new Map();
     
-    // Preload all suppliers so they appear in the performance table even if they have 0 orders in the selected period
-    const allSuppliers = await Supplier.find({ userId }).lean();
-    allSuppliers.forEach(s => {
-      if (s.name) {
-        supplierStats.set(s.name, { supplier: s.name, orders: 0, spend: 0, received: 0, delayed: 0, totalLeadTime: 0, leadTimeCount: 0 });
-      }
-    });
-
-    const now = new Date();
-
     purchaseOrders.forEach(po => {
       // Basic metrics
       if (po.status !== 'Cancelled') {
         procurementSpend += po.total || 0;
       }
       
-      const isDelayed = (po.status === 'Pending' || po.status === 'Partial') && po.expectedDelivery && new Date(po.expectedDelivery) < now;
+      const isDelayed = (po.status === 'Pending' || po.status === 'Partial') && po.expectedDelivery && getBusinessDateKey(po.expectedDelivery) < todayKey;
       if (isDelayed) delayedOrdersCount += 1;
 
       let leadTime = null;
-      if (po.status === 'Received') {
-        leadTime = (new Date(po.updatedAt) - new Date(po.createdAt)) / (1000 * 60 * 60 * 24);
+      if (po.status === 'Received' && po.actualReceivedDate) {
+        leadTime = Math.max(0, (new Date(po.actualReceivedDate) - new Date(po.createdAt)) / 86400000);
         totalLeadTimeDays += leadTime;
         receivedLeadTimeCount += 1;
       }
 
       // Spending Over Time
       if (po.status !== 'Cancelled') {
-        const dateKey = new Date(po.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const dateKey = new Date(po.createdAt).toISOString().slice(0, 10);
         spendByDate.set(dateKey, (spendByDate.get(dateKey) || 0) + (po.total || 0));
       }
 
@@ -443,7 +535,7 @@ const getReport = async (req, res, next) => {
     });
 
     const avgLeadTime = receivedLeadTimeCount > 0 ? (totalLeadTimeDays / receivedLeadTimeCount).toFixed(1) : 0;
-    const spendingOverTime = Array.from(spendByDate.entries()).map(([date, spend]) => ({ date, spend }));
+    const spendingOverTime = Array.from(spendByDate.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([date, spend]) => ({ date, spend }));
     
     const supplierPerformance = Array.from(supplierStats.values()).map(s => {
       let performance = 'Insufficient data';
@@ -462,6 +554,7 @@ const getReport = async (req, res, next) => {
     }).sort((a, b) => b.spend - a.spend); // Ranked by spend
 
     const procurementData = {
+      orderReports, supplierOptions,
       procurementSpend,
       purchaseOrdersCount,
       delayedOrdersCount,
@@ -489,6 +582,7 @@ const getReport = async (req, res, next) => {
       supplierData,
       categoryValueData,
       stockDistribution,
+      reportPeriod: { start: range.start, end: range.end, startKey: range.startKey, endKey: range.endKey },
       movementHistory
     };
 

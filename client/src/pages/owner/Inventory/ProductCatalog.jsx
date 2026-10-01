@@ -1,3 +1,4 @@
+import ActionMenuButton from '../../../components/ActionMenuButton';
 import { PackagePlus } from 'lucide-react';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -6,7 +7,6 @@ import { createPortal } from 'react-dom';
 import {
   Search,
   Plus,
-  MoreHorizontal,
   Eye,
   Edit,
   Archive,
@@ -643,7 +643,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
     } catch (err) {
       console.error('Failed to archive product:', err);
       const msg = err.response?.data?.message || 'Failed to archive product';
-      setError(msg);
       notify.error(msg);
     } finally {
       setSubmitting(false);
@@ -2310,16 +2309,11 @@ const ProductCatalog = ({ setHeaderActions }) => {
           className="mobile-card-menu"
           ref={el => productMenuRefs.current[product._id] = el}
         >
-          <button
-            type="button"
-            className="product-action-menu-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleActionMenu(product._id, e.currentTarget);
-            }}
-          >
-            <MoreHorizontal size={20} />
-          </button>
+          <ActionMenuButton
+                          expanded={openMenu === product._id}
+                          label={`Actions for ${product.name || 'product'}`}
+                          onClick={(event) => toggleActionMenu(product._id, event.currentTarget)}
+                        />
           {openMenu === product._id && renderProductActionMenu(product)}
         </div>
       </div>
@@ -2593,16 +2587,11 @@ return (
                         style={{ position: 'relative' }}
                         ref={el => productMenuRefs.current[product._id] = el}
                       >
-                        <button
-                          type="button"
-                          className="um-more-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleActionMenu(product._id, e.currentTarget);
-                          }}
-                        >
-                          <MoreHorizontal size={18} />
-                        </button>
+                        <ActionMenuButton
+                          expanded={openMenu === product._id}
+                          label={`Actions for ${product.name || 'product'}`}
+                          onClick={(event) => toggleActionMenu(product._id, event.currentTarget)}
+                        />
                         {openMenu === product._id && renderProductActionMenu(product)}
                       </div>
                     </td>

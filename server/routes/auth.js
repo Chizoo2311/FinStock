@@ -1,10 +1,11 @@
 const express = require('express');
-const { body, query } = require('express-validator');
+const { body, query, param } = require('express-validator');
 const router = express.Router();
 const { authThrottle } = require('../middleware/authThrottle');
 const { authenticateToken } = require('../middleware/auth');
 const { validateExpress } = require('../middleware/validation');
 const authController = require('../controllers/authController');
+const trustedDeviceController = require('../controllers/trustedDeviceController');
 const PHONE_REGEX = /^\d{1,15}$/;
 const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
 
@@ -49,7 +50,10 @@ router.post('/request-login-otp', [
 router.post('/verify-login-otp', [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('otp').trim().isLength({ min: 6, max: 6 }).isNumeric(),
-  body('role').optional().isString().isLength({ max: 32 })
+  body('role').optional().isString().isLength({ max: 32 }),
+  body('trustDevice').optional().custom((value) => typeof value === 'boolean'),
+  body('requestKey').optional().isString().matches(/^[A-Za-z0-9_-]{16,128}$/),
+  body('requestKey').if(body('trustDevice').equals('true')).notEmpty()
 ], validateExpress, authThrottle('verify-code', 10), authController.verifyLoginOtp);
 
 // Verify Email OTP
@@ -60,6 +64,9 @@ router.post('/verify-email-otp', [
 
 // Get Profile
 router.get('/profile', authenticateToken, authController.getProfile);
+
+router.get('/trusted-devices', authenticateToken, trustedDeviceController.list);
+router.delete('/trusted-devices/:id', authenticateToken, param('id').isMongoId(), validateExpress, trustedDeviceController.remove);
 
 // Update Profile
 router.put('/profile', authenticateToken, [

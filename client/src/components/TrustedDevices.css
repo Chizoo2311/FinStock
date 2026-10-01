@@ -1,0 +1,9 @@
+.trusted-devices > p { color: #526178; line-height: 1.6; }
+.trusted-devices ul { list-style: none; margin: 16px 0 0; padding: 0; }
+.trusted-devices li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-top: 1px solid #dce6f7; }
+.trusted-devices li > div { min-width: 0; overflow-wrap: anywhere; }
+.trusted-devices li span { display: block; margin-top: 5px; color: #526178; font-size: 13px; }
+.trusted-devices li button { flex-shrink: 0; }
+@media (max-width: 560px) {
+  .trusted-devices li { align-items: flex-start; flex-direction: column; }
+}

@@ -1,4 +1,6 @@
+import { useUrlTab } from '../../hooks/useUrlTab';
 import { passwordPolicyError } from '../../utils/passwordPolicy';
+import TrustedDevices from '../../components/TrustedDevices';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -34,7 +36,6 @@ import {
 } from 'lucide-react';
 import { auditLogAPI, authAPI, procurementAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
 import { confirmAction, notify } from '../../services/notify';
-import { useLocation } from 'react-router-dom';
 import SystemState, { LoadingSkeleton } from '../../components/SystemState';
 import { useCachedQuery } from '../../hooks/useCachedQuery';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -138,6 +139,7 @@ const getActivityModule = (entry) => ACTIVITY_MODULE_LABELS[entry?.entity] || st
 const getActivityRecord = (entry) => {
   const details = parseDetails(entry?.details);
   if (!details || typeof details !== 'object') return entry?.actor || entry?.actorId || 'System record';
+  if (details.deviceId && details.label) return details.label;
   const record = details.product || details.user || details.sale || details.category || details.movement || details.adjustment || details.balance || details.supplier || details.purchaseOrder || details.receiving || details.po;
   const linkedProduct = record?.product && typeof record.product === 'object' ? record.product : null;
   const label = record?.name || record?.fullName || record?.customerName || record?.sku || record?.poNumber || record?.reference || linkedProduct?.name || linkedProduct?.sku || details.meta?.name || details.meta?.sku || details.meta?.categoryName || details.meta?.poNumber;
@@ -270,8 +272,7 @@ const SettingsHub = ({
   onSaveCompany,
   onSaveBranding
 }) => {
-  const location = useLocation();
-  const [activeTab, setActiveTab] = useState('company');
+  const [activeTab, setActiveTab] = useUrlTab('company', SETTINGS_TABS.map((tab) => tab.id));
   const profileRead = useCachedQuery('profile', {}, () => authAPI.getProfile());
   const profile = profileRead.data?.user || storedUser || {};
   const [profileNameDraft, setProfileName] = useState(null);
@@ -310,13 +311,6 @@ const SettingsHub = ({
   const canRestoreSuppliers = isOwner || Boolean(userPermissions.supplyProcurement);
   const canRestorePurchaseOrders = isOwner || Boolean(userPermissions.supplyProcurement);
 
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const requestedTab = params.get('tab');
-    if (requestedTab && accessibleSettingsTabs.some((tab) => tab.id === requestedTab)) {
-      setActiveTab(requestedTab);
-    }
-  }, [location.search, accessibleSettingsTabs]);
 
   const debouncedActivitySearch = useDebouncedValue(activityFilters.q);
   const activityParams = {
@@ -380,7 +374,7 @@ const SettingsHub = ({
     if (!accessibleSettingsTabs.some((tab) => tab.id === activeTab)) {
       setActiveTab(accessibleSettingsTabs[0].id);
     }
-  }, [accessibleSettingsTabs, activeTab]);
+  }, [accessibleSettingsTabs, activeTab, setActiveTab]);
 
   const filteredArchiveItems = useMemo(() => {
     const query = archiveSearch.trim().toLowerCase();
@@ -444,6 +438,9 @@ const SettingsHub = ({
     if (!passwordForm.currentPassword) errors.currentPassword = 'Enter your current password.';
     const policyError = passwordPolicyError(passwordForm.newPassword);
     if (policyError) errors.newPassword = policyError;
+    if (passwordForm.currentPassword && passwordForm.newPassword && passwordForm.currentPassword === passwordForm.newPassword) {
+      errors.newPassword = 'New password must be different from your current password.';
+    }
     if (passwordForm.confirmPassword !== passwordForm.newPassword) errors.confirmPassword = 'Passwords do not match.';
     setPasswordErrors(errors);
     return Object.keys(errors).length === 0;
@@ -698,6 +695,7 @@ const SettingsHub = ({
         </section>
         <p className="settings-security-note"><Info size={16} /> Use a password that you do not reuse on another account.</p>
       </div>
+      <TrustedDevices />
     </div>
   );
 

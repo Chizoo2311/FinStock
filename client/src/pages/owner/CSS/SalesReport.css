@@ -5279,3 +5279,12 @@
     max-width: 100%;
   }
 }
+
+/* Shared report controls for the existing replacement case source. */
+.sales-report-tab-dashboard .replacement-report-filters { grid-column: 1 / -1; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:14px 18px; background:#fff; border:1px solid #e0e8f2; border-radius:12px; }
+.replacement-report-filters label { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600; color:#17375b; }
+.replacement-report-filters select, .replacement-report-filters button { height:34px; padding:0 12px; border:1px solid #d7e3f2; border-radius:8px; background:#fff; color:#17375b; font:inherit; }
+.replacement-report-filters > span { flex:1 1 280px; color:#64748b; font-size:11px; line-height:1.5; }
+.sales-report-data-table.replacement-records-table { min-width:1200px; table-layout:auto; }
+.replacement-records-table th, .replacement-records-table td { padding:12px !important; vertical-align:middle; }
+.replacement-records-table td:nth-child(5), .replacement-records-table td:nth-child(6) { min-width:150px; max-width:220px; white-space:normal; overflow-wrap:anywhere; }

@@ -943,3 +943,18 @@
   .ir-workflow-modal .step-1 .ir-table-scroll { max-height: 300px; }
   .ir-workflow-modal .ir-workflow-header h1 { font-size: 17px; }
 }
+
+.ir-workflow-embedded { width: 100%; min-width: 0; margin-top: 20px; }
+.ir-workflow-embedded > .ir-workflow-modal {
+  width: 100%; height: auto; min-height: 620px; max-width: none; max-height: none;
+  box-shadow: none; transform: none;
+}
+.ir-workflow-embedded .ir-workflow-body { overflow: visible; }
+@media (max-width: 700px) {
+  .ir-workflow-embedded > .ir-workflow-modal { min-height: 0; }
+}
+.return-refund-container.is-creating-replacement > .return-refund-content > .summary-stats-grid,
+.return-refund-container.is-creating-replacement .returns-table-v2-wrapper-v2,
+.return-refund-container.is-creating-replacement .st-pagination,
+.return-refund-container.is-creating-replacement .return-panel-actions { display: none; }
+.return-refund-container.is-creating-replacement .tab-content { min-height: 0; }

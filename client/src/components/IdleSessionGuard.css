@@ -1,0 +1,8 @@
+.idle-session-dialog { width:min(440px, calc(100vw - 32px)); border:1px solid #dce5f0; border-radius:16px; padding:26px; color:#17375b; box-shadow:0 20px 80px #10284a33; }
+.idle-session-dialog::backdrop { background:#071c36aa; backdrop-filter:blur(4px); }
+.idle-session-dialog h2 { margin:0 0 12px; font-size:22px; }
+.idle-session-dialog p { font-size:14px; line-height:1.6; }
+.idle-session-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:20px; }
+.idle-session-actions button { border:1px solid #cedcec; border-radius:8px; background:white; color:#17375b; padding:10px 16px; cursor:pointer; }
+.idle-session-actions .idle-session-continue { background:#173f70; color:white; }
+.idle-session-actions button:disabled { opacity:.6; cursor:wait; }

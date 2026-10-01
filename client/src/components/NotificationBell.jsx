@@ -1,3 +1,4 @@
+import { useUrlTab } from '../hooks/useUrlTab';
 import { useEffect, useRef, useState } from 'react';
 import {
   Banknote,
@@ -59,7 +60,7 @@ export default function NotificationBell() {
   const navigate = useNavigate();
   const rootRef = useRef(null);
   const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useUrlTab('all', FILTERS.map((tab) => tab.value), 'notificationTab');
   const {
     notifications,
     unreadCount,

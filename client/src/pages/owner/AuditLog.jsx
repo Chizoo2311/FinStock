@@ -20,6 +20,7 @@ const actionLabel = (entry) => DETAIL_LABELS[parseDetails(entry.details)?.detail
 const primaryRecord = (parsed) => parsed && typeof parsed === 'object' ? parsed.product || parsed.user || parsed.sale || parsed.category || parsed.adjustment || parsed.openingCash || parsed.balance || parsed.movement || parsed.supplier || parsed.purchaseOrder || parsed.receiving : null;
 const recordLabel = (entry) => {
   const parsed = parseDetails(entry.details);
+  if (parsed?.deviceId && parsed?.label) return parsed.label;
   const record = primaryRecord(parsed);
   const linkedProduct = record?.product && typeof record.product === 'object' ? record.product : null;
   return record?.name || record?.fullName || record?.customerName || record?.sku || record?.receiptNumber || record?.transactionId || record?.transactionNumber || record?.reference || linkedProduct?.name || linkedProduct?.sku || parsed?.meta?.name || parsed?.meta?.sku || parsed?.meta?.categoryName || parsed?.meta?.transactionId || entry.actor || entry.actorId || 'System record';

@@ -1,3 +1,4 @@
+import IdleSessionGuard from './components/IdleSessionGuard.jsx';
 
 import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -150,6 +151,7 @@ function App() {
   return (
     <BrowserRouter>
       <GlobalStatus />
+      <IdleSessionGuard />
       <OfflinePosSync />
       <ScrollToTop />
       <Routes>

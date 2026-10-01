@@ -11,6 +11,8 @@ import './index.css'
 import './responsive-utilities.css'
 import './App.css'
 import './shared-pagination.css'
+import './summary-metric-cards.css'
+import './insight-modal-layout.css'
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/pos-sw.js').catch(() => {

@@ -1,3 +1,4 @@
+import { useUrlTab } from '../../../hooks/useUrlTab';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -62,7 +63,7 @@ const formatPerformerName = (movement) => {
 const StockManagement = ({ setHeaderActions }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('all');
+  const [activeTab, setActiveTab] = useUrlTab('all', ['all', 'stock-in', 'stock-out', 'adjustments']);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
@@ -84,7 +85,7 @@ const StockManagement = ({ setHeaderActions }) => {
   const dropdownRef = useRef(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [filterType, setFilterType] = useState('all');
-  const [filterDateRange, setFilterDateRange] = useState('today');
+  const [filterDateRange, setFilterDateRange] = useState('all');
   const [visibleMovementCount, setVisibleMovementCount] = useState(10);
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
@@ -221,16 +222,20 @@ const StockManagement = ({ setHeaderActions }) => {
     const actionKey = `${location.key}:${quickAction || dashboardView || ''}`;
     if (
       isLoading
-      || (quickAction !== 'stock-adjustment' && dashboardView !== 'movements-today')
+      || (quickAction !== 'stock-adjustment' && quickAction !== 'product-movements' && dashboardView !== 'movements-today')
       || handledDashboardActionRef.current === actionKey
     ) return;
 
     handledDashboardActionRef.current = actionKey;
     if (quickAction === 'stock-adjustment') {
-      setActiveTab('adjustments');
+      if (location.state?.productId) setAdjustmentForm((form) => ({ ...form, product: location.state.productId }));
       setShowAdjustmentModal(true);
+    } else if (quickAction === 'product-movements') {
+      setFilterDateRange('all');
+      setFilterType('all');
+      setSearchInput(location.state?.productSearch || '');
+      setSearchQuery(location.state?.productSearch || '');
     } else {
-      setActiveTab('all');
       setFilterDateRange('today');
       setFilterType('all');
     }
@@ -238,7 +243,9 @@ const StockManagement = ({ setHeaderActions }) => {
     const remainingState = { ...(location.state || {}) };
     delete remainingState.quickAction;
     delete remainingState.dashboardView;
-    navigate(`${location.pathname}${location.search}`, {
+    const nextSearch = new URLSearchParams(location.search);
+    nextSearch.set('tab', quickAction === 'stock-adjustment' ? 'adjustments' : 'all');
+    navigate(`${location.pathname}?${nextSearch}`, {
       replace: true,
       state: Object.keys(remainingState).length ? remainingState : null
     });
@@ -900,7 +907,7 @@ const StockManagement = ({ setHeaderActions }) => {
 
       {isLoading ? (
         <LoadingSkeleton rows={7} label="Loading products and stock movement history" />
-      ) : loadError && productsList.length === 0 && stockMovements.length === 0 && supplierOptions.length === 0 ? (
+      ) : loadError && !movementRead.hasData ? (
         <SystemState
           state="error"
           title="Stock management data could not be loaded"
@@ -919,7 +926,7 @@ const StockManagement = ({ setHeaderActions }) => {
         {stats.map((stat, index) => {
           const Icon = stat.icon;
           return (
-            <div key={index} className="stock-stat-card">
+            <div key={index} className="summary-metric-card stock-stat-card">
               <div className="stock-stat-info">
                 <p className="stock-stat-label">{stat.subtitle}</p>
                 <h3 className="stock-stat-value">{stat.title}</h3>
@@ -1027,7 +1034,7 @@ const StockManagement = ({ setHeaderActions }) => {
             <div className="inline-filters">
               <div className="filter-dropdown-container">
                 <button
-                  className={`filter-dropdown-btn ${filterDateRange !== 'today' ? 'active' : ''}`}
+                  className={`filter-dropdown-btn ${filterDateRange !== 'all' ? 'active' : ''}`}
                   onClick={() => {
                     setShowDateDropdown(!showDateDropdown);
                     setShowTypeDropdown(false);

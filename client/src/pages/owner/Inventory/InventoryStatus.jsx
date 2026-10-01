@@ -1,3 +1,4 @@
+import { useUrlTab } from '../../../hooks/useUrlTab';
 import { useQuery } from '@tanstack/react-query';
 import { businessQueryOptions, readableQueryData } from '../../../services/queryCache';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -63,7 +64,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
     lastLoadError.current = loadError;
   }, [loadError, refreshProducts, refreshHistory]);
   useEffect(() => () => notify.dismiss('inventory-status-load-error'), []);
-  const [activeTab, setActiveTab] = useState('All Stock');
+  const [activeTab, setActiveTab] = useUrlTab('All Stock', ['All Stock', 'Low Stock', 'Out of Stock', 'Item Replacement History']);
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -146,10 +147,11 @@ const InventoryStatus = ({ setHeaderActions }) => {
     const dashboardView = location.state?.dashboardView;
     if (!['All Stock', 'Low Stock', 'Out of Stock'].includes(dashboardView)) return;
 
-    setActiveTab(dashboardView);
     const remainingState = { ...(location.state || {}) };
     delete remainingState.dashboardView;
-    navigate(`${location.pathname}${location.search}`, {
+    const nextSearch = new URLSearchParams(location.search);
+    nextSearch.set('tab', dashboardView);
+    navigate(`${location.pathname}?${nextSearch}`, {
       replace: true,
       state: Object.keys(remainingState).length ? remainingState : null
     });
@@ -157,13 +159,9 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const requestedTab = params.get('tab');
     const requestedSku = params.get('sku');
     const requestedHighlight = params.get('highlight');
 
-    if (requestedTab) {
-      setActiveTab(requestedTab);
-    }
     if (requestedSku) {
       setSearchQuery(requestedSku);
     }
@@ -744,7 +742,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
       {/* Stats Cards */}
       <div className="inventory-stats">
         <div
-          className="stat-card stat-all-stock"
+          className="summary-metric-card stat-card stat-all-stock"
           onClick={() => setActiveTab('All Stock')}
         >
           <div className="stat-content1">
@@ -760,7 +758,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
         </div>
 
         <div
-          className="stat-card stat-low-stock"
+          className="summary-metric-card stat-card stat-low-stock"
           onClick={() => setActiveTab('Low Stock')}
         >
           <div className="stat-content1">
@@ -776,7 +774,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
         </div>
 
         <div
-          className="stat-card stat-out-of-stock"
+          className="summary-metric-card stat-card stat-out-of-stock"
           onClick={() => setActiveTab('Out of Stock')}
         >
           <div className="stat-content1">
@@ -792,7 +790,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
         </div>
 
         <div
-          className="stat-card stat-replacement"
+          className="summary-metric-card stat-card stat-replacement"
           onClick={() => setActiveTab('Item Replacement History')}
         >
           <div className="stat-content1">

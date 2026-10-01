@@ -28,7 +28,11 @@ export default function OtpVerifyPanel({
   onResend,
   expiresAt,
   message,
-  messageTone = 'info'
+  messageTone = 'info',
+  busy = false,
+  onResendingChange,
+  trustDevice,
+  onTrustDeviceChange
 }) {
   const resendLockRef = useRef(false);
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
@@ -59,6 +63,7 @@ export default function OtpVerifyPanel({
     if (cooldown > 0 || resending || resendLockRef.current) return;
     resendLockRef.current = true;
     setResending(true);
+    onResendingChange?.(true);
     try {
       const sent = await onResend();
       if (sent === false) return;
@@ -67,6 +72,7 @@ export default function OtpVerifyPanel({
     } finally {
       resendLockRef.current = false;
       setResending(false);
+      onResendingChange?.(false);
     }
   };
 
@@ -85,7 +91,7 @@ export default function OtpVerifyPanel({
       <OtpCodeInput
         value={value}
         onChange={onChange}
-        disabled={expired}
+        disabled={expired || busy}
         invalid={expired}
         idPrefix="login-otp"
       />
@@ -96,7 +102,7 @@ export default function OtpVerifyPanel({
           type="button"
           className="login-otp-resend-button"
           onClick={handleResend}
-          disabled={cooldown > 0 || resending}
+          disabled={cooldown > 0 || resending || busy}
         >
           {resending ? 'Sending...' : 'Resend Code'}
         </button>
@@ -104,6 +110,16 @@ export default function OtpVerifyPanel({
           <span className="login-otp-timer"> ({formatCooldown(cooldown)})</span>
         )}
       </p>
+
+      {onTrustDeviceChange && (
+        <div className="login-trust-device">
+          <label>
+            <input type="checkbox" checked={trustDevice} disabled={busy || resending}
+              onChange={(event) => onTrustDeviceChange(event.target.checked)} />
+            <span>Trust this device for 30 days</span>
+          </label>
+        </div>
+      )}
 
       {expired ? (
         <p className="login-otp-message is-error" role="alert">

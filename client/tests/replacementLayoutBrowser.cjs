@@ -33,15 +33,11 @@ const path = require('node:path');
       const modal = page.locator('.ir-workflow-modal');
       await modal.getByText('TXN-QA-001', { exact: true }).first().waitFor();
       const bounds = await modal.boundingBox();
-      assert.equal(Math.round(bounds.width), viewport.width);
-      assert.equal(Math.round(bounds.height), viewport.height);
-      assert.equal(Math.round(bounds.x), 0);
-      assert.equal(Math.round(bounds.y), 0);
-      const heading = await modal.locator('.ir-results-card .ir-card-title').boundingBox();
-      assert(heading.y < viewport.height * 0.55);
-      const next = await modal.getByRole('button', { name: 'Next', exact: true }).boundingBox();
-      assert(next.y + next.height <= viewport.height);
-      await page.screenshot({ path: path.join(process.env.TEMP, `replacement-fullscreen-${viewport.width}.png`) });
+      assert(bounds.width <= viewport.width && bounds.x >= 0);
+      assert(bounds.y > 0, 'workflow stays below the module navigation');
+      assert.equal(await modal.getAttribute('aria-modal'), null);
+      await page.getByRole('button', { name: 'New request draft', exact: true }).waitFor();
+      await page.screenshot({ path: path.join(process.env.TEMP, `replacement-embedded-${viewport.width}.png`), fullPage: true });
       const searchInput = modal.getByPlaceholder('Transaction ID or customer name...');
       for (const search of ['t', 'tx', '001', '00', '']) {
         const response = page.waitForResponse(response => {
@@ -72,9 +68,13 @@ const path = require('node:path');
       assert.equal(await modal.locator('.ir-workflow-state').count(), 0);
       await page.locator('.swal2-confirm').click();
       assert.equal(await modal.locator('.ir-info-note').count(), 0);
+      await page.getByRole('button', { name: 'All Replacements', exact: true }).click();
+      assert.equal(await modal.isVisible(), false);
+      await page.getByRole('button', { name: 'New request draft', exact: true }).click();
+      await modal.getByText('Replacement Reason', { exact: false }).first().waitFor();
       await modal.getByRole('button', { name: 'Close', exact: true }).click();
       await modal.waitFor({ state: 'hidden' });
-      console.log(`${viewport.width}px: fullscreen bounds, transaction workspace, footer and close passed`);
+      console.log(`${viewport.width}px: embedded layout, transaction workspace, validation, draft tab preservation and close passed`);
       await page.close();
     }
   } finally { await browser.close(); }

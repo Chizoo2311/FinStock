@@ -664,15 +664,9 @@ const PointOfSale = () => {
       // Success messages stay customer/cashier friendly: no device reference,
       // client request id, queue id or database id is shown anywhere here.
       if (sale.pendingSync) {
-        notify.success(
-          <span>
-            <strong>Sale saved offline</strong>
-            <br />
-            This sale is saved on this device and will sync automatically when the connection is restored.
-          </span>
-        );
+        notify.success('Sale saved offline. Sync pending.');
       } else {
-        notify.success(`Sale TXN-${new Date(sale.createdAt).getFullYear()}-${String(sale._id).slice(-4).toUpperCase()} was completed.`);
+        notify.success('Transaction completed successfully.');
       }
       let inventoryRefreshed = true;
       if (sale.pendingSync) {

@@ -204,7 +204,7 @@ const buildLedger = ({ sales, adjustments, settlements, supplierPayments = [], o
     });
 
   supplierPayments.forEach((payment) => rows.push({
-    dateTime: payment.createdAt, reference: payment.poNumber, type: 'Cash Out',
+    dateTime: payment.createdAt, reference: payment.poNumber, type: 'Purchase Order',
     description: `Purchase Order payment${payment.supplierName ? ' - ' + payment.supplierName : ''}`,
     cashIn: 0, cashOut: roundCurrency(payment.amount), businessDate: getBusinessDateKey(payment.createdAt, timeZone),
     recordedBy: payment.recordedBy, sourceId: String(payment.purchaseOrder), sourceType: 'supplier_payment', stableId: String(payment._id)
@@ -213,7 +213,7 @@ const buildLedger = ({ sales, adjustments, settlements, supplierPayments = [], o
     rows.push({
       dateTime: adjustment.createdAt,
       reference: adjustment.supplierPayment ? adjustment.referenceNo : `ADJ-${String(adjustment._id || '').slice(-4).toUpperCase() || '0000'}`,
-      type: adjustment.supplierPayment ? 'Supplier Payment' : adjustment.type === 'remove' ? 'Manual Cash Out' : 'Manual Cash In',
+      type: adjustment.supplierPayment ? 'Purchase Order' : adjustment.type === 'remove' ? 'Manual Cash Out' : 'Manual Cash In',
       description: `${adjustment.reason || 'Cash adjustment'}${adjustment.referenceNo ? ` · Ref ${adjustment.referenceNo}` : ''}${adjustment.linkedTransactionCode ? ` · ${adjustment.linkedTransactionCode}` : ''}`,
       cashIn: adjustment.type === 'remove' ? 0 : roundCurrency(adjustment.amount || 0),
       cashOut: adjustment.type === 'remove' ? roundCurrency(adjustment.amount || 0) : 0,

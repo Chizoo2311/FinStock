@@ -109,7 +109,7 @@ const Transactions = ({ setHeaderActions }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [dateFilter, setDateFilter] = useState('today');
+  const [dateFilter, setDateFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [showTypeDD, setShowTypeDD] = useState(false);
   const [visibleTransactionCount, setVisibleTransactionCount] = useState(10);
@@ -198,7 +198,7 @@ const Transactions = ({ setHeaderActions }) => {
     { value: 'sale', label: 'POS Sales' },
     { value: 'exchange', label: 'Item Exchanges' },
     { value: 'purchase-order', label: 'Purchase Orders' },
-    { value: 'supplier-payment', label: 'Supplier Payments' }
+    { value: 'supplier-payment', label: 'Purchase Order Payments' }
   ];
 
   const dateFilterOptions = [
@@ -331,11 +331,12 @@ const Transactions = ({ setHeaderActions }) => {
   const purchaseRecords = purchaseActivity.map(record => {
     const dateObj = new Date(record.createdAt);
     return { id: record._id, code: record.poNumber, purchaseOrderId: record.purchaseOrderId, kind: record.kind,
-      customer: record.supplier, items: 0, total: record.kind === 'supplier-payment' ? -record.total : record.total,
+      customer: record.supplier, items: 0, total: ['supplier-payment', 'purchase-order-payment'].includes(record.kind) ? -record.total : record.total,
       dateObj, date: dateObj.toLocaleDateString(), time: dateObj.toLocaleTimeString(),
-      status: record.paymentStatus, statusNormalized: record.paymentStatus.toLowerCase(), recordedBy: record.recordedBy };
+      status: record.paymentStatus, statusNormalized: record.paymentStatus.toLowerCase(), recordedBy: record.recordedBy,
+      typeLabel: record.typeLabel };
   });
-  const transactionTypeLabel = record => ({ 'purchase-order': 'Purchase Order', 'supplier-payment': 'Supplier Payment', exchange: 'Item Exchange', sale: 'POS Sale' }[record.kind]);
+  const transactionTypeLabel = record => record.typeLabel || ({ 'purchase-order': 'Purchase Order', 'purchase-order-payment': 'Purchase Order', 'supplier-payment': 'Purchase Order', exchange: 'Item Exchange', sale: 'POS Sale' }[record.kind]);
   const allRecords = [...mappedTransactions, ...mappedExchanges, ...purchaseRecords]
     .sort((a, b) => (b.dateObj?.getTime() || 0) - (a.dateObj?.getTime() || 0));
 
@@ -499,7 +500,7 @@ const Transactions = ({ setHeaderActions }) => {
   };
 
   const currentDateLabel =
-    dateFilterOptions.find((option) => option.value === dateFilter)?.label || 'Today';
+    dateFilterOptions.find((option) => option.value === dateFilter)?.label || 'All Time';
 
   const getStatusLabel = () => statusOptions.find(o => o.value === statusFilter)?.label || 'All Status';
 
@@ -542,7 +543,7 @@ const Transactions = ({ setHeaderActions }) => {
     return <div className="transactions-container"><LoadingSkeleton rows={8} label="Loading transactions" /></div>;
   }
 
-  if (loadError && transactions.length === 0) {
+  if (loadError && allRecords.length === 0) {
     return (
       <div className="transactions-container">
         <SystemState state="error" title="Transactions could not be loaded" message={loadError} actionLabel="Retry" onAction={loadTransactions} />
@@ -665,7 +666,7 @@ const Transactions = ({ setHeaderActions }) => {
 
               <div className="filter-dropdown-container">
                 <button
-                  className={`filter-dropdown-btn ${dateFilter !== 'today' || showDateDD ? 'active' : ''}`}
+                  className={`filter-dropdown-btn ${dateFilter !== 'all' || showDateDD ? 'active' : ''}`}
                   onClick={() => {
                     setShowDateDD(!showDateDD);
                     setShowStatusDD(false);

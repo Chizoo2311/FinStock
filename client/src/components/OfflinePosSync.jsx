@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { canUseOfflinePos, offlineScope, preparePos, readPos, syncPos } from '../services/offlinePos';
+import { canUseOfflinePos, offlineScope, pendingSales, preparePos, readPos, syncPos } from '../services/offlinePos';
 
 const readUser = () => {
   try { return JSON.parse(localStorage.getItem('user') || sessionStorage.getItem('user') || 'null'); }
@@ -11,8 +11,9 @@ const readUser = () => {
 // on other authenticated pages, and prepare each permitted account on login.
 export default function OfflinePosSync() {
   const { pathname } = useLocation();
+  const enabled = pathname.startsWith('/owner/') && !pathname.includes('/point-of-sale');
   useEffect(() => {
-    if (!pathname.startsWith('/owner/') || pathname.includes('/point-of-sale')) return undefined;
+    if (!enabled) return undefined;
     let stopped = false;
     let busy = false;
     const synchronize = async (force = false) => {
@@ -23,6 +24,10 @@ export default function OfflinePosSync() {
       if (!scope) return;
       busy = true;
       try {
+        const initial = await readPos(scope);
+        const needsCatalog = !initial.catalog || initial.catalog.validUntil - Date.now() < 60 * 60 * 1000;
+        // No server probe is needed when there is nothing to upload or renew.
+        if (!pendingSales(initial).length && !needsCatalog) return;
         const { report } = await syncPos(scope, { force });
         if (stopped || report.auth || !report.serverReachable || offlineScope(readUser()) !== scope) return;
         const state = await readPos(scope);
@@ -49,6 +54,6 @@ export default function OfflinePosSync() {
       window.removeEventListener('focus', visible);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [pathname]);
+  }, [enabled]);
   return null;
 }

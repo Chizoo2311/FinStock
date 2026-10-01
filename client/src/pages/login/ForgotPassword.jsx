@@ -169,6 +169,11 @@ export default function ForgotPassword() {
       setStage('success');
     } catch (resetError) {
       const status = Number(resetError?.response?.status || 0);
+      const serverMessage = resetError?.response?.data?.message || '';
+      if (/not used recently/i.test(serverMessage)) {
+        setError(serverMessage);
+        return;
+      }
       if (status === 400 || status === 403) {
         sessionStorage.removeItem(RECOVERY_STORAGE_KEY);
         setStage('email');

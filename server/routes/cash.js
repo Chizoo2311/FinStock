@@ -50,7 +50,7 @@ const transactionsQuerySchema = z.object({
 });
 
 const summaryQuerySchema = z.object({
-  preset: z.enum(['today', 'yesterday', 'last-7', 'this-week', 'this-month', 'last-month']).optional(),
+  preset: z.enum(['all', 'today', 'yesterday', 'last-7', 'this-week', 'this-month', 'last-month']).optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   search: z.string().optional(),

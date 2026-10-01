@@ -1,3 +1,9 @@
+import useOutsidePieTooltip from '../../../hooks/useOutsidePieTooltip';
+import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
+import InsightSummary from '../../../components/InsightSummary';
+import InsightStockProjection from '../../../components/InsightStockProjection';
+import { useUrlTab } from '../../../hooks/useUrlTab';
+import { insightNextStep, runInsightNextStep } from '../../../utils/insightNextStep.mjs';
 // src/pages/owner/Inventory/InventoryReports.jsx
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -17,6 +23,7 @@ import {
   Tooltip as RechartsTooltip,
   Legend
 } from 'recharts';
+import { useNavigate } from 'react-router-dom';
 import {
   Package,
   DollarSign,
@@ -37,12 +44,12 @@ import {
   X,
   CheckCircle2,
   AlertTriangle,
-  XCircle,
   Sparkles,
   RefreshCw,
   Wallet,
   ClipboardList,
-  Truck
+  Truck,
+  SlidersHorizontal
 } from 'lucide-react';
 import '../CSS/Inventoryreports.css';
 import '../CSS/CompactReports.css';
@@ -94,24 +101,55 @@ const MovementTrendTooltip = ({ active, payload, label }) => {
 };
 
 const InventoryReports = ({ setHeaderActions }) => {
-  const [activeTab, setActiveTab] = useState('summary');
+  const navigate = useNavigate();
+  const [stockFilters, setStockFilters] = useState({ search: '', category: '', supplier: '', status: '' });
+  const [stockAttention, setStockAttention] = useState('all');
+  const [stockDrill, setStockDrill] = useState(null);
+  const [stockLimit, setStockLimit] = useState(10);
+  const [activeTab, setActiveTab] = useUrlTab('summary', ['summary', 'stockStatus', 'stockMovement', 'procurement', 'inventoryValue']);
   const [selectedCategory, _setSelectedCategory] = useState('all');
   const [_isCategoryMenuOpen, _setIsCategoryMenuOpen] = useState(false);
-  const [isMovementTypeMenuOpen, setIsMovementTypeMenuOpen] = useState(false);
+  const [openReportFilter, setOpenReportFilter] = useState(null);
+  useEffect(() => {
+    if (!openReportFilter) return;
+    const closeOutside = (event) => {
+      if (!event.target.closest('.reports-filter-dropdown')) setOpenReportFilter(null);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setOpenReportFilter(null);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [openReportFilter]);
   const [lowStockSearchTerm, _setLowStockSearchTerm] = useState('');
   const [movementSearchTerm, setMovementSearchTerm] = useState('');
   const [movementTypeFilter, setMovementTypeFilter] = useState('all');
-  const dateFilter = 'Last 30 Days';
+  const [poFilters, setPoFilters] = useState({ poSearch: '', poSupplier: '', poReceiving: '', poPayment: '' });
+  const [poLimit, setPoLimit] = useState(5);
+  const [poOutstandingView, setPoOutstandingView] = useUrlTab('delayed', ['delayed', 'outstanding'], 'poView');
+  const [movementCategory, setMovementCategory] = useState('');
+  const [movementSupplier, setMovementSupplier] = useState('');
+  const [customDates, setCustomDates] = useState({ start: '', end: '' });
+  const [appliedDates, setAppliedDates] = useState({});
+  const [dateFilter, setDateFilter] = useState('All Time');
   const [insightHorizon, setInsightHorizon] = useState('7');
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
   const [forecastData, setForecastData] = useState(null);
   const { processing: forecastLoading, cooldown: insightCooldown, run: runForecast } = useInsightAction();
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
-  const [insightPriorityFilter, setInsightPriorityFilter] = useState('all');
+  const { pieEvents, tooltipProps: pieTooltipProps } = useOutsidePieTooltip();
+  useInsightScrollLock(Boolean(selectedInsight));
+  const [insightVisibleCount, setInsightVisibleCount] = useState(10);
+  const [insightPriorityFilter, setInsightPriorityFilterValue] = useState('all');
+  const setInsightPriorityFilter = (value) => { setInsightPriorityFilterValue(value); setInsightVisibleCount(10); };
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [attentionVisibleCount, setAttentionVisibleCount] = useState(10);
-  const [categoryVisibleCount, setCategoryVisibleCount] = useState(10);
+  const [categoryVisibleCount, setCategoryVisibleCount] = useState(5);
   const [valueCategoryVisibleCount, setValueCategoryVisibleCount] = useState(5);
   const [valueProductVisibleCount, setValueProductVisibleCount] = useState(10);
   const [fastestVisibleCount, setFastestVisibleCount] = useState(5);
@@ -119,10 +157,52 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [lowMovementVisibleCount, setLowMovementVisibleCount] = useState(5);
   const [logVisibleCount, setLogVisibleCount] = useState(5);
   const [selectedMovement, setSelectedMovement] = useState(null);
+
+  const renderReportDropdown = ({ id, value, defaultLabel, options, onChange, ariaLabel }) => {
+    const selected = options.find((option) => option.value === value);
+    const isOpen = openReportFilter === id;
+    const currentLabel = selected?.label || defaultLabel;
+
+    return (
+      <div className={`reports-filter-dropdown ${isOpen ? 'open' : ''}`}>
+        <button
+          type="button"
+          className={`reports-filter-btn ${value ? 'active' : ''}`}
+          aria-label={ariaLabel}
+          aria-expanded={isOpen}
+          onClick={() => setOpenReportFilter((current) => (current === id ? null : id))}
+        >
+          <span>{currentLabel}</span>
+          <ChevronDown size={16} />
+        </button>
+        {isOpen && (
+          <div className="reports-filter-menu">
+            {[{ value: '', label: defaultLabel }, ...options].map((option) => {
+              const active = value === option.value;
+              return (
+                <button
+                  key={`${id}-${option.value || 'all'}`}
+                  type="button"
+                  className={`reports-filter-item ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpenReportFilter(null);
+                  }}
+                >
+                  {active && <Check size={14} />}
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
   const [insightChartWidths, setInsightChartWidths] = useState({ demand: 0, sales: 0 });
   const demandChartRef = useRef(null);
   const salesChartRef = useRef(null);
-  const reportRead = useCachedQuery('inventory-report', { dateFilter }, () => inventoryReportAPI.getReport({ dateFilter }), { fallback: {
+  const reportRead = useCachedQuery('inventory-report', { dateFilter, ...appliedDates, ...poFilters }, () => inventoryReportAPI.getReport({ dateFilter, ...appliedDates, ...poFilters }), { fallback: {
     summary: {
       totalInventoryValue: 0,
       totalSkus: 0,
@@ -334,27 +414,6 @@ const InventoryReports = ({ setHeaderActions }) => {
     URL.revokeObjectURL(url);
   };
 
-  const downloadInsightReport = (item) => {
-    const rows = [
-      ['Product', item.productName],
-      ['SKU', item.sku || 'N/A'],
-      ['Unit', item.unit || 'unit'],
-      ['Current Stock', item.currentStock],
-      ['Reorder Level', item.reorderLevel],
-      ['Suggested Reorder Qty', item.suggestedReorderQty],
-      ['Urgency', item.urgencyLabel || 'Monitor'],
-      ['Probability', `${item.probability}%`],
-      ['Forecast Demand', item.forecastDemand],
-      ['Narrative', item.narrative],
-      ['Recommendation', item.recommendation]
-    ];
-    const csv = csvRows(rows);
-    downloadTextFile(
-      `inventory-insight-${item.sku || item.productId || 'report'}.csv`,
-      csv,
-      'text/csv;charset=utf-8;'
-    );
-  };
 
   const downloadForecastReport = () => {
     const items = forecastData?.items || [];
@@ -470,6 +529,8 @@ const InventoryReports = ({ setHeaderActions }) => {
   ).sort((a, b) => a.localeCompare(b));
 
   const filteredMovementHistory = reportData.movementHistory.filter((movement) => {
+    if (movementCategory && movement.category !== movementCategory) return false;
+    if (movementSupplier && movement.supplier !== movementSupplier) return false;
     if (movementTypeFilter !== 'all') {
       const normalizedType = normalizeText(movement.type);
       if (movementTypeFilter === 'stock-in' && normalizedType !== 'stock in') return false;
@@ -483,7 +544,7 @@ const InventoryReports = ({ setHeaderActions }) => {
       normalizeText(movement.code).includes(query) ||
       normalizeText(movement.type).includes(query) ||
       normalizeText(movement.reference).includes(query) ||
-      normalizeText(movement.performedBy).includes(query)
+      normalizeText(movement.performedBy).includes(query) || normalizeText(movement.reason).includes(query) || normalizeText(movement.source).includes(query)
     );
   });
 
@@ -496,6 +557,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     forecastOptions.find((option) => option.value === insightHorizon)?.label || '7-day horizon';
   const hasSelectedForecast = Boolean(insightHorizon);
   const inventoryItems = Array.isArray(reportData?.insightItems) ? reportData.insightItems : [];
+  const reportMovementHistory = Array.isArray(reportData?.movementHistory) ? reportData.movementHistory : [];
   const generatedInsightItems = Array.isArray(forecastData?.items) ? forecastData.items : [];
   const getInsightPriority = (item) => {
     const probability = Number(item?.probability || 0);
@@ -607,6 +669,8 @@ const InventoryReports = ({ setHeaderActions }) => {
       const maximumLevel = Math.max(0, Number(item.maxStock || item.reorderQuantity || 0));
       const unitCost = Number(item.cost || 0);
       const status = getInventoryStatus(item);
+      const pendingPurchaseOrderQty = Math.max(0, Number(item.pendingPurchaseOrderQty || 0));
+      const pendingPurchaseOrderCount = Math.max(0, Number(item.pendingPurchaseOrderCount || 0));
 
       return {
         ...item,
@@ -614,6 +678,8 @@ const InventoryReports = ({ setHeaderActions }) => {
         minimumLevel,
         maximumLevel,
         unitCost,
+        pendingPurchaseOrderQty,
+        pendingPurchaseOrderCount,
         inventoryValue: currentStock * unitCost,
         statusLabel: status.label,
         statusTone: status.tone
@@ -625,66 +691,56 @@ const InventoryReports = ({ setHeaderActions }) => {
       if (a.currentStock !== b.currentStock) return a.currentStock - b.currentStock;
       return String(a.name || '').localeCompare(String(b.name || ''));
     });
-  const replacementRecords = Array.isArray(reportData?.replacementHistory)
-    ? reportData.replacementHistory
-    : Array.isArray(reportData?.itemReplacements)
-      ? reportData.itemReplacements
-      : [];
-  const itemReplacedCount = Math.max(0, Number(
-    reportData?.itemReplacedCount
-    ?? reportData?.summary?.itemReplaced
-    ?? reportData?.summary?.itemReplacements
-    ?? reportData?.summary?.replacementItems
-    ?? replacementRecords.length
-    ?? 0
-  ) || 0);
-  const replacementCountsByCategory = replacementRecords.reduce((counts, item) => {
-    const category = item?.category || item?.productCategory || 'Uncategorized';
-    counts.set(category, (counts.get(category) || 0) + 1);
-    return counts;
-  }, new Map());
-  const fallbackStockStatusByCategory = Array.from(
-    inventoryItems.reduce((groups, item) => {
-      const category = item.category || 'Uncategorized';
-      const current = groups.get(category) || {
-        category,
-        products: 0,
-        sufficient: 0,
-        low: 0,
-        out: 0,
-        replaced: replacementCountsByCategory.get(category) || 0
-      };
-      const status = getInventoryStatus(item);
 
-      current.products += 1;
-      if (status.tone === 'good') current.sufficient += 1;
-      if (status.tone === 'low') current.low += 1;
-      if (status.tone === 'out') current.out += 1;
-      groups.set(category, current);
-      return groups;
-    }, new Map()).values()
-  );
-  const stockStatusByCategory = (
-    Array.isArray(reportData?.stockStatusByCategory) && reportData.stockStatusByCategory.length
-      ? reportData.stockStatusByCategory
-      : fallbackStockStatusByCategory
-  ).sort((a, b) => String(a?.category || '').localeCompare(String(b?.category || '')));
-  const movementRecords = Array.isArray(reportData?.movementHistory) ? reportData.movementHistory : [];
+  const getProductActionReason = (product) => {
+    if (!product) return 'No selected product.';
+    const currentStock = Math.max(0, Number(product.currentStock || 0));
+    const minimumLevel = Math.max(0, Number(product.minimumLevel || 0));
+    if (currentStock <= 0) return 'This product is out of stock and cannot fulfill new demand until stock is received or adjusted.';
+    if (currentStock <= minimumLevel) return `Current stock is at or below the reorder level by ${Math.max(0, minimumLevel - currentStock).toLocaleString()} unit${Math.max(0, minimumLevel - currentStock) === 1 ? '' : 's'}.`;
+    if (typeof product.idleDays === 'number') return 'This product has limited recent movement in the selected report window.';
+    return 'This product is included for review based on the selected report context.';
+  };
+
+  const getSuggestedReorderQuantity = (product) => {
+    if (!product) return 0;
+    const currentStock = Math.max(0, Number(product.currentStock || 0));
+    const minimumLevel = Math.max(0, Number(product.minimumLevel || 0));
+    const maximumLevel = Math.max(0, Number(product.maximumLevel || 0));
+    const targetLevel = maximumLevel > minimumLevel ? maximumLevel : minimumLevel;
+    return Math.max(1, targetLevel - currentStock);
+  };
+
+  const getRecentMovementForProduct = (product) => {
+    if (!product) return null;
+    const keys = [product.sku, product.catalogProductId, product.productId, product.name].filter(Boolean).map((value) => String(value).trim().toLowerCase());
+    return reportMovementHistory.find((movement) => keys.some((key) => (
+      String(movement.code || '').trim().toLowerCase() === key
+      || String(movement.product || '').trim().toLowerCase() === key
+    ))) || null;
+  };
+
+  const handleCreatePOForProduct = (product) => {
+    if (!product) return;
+    navigate('/owner/inventory/supply-procurement', {
+      state: {
+        createPurchaseOrder: {
+          requestKey: `${product.productId || product.catalogProductId || product.sku || product.name}-${Date.now()}`,
+          productId: product.productId || product.catalogProductId,
+          quantity: getSuggestedReorderQuantity(product)
+        }
+      }
+    });
+  };
+
+  const handleAdjustStockForProduct = (product) => {
+    navigate('/owner/inventory/stock-management', { state: { quickAction: 'stock-adjustment', productId: product?.productId || product?.catalogProductId || null } });
+  };
+
   const movementTypeLabel = movementTypeOptions.find((option) => option.value === movementTypeFilter)?.label || 'All Types';
-  const movementDateWindow = Math.max(
-    30,
-    ...movementRecords.map((movement) => {
-      const parsed = movement?.date ? new Date(movement.date) : null;
-      if (!parsed || Number.isNaN(parsed.getTime())) return 0;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      parsed.setHours(0, 0, 0, 0);
-      const diffDays = Math.round((today.getTime() - parsed.getTime()) / (1000 * 60 * 60 * 24));
-      return diffDays + 1;
-    })
-  );
-
-  const normalizedMovementRecords = movementRecords.map((movement, index) => {
+  const movementPeriod = reportData?.reportPeriod;
+  const movementDateWindow = movementPeriod ? Math.max(1, Math.round((new Date(movementPeriod.endKey) - new Date(movementPeriod.startKey)) / 86400000) + 1) : 0;
+  const normalizedMovementRecords = filteredMovementHistory.map((movement, index) => {
     const quantityValue = Math.abs(parseNumericQuantity(movement?.quantity));
     const parsedDate = movement?.date ? new Date(movement.date) : null;
     const validDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
@@ -698,21 +754,14 @@ const InventoryReports = ({ setHeaderActions }) => {
       id: movementKey,
       quantityValue,
       dateObject: validDate,
-      dateKey: validDate ? validDate.toISOString().slice(0, 10) : '',
+      dateKey: movement.dateKey || (validDate ? validDate.toISOString().slice(0, 10) : ''),
       productName,
       sku,
       movementType
     };
   });
 
-  const filteredNormalizedMovementRecords = normalizedMovementRecords.filter((movement) => {
-    if (movementTypeFilter === 'all') return true;
-    const normalizedType = normalizeText(movement.movementType);
-    if (movementTypeFilter === 'stock-in') return normalizedType === 'stock in';
-    if (movementTypeFilter === 'stock-out') return normalizedType === 'stock out';
-    if (movementTypeFilter === 'adjustment') return normalizedType === 'adjustment';
-    return true;
-  });
+  const filteredNormalizedMovementRecords = normalizedMovementRecords;
 
   const movementSummary = filteredNormalizedMovementRecords.reduce((summary, movement) => {
     const normalizedType = normalizeText(movement.movementType);
@@ -729,7 +778,7 @@ const InventoryReports = ({ setHeaderActions }) => {
       summary.adjustmentCount += 1;
     }
 
-    summary.activeProductKeys.add(`${normalizeText(movement.productName)}|${normalizeText(movement.sku)}`);
+    summary.activeProductKeys.add(movement.productId || `${normalizeText(movement.productName)}|${normalizeText(movement.sku)}`);
     return summary;
   }, {
     stockInUnits: 0,
@@ -742,20 +791,21 @@ const InventoryReports = ({ setHeaderActions }) => {
   });
 
   const movementDateBuckets = new Map();
-  const movementToday = new Date();
-  movementToday.setHours(0, 0, 0, 0);
-  for (let i = movementDateWindow - 1; i >= 0; i -= 1) {
-    const date = new Date(movementToday);
-    date.setDate(movementToday.getDate() - i);
-    const key = date.toISOString().slice(0, 10);
+  const movementChartDates = dateFilter === 'All Time' || movementDateWindow > 366
+    ? [...new Set(filteredNormalizedMovementRecords.map((movement) => movement.dateKey).filter(Boolean))].sort()
+    : Array.from({ length: movementDateWindow }, (_, index) => {
+      const date = new Date(`${movementPeriod.startKey}T12:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + index);
+      return date.toISOString().slice(0, 10);
+    });
+  movementChartDates.forEach((key) => {
+    const date = new Date(`${key}T12:00:00`);
     movementDateBuckets.set(key, {
       key,
-      label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      stockIn: 0,
-      stockOut: 0,
-      adjustment: 0
+      label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' }),
+      stockIn: 0, stockOut: 0, adjustment: 0
     });
-  }
+  });
 
   filteredNormalizedMovementRecords.forEach((movement) => {
     if (!movement.dateKey || !movementDateBuckets.has(movement.dateKey)) return;
@@ -768,12 +818,12 @@ const InventoryReports = ({ setHeaderActions }) => {
 
   const movementTrendData = Array.from(movementDateBuckets.values());
   const movementTrendPeak = Math.max(
-    1,
-    ...movementTrendData.flatMap((entry) => [entry.stockIn, entry.stockOut, entry.adjustment]).map((value) => Number(value) || 0)
+    0,
+    ...movementTrendData.map((entry) => entry.stockIn + entry.stockOut + entry.adjustment)
   );
 
   const productMovementMap = filteredNormalizedMovementRecords.reduce((groups, movement) => {
-    const groupKey = `${normalizeText(movement.productName)}|${normalizeText(movement.sku)}`;
+    const groupKey = movement.productId || `${normalizeText(movement.productName)}|${normalizeText(movement.sku)}`;
     const current = groups.get(groupKey) || {
       key: groupKey,
       product: movement.productName,
@@ -786,6 +836,7 @@ const InventoryReports = ({ setHeaderActions }) => {
       stockOut: 0,
       adjustment: 0,
       total: 0,
+      recordCount: 0,
       lastMovementDate: null,
       onHand: Number(
         inventoryItems.find((item) => (
@@ -804,7 +855,8 @@ const InventoryReports = ({ setHeaderActions }) => {
     if (normalizedType === 'stock in') current.stockIn += movement.quantityValue;
     if (normalizedType === 'stock out') current.stockOut += movement.quantityValue;
     if (normalizedType === 'adjustment') current.adjustment += movement.quantityValue;
-    current.total += movement.quantityValue;
+    current.recordCount += 1;
+    if (normalizedType !== 'adjustment') current.total += movement.quantityValue;
 
     if (!current.lastMovementDate || (movement.dateObject && movement.dateObject > current.lastMovementDate)) {
       current.lastMovementDate = movement.dateObject;
@@ -814,23 +866,23 @@ const InventoryReports = ({ setHeaderActions }) => {
     return groups;
   }, new Map());
 
-  const rankedMovementProducts = Array.from(productMovementMap.values())
+  const rankedMovementProducts = Array.from(productMovementMap.values()).filter((item) => item.stockOut > 0)
     .sort((a, b) => {
-      if (b.total !== a.total) return b.total - a.total;
+      if (b.stockOut !== a.stockOut) return b.stockOut - a.stockOut;
       return a.product.localeCompare(b.product);
     });
 
-  const allInventoryMovementRows = inventoryItems.map((item) => {
-    const lookupKey = `${normalizeText(item?.name)}|${normalizeText(item?.sku)}`;
+  const allInventoryMovementRows = inventoryItems.filter((item) => (!movementCategory || item.category === movementCategory) && (!movementSupplier || item.supplier === movementSupplier) && (!movementSearchTerm || [item.name, item.sku].some((value) => normalizeText(value).includes(normalizeText(movementSearchTerm))))).map((item) => {
+    const lookupKey = item.productId || `${normalizeText(item?.name)}|${normalizeText(item?.sku)}`;
     const movementRow = productMovementMap.get(lookupKey);
     const currentStock = Math.max(0, Number(item?.currentQty ?? item?.currentStock ?? 0));
-    const lastMovementDate = movementRow?.lastMovementDate || null;
-    const idleDays = lastMovementDate
-      ? Math.max(0, Math.round((movementToday.getTime() - new Date(lastMovementDate).setHours(0, 0, 0, 0)) / (1000 * 60 * 60 * 24)))
-      : movementDateWindow;
+    const lastMovementDate = item.lastMovementDate || null;
+    const idleDays = item.daysSinceLastMovement ?? null;
 
     return {
+      ...item,
       key: lookupKey,
+      recordCount: movementRow?.recordCount || 0,
       product: item?.name || 'Unnamed Product',
       sku: item?.sku || 'N/A',
       category: item?.category || 'Uncategorized',
@@ -845,16 +897,16 @@ const InventoryReports = ({ setHeaderActions }) => {
   });
 
   const noMovementProducts = allInventoryMovementRows
-    .filter((item) => item.total === 0)
+    .filter((item) => item.recordCount === 0)
     .sort((a, b) => {
       if (b.idleDays !== a.idleDays) return b.idleDays - a.idleDays;
       if (b.onHand !== a.onHand) return b.onHand - a.onHand;
       return a.product.localeCompare(b.product);
     });
   const lowMovementProducts = allInventoryMovementRows
-    .filter((item) => item.total > 0 && item.total <= 5)
+    .filter((item) => item.recordCount > 0 && item.recordCount <= 3)
     .sort((a, b) => {
-      if (a.total !== b.total) return a.total - b.total;
+      if (a.recordCount !== b.recordCount) return a.recordCount - b.recordCount;
       if (b.idleDays !== a.idleDays) return b.idleDays - a.idleDays;
       return a.product.localeCompare(b.product);
     });
@@ -964,6 +1016,7 @@ const InventoryReports = ({ setHeaderActions }) => {
         throw new Error('The insights response was empty. Please try generating again.');
       }
       setForecastData(processedForecast);
+      setInsightVisibleCount(10);
       setInsightPriorityFilter('all');
     } catch (error) {
       console.error("AI Insight Error:", error);
@@ -981,7 +1034,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     return (
       <div className="summary-content inventory-summary-dashboard">
         <div className="ir-kpi-grid">
-          <div className="ir-kpi-card">
+          <div className="summary-metric-card ir-kpi-card">
             <div className="ir-kpi-head">
               <span>Total Products</span>
               <div className="ir-kpi-icon"><Package size={20} /></div>
@@ -989,7 +1042,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <strong>{Number(reportData.summary.totalSkus || inventoryItems.length).toLocaleString()}</strong>
             <p>Active SKUs</p>
           </div>
-          <div className="ir-kpi-card">
+          <div className="summary-metric-card ir-kpi-card">
             <div className="ir-kpi-head">
               <span>Units In Stock</span>
               <div className="ir-kpi-icon"><BarChart3 size={20} /></div>
@@ -997,7 +1050,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <strong>{totalUnitsInStock.toLocaleString()}</strong>
             <p>All categories</p>
           </div>
-          <div className="ir-kpi-card ir-kpi-feature">
+          <div className="summary-metric-card ir-kpi-card ir-kpi-feature">
             <div className="ir-kpi-head">
               <span>Total Inventory Value</span>
               <div className="ir-kpi-icon"><DollarSign size={20} /></div>
@@ -1005,7 +1058,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <strong>{formatCurrency(reportData.summary.totalInventoryValue)}</strong>
             <p>At cost price</p>
           </div>
-          <div className="ir-kpi-card">
+          <div className="summary-metric-card ir-kpi-card">
             <div className="ir-kpi-head">
               <span>Low Stock Items</span>
               <div className="ir-kpi-icon"><AlertCircle size={20} /></div>
@@ -1013,7 +1066,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <strong className="warning">{stockStatusCounts.low.toLocaleString()}</strong>
             <p>Need attention</p>
           </div>
-          <div className="ir-kpi-card">
+          <div className="summary-metric-card ir-kpi-card">
             <div className="ir-kpi-head">
               <span>Out Of Stock</span>
               <div className="ir-kpi-icon"><TrendingDown size={20} /></div>
@@ -1063,7 +1116,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <div className="report-health-donut">
             <ResponsiveContainer width="100%" height={200}>
               <PieChart>
-                <Pie
+                <Pie {...pieEvents}
                   data={stockHealthData}
                   dataKey="count"
                   nameKey="status"
@@ -1079,7 +1132,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     <Cell key={item.status} fill={item.color} />
                   ))}
                 </Pie>
-                <RechartsTooltip content={<StockDistributionTooltip />} wrapperStyle={{ outline: 'none' }} />
+                <RechartsTooltip {...pieTooltipProps} content={<StockDistributionTooltip />} />
               </PieChart>
             </ResponsiveContainer>
             <div className="report-health-total"><strong>{stockHealthData.reduce((sum, item) => sum + item.count, 0).toLocaleString()}</strong><span>products</span></div>
@@ -1107,24 +1160,24 @@ const InventoryReports = ({ setHeaderActions }) => {
             <table className="reports-table ir-attention-table">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th>Category</th>
-                  <th className="text-center">Current Stock</th>
-                  <th className="text-center">Minimum Level</th>
-                  <th>Status</th>
-                  <th className="text-center">Action</th>
+                  <th className="report-text">Product</th>
+                  <th className="report-text">Category</th>
+                  <th className="report-number text-center">Current Stock</th>
+                  <th className="report-number text-center">Minimum Level</th>
+                  <th className="report-text">Status</th>
+                  <th className="report-action text-center">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleAttentionItems.length ? (
                   visibleAttentionItems.map((item) => (
                     <tr key={item.productId || item.sku || item.name}>
-                      <td><span className="product-name">{item.name}</span></td>
-                      <td>{item.category || 'Uncategorized'}</td>
-                      <td className="text-center">{item.currentStock.toLocaleString()}</td>
-                      <td className="text-center">{item.minimumLevel.toLocaleString()}</td>
-                      <td><span className={`ir-attention-badge ${item.statusTone}`}>{item.statusLabel}</span></td>
-                      <td className="text-center">
+                      <td className="report-text"><span className="product-name">{item.name}</span></td>
+                      <td className="report-text">{item.category || 'Uncategorized'}</td>
+                      <td className="report-number text-center">{item.currentStock.toLocaleString()}</td>
+                      <td className="report-number text-center">{item.minimumLevel.toLocaleString()}</td>
+                      <td className="report-text"><span className={`ir-attention-badge ${item.statusTone}`}>{item.statusLabel}</span></td>
+                      <td className="report-action text-center">
                         <button
                           type="button"
                           className="action-icon-btn view-btn"
@@ -1158,115 +1211,74 @@ const InventoryReports = ({ setHeaderActions }) => {
     );
   };
 
-    const renderStockStatusTab = () => {
-    const categories = stockStatusByCategory;
-    const visibleCategories = categories.slice(0, categoryVisibleCount);
-
-    return (
-      <div className="summary-content inventory-summary-dashboard">
-        {/* KPI Grid */}
-        <div className="ir-status-kpi-grid">
-          <div className="ir-status-kpi-card sufficient">
-            <div className="ir-status-kpi-head">
-              <span>Sufficient</span>
-              <div className="ir-status-kpi-icon"><CheckCircle2 size={24} /></div>
-            </div>
-            <strong>{stockStatusCounts.good.toLocaleString()}</strong>
-            <p>Within min–max range</p>
-          </div>
-          
-          <div className="ir-status-kpi-card low">
-            <div className="ir-status-kpi-head">
-              <span>Low Stock</span>
-              <div className="ir-status-kpi-icon"><AlertTriangle size={24} /></div>
-            </div>
-            <strong>{stockStatusCounts.low.toLocaleString()}</strong>
-            <p>At or below minimum</p>
-          </div>
-
-          <div className="ir-status-kpi-card out">
-            <div className="ir-status-kpi-head">
-              <span>Out Of Stock</span>
-              <div className="ir-status-kpi-icon"><XCircle size={24} /></div>
-            </div>
-            <strong>{stockStatusCounts.out.toLocaleString()}</strong>
-            <p>Zero on hand</p>
-          </div>
-
-          <div className="ir-status-kpi-card replaced">
-            <div className="ir-status-kpi-head">
-              <span>Item Replaced</span>
-              <div className="ir-status-kpi-icon"><RefreshCw size={24} /></div>
-            </div>
-            <strong>{itemReplacedCount.toLocaleString()}</strong>
-            <p>Replaced items</p>
-          </div>
+  const renderStockStatusTab = () => {
+    const reset = () => { setStockFilters({ search: '', category: '', supplier: '', status: '' }); setStockAttention('all'); setStockDrill(null); setStockLimit(5); };
+    const update = (key, value) => { setStockFilters((previous) => ({ ...previous, [key]: value })); setStockDrill(null); setStockLimit(5); };
+    const rows = inventoryItems.map((item) => ({ ...item, category: item.category || 'Uncategorized', currentStock: Number(item.currentQty ?? 0), minimumLevel: Number(item.reorderLevel || 0), maximumLevel: Number(item.maxStock || 0), unitCost: Number(item.cost || 0), inventoryValue: Number(item.currentQty || 0) * Number(item.cost || 0), statusTone: getInventoryStatus(item).tone, statusLabel: getInventoryStatus(item).label })).filter((item) =>
+      (!stockFilters.category || item.category === stockFilters.category)
+      && (!stockFilters.supplier || item.supplier === stockFilters.supplier)
+      && (!stockFilters.status || (stockFilters.status === 'replaced' ? item.hasReplacementActivity : item.statusTone === stockFilters.status))
+      && (!stockFilters.search || [item.name, item.sku, item.category].some((value) => String(value || '').toLowerCase().includes(stockFilters.search.toLowerCase()))));
+    const counts = { good: 0, low: 0, out: 0, replaced: 0 };
+    const groups = new Map();
+    rows.forEach((item) => {
+      counts[item.statusTone] += 1;
+      if (item.hasReplacementActivity) counts.replaced += 1;
+      const group = groups.get(item.category) || { category: item.category, total: 0, good: 0, low: 0, out: 0, replaced: 0 };
+      group.total += 1; group[item.statusTone] += 1;
+      if (item.hasReplacementActivity) group.replaced += 1;
+      groups.set(item.category, group);
+    });
+    const categories = [...groups.values()].sort((a, b) => a.category.localeCompare(b.category));
+    const statuses = [['good', 'Sufficient Stock', '#00a859'], ['low', 'Low Stock', '#e69800'], ['out', 'Out of Stock', '#e50012'], ['replaced', 'With Replacements', '#487bff']];
+    const stockCategoryOptions = [...new Set(inventoryItems.map((item) => item.category || 'Uncategorized'))].sort().map((value) => ({ value, label: value }));
+    const stockSupplierOptions = [...new Set(inventoryItems.map((item) => item.supplier).filter(Boolean))].sort().map((value) => ({ value, label: value }));
+    const stockStatusOptions = statuses.map(([value, label]) => ({ value, label }));
+    const attention = rows.filter((item) => item.statusTone !== 'good').sort((a, b) => a.currentStock - b.currentStock);
+    const critical = attention.filter((item) => item.currentStock === 0 || item.currentStock < item.minimumLevel / 2);
+    const detailRows = stockDrill ? rows.filter((item) => item.category === stockDrill.category && (stockDrill.status === 'all' || (stockDrill.status === 'replaced' ? item.hasReplacementActivity : item.statusTone === stockDrill.status))) : attention.filter((item) => stockAttention === 'all' || (stockAttention === 'critical' ? critical.includes(item) : item.statusTone === stockAttention));
+    const exportRows = () => downloadTextFile('stock-status.csv', csvRows([
+      ['Product', 'SKU', 'Category', 'Supplier', 'Current quantity', 'Reorder level', 'Status', 'Pending PO quantity', 'Replacement activity in report period'],
+      ...rows.map((item) => [item.name, item.sku, item.category, item.supplier, item.currentStock, item.minimumLevel, item.statusLabel, item.pendingPurchaseOrderQty || 0, item.hasReplacementActivity ? 'Yes' : 'No'])
+    ]), 'text/csv;charset=utf-8;');
+    return <div className="summary-content inventory-summary-dashboard ir-stock-report">
+      <div className="ir-stock-controls">
+        <div className="search-box report-search-box">
+          <Search size={18} color="#64748b" />
+          <input aria-label="Search stock products" placeholder="Search product, SKU, or category" maxLength={SEARCH_MAX_LENGTH} value={stockFilters.search} onChange={(event) => update('search', sanitizeSearchInput(event.target.value))} />
+          {stockFilters.search && <button type="button" className="search-clear-btn" onClick={() => update('search', '')} aria-label="Clear stock search"><X size={14} /></button>}
         </div>
-
-        {/* Category Panel */}
-        <section className="ir-status-category-panel">
-          <h3>Stock Status by Category</h3>
-          <p>How each category's products are distributed across stock states.</p>
-          
-          <div className="reports-table-wrapper" style={{ border: 'none' }}>
-            <table className="ir-status-category-table">
-              <thead>
-                <tr>
-                  <th>Category</th>
-                  <th>Products</th>
-                  <th>Sufficient</th>
-                  <th>Low</th>
-                  <th>Out</th>
-                  <th>Replaced</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleCategories.length > 0 ? (
-                  visibleCategories.map((cat) => (
-                    <tr key={cat.category}>
-                      <td>{cat.category}</td>
-                      <td>{cat.products}</td>
-                      <td>
-                        <span className={`ir-cat-count ${cat.sufficient > 0 ? 'sufficient' : 'zero'}`}>
-                          {cat.sufficient}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`ir-cat-count ${cat.low > 0 ? 'low' : 'zero'}`}>
-                          {cat.low}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`ir-cat-count ${cat.out > 0 ? 'out' : 'zero'}`}>
-                          {cat.out}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`ir-cat-count ${cat.replaced > 0 ? 'replaced' : 'zero'}`}>
-                          {cat.replaced}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <TableStateRow colSpan={6} state="empty" icon={Package} title="No category stock data yet" message="Add categorized products to build this stock-status breakdown." />
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="ir-attention-footer">
-            <span>
-              Showing {visibleCategories.length} of {categories.length} categories
-            </span>
-            {visibleCategories.length < categories.length && (
-              <button type="button" onClick={() => setCategoryVisibleCount((count) => count + 10)}>
-                See More
-              </button>
-            )}
-          </div>
-        </section>
+        {renderReportDropdown({ id: 'stock-category', value: stockFilters.category, defaultLabel: 'All Categories', options: stockCategoryOptions, onChange: (value) => update('category', value), ariaLabel: 'Stock category filter' })}
+        {renderReportDropdown({ id: 'stock-supplier', value: stockFilters.supplier, defaultLabel: 'All Suppliers', options: stockSupplierOptions, onChange: (value) => update('supplier', value), ariaLabel: 'Stock supplier filter' })}
+        {renderReportDropdown({ id: 'stock-status', value: stockFilters.status, defaultLabel: 'All Stock Status', options: stockStatusOptions, onChange: (value) => update('status', value), ariaLabel: 'Stock status filter' })}
+        <button type="button" className="ir-filter-reset-btn" onClick={reset}>Reset</button>
       </div>
-    );
+      <div className="ir-stock-summary">{[['total', 'Total Products', '#487bff'], ...statuses].map(([key, label, color]) => {
+        const Icon = key === 'replaced' ? RefreshCw : key === 'out' ? AlertCircle : Package;
+        const count = key === 'total' ? rows.length : counts[key];
+        return <div className={`summary-metric-card ir-status-kpi-card ${key}`} key={key} style={{ '--stock-color': color }}>
+          <div className="ir-stock-card-icon">{React.createElement(Icon, { size: 22 })}</div><div className="ir-stock-card-body"><span>{label}</span><strong>{count.toLocaleString()}</strong><small>{key === 'total' ? `Across ${categories.length} categories` : `${rows.length ? (count / rows.length * 100).toFixed(1) : 0}% of total products`}</small>{key !== 'total' && <progress value={count} max={rows.length || 1} />}</div>
+        </div>;
+      })}</div>
+      {!rows.length && <SystemState state="empty" title={inventoryItems.length ? 'No products match these filters' : 'No inventory products yet'} message={inventoryItems.length ? 'Reset filters to view all products.' : 'Add products in the Product Catalog to build this report.'} actionLabel={inventoryItems.length ? 'Reset filters' : 'Open Product Catalog'} onAction={inventoryItems.length ? reset : () => navigate('/owner/inventory/product-catalog')} />}
+      <div className="ir-stock-overview">
+        <section className="ir-status-category-panel ir-stock-distribution"><h3>Stock Distribution</h3><p>Proportion of products by stock status.</p>
+          {rows.length > 0 && <div className="ir-stock-chart-layout"><div className="ir-stock-donut"><ResponsiveContainer width="100%" height={190}><PieChart><Pie {...pieEvents} data={statuses.slice(0, 3).map(([key, name]) => ({ name, value: counts[key] }))} dataKey="value" innerRadius={57} outerRadius={80} strokeWidth={1}>{statuses.slice(0, 3).map(([key, , color]) => <Cell key={key} fill={color} />)}</Pie><RechartsTooltip {...pieTooltipProps} /></PieChart></ResponsiveContainer><div className="ir-stock-donut-total"><strong>{rows.length.toLocaleString()}</strong><span>Products</span></div></div><div className="ir-stock-legend">{statuses.map(([key, label, color]) => <div key={key}><i style={{ backgroundColor: color }} /><span>{label}</span><strong>{counts[key]}</strong><small>{(counts[key] / rows.length * 100).toFixed(1)}%</small></div>)}</div></div>}
+          <p className="ir-stock-chart-note">Replacement activity overlaps stock statuses and is shown separately.</p>
+        </section>
+        <section className="ir-status-category-panel"><h3>Stock Status by Category</h3><p>How each category’s products are distributed across stock states.</p><div className="reports-table-wrapper"><table className="ir-status-category-table"><thead><tr><th>Category</th>{['Products', 'Sufficient', 'Low', 'Out', 'Replaced'].map((label) => <th className="ir-stock-count-cell" key={label}>{label}</th>)}<th>Action</th></tr></thead><tbody>{categories.slice(0, categoryVisibleCount).map((group) => <tr key={group.category}><td>{group.category}</td>{['total', 'good', 'low', 'out', 'replaced'].map((key) => <td className="ir-stock-count-cell" key={key}><button className={`ir-stock-count ${key}`} aria-label={`${group.category}: ${group[key]} ${key} products`} onClick={() => { setStockDrill({ category: group.category, status: key === 'total' ? 'all' : key }); setStockLimit(5); }}><span aria-hidden="true" />{group[key].toLocaleString()}</button></td>)}<td><button className="ir-category-view" aria-label={`View ${group.category} products`} onClick={() => { setStockDrill({ category: group.category, status: 'all' }); setStockLimit(5); }}><Eye size={14} /></button></td></tr>)}</tbody></table></div><div className="ir-category-footer"><span>Showing {Math.min(categoryVisibleCount, categories.length)} of {categories.length} categories</span>{categories.length > categoryVisibleCount && <button onClick={() => setCategoryVisibleCount((count) => count + 5)}>See More</button>}</div></section>
+      </div>
+      <section className="ir-status-category-panel">
+        <div className="ir-stock-section-head"><div><h3>{stockDrill ? `${stockDrill.category} / ${stockDrill.status === 'all' ? 'All Products' : statuses.find(([key]) => key === stockDrill.status)?.[1]}` : 'Products Requiring Attention'}</h3><p>Products that are low in stock or out of stock based on their reorder level.</p></div><div className="ir-stock-head-actions"><button disabled={!rows.length} onClick={exportRows}><Download size={13} /> Export CSV</button>{detailRows.length > stockLimit && <button onClick={() => setStockLimit((count) => count + 5)}>See More</button>}</div></div>
+        {stockDrill ? <button className="ir-stock-back" onClick={() => { setStockDrill(null); setStockLimit(5); }}>Back to attention items</button> : <div className="ir-stock-attention-tabs">{[['all', 'All', attention.length], ['low', 'Low Stock', counts.low], ['out', 'Out of Stock', counts.out], ['critical', 'Critical', critical.length]].map(([key, label, count]) => <button key={key} className={stockAttention === key ? 'active' : ''} aria-pressed={stockAttention === key} onClick={() => { setStockAttention(key); setStockLimit(5); }}>{label} ({count})</button>)}</div>}
+        <div className="reports-table-wrapper"><table className="ir-status-category-table ir-stock-detail-table"><thead><tr>{['Product', 'SKU', 'Category', 'Current Stock', 'Reorder Level', 'Status', 'Supplier', 'Last Movement', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{detailRows.slice(0, stockLimit).map((item) => {
+          const movement = getRecentMovementForProduct(item);
+          return <tr key={item.productId}><td><strong>{item.name}</strong></td><td>{item.sku || '-'}</td><td>{item.category}</td><td className={item.statusTone === 'out' ? 'ir-stock-zero' : ''}>{item.currentStock.toLocaleString()}</td><td>{item.minimumLevel.toLocaleString()}</td><td><span className={`ir-stock-status-badge ${item.statusTone}`}>{item.statusLabel}</span></td><td>{item.supplier}</td><td>{movement ? formatMovementDate(movement.date) : 'No movement in period'}</td><td><button className="ir-stock-eye" aria-label={`View details for ${item.name}`} onClick={() => setSelectedProduct(item)}><Eye size={14} /></button></td></tr>;
+        })}{!detailRows.length && <TableStateRow colSpan={9} state="empty" title="No products in this selection" message="Choose another status or reset the filters." />}</tbody></table></div><div className="ir-attention-footer"><span>Showing {Math.min(stockLimit, detailRows.length)} of {detailRows.length} products</span></div>
+      </section>
+      <div className="ir-stock-rankings">{[['low', 'Top Categories by Low Stock'], ['out', 'Top Categories by Out of Stock']].map(([key, title]) => <section key={key} className={`ir-status-category-panel ir-stock-rank-${key}`}><h3>{title}</h3><p>Categories with the highest number of {key === 'low' ? 'low-stock' : 'out-of-stock'} products.</p><div className="reports-table-wrapper"><table className="ir-status-category-table"><thead><tr><th>Rank</th><th>Category</th><th>Total Products</th><th>{key === 'low' ? 'Low Stock' : 'Out of Stock'}</th><th>% {key === 'low' ? 'Low Stock' : 'Out of Stock'}</th></tr></thead><tbody>{[...categories].sort((a, b) => b[key] - a[key]).slice(0, 5).map((group, index) => <tr key={group.category}><td>{index + 1}</td><td>{group.category}</td><td>{group.total}</td><td>{group[key]}</td><td><div className="ir-stock-percent"><span>{(group[key] / group.total * 100).toFixed(1)}%</span><progress value={group[key]} max={group.total} /></div></td></tr>)}{!categories.length && <TableStateRow colSpan={5} state="empty" title="No categories in this view" message="Reset filters to view available categories." />}</tbody></table></div></section>)}</div>
+
+    </div>;
   };
 
   const renderStockMovementsTab = () => {
@@ -1298,10 +1310,25 @@ const InventoryReports = ({ setHeaderActions }) => {
     const visibleNoMovementProducts = noMovementProducts.slice(0, noMovementVisibleCount);
     const visibleLowMovementProducts = lowMovementProducts.slice(0, lowMovementVisibleCount);
     const visibleMovementRows = movementRows.slice(0, logVisibleCount);
+    const movementCategoryOptions = [...new Set(inventoryItems.map((item) => item.category).filter(Boolean))].sort().map((value) => ({ value, label: value }));
+    const movementSupplierOptions = [...new Set(inventoryItems.map((item) => item.supplier).filter(Boolean))].sort().map((value) => ({ value, label: value }));
+    const movementTypeDropdownOptions = movementTypeOptions.filter((option) => option.value !== 'all');
+    const resetMovementFilters = () => { setMovementCategory(''); setMovementSupplier(''); setMovementSearchTerm(''); setMovementTypeFilter('all'); setLogVisibleCount(5); };
 
     return (
-      <div className="summary-content inventory-summary-dashboard">
+      <div className="summary-content inventory-summary-dashboard ir-stock-report ir-movement-report">
         <div className="table-controls movements-controls">
+          <div className="ir-movement-products-heading">
+            <Package size={22} />
+            <div>
+              <div className="ir-movement-products-title">
+                <h3>Products</h3>
+                <span>{inventoryItems.length.toLocaleString()}</span>
+              </div>
+              <p>All items available for sale</p>
+            </div>
+          </div>
+          <span className="ir-movement-result-count">{filteredMovementHistory.length} movement{filteredMovementHistory.length === 1 ? '' : 's'}</span>
           <div className="reports-filter-group movement-filter-group">
             <div className="search-box movement-search-box">
               <Search size={18} color="#94a3b8" />
@@ -1323,43 +1350,17 @@ const InventoryReports = ({ setHeaderActions }) => {
                 </button>
               )}
             </div>
-            <div className={`reports-filter-dropdown ${isMovementTypeMenuOpen ? 'open' : ''}`}>
-              <button
-                className="reports-filter-btn"
-                type="button"
-                onClick={() => {
-                  setIsMovementTypeMenuOpen((prev) => !prev);
-                }}
-              >
-                <span>{movementTypeLabel}</span>
-                <ChevronDown size={16} />
-              </button>
-              {isMovementTypeMenuOpen && (
-                <div className="reports-filter-menu reports-filter-menu-right">
-                  {movementTypeOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={`reports-filter-item ${movementTypeFilter === option.value ? 'active' : ''}`}
-                      onClick={() => {
-                        setMovementTypeFilter(option.value);
-                        setIsMovementTypeMenuOpen(false);
-                      }}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="filter-results-pill">
-            {filteredMovementHistory.length} movement{filteredMovementHistory.length === 1 ? '' : 's'}
+            {renderReportDropdown({ id: 'movement-category', value: movementCategory, defaultLabel: 'All Categories', options: movementCategoryOptions, onChange: (value) => { setMovementCategory(value); setLogVisibleCount(5); }, ariaLabel: 'Movement category filter' })}
+            {renderReportDropdown({ id: 'movement-supplier', value: movementSupplier, defaultLabel: 'All Suppliers', options: movementSupplierOptions, onChange: (value) => { setMovementSupplier(value); setLogVisibleCount(5); }, ariaLabel: 'Movement supplier filter' })}
+            {renderReportDropdown({ id: 'movement-type', value: movementTypeFilter === 'all' ? '' : movementTypeFilter, defaultLabel: 'All Movement Types', options: movementTypeDropdownOptions, onChange: (value) => { setMovementTypeFilter(value || 'all'); setLogVisibleCount(5); }, ariaLabel: 'Movement type filter' })}
+            <button type="button" className="ir-filter-reset-btn" onClick={resetMovementFilters}>Reset</button>
           </div>
         </div>
 
+        <p className="ir-movement-period-note">{movementPeriod ? `${movementPeriod.startKey} to ${movementPeriod.endKey}` : dateFilter}. Filters update all movement sections immediately. Stock on hand is current; last activity is measured through the period end.</p>
         <div className="ir-movement-kpi-grid">
-          <div className="ir-movement-kpi-card stock-in">
+          <div className="summary-metric-card ir-movement-kpi-card"><div className="ir-movement-kpi-head"><span>Total Movement</span><Activity size={22} /></div><strong>{(movementSummary.stockInUnits + movementSummary.stockOutUnits + movementSummary.adjustmentUnits).toLocaleString()}</strong><p>{movementRows.length} movement records</p></div>
+          <div className="summary-metric-card ir-movement-kpi-card stock-in">
             <div className="ir-movement-kpi-head">
               <span>Stock In</span>
               <div className="ir-movement-kpi-icon"><TrendingUp size={22} /></div>
@@ -1368,7 +1369,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <p>{movementSummary.stockInCount.toLocaleString()} movement{movementSummary.stockInCount === 1 ? '' : 's'} in {dateFilter.toLowerCase()}</p>
           </div>
 
-          <div className="ir-movement-kpi-card stock-out">
+          <div className="summary-metric-card ir-movement-kpi-card stock-out">
             <div className="ir-movement-kpi-head">
               <span>Stock Out</span>
               <div className="ir-movement-kpi-icon"><TrendingDown size={22} /></div>
@@ -1377,7 +1378,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <p>{movementSummary.stockOutCount.toLocaleString()} movement{movementSummary.stockOutCount === 1 ? '' : 's'} in {dateFilter.toLowerCase()}</p>
           </div>
 
-          <div className="ir-movement-kpi-card adjustment">
+          <div className="summary-metric-card ir-movement-kpi-card adjustment">
             <div className="ir-movement-kpi-head">
               <span>Adjustment</span>
               <div className="ir-movement-kpi-icon"><RefreshCw size={22} /></div>
@@ -1386,7 +1387,7 @@ const InventoryReports = ({ setHeaderActions }) => {
             <p>{movementSummary.adjustmentCount.toLocaleString()} correction{movementSummary.adjustmentCount === 1 ? '' : 's'} in {dateFilter.toLowerCase()}</p>
           </div>
 
-          <div className="ir-movement-kpi-card active">
+          <div className="summary-metric-card ir-movement-kpi-card active">
             <div className="ir-movement-kpi-head">
               <span>Active Products</span>
               <div className="ir-movement-kpi-icon"><Activity size={22} /></div>
@@ -1400,7 +1401,7 @@ const InventoryReports = ({ setHeaderActions }) => {
           <div className="ir-movement-panel-head">
             <div>
               <h3>Stock Movement Trend</h3>
-              <p>Daily totals for Stock In, Stock Out, and Adjustment over the selected report window.</p>
+              <p>Daily totals for Stock In, Stock Out, and Adjustment. {dateFilter === 'All Time' ? 'Showing dates with recorded activity.' : 'Showing the selected report period.'}</p>
             </div>
             <div className="ir-movement-trend-meta">Peak daily volume: {movementTrendPeak.toLocaleString()}</div>
           </div>
@@ -1437,36 +1438,36 @@ const InventoryReports = ({ setHeaderActions }) => {
         <div className="ir-movement-table-grid">
           <section className="ir-status-category-panel ir-movement-table-panel">
             <h3>Fastest Moving Products</h3>
-            <p>Products with the highest combined stock movement in {dateFilter.toLowerCase()}.</p>
+            <p>Ranked by stock-out units in the selected period. Administrative adjustments are excluded from ranking and total units.</p>
             <div className="reports-table-wrapper" style={{ border: 'none' }}>
               <table className="ir-movement-summary-table">
                 <thead>
                   <tr>
-                    <th>Product</th>
-                    <th>Stock In</th>
-                    <th>Stock Out</th>
-                    <th>Adjustment</th>
-                    <th>Total</th>
+                    <th className="report-text">Product</th>
+                    <th className="report-number">Stock In</th>
+                    <th className="report-number">Stock Out</th>
+                    <th className="report-number">Net</th><th className="report-number">Current Stock</th>
+                    <th className="report-number">Total</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleFastestProducts.length ? (
                     visibleFastestProducts.map((item) => (
                       <tr key={item.key}>
-                        <td>
+                        <td className="report-text">
                           <div className="product-cell">
                             <span className="product-name">{item.product}</span>
                             <span className="sku-text">{item.sku}</span>
                           </div>
                         </td>
-                        <td>{item.stockIn.toLocaleString()}</td>
-                        <td>{item.stockOut.toLocaleString()}</td>
-                        <td>{item.adjustment.toLocaleString()}</td>
-                        <td><strong>{item.total.toLocaleString()}</strong></td>
+                        <td className="report-number">{item.stockIn.toLocaleString()}</td>
+                        <td className="report-number">{item.stockOut.toLocaleString()}</td>
+                        <td className="report-number">{(item.stockIn - item.stockOut).toLocaleString()}</td><td className="report-number">{item.onHand.toLocaleString()}</td>
+                        <td className="report-number"><strong>{item.total.toLocaleString()}</strong></td>
                       </tr>
                     ))
                   ) : (
-                    <TableStateRow colSpan={5} state="empty" icon={Activity} title="No movement data in this report window" message="Choose another period or record stock activity to build this ranking." />
+                    <TableStateRow colSpan={6} state="empty" icon={Activity} title="No movement data in this report window" message="Choose another period or record stock activity to build this ranking." />
                   )}
                 </tbody>
               </table>
@@ -1485,45 +1486,43 @@ const InventoryReports = ({ setHeaderActions }) => {
 
           <section className="ir-status-category-panel ir-movement-table-panel">
             <h3>No Movement Products</h3>
-            <p>No recorded stock movement in {dateFilter.toLowerCase()} based on the same inventory catalog.</p>
+            <p>No matching movement records in the selected period. Last activity includes all types through the period end.</p>
             <div className="reports-table-wrapper" style={{ border: 'none' }}>
               <table className="ir-movement-summary-table slow-table">
                 <thead>
                   <tr>
-                    <th>Product</th>
-                    <th>On Hand</th>
-                    <th>Days Idle</th>
-                    <th>Action</th>
+                    <th className="report-text">Product</th>
+                    <th className="report-number">On Hand</th>
+                    <th className="report-text">Last Movement</th><th className="report-number">Days Idle</th>
+                    <th className="report-action">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleNoMovementProducts.length ? (
                     visibleNoMovementProducts.map((item) => (
                       <tr key={item.key}>
-                        <td>
+                        <td className="report-text">
                           <div className="product-cell">
                             <span className="product-name">{item.product}</span>
                             <span className="sku-text">{item.sku}</span>
                           </div>
                         </td>
-                        <td>{item.onHand.toLocaleString()}</td>
-                        <td>
-                          <span className="ir-idle-pill">{item.idleDays}d</span>
+                        <td className="report-number">{item.onHand.toLocaleString()}</td>
+                        <td>{item.lastMovementDate ? formatMovementDate(item.lastMovementDate) : 'Not recorded'}</td><td className="report-number">
+                          <span className="ir-idle-pill">{item.idleDays === null ? 'Not recorded' : `${item.idleDays}d`}</span>
                         </td>
-                        <td>
+                        <td className="report-action">
                           <button
                             type="button"
                             className="action-icon-btn view-btn"
                             onClick={() => setSelectedProduct({
+                              ...item,
                               name: item.product,
-                              sku: item.sku,
-                              category: item.category,
                               currentStock: item.onHand,
-                              minimumLevel: 0,
-                              maximumLevel: 0,
-                              unitCost: 0,
-                              inventoryValue: 0,
-                              supplier: 'Unknown',
+                              minimumLevel: Number(item.reorderLevel || 0),
+                              maximumLevel: Number(item.maxStock || 0),
+                              unitCost: Number(item.cost || 0),
+                              inventoryValue: item.onHand * Number(item.cost || 0),
                               idleDays: item.idleDays,
                               reportWindow: movementDateWindow,
                               lastMovementDateLabel: item.lastMovementDate
@@ -1542,7 +1541,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                       </tr>
                     ))
                   ) : (
-                    <TableStateRow colSpan={4} state="empty" icon={CheckCircle2} title="Every tracked product has movement" message="There are no inactive products in the current report window." />
+                    <TableStateRow colSpan={5} state="empty" icon={CheckCircle2} title="Every tracked product has movement" message="There are no inactive products in the current report window." />
                   )}
                 </tbody>
               </table>
@@ -1562,40 +1561,8 @@ const InventoryReports = ({ setHeaderActions }) => {
 
         <section className="ir-status-category-panel ir-movement-table-panel">
           <h3>Low Movement Products</h3>
-          <p>Products with very light activity in {dateFilter.toLowerCase()} so they can be reviewed before they become stagnant.</p>
-          <div className="reports-table-wrapper" style={{ border: 'none' }}>
-            <table className="ir-movement-summary-table">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th>Stock In</th>
-                  <th>Stock Out</th>
-                  <th>Adjustment</th>
-                  <th>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleLowMovementProducts.length ? (
-                  visibleLowMovementProducts.map((item) => (
-                    <tr key={item.key}>
-                      <td>
-                        <div className="product-cell">
-                          <span className="product-name">{item.product}</span>
-                          <span className="sku-text">{item.sku}</span>
-                        </div>
-                      </td>
-                      <td>{item.stockIn.toLocaleString()}</td>
-                      <td>{item.stockOut.toLocaleString()}</td>
-                      <td>{item.adjustment.toLocaleString()}</td>
-                      <td><strong>{item.total.toLocaleString()}</strong></td>
-                    </tr>
-                  ))
-                ) : (
-                  <TableStateRow colSpan={5} state="empty" icon={CheckCircle2} title="No low-movement products" message="No products fall into the low-activity threshold for this report window." />
-                )}
-              </tbody>
-            </table>
-          </div>
+          <p>Products with 1 to 3 matching movement records in the selected period. Last activity includes all movement types through the period end.</p>
+          <div className="reports-table-wrapper"><table className="ir-movement-summary-table"><thead><tr>{['Product / SKU', 'Category', 'Movements', 'Last Movement', 'Days Since', 'Current Stock', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{visibleLowMovementProducts.map((item) => <tr key={item.key}><td>{item.product}<small className="ir-stock-sku">{item.sku}</small></td><td>{item.category}</td><td>{item.recordCount}</td><td>{item.lastMovementDate ? formatMovementDate(item.lastMovementDate) : 'Not recorded'}</td><td>{item.idleDays ?? 'Not recorded'}</td><td>{item.onHand}</td><td><button aria-label={`View ${item.product}`} onClick={() => setSelectedProduct({ ...item, name: item.product, currentStock: item.onHand, minimumLevel: item.reorderLevel, maximumLevel: item.maxStock, unitCost: item.cost, inventoryValue: item.onHand * item.cost, statusLabel: getInventoryStatus(item).label })}><Eye size={14} /></button></td></tr>)}{!visibleLowMovementProducts.length && <TableStateRow colSpan={7} state="empty" title="No low-movement products" message="No products have 1 to 3 matching movements in this period." />}</tbody></table></div>
           <div className="ir-attention-footer">
             <span>
               Showing {visibleLowMovementProducts.length} of {lowMovementProducts.length} products
@@ -1610,74 +1577,12 @@ const InventoryReports = ({ setHeaderActions }) => {
 
         <section className="ir-status-category-panel ir-movement-table-panel">
           <h3>Recent Movement Log</h3>
-          <p>Detailed movement entries filtered by search and movement type.</p>
-          <div className="reports-table-wrapper">
-            <table className="reports-table stock-movements-report-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Product</th>
-                  <th>Type</th>
-                  <th>Quantity</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleMovementRows.length ? (
-                  visibleMovementRows.map((movement, index) => (
-                    <tr key={`${movement.id || movement.code || movement.product}-${index}`}>
-                      <td>{formatMovementDate(movement.date)}</td>
-                      <td>
-                        <div className="product-cell">
-                          <span className="product-name">{movement.product}</span>
-                          <span className="sku-text">{movement.code || 'N/A'}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={`type-badge ${
-                            movement.type === 'Stock In'
-                              ? 'type-in'
-                              : movement.type === 'Adjustment'
-                                ? 'type-adjustment'
-                                : 'type-out'
-                          }`}
-                        >
-                          {movement.type}
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          className={`quantity-text ${
-                            movement.type === 'Stock In'
-                              ? 'qty-positive'
-                              : movement.type === 'Adjustment'
-                                ? 'qty-neutral'
-                                : 'qty-negative'
-                          }`}
-                        >
-                          {movement.quantity}
-                        </span>
-                      </td>
-                      <td className="text-center">
-                        <button
-                          type="button"
-                          className="action-icon-btn view-btn"
-                          onClick={() => setSelectedMovement(movement)}
-                          aria-label={`View movement for ${movement.product}`}
-                          title={`View movement for ${movement.product}`}
-                        >
-                          <Eye size={16} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <TableStateRow colSpan={5} state="empty" icon={Activity} title="No stock movements match these filters" message="Clear the search and movement type to see the full log." actionLabel="Clear filters" onAction={() => { setMovementSearchTerm(''); setMovementTypeFilter('all'); }} actionIcon={X} />
-                )}
-              </tbody>
-            </table>
-          </div>
+          <p>All totals and charts use these same filtered records. Unavailable historical balances are shown as not recorded.</p>
+          <button disabled={!movementRows.length} onClick={() => downloadTextFile('stock-movements.csv', csvRows([
+            ['Date and Time', 'Product', 'SKU', 'Type', 'Quantity', 'Previous Stock', 'Resulting Stock', 'Source', 'Reason', 'Reference', 'Processed By'],
+            ...movementRows.map((item) => [new Date(item.date).toLocaleString(), item.product, item.code, item.type, item.quantity, item.previousStock ?? 'Not recorded', item.resultingStock ?? 'Not recorded', item.source, item.reason, item.reference, item.performedBy])
+          ]), 'text/csv;charset=utf-8;')}><Download size={14} /> Export</button>
+          <div className="reports-table-wrapper"><table className="reports-table recent-movement-log-table"><colgroup>{[10, 14, 9, 7, 8, 8, 15, 12, 12, 5].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup><thead><tr>{['Date & Time', 'Product / SKU', 'Type', 'Quantity', 'Previous Stock', 'New Stock', 'Source / Reason', 'Reference', 'Processed By', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{visibleMovementRows.map((movement) => <tr key={movement.id}><td><span className="movement-log-date">{formatMovementDate(movement.date)}</span><small className="ir-stock-sku">{new Date(movement.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></td><td>{movement.product}<small className="ir-stock-sku">{movement.code}</small></td><td><span className={`ir-stock-status-badge ${movement.type === 'Stock Out' ? 'out' : movement.type === 'Adjustment' ? 'low' : 'good'}`}>{movement.type}</span></td><td>{movement.quantity}</td><td>{movement.previousStock ?? 'Not recorded'}</td><td>{movement.resultingStock ?? 'Not recorded'}</td><td>{movement.source}<small className="ir-stock-sku">{movement.reason}</small></td><td>{movement.reference}</td><td>{movement.performedBy}</td><td><button aria-label={`View movement for ${movement.product}`} onClick={() => setSelectedMovement(movement)}><Eye size={14} /></button></td></tr>)}{!visibleMovementRows.length && <TableStateRow colSpan={10} state="empty" title="No movements match this view" message="Reset filters or choose another reporting period." />}</tbody></table></div>
           <div className="ir-attention-footer">
             <span>
               Showing {visibleMovementRows.length} of {movementRows.length} movements
@@ -1735,111 +1640,123 @@ const InventoryReports = ({ setHeaderActions }) => {
       supplierPerformance: []
     };
 
+    const compactMoney = (value) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', notation: 'compact', maximumFractionDigits: 2 }).format(Number(value) || 0);
+    const orders = [...(procurementData.orderReports || [])].sort((a, b) => new Date(b.orderDate) - new Date(a.orderDate));
+    const receivingCounts = ['Pending', 'Partially Received', 'Received', 'Cancelled'].map((name, index) => ({ name, value: orders.filter((po) => po.receivingStatus === name).length, color: ['#ffb611', '#3b82f6', '#10b981', '#94a3b8'][index] }));
+    const paymentCounts = ['Paid', 'Unpaid'].map((name, index) => ({ name, value: orders.filter((po) => po.paymentStatus === name).length, color: ['#10b981', '#ef5569'][index] }));
+    const openOrder = (po) => navigate(`/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(po.id)}`);
+    const resetPO = () => { setPoFilters({ poSearch: '', poSupplier: '', poReceiving: '', poPayment: '' }); setPoLimit(5); };
+    const updatePOFilter = (key, value) => { setPoFilters((previous) => ({ ...previous, [key]: value })); setPoLimit(5); };
+    const poSupplierOptions = (procurementData.supplierOptions || []).map((supplier) => ({ value: supplier, label: supplier }));
+    const poReceivingOptions = ['Pending', 'Partial', 'Received', 'Cancelled'].map((status) => ({ value: status, label: status === 'Partial' ? 'Partially Received' : status }));
+    const poPaymentOptions = ['Paid', 'Unpaid'].map((status) => ({ value: status, label: status }));
+    const statusChart = (title, entries) => <section className="ir-summary-panel"><h3>{title}</h3><p>Distribution of purchase orders based on {title.includes('Payment') ? 'payment' : 'receiving'} status.</p><div className="ir-stock-chart-layout"><div className="ir-stock-donut"><ResponsiveContainer width="100%" height={210}><PieChart><Pie {...pieEvents} data={entries} dataKey="value" innerRadius={58} outerRadius={80}>{entries.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><RechartsTooltip {...pieTooltipProps} /></PieChart></ResponsiveContainer><div className="ir-stock-donut-total"><strong>{orders.length}</strong><span>Purchase Orders</span></div></div><div className="ir-stock-legend">{entries.map((entry) => <div key={entry.name}><i style={{ background: entry.color }} /><span>{entry.name}</span><strong>{entry.value}</strong><small>{orders.length ? (entry.value / orders.length * 100).toFixed(1) : 0}%</small></div>)}</div></div></section>;
+    const poDate = (value) => value ? new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not set';
+    const receivingBadge = (po) => <span className={`ir-stock-status-badge ${po.receivingStatus === 'Received' ? 'good' : po.receivingStatus === 'Partially Received' ? 'partial' : 'low'}`}>{po.receivingStatus}</span>;
+    const poTable = (list, compact = false) => <>
+      <div className="reports-table-wrapper"><table className={`reports-table procurement-po-table ${compact ? 'compact' : ''}`}>
+        <thead><tr>{(compact ? ['PO Number', 'Supplier', 'Expected Date', 'Days', 'Receiving Status', 'Remaining', 'Action'] : ['PO Number', 'Supplier', 'Order Date', 'Expected Date', 'Total Amount', 'Receiving Status', 'Payment Status', 'Received', 'Remaining', 'Action']).map((label) => <th key={label}>{label}</th>)}</tr></thead>
+        <tbody>{list.slice(0, poLimit).map((po) => <tr key={po.id || po.poNumber}>
+          <td>{po.poNumber}</td><td>{po.supplier}</td>
+          {!compact && <td>{poDate(po.orderDate)}</td>}
+          <td>{poDate(po.expectedDate)}</td>
+          {compact ? <><td className={po.daysUntil < 0 ? 'ir-po-overdue' : 'ir-po-upcoming'}>{po.daysUntil == null ? '—' : `${Math.abs(po.daysUntil)}${po.daysUntil < 0 ? ' overdue' : ' left'}`}</td><td>{receivingBadge(po)}</td></> : <>
+            <td>{formatCurrency(po.total)}</td><td>{receivingBadge(po)}</td>
+            <td><span className={`ir-stock-status-badge ${po.paymentStatus === 'Paid' ? 'good' : 'out'}`}>{po.paymentStatus}</span></td>
+            <td title={`${po.receivedQty} / ${po.orderedQty} units`}>{po.progress == null ? 'Not recorded' : `${po.progress}%`}</td>
+          </>}
+          <td title={(po.remainingItems || []).map((item) => `${item.product}: ${item.remaining}`).join('; ')}>{po.progress == null ? 'Not recorded' : `${Math.max(0, 100 - po.progress)}%`}</td>
+          <td><button className="ir-po-view" disabled={!po.id} aria-label={`Open ${po.poNumber}`} onClick={() => openOrder(po)}><Eye size={14} /></button></td>
+        </tr>)}{!list.length && <TableStateRow colSpan={compact ? 7 : 10} state="empty" title="No purchase orders in this view" message="Change the filters or report period to review other orders." />}</tbody>
+      </table></div>
+      <div className="ir-attention-footer"><span>Showing {Math.min(poLimit, list.length)} of {list.length} orders</span>{list.length > poLimit && <button onClick={() => setPoLimit((limit) => limit + 5)}>See More</button>}</div>
+    </>;
+
+
     return (
-      <div className="procurement-content inventory-summary-dashboard">
-        {/* KPI Grid */}
-        <div className="ir-status-kpi-grid">
-          <div className="ir-kpi-card ir-kpi-feature">
-            <div className="ir-kpi-head">
-              <span>Procurement Spend</span>
-              <div className="ir-kpi-icon"><Wallet size={20} /></div>
-            </div>
-            <strong>{formatCurrency(procurementData.procurementSpend)}</strong>
-            <p>Last 30 days</p>
+      <div className="procurement-content inventory-summary-dashboard ir-stock-report ir-procurement-report">
+        <div className="ir-stock-controls">
+          <div className="search-box report-search-box">
+            <Search size={18} color="#64748b" />
+            <input aria-label="Search purchase orders" placeholder="Search PO number, supplier, product..." maxLength={SEARCH_MAX_LENGTH} value={poFilters.poSearch} onChange={(event) => updatePOFilter('poSearch', sanitizeSearchInput(event.target.value))} />
+            {poFilters.poSearch && <button type="button" className="search-clear-btn" onClick={() => updatePOFilter('poSearch', '')} aria-label="Clear purchase order search"><X size={14} /></button>}
           </div>
-          
-          <div className="ir-kpi-card">
-            <div className="ir-kpi-head">
-              <span>Purchase Orders</span>
-              <div className="ir-kpi-icon"><ClipboardList size={20} /></div>
-            </div>
-            <strong>{procurementData.purchaseOrdersCount.toLocaleString()}</strong>
-            <p>In selected period</p>
-          </div>
-
-          <div className="ir-kpi-card">
-            <div className="ir-kpi-head">
-              <span>Delayed Orders</span>
-              <div className="ir-kpi-icon"><Truck size={20} /></div>
-            </div>
-            <strong className="danger">{procurementData.delayedOrdersCount.toLocaleString()}</strong>
-            <p>Past expected date</p>
-          </div>
-
-          <div className="ir-kpi-card">
-            <div className="ir-kpi-head">
-              <span>Avg Lead Time</span>
-              <div className="ir-kpi-icon"><Clock size={20} /></div>
-            </div>
-            <strong>{procurementData.avgLeadTime} days</strong>
-            <p>Across {procurementData.receivedLeadTimeCount} received orders</p>
-          </div>
+          {renderReportDropdown({ id: 'po-supplier', value: poFilters.poSupplier, defaultLabel: 'All Suppliers', options: poSupplierOptions, onChange: (value) => updatePOFilter('poSupplier', value), ariaLabel: 'Purchase order supplier filter' })}
+          {renderReportDropdown({ id: 'po-receiving', value: poFilters.poReceiving, defaultLabel: 'All Receiving Statuses', options: poReceivingOptions, onChange: (value) => updatePOFilter('poReceiving', value), ariaLabel: 'Purchase order receiving status filter' })}
+          {renderReportDropdown({ id: 'po-payment', value: poFilters.poPayment, defaultLabel: 'All Payment Statuses', options: poPaymentOptions, onChange: (value) => updatePOFilter('poPayment', value), ariaLabel: 'Purchase order payment status filter' })}
+          <button type="button" className="ir-filter-reset-btn" onClick={resetPO}>Reset</button>
         </div>
-
-        {/* Spending Over Time Chart */}
-        <section className="ir-summary-panel ir-procurement-chart-panel" style={{ marginBottom: '24px' }}>
+        <p className="ir-movement-period-note">POs created in the selected reporting period. Receiving, payment and delay information reflects current status. Cancelled orders are excluded from committed spend.</p>
+        <div className="ir-procurement-kpis">
+          {[
+            { label: 'Procurement Spend', value: procurementData.procurementSpend >= 1000000 ? compactMoney(procurementData.procurementSpend) : formatCurrency(procurementData.procurementSpend), note: dateFilter, icon: Wallet, tone: 'purple' },
+            { label: 'Total Purchase Orders', value: orders.length.toLocaleString(), note: 'In selected period', icon: ClipboardList, tone: 'blue' },
+            ...receivingCounts.slice(0, 3).map((entry, index) => ({ label: ['Pending POs', 'Partially Received', 'Received POs'][index], value: entry.value, note: `${orders.length ? (entry.value / orders.length * 100).toFixed(1) : 0}% of total POs`, icon: [Clock, Truck, CheckCircle2][index], tone: ['amber', 'blue', 'green'][index] })),
+            { label: 'Delayed POs', value: procurementData.delayedOrdersCount, note: `${orders.length ? (procurementData.delayedOrdersCount / orders.length * 100).toFixed(1) : 0}% of total POs`, icon: AlertTriangle, tone: 'red' }
+          ].map(({ label, value, note, icon: Icon, tone }) => <div className={`summary-metric-card ir-procurement-kpi ${tone}`} key={label}><div className="ir-procurement-kpi-icon">{React.createElement(Icon, { size: 22 })}</div><div><span>{label}</span><strong title={label === 'Procurement Spend' ? formatCurrency(procurementData.procurementSpend) : String(value)}>{value}</strong><p>{note}</p></div></div>)}
+        </div>
+        <div className="ir-procurement-charts">
+                {/* Spending Over Time Chart */}
+        <section className="ir-summary-panel ir-procurement-chart-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
             <div>
-              <h3>Spending Over Time</h3>
+              <h3>Procurement Spend Over Time</h3>
               <p>Committed procurement spend per period (cancelled orders excluded).</p>
             </div>
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <div className="reports-filter-dropdown">
-                <button className="reports-filter-btn" type="button">
-                  <span>All suppliers</span>
-                  <ChevronDown size={16} />
-                </button>
-              </div>
-              <div className="reports-filter-dropdown">
-                <button className="reports-filter-btn" type="button">
-                  <span>All statuses</span>
-                  <ChevronDown size={16} />
-                </button>
-              </div>
-            </div>
           </div>
-          <div style={{ height: '300px', width: '100%' }}>
+          {!procurementData.spendingOverTime.length ? <InlineEmptyState icon={BarChart3} title="No procurement spend in this period" /> : <div style={{ height: '230px', width: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={procurementData.spendingOverTime} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} tickFormatter={(val) => `₱${val / 1000}K`} width={50} />
+                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} minTickGap={30} tickFormatter={(value) => new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} dy={8} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} tickFormatter={compactMoney} width={72} />
                 <RechartsTooltip cursor={{ fill: '#f1f5f9' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 15px rgba(0,0,0,0.1)' }} formatter={(value) => formatCurrency(value)} />
-                <Bar dataKey="spend" fill="#00A859" radius={[4, 4, 0, 0]} maxBarSize={100} />
+                <Bar dataKey="spend" fill="#235580" radius={[4, 4, 0, 0]} maxBarSize={100} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </div>}
         </section>
 
+          {statusChart('Purchase Order Status', receivingCounts.filter((entry) => entry.name !== 'Cancelled' || entry.value > 0))}
+          {statusChart('Purchase Order Payment Status', paymentCounts)}
+        <section className="ir-summary-panel"><h3>Procurement Spend by Supplier</h3><p>Top 5 suppliers with the highest procurement spend.</p>{!procurementData.supplierPerformance.length ? <InlineEmptyState icon={Truck} title="No supplier spend in this period" /> : <div className="ir-supplier-spend-list">{procurementData.supplierPerformance.slice(0, 5).map((supplier) => <div className="ir-supplier-spend-row" key={supplier.supplier}>
+          <span className="ir-supplier-spend-name" title={supplier.supplier}>{supplier.supplier}</span>
+          <div className="ir-supplier-spend-track" role="img" aria-label={`${supplier.supplier}: ${formatCurrency(supplier.spend)}`}><span style={{ width: `${Math.max(0, supplier.spend) / Math.max(1, ...procurementData.supplierPerformance.map((item) => item.spend)) * 100}%` }} /></div>
+          <span className="ir-supplier-spend-value" title={formatCurrency(supplier.spend)}>{supplier.spend >= 1000000 ? compactMoney(supplier.spend) : formatCurrency(supplier.spend)}</span>
+        </div>)}</div>}</section>
+        </div>
+
+        <section className="ir-summary-panel"><div className="ir-stock-section-head"><div><h3>Purchase Order Report</h3><p>Receiving progress and outstanding quantities by order.</p></div><button disabled={!orders.length} onClick={() => downloadTextFile('purchase-order-report.csv', csvRows([['PO Number', 'Supplier', 'Order Date', 'Expected Date', 'Total', 'Receiving Status', 'Payment Status', 'Received Quantity', 'Ordered Quantity', 'Progress %', 'Remaining Quantity', 'Remaining Items'], ...orders.map((po) => [po.poNumber, po.supplier, formatMovementDate(po.orderDate), po.expectedDate ? formatMovementDate(po.expectedDate) : '', po.total, po.receivingStatus, po.paymentStatus, po.receivedQty, po.orderedQty, po.progress ?? '', po.remainingQty ?? '', po.remainingItems.map((item) => `${item.product}: ${item.remaining}`).join('; ')])]), 'text/csv;charset=utf-8;')}><Download size={14} /> Export</button></div>{poTable(orders)}</section>
+        <div className="ir-stock-rankings"><section className="ir-summary-panel"><h3>Delayed / Outstanding Purchase Orders</h3><div className="ir-stock-attention-tabs">{['delayed', 'outstanding'].map((view) => <button key={view} className={poOutstandingView === view ? 'active' : ''} onClick={() => setPoOutstandingView(view)}>{view === 'delayed' ? 'Delayed' : 'All Outstanding'}</button>)}</div>{poTable(orders.filter((po) => poOutstandingView === 'delayed' ? po.delayed : po.outstanding), true)}</section><section className="ir-summary-panel"><h3>Upcoming Receipts</h3><p>Outstanding orders expected within the next 7 days.</p>{poTable(orders.filter((po) => po.outstanding && po.daysUntil !== null && po.daysUntil >= 0 && po.daysUntil <= 7), true)}</section></div>
         {/* Supplier Performance */}
         <section className="ir-summary-panel ir-procurement-supplier-panel">
-          <h3>Supplier Performance</h3>
-          <p>Ranked by spend over the last 30 days. Performance reflects delayed-order rate.</p>
-          
+          <div className="ir-stock-section-head"><h3>Supplier Performance</h3>{procurementData.supplierPerformance.length > poLimit && <button onClick={() => setPoLimit((limit) => limit + 5)}>See More</button>}</div>
+          <p>Ranked by spend in {dateFilter.toLowerCase()}. Performance reflects delayed-order rate.</p>
+
           <div className="reports-table-wrapper" style={{ border: 'none', marginTop: '20px' }}>
             <table className="reports-table">
               <thead>
                 <tr>
-                  <th>Supplier</th>
-                  <th className="text-center">Orders</th>
-                  <th>Spend</th>
-                  <th className="text-center">Received</th>
-                  <th className="text-center">Delayed</th>
-                  <th className="text-center">Avg Lead</th>
-                  <th className="text-right">Performance</th>
+                  <th>Rank</th><th className="report-text">Supplier</th>
+                  <th className="report-number text-center">Orders</th>
+                  <th className="report-number">Spend</th>
+                  <th className="report-number text-center">Received</th>
+                  <th className="report-number text-center">Delayed</th>
+                  <th className="report-number text-center">Avg Lead</th>
+                  <th>Delayed Rate</th><th className="report-text text-right">Performance</th>
                 </tr>
               </thead>
               <tbody>
                 {procurementData.supplierPerformance.length > 0 ? (
-                  procurementData.supplierPerformance.map((sup) => (
+                  procurementData.supplierPerformance.slice(0, poLimit).map((sup, index) => (
                     <tr key={sup.supplier}>
-                      <td style={{ fontWeight: 600 }}>{sup.supplier}</td>
-                      <td className="text-center">{sup.orders}</td>
-                      <td>{formatCurrency(sup.spend)}</td>
-                      <td className="text-center">{sup.received}</td>
-                      <td className="text-center">{sup.delayed > 0 ? <span style={{ color: '#E50012' }}>{sup.delayed}</span> : sup.delayed}</td>
-                      <td className="text-center">{sup.avgLeadTime ? `${sup.avgLeadTime}d` : '—'}</td>
-                      <td className="text-right">
+                      <td>{index + 1}</td><td style={{ fontWeight: 600 }} className="report-text">{sup.supplier}</td>
+                      <td className="report-number text-center">{sup.orders}</td>
+                      <td className="report-number">{formatCurrency(sup.spend)}</td>
+                      <td className="report-number text-center">{sup.received}</td>
+                      <td className="report-number text-center">{sup.delayed > 0 ? <span style={{ color: '#E50012' }}>{sup.delayed}</span> : sup.delayed}</td>
+                      <td className="report-number text-center">{sup.avgLeadTime ? `${sup.avgLeadTime}d` : '—'}</td>
+                      <td>{sup.orders ? (sup.delayed / sup.orders * 100).toFixed(1) : 0}%</td><td className="report-text text-right">
                         <span className={`ir-perf-badge ${sup.performance.replace(' ', '-').toLowerCase()}`}>
                           {sup.performance}
                         </span>
@@ -1847,7 +1764,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     </tr>
                   ))
                 ) : (
-                  <TableStateRow colSpan={7} state="empty" icon={Truck} title="No supplier performance data yet" message="Purchase orders and receiving records will build this supplier report." />
+                  <TableStateRow colSpan={9} state="empty" icon={Truck} title="No supplier performance data yet" message="Purchase orders and receiving records will build this supplier report." />
                 )}
               </tbody>
             </table>
@@ -1860,7 +1777,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   const renderInventoryValueTab = () => (
     <div className="inventory-value-content inventory-summary-dashboard">
       <div className="ir-value-kpi-grid">
-        <div className="ir-movement-kpi-card active">
+        <div className="summary-metric-card ir-movement-kpi-card active">
           <div className="ir-movement-kpi-head">
             <span>Total Inventory Value</span>
             <div className="ir-movement-kpi-icon"><Wallet size={20} /></div>
@@ -1868,7 +1785,7 @@ const InventoryReports = ({ setHeaderActions }) => {
           <strong>{formatCurrency(totalInventoryValue)}</strong>
           <p>At cost price</p>
         </div>
-        <div className="ir-movement-kpi-card">
+        <div className="summary-metric-card ir-movement-kpi-card">
           <div className="ir-movement-kpi-head">
             <span>Avg Value Per Product</span>
             <div className="ir-movement-kpi-icon"><Package size={20} /></div>
@@ -1876,7 +1793,7 @@ const InventoryReports = ({ setHeaderActions }) => {
           <strong>{formatCurrency(Math.round(averageValuePerProduct))}</strong>
           <p>Across {totalValuedSkus.toLocaleString()} SKUs</p>
         </div>
-        <div className="ir-movement-kpi-card">
+        <div className="summary-metric-card ir-movement-kpi-card">
           <div className="ir-movement-kpi-head">
             <span>Top Category Share</span>
             <div className="ir-movement-kpi-icon"><Activity size={20} /></div>
@@ -1884,7 +1801,7 @@ const InventoryReports = ({ setHeaderActions }) => {
           <strong>{Math.round(Number(topValueCategory?.share || 0))}%</strong>
           <p>{topValueCategory?.category || 'No category data'}</p>
         </div>
-        <div className="ir-movement-kpi-card">
+        <div className="summary-metric-card ir-movement-kpi-card">
           <div className="ir-movement-kpi-head">
             <span>Highest-Value SKU</span>
             <div className="ir-movement-kpi-icon"><DollarSign size={20} /></div>
@@ -1901,7 +1818,7 @@ const InventoryReports = ({ setHeaderActions }) => {
           <div className="ir-value-donut-shell">
             <ResponsiveContainer width="100%" height={260}>
               <PieChart>
-                <Pie
+                <Pie {...pieEvents}
                   data={inventoryValueDistribution}
                   dataKey="value"
                   nameKey="category"
@@ -1917,7 +1834,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     <Cell key={item.category} fill={item.fill} />
                   ))}
                 </Pie>
-                <RechartsTooltip
+                <RechartsTooltip {...pieTooltipProps}
                   formatter={(value, _name, payload) => {
                     const share = Number(payload?.payload?.share || 0);
                     return [`${formatCurrency(value)} (${share.toFixed(1)}%)`, 'Value'];
@@ -1944,20 +1861,20 @@ const InventoryReports = ({ setHeaderActions }) => {
             <table className="ir-movement-summary-table ir-value-summary-table">
               <thead>
                 <tr>
-                  <th>Category</th>
-                  <th className="text-center">Units</th>
-                  <th>Value</th>
-                  <th className="text-right">Share</th>
+                  <th className="report-text">Category</th>
+                  <th className="report-number text-center">Units</th>
+                  <th className="report-number">Value</th>
+                  <th className="report-number text-right">Share</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleValueCategories.length ? (
                   visibleValueCategories.map((item) => (
                     <tr key={item.category}>
-                      <td><span className="product-name">{item.category}</span></td>
-                      <td className="text-center">{item.units.toLocaleString()}</td>
-                      <td>{formatCurrency(item.value)}</td>
-                      <td className="text-right">
+                      <td className="report-text"><span className="product-name">{item.category}</span></td>
+                      <td className="report-number text-center">{item.units.toLocaleString()}</td>
+                      <td className="report-number">{formatCurrency(item.value)}</td>
+                      <td className="report-number text-right">
                         <div className="ir-value-share-cell">
                           <div className="ir-value-share-bar">
                             <span style={{ width: item.share > 0 ? `${Math.max(4, Math.min(100, item.share))}%` : 0 }} />
@@ -1994,30 +1911,30 @@ const InventoryReports = ({ setHeaderActions }) => {
           <table className="reports-table ir-value-products-table">
             <thead>
               <tr>
-                <th className="text-center">#</th>
-                <th>Product</th>
-                <th>Category</th>
-                <th className="text-center">Stock</th>
-                <th>Unit Cost</th>
-                <th>Inventory Value</th>
-                <th className="text-center">% of Total</th>
-                <th>Status</th>
-                <th className="text-center">Action</th>
+                <th className="report-number text-center">#</th>
+                <th className="report-text">Product</th>
+                <th className="report-text">Category</th>
+                <th className="report-number text-center">Stock</th>
+                <th className="report-number">Unit Cost</th>
+                <th className="report-number">Inventory Value</th>
+                <th className="report-number text-center">% of Total</th>
+                <th className="report-text">Status</th>
+                <th className="report-action text-center">Action</th>
               </tr>
             </thead>
             <tbody>
               {visibleValueProducts.length ? (
                 visibleValueProducts.map((item, index) => (
                   <tr key={item.productId || item.sku || item.name}>
-                    <td className="text-center">{index + 1}</td>
-                    <td><span className="product-name">{item.name}</span></td>
-                    <td>{item.category}</td>
-                    <td className="text-center">{item.currentStock.toLocaleString()}</td>
-                    <td>{formatCurrency(item.unitCost)}</td>
-                    <td><strong>{formatCurrency(item.inventoryValue)}</strong></td>
-                    <td className="text-center">{totalInventoryValue ? `${((item.inventoryValue / totalInventoryValue) * 100).toFixed(1)}%` : '0.0%'}</td>
-                    <td><span className={`ir-attention-badge ${item.statusTone}`}>{item.statusLabel}</span></td>
-                    <td className="text-center">
+                    <td className="report-number text-center">{index + 1}</td>
+                    <td className="report-text"><span className="product-name">{item.name}</span></td>
+                    <td className="report-text">{item.category}</td>
+                    <td className="report-number text-center">{item.currentStock.toLocaleString()}</td>
+                    <td className="report-number">{formatCurrency(item.unitCost)}</td>
+                    <td className="report-number"><strong>{formatCurrency(item.inventoryValue)}</strong></td>
+                    <td className="report-number text-center">{totalInventoryValue ? `${((item.inventoryValue / totalInventoryValue) * 100).toFixed(1)}%` : '0.0%'}</td>
+                    <td className="report-text"><span className={`ir-attention-badge ${item.statusTone}`}>{item.statusLabel}</span></td>
+                    <td className="report-action text-center">
                       <button
                         type="button"
                         className="action-icon-btn view-btn"
@@ -2235,7 +2152,7 @@ const InventoryReports = ({ setHeaderActions }) => {
               <div className="insight-table-toolbar sales-insight-table-head">
                 <div>
                   <h4>Prioritized Product Insights</h4>
-                  <p>{filteredInsightRows.length} of {insightCounts.all} products shown</p>
+                  <p>Showing {Math.min(insightVisibleCount, filteredInsightRows.length)} of {filteredInsightRows.length} insights</p>
                 </div>
                 <div className="insight-filter-pills sales-insight-filter-pills">
                   {insightFilterOptions.map((option) => (
@@ -2256,46 +2173,46 @@ const InventoryReports = ({ setHeaderActions }) => {
                 <table className="reports-table insight-priority-table sales-insight-table">
                   <thead>
                     <tr>
-                      <th>Product</th>
-                      <th>Category</th>
-                      <th>Status</th>
-                      <th>Key Metric</th>
-                      <th>Recommended Action</th>
-                      <th className="text-center">Priority</th>
-                      <th className="text-center">Action</th>
+                      <th className="report-text">Product</th>
+                      <th className="report-text">Category</th>
+                      <th className="report-text">Status</th>
+                      <th className="report-text">Key Metric</th>
+                      <th className="report-text">Recommended Action</th>
+                      <th className="report-text text-center">Priority</th>
+                      <th className="report-action text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredInsightRows.length ? (
-                      filteredInsightRows.map((item) => (
+                      filteredInsightRows.slice(0, insightVisibleCount).map((item) => (
                         <tr key={item.productId || item.sku || item.productName}>
-                          <td>
+                          <td className="report-text">
                             <div className="product-cell">
                               <span className="product-name">{item.productName}</span>
                               <span className="sku-text">{item.sku || 'N/A'}</span>
                             </div>
                           </td>
-                          <td>{item.category || 'Uncategorized'}</td>
-                          <td>
+                          <td className="report-text">{item.category || 'Uncategorized'}</td>
+                          <td className="report-text">
                             <span className={`insight-demand-pill ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
                               {item.demandLevel || 'Moderate'} Demand
                             </span>
                           </td>
-                          <td>
+                          <td className="report-text">
                             <div className="insight-key-metric sales-insight-confidence">
                               <strong>{item.probability}% risk</strong>
                               <span>{item.currentStock} on hand / reorder {item.reorderLevel}</span>
                             </div>
                           </td>
-                          <td>
+                          <td className="report-text">
                             <span className="insight-row-action sales-insight-row-action">{item.recommendation}</span>
                           </td>
-                          <td className="text-center">
+                          <td className="report-text text-center">
                             <span className={`insight-priority-badge ${item.priority.tone}`}>
                               {item.priority.label}
                             </span>
                           </td>
-                          <td className="text-center">
+                          <td className="report-action text-center">
                             <div className="sales-insight-row-actions">
                               <button
                                 type="button"
@@ -2316,6 +2233,10 @@ const InventoryReports = ({ setHeaderActions }) => {
                   </tbody>
                 </table>
               </div>
+            <div className="ir-attention-footer insight-display-footer">
+              <span aria-live="polite">Showing {Math.min(insightVisibleCount, filteredInsightRows.length)} of {filteredInsightRows.length} insights</span>
+              {insightVisibleCount < filteredInsightRows.length && <button type="button" onClick={() => setInsightVisibleCount((count) => count + 10)}>See More</button>}
+            </div>
             </div>
           </div>
         ) : (
@@ -2369,9 +2290,18 @@ const InventoryReports = ({ setHeaderActions }) => {
           Math.round(Number(selectedInsight.suggestedReorderQty ?? selectedInsight.suggestedOrderQty ?? reorderQty ?? 0))
         );
 
+        const action = insightNextStep({ ...selectedInsight, forecastDays: modalHorizon }, catalogSnapshot, suggestedReorder);
+        const productMovements = reportMovementHistory.filter((movement) => (catalogSnapshot?.productId && movement.productId === catalogSnapshot.productId) || (selectedInsight.sku && movement.code === selectedInsight.sku)).sort((a, b) => new Date(b.date) - new Date(a.date));
+        const recentMovements = productMovements.slice(0, 7);
+        const saleMovements = productMovements.filter((movement) => movement.source === 'POS Sale' || movement.reason === 'Sale');
+        const observedStart = dateFilter === 'All Time' ? (productMovements.at(-1)?.date || null) : reportData.reportPeriod?.start;
+        const observedDays = observedStart ? Math.max(1, Math.ceil((Math.min(Date.now(), new Date(reportData.reportPeriod?.end || Date.now()).getTime()) - new Date(observedStart).getTime()) / 86400000)) : null;
+        const averageMonthlySales = observedDays ? saleMovements.reduce((sum, movement) => sum + Math.abs(parseNumericQuantity(movement.quantity)), 0) / observedDays * 30 : null;
+
         return (
           <div className="insight-modal-overlay" onClick={() => setSelectedInsight(null)}>
-            <div className="insight-modal insight-modal-showcase" onClick={(event) => event.stopPropagation()}>
+            <div className="insight-modal insight-modal-showcase" role="dialog" aria-modal="true" aria-label="Product inventory insight" tabIndex={-1} onKeyDown={(event) => { if (event.key === 'Escape') setSelectedInsight(null); }} onClick={(event) => event.stopPropagation()}>
+              <button type="button" className="insight-plain-close" aria-label="Close insight" onClick={() => setSelectedInsight(null)}><X size={20} /></button>
               <div className={`insight-showcase-hero ${priority.tone}`}>
                 <div className="insight-showcase-title">
                   <span className={`insight-priority-badge ${priority.tone}`}>{priority.label}</span>
@@ -2386,6 +2316,8 @@ const InventoryReports = ({ setHeaderActions }) => {
                     <i style={{ width: `${riskScore}%` }} />
                   </div>
                 </div>
+                <div className="insight-hero-stat"><span>Demand Forecast ({modalHorizon} days)</span><strong>{forecastDemand.toLocaleString()} {unitLabel}</strong></div>
+                <div className="insight-hero-stat"><span>Recommended Reorder</span><strong>{suggestedReorder.toLocaleString()} {unitLabel}</strong></div>
               </div>
 
               <div className="insight-showcase-metrics">
@@ -2397,45 +2329,48 @@ const InventoryReports = ({ setHeaderActions }) => {
                   <span>Reorder point</span>
                   <strong>{reorderLevel} {unitLabel}</strong>
                 </div>
-                <div>
-                  <span>Forecast demand</span>
-                  <strong>{forecastDemand.toLocaleString()} {unitLabel}</strong>
-                </div>
-                <div>
-                  <span>Suggested reorder</span>
-                  <strong>{suggestedReorder.toLocaleString()} {unitLabel}</strong>
-                </div>
+                <div><span>Average Monthly Sales</span><strong>{averageMonthlySales === null ? 'Not enough history' : `${averageMonthlySales.toFixed(1)} units`}</strong></div>
+                <div><span>Unit Cost</span><strong>{formatCurrency(costValue)}</strong></div>
+                <div><span>Suggested Order Value</span><strong>{formatCurrency(suggestedReorder * costValue)}</strong></div>
               </div>
-
-              <div className="insight-showcase-layout">
+              <div className="insight-showcase-layout"><InsightStockProjection stock={currentStock} demand={forecastDemand} reorder={reorderLevel} days={modalHorizon} />
                 <section className="insight-story-panel">
-                  <div className="insight-modal-section-title">Client Summary</div>
-                  <p className="insight-modal-text">
-                    {selectedInsight.narrative || 'No analysis available for this item.'}
-                  </p>
-
-                  {selectedInsight.volatilityTag === 'seasonal_volatile' && (
-                    <div className="insight-modal-volatility">
-                      {getVolatilityLevel(selectedInsight.volatilityScore)} (Score: {Math.round(Number(selectedInsight.volatilityScore || 0))})
-                    </div>
-                  )}
-
-                  <div className="insight-modal-section-title">Recommended Next Step</div>
+                  <section className="insight-next-step-card"><div className="insight-next-step-heading"><span className="insight-next-step-icon"><AlertTriangle size={19} /></span><div className="insight-modal-section-title">Recommended Next Step</div></div>
                   <div className="insight-modal-recommendation insight-showcase-recommendation">
                     <Lightbulb size={16} />
-                    <span>{getInsightRecommendation(selectedInsight)}</span>
+                    <span>{action.message}</span>
                   </div>
+                  <ul className="insight-next-step-details">
+                    <li>Review forecast demand of {forecastDemand.toLocaleString()} units over the next {modalHorizon} days against {currentStock.toLocaleString()} units on hand and the reorder point of {reorderLevel.toLocaleString()} units.</li>
+                    <li>{action.kind === 'purchase'
+                      ? `Review the suggested ${action.quantity.toLocaleString()} units and estimated order value of ${formatCurrency(action.quantity * costValue)}. Confirm the supplier, unit cost and expected delivery date before submitting.`
+                      : action.kind === 'adjust'
+                        ? 'Count physical stock and compare it with recorded receipts and sales. Record only a verified difference and include the adjustment reason.'
+                        : 'Check recent receipts, sales and adjustments in Stock Movement before deciding whether replenishment is needed.'}</li>
+                    <li>{action.kind === 'purchase'
+                      ? 'Check outstanding purchase orders to avoid duplicate replenishment. You can edit all pre-filled details in the purchase order workflow.'
+                      : 'Review the forecast again after new sales or stock changes to keep the next action aligned with current inventory.'}</li>
+                  </ul>
+                  <button type="button" className="forecast-btn insight-context-action" disabled={!action.productId} onClick={() => runInsightNextStep(navigate, action, catalogSnapshot, selectedInsight)}>{action.label}</button></section>
 
-                  <div className="insight-modal-meta insight-showcase-meta">
-                    <div><span>Supplier</span> <strong>{supplierLabel}</strong></div>
-                    <div><span>Cost</span> <strong>{formatCurrency(costValue)}</strong></div>
-                    <div><span>SKU</span> <strong>{selectedInsight.sku || 'N/A'}</strong></div>
-                    <div><span>Category</span> <strong>{categoryLabel}</strong></div>
+                  <div className="insight-modal-meta insight-showcase-meta"><h4>Product Information</h4>
+                    <div><span>SKU</span><strong>{selectedInsight.sku || 'Not recorded'}</strong></div>
+                    <div><span>Category</span><strong>{categoryLabel}</strong></div>
+                    <div><span>Current Stock</span><strong>{currentStock} {unitLabel}</strong></div>
+                    <div><span>Reorder Point</span><strong>{reorderLevel} {unitLabel}</strong></div>
+                    <div><span>Unit Cost</span><strong>{formatCurrency(costValue)}</strong></div>
+                    <div><span>Supplier</span><strong>{supplierLabel}</strong></div>
                   </div>
-                </section>
+                <InsightSummary bullets={[
+                    `Current stock (${currentStock}) is ${currentStock < reorderLevel ? 'below' : currentStock === reorderLevel ? 'at' : 'above'} the reorder point (${reorderLevel}) and ${currentStock < forecastDemand ? 'is insufficient' : 'is sufficient'} to meet forecast demand of ${forecastDemand} units within the next ${modalHorizon} days.`,
+                    averageMonthlySales === null ? 'Not enough recorded sales history to estimate average monthly sales.' : `Average monthly sales are ${averageMonthlySales.toFixed(1)} units, based on recorded sales in this report period.`,
+                    `Estimated stockout risk is ${riskScore}% over the next ${modalHorizon} days.`,
+                    action.kind === 'purchase' ? `Recommended to order ${action.quantity.toLocaleString()} units (${formatCurrency(action.quantity * costValue)})${supplierLabel && supplierLabel !== 'Unknown' ? ` from ${supplierLabel}` : ''} to replenish inventory. Review supplier and pricing before submitting.` : action.message,
+                    selectedInsight.volatilityTag === 'seasonal_volatile' ? `${getVolatilityLevel(selectedInsight.volatilityScore)}: demand may fluctuate across the forecast period.` : null
+                  ]} /></section>
 
                 <section className="insight-analytics-panel">
-                  <div className="insight-mini-chart-head">
+                  <div className="insight-analysis-card"><div className="insight-mini-chart-head">
                     <div>
                       <span>Demand Risk Trend</span>
                       <strong>{modalHorizon} days</strong>
@@ -2447,7 +2382,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                       {insightChartWidths.demand > 0 && (
                         <RechartsLineChart
                           width={insightChartWidths.demand}
-                          height={220}
+                          height={155}
                           data={demandChartData}
                           margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
                         >
@@ -2483,7 +2418,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     </div>
                   </div>
 
-                  <div className="insight-mini-chart-head">
+                  </div><div className="insight-analysis-card"><div className="insight-mini-chart-head">
                     <div>
                       <span>Recent Sales History</span>
                       <strong>{modalHorizon} days</strong>
@@ -2493,9 +2428,9 @@ const InventoryReports = ({ setHeaderActions }) => {
                   <div className="insight-chart-card line-chart showcase">
                     <div ref={salesChartRef} className="insight-recharts-shell showcase">
                       {insightChartWidths.sales > 0 && (
-                        <RechartsLineChart
+                        <BarChart
                           width={insightChartWidths.sales}
-                          height={220}
+                          height={155}
                           data={salesChartData}
                           margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
                         >
@@ -2518,33 +2453,19 @@ const InventoryReports = ({ setHeaderActions }) => {
                             cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }}
                             wrapperStyle={{ outline: 'none' }}
                           />
-                          <Line
-                            type="monotone"
-                            dataKey="value"
-                            stroke="#0EA5E9"
-                            strokeWidth={3}
-                            dot={{ r: 4, fill: '#0EA5E9' }}
-                            activeDot={{ r: 6, fill: '#F59E0B', stroke: '#0EA5E9', strokeWidth: 2 }}
-                          />
-                        </RechartsLineChart>
+                          <Bar dataKey="value" name="Units sold" fill="#3985f7" radius={[3, 3, 0, 0]} maxBarSize={18} />
+                        </BarChart>
                       )}
                     </div>
                     {!hasRecentSalesData && (
                       <InlineEmptyState className="insight-chart-empty" icon={Activity} title="No recent sales data" />
                     )}
                   </div>
-                </section>
+                </div></section>
               </div>
 
-              <div className="insight-modal-actions">
-                <button type="button" className="forecast-btn ghost" onClick={() => setSelectedInsight(null)}>
-                  Close
-                </button>
-                <button type="button" className="forecast-btn" onClick={() => downloadInsightReport(selectedInsight)}>
-                  <Download size={15} />
-                  Generate Report
-                </button>
-              </div>
+
+              <section className="insight-recent-movements"><h4>Stock Movement <small>Latest 7 records in the report period</small></h4><div className="reports-table-wrapper"><table><thead><tr>{['Date & Time', 'Type', 'Quantity', 'Previous Stock', 'New Stock', 'Source / Reason', 'Reference', 'Processed By'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{recentMovements.map((movement) => <tr key={movement.id}><td><span>{new Date(movement.date).toLocaleDateString()}</span><small className="insight-movement-time">{new Date(movement.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></td><td>{movement.type}</td><td>{movement.quantity}</td><td>{movement.previousStock ?? 'Not recorded'}</td><td>{movement.resultingStock ?? 'Not recorded'}</td><td>{movement.source || 'Not recorded'}<small className="ir-stock-sku">{movement.reason}</small></td><td><span className="insight-movement-reference" title={movement.reference} aria-label={movement.reference}>{/^[a-f0-9]{24}$/i.test(movement.reference || '') ? `${movement.reference.slice(0, 6)}…${movement.reference.slice(-6)}` : movement.reference}</span></td><td>{movement.performedBy}</td></tr>)}{!recentMovements.length && <TableStateRow colSpan={8} state="empty" title="No product movements in this period" message="Choose another report period to see historical records." />}</tbody></table></div></section>
             </div>
           </div>
         );
@@ -2567,34 +2488,43 @@ const InventoryReports = ({ setHeaderActions }) => {
                 <X size={18} />
               </button>
             </div>
-            <div className="ir-product-detail-grid">
-              <div><span>Current stock</span><strong>{selectedProduct.currentStock.toLocaleString()}</strong></div>
-              {typeof selectedProduct.idleDays === 'number' ? (
-                <div><span>Days since last movement</span><strong>{selectedProduct.idleDays.toLocaleString()}</strong></div>
-              ) : (
-                <div><span>Minimum level</span><strong>{selectedProduct.minimumLevel.toLocaleString()}</strong></div>
-              )}
-              {typeof selectedProduct.reportWindow === 'number' ? (
-                <div><span>Data window</span><strong>Last {selectedProduct.reportWindow} days</strong></div>
-              ) : (
-                <div><span>Maximum level</span><strong>{selectedProduct.maximumLevel.toLocaleString()}</strong></div>
-              )}
-              {typeof selectedProduct.idleDays === 'number' ? (
-                <div><span>Last movement</span><strong>{selectedProduct.lastMovementDateLabel}</strong></div>
-              ) : (
-                <div><span>Unit cost</span><strong>{formatCurrency(selectedProduct.unitCost)}</strong></div>
-              )}
-              <div><span>Inventory value</span><strong>{formatCurrency(selectedProduct.inventoryValue)}</strong></div>
-              <div><span>Supplier</span><strong>{selectedProduct.supplier || 'Unknown'}</strong></div>
-              <div><span>Status</span><strong>{selectedProduct.statusLabel}</strong></div>
-            </div>
+            {(() => {
+              const recentMovement = getRecentMovementForProduct(selectedProduct);
+              const suggestedReorderQty = getSuggestedReorderQuantity(selectedProduct);
+              const pendingPOQty = Math.max(0, Number(selectedProduct.pendingPurchaseOrderQty || 0));
+              return (
+                <>
+                  <div className="ir-product-action-summary">
+                    <span className={`ir-attention-badge ${selectedProduct.statusTone || 'low'}`}>{selectedProduct.statusLabel || selectedProduct.status || 'Review'}</span>
+                    <p>{getProductActionReason(selectedProduct)}</p>
+                  </div>
+                  <div className="ir-product-detail-grid">
+                    <div><span>Current stock</span><strong>{Number(selectedProduct.currentStock || 0).toLocaleString()}</strong></div>
+                    <div><span>Stock status</span><strong>{selectedProduct.statusLabel || selectedProduct.status || 'Review'}</strong></div>
+                    <div><span>Reorder level</span><strong>{Number(selectedProduct.minimumLevel || 0).toLocaleString()}</strong></div>
+                    <div><span>Suggested reorder</span><strong>{suggestedReorderQty.toLocaleString()}</strong></div>
+                    <div><span>Pending PO quantity</span><strong>{pendingPOQty ? `${pendingPOQty.toLocaleString()} unit${pendingPOQty === 1 ? '' : 's'}${selectedProduct.pendingPurchaseOrderCount ? ` across ${selectedProduct.pendingPurchaseOrderCount} PO${selectedProduct.pendingPurchaseOrderCount === 1 ? '' : 's'}` : ''}` : 'None'}</strong></div>
+                    {typeof selectedProduct.idleDays === 'number' && <div><span>Days since last movement</span><strong>{selectedProduct.idleDays.toLocaleString()}</strong></div>}
+                    {typeof selectedProduct.reportWindow === 'number' && <div><span>Data window</span><strong>Last {selectedProduct.reportWindow} days</strong></div>}
+                    <div><span>Recent movement</span><strong>{recentMovement ? `${recentMovement.type} ${recentMovement.quantity} · ${formatMovementDate(recentMovement.date)}` : 'No movement in report period'}</strong></div>
+                    <div><span>Unit cost</span><strong>{formatCurrency(selectedProduct.unitCost)}</strong></div>
+                    <div><span>Inventory value</span><strong>{formatCurrency(selectedProduct.inventoryValue)}</strong></div>
+                    <div><span>Supplier</span><strong>{selectedProduct.supplier || 'Unknown'}</strong></div>
+                  </div>
+                  <div className="ir-product-next-actions">
+                    <button type="button" className="forecast-btn" onClick={() => handleCreatePOForProduct(selectedProduct)}><Truck size={15} />Create Purchase Order</button>
+                    <button type="button" className="forecast-btn ghost" onClick={() => handleAdjustStockForProduct(selectedProduct)}><SlidersHorizontal size={15} />Adjust Stock</button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
 
       {selectedMovement && (
         <div className="insight-modal-overlay" onClick={() => setSelectedMovement(null)}>
-          <div className="insight-modal ir-product-modal ir-movement-record-modal" onClick={(event) => event.stopPropagation()}>
+          <div className="insight-modal ir-product-modal ir-movement-record-modal" role="dialog" aria-modal="true" aria-label="Stock movement details" onKeyDown={(event) => { if (event.key === 'Escape') setSelectedMovement(null); }} onClick={(event) => event.stopPropagation()}>
             <div className="insight-modal-header">
               <div>
                 <h3>{selectedMovement.product}</h3>
@@ -2609,57 +2539,41 @@ const InventoryReports = ({ setHeaderActions }) => {
                 <X size={18} />
               </button>
             </div>
-            <div className="ir-movement-record-badges">
-              <span className={`type-badge ${
-                selectedMovement.type === 'Stock In'
-                  ? 'type-in'
-                  : selectedMovement.type === 'Adjustment'
-                    ? 'type-adjustment'
-                    : 'type-out'
-              }`}>
-                {selectedMovement.type}
-              </span>
-              <span className="ir-idle-pill">{selectedMovement.statusLabel}</span>
+            <div className="movement-detail-body">
+              <div className="movement-balance-summary">
+                {[['Previous stock', selectedMovement.previousStock ?? 'Not recorded'], ['Movement', selectedMovement.quantity], ['Resulting stock', selectedMovement.resultingStock ?? 'Not recorded']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{typeof value === 'number' ? value.toLocaleString() : value}</strong></div>)}
+              </div>
+              <section className="movement-detail-section">
+                <h4>Transaction details</h4>
+                <dl className="movement-detail-fields">
+                  {[['Date and time', new Date(selectedMovement.date).toLocaleString()], ['Movement type', selectedMovement.type], ['Source', selectedMovement.source], ['Reason', selectedMovement.reason], ['Reference', selectedMovement.referenceLabel], ['Processed by', selectedMovement.performerName], ['Email', selectedMovement.performerEmail || 'Not recorded']].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Not recorded'}</dd></div>)}
+                </dl>
+                {selectedMovement.notes && <div className="movement-detail-notes"><span>Notes</span><p>{selectedMovement.notes}</p></div>}
+              </section>
+              <section className="movement-detail-section">
+                <h4>Current inventory</h4><p className="movement-detail-caption">Current product values, separate from the balances recorded above.</p>
+                <dl className="movement-detail-fields">
+                  {[['Stock on hand', selectedMovement.currentStock.toLocaleString()], ['Stock status', selectedMovement.statusLabel], ['Category', selectedMovement.category || 'Uncategorized'], ['Reorder level', selectedMovement.minimumLevel.toLocaleString()], ['Unit cost', formatCurrency(selectedMovement.unitCost)], ['Inventory value', formatCurrency(selectedMovement.inventoryValue)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+                </dl>
+              </section>
             </div>
-            <div className="ir-movement-record-columns">
-              <div className="ir-movement-record-panel">
-                <h4>Movement Details</h4>
-                <div className="ir-product-detail-grid ir-movement-record-grid">
-                  <div><span>Date</span><strong>{formatMovementDate(selectedMovement.date)}</strong></div>
-                  <div>
-                    <span>Quantity</span>
-                    <strong className={
-                      selectedMovement.type === 'Stock In'
-                        ? 'qty-positive'
-                        : selectedMovement.type === 'Adjustment'
-                          ? 'qty-neutral'
-                          : 'qty-negative'
-                    }>
-                      {selectedMovement.quantity}
-                    </strong>
-                  </div>
-                  <div><span>Reference</span><strong>{selectedMovement.referenceLabel}</strong></div>
-                  <div><span>Performed By</span><strong>{selectedMovement.performerName}</strong></div>
-                  <div><span>Email</span><strong>{selectedMovement.performerEmail}</strong></div>
-                  <div><span>Status</span><strong>{selectedMovement.statusLabel}</strong></div>
-                </div>
-              </div>
-              <div className="ir-movement-record-panel">
-                <h4>Stock Snapshot</h4>
-                <div className="ir-product-detail-grid ir-movement-record-grid">
-                  <div><span>Current Stock</span><strong>{selectedMovement.currentStock.toLocaleString()}</strong></div>
-                  <div><span>Category</span><strong>{selectedMovement.category || 'Uncategorized'}</strong></div>
-                  <div><span>Minimum Level</span><strong>{selectedMovement.minimumLevel.toLocaleString()}</strong></div>
-                  <div><span>Maximum Level</span><strong>{selectedMovement.maximumLevel.toLocaleString()}</strong></div>
-                  <div><span>Unit Cost</span><strong>{formatCurrency(selectedMovement.unitCost)}</strong></div>
-                  <div><span>Inventory Value</span><strong>{formatCurrency(selectedMovement.inventoryValue)}</strong></div>
-                </div>
-              </div>
+            <div className="movement-detail-footer">
+              <button type="button" onClick={() => setSelectedMovement(null)}>Close</button>
+              {selectedMovement.sourceUrl && <button type="button" className="movement-source-button" onClick={() => navigate(selectedMovement.sourceUrl)}>Open related record</button>}
             </div>
           </div>
         </div>
       )}
 
+      <div className="inventory-report-period"><span>Report period</span>
+        {renderReportDropdown({ id: 'report-period', value: dateFilter === 'All Time' ? '' : dateFilter, defaultLabel: 'All Time', options: ['Last 7 Days', 'Last 30 Days', 'Last 90 Days', 'This Year', 'Custom'].map((period) => ({ value: period, label: period })), onChange: (value) => { setDateFilter(value || 'All Time'); setAppliedDates({}); }, ariaLabel: 'Inventory report period' })}
+      </div>
+      {dateFilter === 'Custom' && <div className="inventory-report-period">
+        <label>From <input type="date" value={customDates.start} onChange={(event) => setCustomDates((dates) => ({ ...dates, start: event.target.value }))} /></label>
+        <label>To <input type="date" value={customDates.end} onChange={(event) => setCustomDates((dates) => ({ ...dates, end: event.target.value }))} /></label>
+        <button disabled={!customDates.start || !customDates.end || customDates.start > customDates.end} onClick={() => setAppliedDates({ ...customDates })}>Apply dates</button>
+        <span>{appliedDates.start ? `${appliedDates.start} to ${appliedDates.end}` : 'Choose dates and apply. Showing last 30 days until applied.'}</span>
+      </div>}
       {/* Tabs */}
       <div className="report-tabs">
         <button

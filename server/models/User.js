@@ -49,6 +49,14 @@ const userSchema = new mongoose.Schema({
     minlength: 6,
     select: false
   },
+  passwordHistory: {
+    type: [{
+      hash: { type: String, required: true },
+      changedAt: { type: Date, default: Date.now }
+    }],
+    default: [],
+    select: false
+  },
   sessionVersion: { type: Number, default: 0 },
   role: {
     type: String,

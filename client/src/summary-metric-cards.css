@@ -1,0 +1,91 @@
+/* Dashboard and inventory summary cards share a single visual treatment. */
+#root .summary-metric-card.summary-metric-card.summary-metric-card {
+  position: relative;
+  display: block !important;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 16px !important;
+  border: 1px solid #d5e2f2 !important;
+  border-radius: 16px !important;
+  background: #fff !important;
+  color: #05224f !important;
+  box-shadow: 0 4px 7px rgb(15 35 65 / 4%), 0 12px 24px rgb(15 35 65 / 7%) !important;
+  text-align: left;
+  overflow: visible;
+}
+#root .summary-metric-card::before,
+#root .summary-metric-card::after { display: none !important; }
+#root .summary-metric-card :is(.dash-kpi-body, .stock-stat-info, .st-stat-info, .stat-content1, .stat-text1, .ir-stock-card-body) {
+  display: block !important;
+  width: 100%;
+  min-width: 0;
+  padding: 0 !important;
+}
+#root .summary-metric-card :is(.dash-kpi-icon, .stock-stat-icon, .st-stat-icon-wrap, .stat-icon2, .ir-kpi-icon, .ir-movement-kpi-icon, .ir-stock-card-icon, .ir-procurement-kpi-icon),
+#root .summary-metric-card .ir-movement-kpi-head > svg {
+  position: absolute !important;
+  top: 12px;
+  right: 16px;
+  left: auto;
+  display: grid !important;
+  place-items: center;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  margin: 0 !important;
+  flex-shrink: 0;
+}
+#root .summary-metric-card .ir-movement-kpi-head > svg { box-sizing: border-box; padding: 7px; background: #e1efff; color: #2678ec; }
+#root .summary-metric-card :is(.dash-kpi-label, .stock-stat-label, .st-stat-label, .stat-label, .ir-kpi-head > span, .ir-movement-kpi-head > span, .ir-stock-card-body > span, .ir-procurement-kpi-icon + div > span) {
+  display: block !important;
+  min-height: 0 !important;
+  padding-right: 42px;
+  margin: 0 0 12px !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  letter-spacing: .09em !important;
+  text-transform: uppercase;
+  font-weight: 700 !important;
+  color: #929fb2 !important;
+}
+#root .summary-metric-card :is(.ir-kpi-head, .ir-movement-kpi-head) { display: block; margin: 0 !important; }
+#root .summary-metric-card :is(.dash-kpi-value, .stock-stat-value, .st-stat-value, .stat-value, strong) {
+  display: block !important;
+  font-size: clamp(20px, 1.5vw, 24px) !important;
+  line-height: 1.2 !important;
+  font-weight: 600 !important;
+  letter-spacing: -.025em !important;
+  margin: 0 !important;
+  color: #05224f !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#root .summary-metric-card :is(.dash-kpi-caption, .stock-stat-description, .stat-description, .ir-stock-card-body > small, .ir-procurement-kpi-icon + div > p),
+#root .summary-metric-card > p {
+  display: block;
+  margin: 6px 0 0 !important;
+  color: #6d819e !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  letter-spacing: normal;
+}
+/* Enough width for currency figures; extra cards wrap instead of squeezing. */
+#root :is(.dash-kpi-grid, .inventory-stats, .stock-stats-grid, .st-stats-row, .ir-kpi-grid, .ir-stock-summary, .ir-movement-kpi-grid, .ir-value-kpi-grid, .ir-procurement-kpis):has(> .summary-metric-card) {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) !important;
+  gap: 14px !important;
+  align-items: stretch;
+}
+#root .summary-metric-card:focus-visible { outline: 3px solid #417bf2; outline-offset: 3px; }
+@media (min-width: 1100px) {
+  #root .inventory-reports-container :is(.ir-kpi-grid, .ir-stock-summary, .ir-movement-kpi-grid):has(> .summary-metric-card) {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+}
+@media (max-width: 600px) {
+  #root .summary-metric-card.summary-metric-card.summary-metric-card { padding: 16px !important; }
+}

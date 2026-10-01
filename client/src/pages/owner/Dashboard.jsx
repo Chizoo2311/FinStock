@@ -1,3 +1,4 @@
+import ScrollRevealHeader from '../../components/ScrollRevealHeader';
 import { useQueries } from '@tanstack/react-query';
 import { businessQueryOptions, readableQueryData } from '../../services/queryCache';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -5,7 +6,7 @@ import {
   Menu, X, Bell, TrendingUp, Package, Users, ShoppingCart, DollarSign, 
   AlertTriangle, Sparkles, ChevronDown, FileText, User,
   Grid, Settings, Tag, ClipboardList, Boxes, Truck, RotateCcw, RefreshCw,
-  CreditCard, BarChart, CheckCheck, SlidersHorizontal, PanelLeftClose, PanelLeftOpen,
+  CreditCard, BarChart, CheckCheck, SlidersHorizontal,
   Activity as ActivityIcon, ArrowRight, CheckCircle2, Clock, Layers, Zap, Warehouse
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -710,7 +711,18 @@ const Dashboard = () => {
               <p className="logo-subtitle">Finishing Center</p>
             </div>
           </div>
-          <button className="sidebar-close" onClick={toggleSidebar}>
+
+            <button
+              type="button"
+              className="sidebar-collapse-toggle sidebar-brand-toggle"
+              onClick={toggleSidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              title={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              aria-pressed={sidebarCollapsed}
+            >
+              <Menu size={22} />
+            </button>
+          <button type="button" className="sidebar-close" onClick={toggleSidebar} aria-label="Close navigation">
             <X size={20} />
           </button>
         </div>
@@ -791,8 +803,9 @@ const Dashboard = () => {
         </div>
       </aside>
       <main className="main-content">
-        <header className="header">
+        <ScrollRevealHeader className="header">
           <div className="header-left">
+            {sidebarCollapsed && (
             <button
               type="button"
               className="sidebar-collapse-toggle"
@@ -801,9 +814,11 @@ const Dashboard = () => {
               title={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
               aria-pressed={sidebarCollapsed}
             >
-              {sidebarCollapsed ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={22} />}
+              <Menu size={22} />
             </button>
-            <button className="menu-toggle" onClick={toggleSidebar}>
+            )}
+
+            <button type="button" className="menu-toggle" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'}>
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
             <div>
@@ -821,7 +836,7 @@ const Dashboard = () => {
               onToggle={toggleDropdown}
             />
           </div>
-        </header>
+        </ScrollRevealHeader>
         <div className="content dashboard-content">
           {dashboardLoading ? (
             <LoadingSkeleton rows={8} label="Loading dashboard" />
@@ -849,11 +864,11 @@ const Dashboard = () => {
                 'pending-replacements': 'replacements',
               }[card.key]];
               return (
-                <button type="button" className="dash-kpi" key={card.key} onClick={() => navigate(card.route)}>
+                <button type="button" className="summary-metric-card dash-kpi" key={card.key} onClick={() => navigate(card.route)}>
                   <span className={`dash-kpi-icon ${card.tone}`}><Icon size={20} /></span>
                   <span className="dash-kpi-body">
                     <span className="dash-kpi-label">{card.label}</span>
-                    <span className="dash-kpi-value">{unavailable ? 'Unavailable' : card.value}</span>
+                    <span className="dash-kpi-value" title={unavailable ? 'Unavailable' : String(card.value)}>{unavailable ? 'Unavailable' : card.value}</span>
                     {!unavailable && card.trend ? (
                       <span className={`dash-kpi-trend ${card.trend.value >= 0 ? 'up' : 'down'}`}>
                         <TrendingUp size={12} style={card.trend.value < 0 ? { transform: 'rotate(180deg)' } : undefined} />
@@ -891,7 +906,7 @@ const Dashboard = () => {
                 ) : overview.periodHasSales ? (
                   <>
                     <div className="dash-chart">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer debounce={50} width="100%" height="100%">
                         <RechartsAreaChart data={overview.series} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                           <defs>
                             <linearGradient id="dashSalesFill" x1="0" y1="0" x2="0" y2="1">
@@ -1075,7 +1090,7 @@ const Dashboard = () => {
                       <>
                         <div className="dash-inventory-body">
                           <div className="dash-donut">
-                            <ResponsiveContainer width="100%" height="100%">
+                            <ResponsiveContainer debounce={50} width="100%" height="100%">
                               <RechartsPieChart>
                                 <Pie data={overview.inventoryHealth} dataKey="value" innerRadius="66%" outerRadius="96%" paddingAngle={2} stroke="none"
                                   onMouseEnter={positionInventoryTooltip} onMouseMove={positionInventoryTooltip}>

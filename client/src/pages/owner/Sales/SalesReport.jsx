@@ -1,3 +1,11 @@
+import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
+import InsightSummary from '../../../components/InsightSummary';
+import InsightStockProjection from '../../../components/InsightStockProjection';
+import { useUrlTab } from '../../../hooks/useUrlTab';
+import { selectReplacementSources, replacementCaseType } from '../../../utils/replacementReport.mjs';
+import { summarizePerformance, performanceComparison } from '../../../utils/salesPerformance.mjs';
+import { useNavigate } from 'react-router-dom';
+import { insightNextStep, runInsightNextStep } from '../../../utils/insightNextStep.mjs';
 import { useInsightAction } from '../../../hooks/useInsightAction';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -9,6 +17,7 @@ import {
   BarChart,
   Bar,
   Cell,
+  Legend,
   CartesianGrid,
   XAxis,
   YAxis,
@@ -56,6 +65,7 @@ const toBusinessDateValue = (date) => new Intl.DateTimeFormat('en-CA', {
 const formatCount = (value) => Number(value || 0).toLocaleString('en-US');
 const normalizeLookupValue = (value) => String(value || '').trim().toLowerCase();
 const DATE_FILTER_OPTIONS = [
+  'All Time',
   'Last 7 Day Horizon',
   'Last 30 Day Horizon',
   'Last 3 Months',
@@ -74,19 +84,23 @@ const isCompletedSale = (sale) => {
 };
 
 const SalesReport = ({ setHeaderActions }) => {
-  const [activeTab, setActiveTab] = useState('summary');
-  const [summaryTrendView, setSummaryTrendView] = useState('day');
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useUrlTab('summary', ['summary', 'performance-trend', 'product-category', 'replacements', 'cash-reconciliation']);
+  const [summaryTrendView, setSummaryTrendView] = useUrlTab('day', ['day', 'week', 'month'], 'trendTab');
   const [showAllRecentTransactions, setShowAllRecentTransactions] = useState(false);
-  const [showAllPerformanceTransactions, setShowAllPerformanceTransactions] = useState(false);
+  const [performanceLimit, setPerformanceLimit] = useState(10);
+  const [performanceInterval, setPerformanceInterval] = useState('day');
   const [topProductLimit, setTopProductLimit] = useState('5');
   const [productRankingSort, setProductRankingSort] = useState('revenue');
   const [productFilterMenu, setProductFilterMenu] = useState(null);
+  const [caseType, setCaseType] = useState('All');
+  const [caseStatus, setCaseStatus] = useState('All');
   const [showAllReplacementRecords, setShowAllReplacementRecords] = useState(false);
   const [selectedReplacement, setSelectedReplacement] = useState(null);
   const [showAllCashAdjustments, setShowAllCashAdjustments] = useState(false);
   const [selectedCashAdjustment, setSelectedCashAdjustment] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [dateFilter, setDateFilter] = useState('Last 7 Day Horizon');
+  const [dateFilter, setDateFilter] = useState('All Time');
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
   const [customDateRange, setCustomDateRange] = useState(() => {
     const end = new Date();
@@ -105,7 +119,7 @@ const SalesReport = ({ setHeaderActions }) => {
   const productsRead = useCachedQuery('products', {}, () => productAPI.getAll(), { fallback: [] });
   const balanceRead = useCachedQuery('cash-balance', {}, () => cashAPI.getBalance());
   const adjustmentsRead = useCachedQuery('cash-adjustments', {}, () => cashAPI.getAdjustments(), { fallback: [] });
-  const replacementsRead = useCachedQuery('all-replacements', {}, () => loadAllReplacements((query) => replacementAPI.list(query)), { fallback: [] });
+  const replacementsRead = useCachedQuery('all-replacements', {}, () => loadAllReplacements((query) => replacementAPI.list(query)), { fallback: [], refetchOnMount: 'always', refetchOnWindowFocus: true, refetchInterval: activeTab === 'replacements' ? 30000 : false });
   const sales = salesRead.data;
   const products = productsRead.data;
   const cashBalance = balanceRead.data;
@@ -124,7 +138,10 @@ const SalesReport = ({ setHeaderActions }) => {
   const { processing: forecastLoading, cooldown: insightCooldown, run: runForecast } = useInsightAction();
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
-  const [salesInsightFilter, setSalesInsightFilter] = useState('all');
+  useInsightScrollLock(Boolean(selectedInsight));
+  const [insightVisibleCount, setInsightVisibleCount] = useState(10);
+  const [salesInsightFilter, setSalesInsightFilterValue] = useState('all');
+  const setSalesInsightFilter = (value) => { setSalesInsightFilterValue(value); setInsightVisibleCount(10); };
   const [insightChartWidths, setInsightChartWidths] = useState({ demand: 0, sales: 0 });
   const modalRef = useRef(null);
   const demandChartRef = useRef(null);
@@ -170,6 +187,10 @@ const SalesReport = ({ setHeaderActions }) => {
     };
   }, [selectedInsight]);
 
+  const earliestRecordTime = [...sales, ...cashAdjustments, ...replacementRequests].reduce((earliest, record) => {
+    const time = new Date(record.createdAt).getTime();
+    return Number.isFinite(time) ? Math.min(earliest, time) : earliest;
+  }, Infinity);
   const resolveRange = useCallback((filter) => {
     const end = new Date();
     end.setHours(23, 59, 59, 999);
@@ -187,6 +208,10 @@ const SalesReport = ({ setHeaderActions }) => {
     }
 
     switch (filter) {
+      case 'All Time':
+        if (Number.isFinite(earliestRecordTime)) start.setTime(earliestRecordTime);
+        cleanStart();
+        break;
       case 'Last 7 Day Horizon':
         start.setDate(end.getDate() - 6);
         cleanStart();
@@ -214,7 +239,7 @@ const SalesReport = ({ setHeaderActions }) => {
     }
 
     return { start, end };
-  }, [customDateRange.end, customDateRange.start]);
+  }, [customDateRange.end, customDateRange.start, earliestRecordTime]);
 
   const forecastOptions = [
     { value: '7', label: '7 Day Horizon' },
@@ -327,6 +352,7 @@ const SalesReport = ({ setHeaderActions }) => {
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return;
     setCustomDateRange(customDateDraft);
     setDateFilter('Custom Range');
+    setPerformanceLimit(10);
     setIsCustomRangeModalOpen(false);
   };
 
@@ -335,7 +361,7 @@ const SalesReport = ({ setHeaderActions }) => {
   };
 
   const { start: cashStart, end: cashEnd } = resolveRange(dateFilter);
-  const cashParams = { startDate: toBusinessDateValue(cashStart), endDate: toBusinessDateValue(cashEnd) };
+  const cashParams = dateFilter === 'All Time' ? { preset: 'all' } : { startDate: toBusinessDateValue(cashStart), endDate: toBusinessDateValue(cashEnd) };
   const cashRead = useCachedQuery('cash-summary', cashParams, () => cashAPI.getSummary(cashParams));
   const cashSummary = cashRead.data;
   const cashSummaryError = cashRead.error || (cashRead.loading ? 'Preparing cash totals for this period.' : '');
@@ -495,6 +521,7 @@ const SalesReport = ({ setHeaderActions }) => {
         return;
       }
       setForecastData(processedForecast);
+      setInsightVisibleCount(10);
       setSalesInsightFilter('all');
     } catch (error) {
       console.error('AI Insight Error:', error);
@@ -572,23 +599,6 @@ const SalesReport = ({ setHeaderActions }) => {
     URL.revokeObjectURL(url);
   };
 
-  const downloadItemReport = (item) => {
-    const rows = [
-      ['Product', item.productName],
-      ['SKU', item.sku || 'N/A'],
-      ['Unit', item.unit || 'unit'],
-      ['Demand Level', item.demandLevel || 'Moderate'],
-      ['Urgency', item.urgencyLabel || 'Soon'],
-      ['Expected Total', item.expectedTotal || 0],
-      ['Range Low', item.rangeLow || 0],
-      ['Range High', item.rangeHigh || 0],
-      ['Probability', `${item.probability || 0}%`],
-      ['Narrative', item.narrative || ''],
-      ['Recommendation', item.recommendation || '']
-    ];
-    const csv = csvRows(rows);
-    downloadTextFile(`sales-insight-${item.sku || item.productId || 'report'}.csv`, csv, 'text/csv;charset=utf-8;');
-  };
 
   const reportData = useMemo(() => {
     const productsById = new Map();
@@ -624,7 +634,7 @@ const SalesReport = ({ setHeaderActions }) => {
 
     const prevEnd = new Date(start.getTime() - 1);
     const prevStart = new Date(prevEnd);
-    const durationDays = Math.max(1, Math.round((end - start) / 86400000) + 1);
+    const durationDays = Math.max(1, Math.floor((end - start) / 86400000) + 1);
     prevStart.setDate(prevEnd.getDate() - (durationDays - 1));
     prevStart.setHours(0, 0, 0, 0);
 
@@ -635,6 +645,9 @@ const SalesReport = ({ setHeaderActions }) => {
 
     const completed = inRange.filter((sale) => isCompletedSale(sale));
     const prevCompleted = prevRange.filter((sale) => isCompletedSale(sale));
+    const performance = summarizePerformance(completed);
+    const previousPerformance = summarizePerformance(prevCompleted);
+
     const getNetSaleAmount = (sale) => {
       const subtotal = Number(sale.subtotal ?? sale.total ?? 0);
       return Number(sale.taxableAmount ?? Math.max(0, subtotal - Number(sale.discountAmount || 0))) || 0;
@@ -665,7 +678,7 @@ const SalesReport = ({ setHeaderActions }) => {
       while (cursor <= end) {
         const key = toDateInputValue(cursor);
         const entry = grouped.get(key) || { name: cursor.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), revenue: 0, transactions: 0 };
-        series.push(entry);
+        series.push({ ...entry, dateKey: key });
         cursor.setDate(cursor.getDate() + 1);
       }
       return series;
@@ -771,37 +784,8 @@ const SalesReport = ({ setHeaderActions }) => {
       return !soldProductKeys.has(skuKey) && !soldProductKeys.has(nameKey);
     }).length;
 
-    const currentReplacementRequests = (replacementRequests || []).filter((replacement) => {
-      const createdAt = replacement.createdAt ? new Date(replacement.createdAt) : null;
-      return createdAt && !Number.isNaN(createdAt.getTime()) && createdAt >= start && createdAt <= end;
-    });
-    const legacyReplacementSales = inRange.filter((sale) => isReplacementSale(sale));
-    // New line-level Replacement records are the reporting source of truth. The
-    // embedded Sale fallback keeps historical deployments visible without
-    // counting the same request twice.
-    const newReplacementSaleIds = new Set(currentReplacementRequests.map((replacement) => String(replacement.originalSale?._id || replacement.sale || '')));
-    const replacements = [
-      ...currentReplacementRequests,
-      ...legacyReplacementSales.filter((sale) => !newReplacementSaleIds.has(String(sale._id || '')))
-    ];
+    const replacements = selectReplacementSources(replacementRequests, sales.filter(isReplacementSale), start, end);
     const replacementsByReasonMap = new Map();
-    replacements.forEach((replacement) => {
-      if (replacement.originalSale) {
-        (replacement.items || []).forEach((line) => {
-          const reason = String(line.reason || 'Replacement issued');
-          const entry = replacementsByReasonMap.get(reason) || { reason, count: 0, amount: 0 };
-          entry.count += 1;
-          entry.amount += Number(line.total || Number(line.price || 0) * Number(line.quantity || 0));
-          replacementsByReasonMap.set(reason, entry);
-        });
-      } else {
-        const reason = String(replacement.returnReason || 'Replacement issued');
-        const entry = replacementsByReasonMap.get(reason) || { reason, count: 0, amount: 0 };
-        entry.count += 1;
-        entry.amount += Number(replacement.total || 0);
-        replacementsByReasonMap.set(reason, entry);
-      }
-    });
     const normalizeReplacementStatus = (status) => {
       const normalized = String(status || '').trim().toLowerCase();
       if (normalized === 'pending') return 'Pending';
@@ -813,14 +797,18 @@ const SalesReport = ({ setHeaderActions }) => {
     };
     const replacementRecords = replacements
       .map((sale) => {
-        if (sale.originalSale) {
+        if (sale.reportModern) {
           const rawId = String(sale._id || '');
           const dateObj = sale.createdAt ? new Date(sale.createdAt) : null;
           const requestedItems = Array.isArray(sale.items) ? sale.items : [];
           return {
             id: rawId,
             code: sale.code || `REP-${rawId.slice(-4).toUpperCase() || '0000'}`,
-            transactionCode: sale.originalSale.transactionNumber,
+            transactionCode: sale.originalSale?.transactionNumber || `TXN-${String(sale.sale || '').slice(-4).toUpperCase()}`,
+            originalId: String(sale.originalSale?._id || sale.sale || ''),
+            caseType: replacementCaseType(sale),
+            priceDifference: sale.priceDifference ?? (sale.settlementRecord ? Number(sale.settlementRecord.amount) * (sale.settlementRecord.direction === 'refund' ? -1 : 1) : null),
+            sourceId: rawId,
             dateObj,
             dateLabel: dateObj && !Number.isNaN(dateObj.getTime()) ? dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '-',
             status: normalizeReplacementStatus(sale.status),
@@ -850,13 +838,16 @@ const SalesReport = ({ setHeaderActions }) => {
           };
         }
         const rawId = sale._id?.toString?.() || String(sale._id || '');
-        const dateValue = sale.returnedAt || sale.replacementStartDate || sale.createdAt;
+        const dateValue = sale.replacementStartDate || sale.returnedAt || sale.createdAt;
         const dateObj = dateValue ? new Date(dateValue) : null;
         const requestedItems = Array.isArray(sale.replacementItems) ? sale.replacementItems : [];
         const issuedItems = Array.isArray(sale.issuedReplacementItems) ? sale.issuedReplacementItems : [];
         return {
           id: rawId,
           code: `RPL-${rawId.slice(-4).toUpperCase() || '0000'}`,
+          originalId: rawId,
+          caseType: replacementCaseType(sale),
+          priceDifference: sale.priceDifference ?? null,
           transactionCode: `TXN-${rawId.slice(-4).toUpperCase() || '0000'}`,
           dateObj,
           dateLabel: dateObj && !Number.isNaN(dateObj.getTime())
@@ -883,7 +874,20 @@ const SalesReport = ({ setHeaderActions }) => {
           auditTrail: Array.isArray(sale.replacementAuditTrail) ? sale.replacementAuditTrail : []
         };
       })
+      .filter((record) => (caseType === 'All' || record.caseType === caseType) && (caseStatus === 'All' || record.status === caseStatus))
       .sort((a, b) => new Date(b.dateObj || 0) - new Date(a.dateObj || 0));
+    replacementRecords.forEach((record) => {
+      const reasons = [...new Set(record.requestedItems.map((item) => item.reason).filter(Boolean))];
+      if (!reasons.length) reasons.push(record.reason);
+      reasons.forEach((reason) => {
+        const key = `${record.caseType}: ${reason}`;
+        const entry = replacementsByReasonMap.get(key) || { reason: key, count: 0, amount: 0 };
+        entry.count += 1;
+        replacementsByReasonMap.set(key, entry);
+      });
+    });
+    const affectedTransactions = new Set(replacementRecords.map((record) => record.originalId).filter(Boolean)).size;
+    const typeBreakdown = (status) => ['Replacement', 'Exchange'].map((type) => `${replacementRecords.filter((record) => record.status === status && record.caseType === type).length} ${type}`).join(' / ');
     const replacementActivityMap = new Map();
     replacementRecords.forEach((record) => {
       if (!record.dateObj || Number.isNaN(record.dateObj.getTime())) return;
@@ -891,9 +895,10 @@ const SalesReport = ({ setHeaderActions }) => {
       const current = replacementActivityMap.get(key) || {
         key,
         label: record.dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        cases: 0
+        cases: 0, Replacement: 0, Exchange: 0
       };
       current.cases += 1;
+      current[record.caseType] += 1;
       replacementActivityMap.set(key, current);
     });
     const replacementActivity = Array.from(replacementActivityMap.values()).sort((a, b) => a.key.localeCompare(b.key));
@@ -1029,6 +1034,8 @@ const SalesReport = ({ setHeaderActions }) => {
 
     return {
       rangeLabel: `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`,
+      performance, previousPerformance, performanceHasHistory: prevCompleted.length > 0 && dateFilter !== 'All Time',
+      performanceTransactions: recentTransactions.filter((transaction) => completed.some((sale) => String(sale._id) === transaction.id)),
       summaryCards,
       dailySalesData: daily,
       summaryTrendData: { day: daily, week: weekly, month: monthly },
@@ -1042,18 +1049,15 @@ const SalesReport = ({ setHeaderActions }) => {
         stockedProductCount: stockedProducts.length,
         topRevenueProduct: productRanking[0] || null
       },
-      replacementsByReason: Array.from(replacementsByReasonMap.values()).sort((a, b) => b.amount - a.amount),
+      replacementsByReason: Array.from(replacementsByReasonMap.values()).sort((a, b) => b.count - a.count),
       replacementRecords,
       replacementActivity,
       replacementStatusCounts,
+      replacementTypeBreakdown: { Pending: typeBreakdown('Pending'), Approved: typeBreakdown('Approved'), Completed: typeBreakdown('Completed') },
       replacementMetrics: {
-        count: replacements.length,
-        amount: replacements.reduce((sum, replacement) => sum + (
-          replacement.originalSale
-            ? (replacement.items || []).reduce((lineSum, line) => lineSum + Number(line.total || Number(line.price || 0) * Number(line.quantity || 0)), 0)
-            : Number(replacement.total || 0)
-        ), 0),
-        rate: completedTransactions ? (replacements.length / completedTransactions) * 100 : 0,
+        count: replacementRecords.length,
+        affectedTransactions,
+        rate: completedTransactions ? (replacementRecords.length / completedTransactions) * 100 : 0,
         completedTransactions,
         salesChange: prevTotalSales ? ((totalSales - prevTotalSales) / prevTotalSales) * 100 : 0
       },
@@ -1070,15 +1074,19 @@ const SalesReport = ({ setHeaderActions }) => {
       recentTransactions,
       recentAdjustments: cashAdjustmentRecords.slice(0, 5)
     };
-  }, [cashAdjustments, cashBalance, cashSummary, dateFilter, products, replacementRequests, resolveRange, sales]);
+  }, [cashAdjustments, cashBalance, cashSummary, dateFilter, products, replacementRequests, resolveRange, sales, caseType, caseStatus]);
+
 
   const summaryTrendSeries = reportData.summaryTrendData[summaryTrendView] || [];
   const visibleRecentTransactions = showAllRecentTransactions
     ? reportData.recentTransactions
     : reportData.recentTransactions.slice(0, 5);
-  const visiblePerformanceTransactions = showAllPerformanceTransactions
-    ? reportData.recentTransactions
-    : reportData.recentTransactions.slice(0, 10);
+  const visiblePerformanceTransactions = reportData.performanceTransactions.slice(0, performanceLimit);
+  const performanceSeries = (reportData.summaryTrendData[performanceInterval] || []).map((row) => ({ ...row, average: row.transactions ? row.revenue / row.transactions : 0 }));
+  const performanceDays = reportData.dailySalesData;
+  const highestSalesDay = performanceDays.reduce((best, row) => !best || row.revenue > best.revenue ? row : best, null);
+  const lowestSalesDay = performanceDays.reduce((best, row) => !best || row.revenue < best.revenue ? row : best, null);
+  const highestTransactionDay = performanceDays.reduce((best, row) => !best || row.transactions > best.transactions ? row : best, null);
   const topRevenueProducts = topProductLimit === 'all'
     ? reportData.productRanking
     : reportData.productRanking.slice(0, Number(topProductLimit));
@@ -1090,7 +1098,7 @@ const SalesReport = ({ setHeaderActions }) => {
     ));
   const visibleReplacementRecords = showAllReplacementRecords
     ? reportData.replacementRecords
-    : reportData.replacementRecords.slice(0, 5);
+    : reportData.replacementRecords.slice(0, 10);
   const visibleCashAdjustments = showAllCashAdjustments
     ? reportData.reconciliationData.cashAdjustmentRecords
     : reportData.reconciliationData.cashAdjustmentRecords.slice(0, 5);
@@ -1244,7 +1252,7 @@ const SalesReport = ({ setHeaderActions }) => {
             <div className="sales-insight-table-head">
               <div>
                 <h4>Prioritized Sales Insights</h4>
-                <p>{filteredSalesInsightRows.length} of {salesInsightCounts.all} products shown</p>
+                <p>Showing {Math.min(insightVisibleCount, filteredSalesInsightRows.length)} of {filteredSalesInsightRows.length} insights</p>
               </div>
               <div className="sales-insight-filter-pills">
                 {salesInsightFilterOptions.map((option) => (
@@ -1276,7 +1284,7 @@ const SalesReport = ({ setHeaderActions }) => {
                 </thead>
                 <tbody>
                   {filteredSalesInsightRows.length ? (
-                    filteredSalesInsightRows.map((item) => (
+                    filteredSalesInsightRows.slice(0, insightVisibleCount).map((item) => (
                       <tr key={item.productId || item.sku || item.productName}>
                         <td>
                           <div className="product-cell">
@@ -1321,6 +1329,10 @@ const SalesReport = ({ setHeaderActions }) => {
                 </tbody>
               </table>
             </div>
+            <div className="ir-attention-footer insight-display-footer">
+              <span aria-live="polite">Showing {Math.min(insightVisibleCount, filteredSalesInsightRows.length)} of {filteredSalesInsightRows.length} insights</span>
+              {insightVisibleCount < filteredSalesInsightRows.length && <button type="button" onClick={() => setInsightVisibleCount((count) => count + 10)}>See More</button>}
+            </div>
           </div>
         </div>
       ) : (
@@ -1344,7 +1356,7 @@ const SalesReport = ({ setHeaderActions }) => {
         <div className="filter-dropdown-container sales-report-header-dropdown">
           <button
             type="button"
-            className={`filter-dropdown-btn sales-report-header-filter ${(dateFilter !== 'Last 7 Day Horizon' || isDateMenuOpen) ? 'active' : ''}`}
+            className={`filter-dropdown-btn sales-report-header-filter ${(dateFilter !== 'All Time' || isDateMenuOpen) ? 'active' : ''}`}
             onClick={() => setIsDateMenuOpen((open) => !open)}
           >
             <Calendar size={16} />
@@ -1365,6 +1377,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       return;
                     }
                     setDateFilter(option);
+                    setPerformanceLimit(10);
                   }}
                 >
                   {dateFilter === option && <span className="checkmark">✓</span>}
@@ -1452,7 +1465,7 @@ const SalesReport = ({ setHeaderActions }) => {
               </div>
             </div>
             <div className="summary-trend-chart">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <ResponsiveContainer debounce={50} width="100%" height="100%" minWidth={0}>
                 <AreaChart data={summaryTrendSeries} margin={{ top: 12, right: 18, bottom: 8, left: 8 }}>
                   <defs>
                     <linearGradient id="summaryTrendFill" x1="0" y1="0" x2="0" y2="1">
@@ -1478,7 +1491,7 @@ const SalesReport = ({ setHeaderActions }) => {
               </div>
             </div>
             <div className="summary-category-chart">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <ResponsiveContainer debounce={50} width="100%" height="100%" minWidth={0}>
                 <BarChart data={reportData.categoryData} margin={{ top: 12, right: 18, bottom: 8, left: 8 }}>
                   <CartesianGrid stroke="#d7e1ec" strokeDasharray="4 4" vertical={false} />
                   <XAxis dataKey="name" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} interval={0} />
@@ -1548,69 +1561,16 @@ const SalesReport = ({ setHeaderActions }) => {
       )}
 
       {visibleTab === 'performance-trend' && (
-        <div className="inventory-summary-dashboard sales-report-tab-dashboard">
-          <div className="summary-stats-grid">
-            <div className="stat-card primary">
-              <div className="stat-content-wrapper">
-                <div className="stat-content">
-                  <div className="stat-label">Net Sales Window</div>
-                  <div className="stat-value">{formatCurrency(reportData.dailySalesData.reduce((sum, row) => sum + (Number(row.revenue) || 0), 0))}</div>
-                  <div className="stat-change positive"><TrendingUp size={14} /> {reportData.rangeLabel}</div>
-                </div>
-                <div className="stat-icon icon-primary"><DollarSign size={24} /></div>
-              </div>
-            </div>
-            <div className="stat-card secondary">
-              <div className="stat-content-wrapper">
-                <div className="stat-content">
-                  <div className="stat-label">Daily Data Points</div>
-                  <div className="stat-value">{formatCount(reportData.dailySalesData.length)}</div>
-                  <div className="stat-description">Connected to recorded transactions</div>
-                </div>
-                <div className="stat-icon icon-secondary"><Clock size={24} /></div>
-              </div>
-            </div>
-            <div className="stat-card tertiary">
-              <div className="stat-content-wrapper">
-                <div className="stat-content">
-                  <div className="stat-label">Best Category Share</div>
-                  <div className="stat-value">{reportData.categoryData[0] ? `${reportData.categoryData[0].percentage}%` : '0%'}</div>
-                  <div className="stat-description">{reportData.categoryData[0]?.name || 'No category data'}</div>
-                </div>
-                <div className="stat-icon icon-tertiary"><Package size={24} /></div>
-              </div>
-            </div>
-            <div className="stat-card quaternary">
-              <div className="stat-content-wrapper">
-                <div className="stat-content">
-                  <div className="stat-label">Replacement Rate</div>
-                  <div className="stat-value">{reportData.replacementMetrics.rate.toFixed(1)}%</div>
-                  <div className="stat-change negative"><TrendingDown size={14} /> Across the selected range</div>
-                </div>
-                <div className="stat-icon icon-quaternary"><RotateCcw size={24} /></div>
-              </div>
-            </div>
+        <div className="inventory-summary-dashboard sales-report-tab-dashboard sales-performance-dashboard">
+          <div className="summary-stats-grid performance-kpis">
+            {[['net', 'Net Sales', true], ['transactions', 'Total Transactions'], ['average', 'Average Transaction Value', true], ['items', 'Items Sold'], ['discounts', 'Total Discounts', true]].map(([key, label, money], index) => <div className={`stat-card ${index === 0 ? 'primary' : 'secondary'}`} key={key}><div className="stat-content-wrapper"><div className="stat-content"><div className="stat-label">{label}</div><div className="stat-value">{money ? formatCurrency(reportData.performance[key]) : formatCount(reportData.performance[key])}</div><div className="stat-description">{performanceComparison(reportData.performance[key], reportData.previousPerformance[key], reportData.performanceHasHistory)}</div></div><div className="stat-icon"><Activity size={20} /></div></div></div>)}
           </div>
-
-          <div className="tab-content">
-            <div className="sr-panel-header">
-              <div>
-                <h3 className="chart-title">Daily Net Sales Trend</h3>
-                <p className="insights-subtitle">Completed sales after discounts and before VAT</p>
-              </div>
-            </div>
-            <div className="summary-trend-chart">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <RechartsLineChart data={reportData.dailySalesData}>
-                  <CartesianGrid stroke="#d8e3f0" strokeDasharray="4 5" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fill: '#64748b', fontSize: 12 }} tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fill: '#64748b', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} />
-                  <RechartsTooltip formatter={(value) => [formatCurrency(value), 'Net Sales']} />
-                  <Line type="monotone" dataKey="revenue" stroke="#3f7ee8" strokeWidth={3} dot={{ r: 3 }} />
-                </RechartsLineChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="performance-interval-control"><label>Chart interval <select value={performanceInterval} onChange={(event) => setPerformanceInterval(event.target.value)}><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><span>Completed transactions in {reportData.rangeLabel}. Net sales exclude VAT.</span></div>
+          <div className="performance-chart-grid">
+            {[['revenue', 'Net Sales Trend', true], ['transactions', 'Transaction Count Trend', false], ['average', 'Average Transaction Value Trend', true]].map(([key, title, money]) => <section className="tab-content performance-trend-panel" key={key}><div className="sr-panel-header"><h3 className="chart-title">{title}</h3></div><div className="performance-trend-plot"><ResponsiveContainer debounce={50} width="100%" height="100%"><RechartsLineChart data={performanceSeries}><CartesianGrid stroke="#d8e3f0" strokeDasharray="4 5" vertical={false} /><XAxis dataKey="name" tick={{ fontSize:10 }} tickLine={false} axisLine={false} /><YAxis allowDecimals={money} width={70} tick={{ fontSize:10 }} tickFormatter={(value) => money ? formatCurrency(value) : formatCount(value)} /><RechartsTooltip formatter={(value) => [money ? formatCurrency(value) : formatCount(value), title]} /><Line type="monotone" dataKey={key} stroke="#3f7ee8" strokeWidth={2} dot={false} /></RechartsLineChart></ResponsiveContainer></div></section>)}
+            <section className="tab-content"><div className="sr-panel-header"><h3 className="chart-title">Sales Performance Summary</h3></div><dl className="performance-summary-fields">{[['gross','Gross Sales'],['discounts','Total Discounts'],['net','Net Sales (before VAT)'],['vat','VAT'],['final','Final Sales Total'],['transactions','Total Transactions'],['items','Items Sold'],['average','Average Transaction Value']].map(([key,label]) => <div key={key}><dt>{label}</dt><dd>{['items','transactions'].includes(key) ? formatCount(reportData.performance[key]) : formatCurrency(reportData.performance[key])}</dd></div>)}</dl><p className="insights-subtitle">Final total uses recorded transaction totals, including applicable charges.</p></section>
           </div>
+          <section className="tab-content"><div className="sr-panel-header"><h3 className="chart-title">Peak Performance</h3></div><div className="performance-peak-grid">{[['Highest Sales Day',highestSalesDay, 'revenue'],['Highest Transaction Day',highestTransactionDay,'transactions'],['Lowest Sales Day',lowestSalesDay,'revenue']].map(([label,row,key]) => <div key={label}><span>{label}</span><small>{reportData.performance.transactions ? row?.dateKey : 'No completed sales'}</small><strong>{key === 'transactions' ? formatCount(row?.[key] || 0) : formatCurrency(row?.[key] || 0)}</strong></div>)}<div><span>Average Daily Sales</span><small>Across {performanceDays.length} calendar days, including zero-sales days</small><strong>{formatCurrency(performanceDays.length ? reportData.performance.net / performanceDays.length : 0)}</strong></div></div></section>
 
           <div className="tab-content performance-transactions-panel sales-report-table-panel">
             <div className="sr-panel-header">
@@ -1658,10 +1618,10 @@ const SalesReport = ({ setHeaderActions }) => {
               </table>
             </div>
             <div className="ir-attention-footer recent-transactions-footer">
-              <span>Showing {visiblePerformanceTransactions.length} of {reportData.recentTransactions.length} transactions</span>
-              {reportData.recentTransactions.length > 10 && (
-                <button type="button" onClick={() => setShowAllPerformanceTransactions((current) => !current)}>
-                  {showAllPerformanceTransactions ? 'Show Less' : 'See More'}
+              <span>Showing {visiblePerformanceTransactions.length} of {reportData.performanceTransactions.length} transactions</span>
+              {reportData.performanceTransactions.length > performanceLimit && (
+                <button type="button" onClick={() => setPerformanceLimit((count) => count + 10)}>
+                  See More
                 </button>
               )}
             </div>
@@ -1700,6 +1660,7 @@ const SalesReport = ({ setHeaderActions }) => {
             </div>
           </div>
 
+          <div className="product-revenue-category-grid">
           <section className="ir-summary-panel product-revenue-chart-panel">
             <div className="sr-panel-header">
               <div><h3>Top Products by Net Revenue</h3><p>Discount-adjusted contribution for the selected period.</p></div>
@@ -1734,18 +1695,13 @@ const SalesReport = ({ setHeaderActions }) => {
               </div>
             </div>
             {topRevenueProducts.length ? (
-              <div className="product-revenue-chart" style={{ height: `${Math.max(300, topRevenueProducts.length * 56)}px` }}>
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                  <BarChart data={topRevenueProducts} layout="vertical" margin={{ top: 4, right: 28, bottom: 8, left: 20 }}>
-                    <CartesianGrid stroke="#d7e1ec" strokeDasharray="4 4" horizontal={false} />
-                    <XAxis type="number" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} />
-                    <YAxis type="category" dataKey="product" width={190} tick={{ fill: '#536783', fontSize: 12 }} tickLine={false} axisLine={false} />
-                    <RechartsTooltip cursor={false} formatter={(value) => [formatCurrency(value), 'Revenue']} />
-                    <Bar dataKey="revenue" radius={[0, 8, 8, 0]} maxBarSize={24}>
-                      {topRevenueProducts.map((product, index) => <Cell key={product.sku || product.product} fill={index === 0 ? '#3f82dc' : '#efad00'} />)}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+              <div className="product-category-list product-revenue-list">
+                {topRevenueProducts.map((product, index) => (
+                  <div className="product-category-row" key={product.sku || product.product}>
+                    <div><strong><span className="product-revenue-rank">{index + 1}</span>{product.product}</strong><span>{formatCurrency(product.revenue)}</span></div>
+                    <div className="product-category-track"><span style={{ width: `${Math.max(0, Math.min(100, topRevenueProducts[0]?.revenue > 0 ? product.revenue / topRevenueProducts[0].revenue * 100 : 0))}%` }} /></div>
+                  </div>
+                ))}
               </div>
             ) : <SystemState state="empty" compact icon={BarChart3} title="No product sales in this range" message="Choose another report period or complete a product sale." />}
           </section>
@@ -1761,6 +1717,8 @@ const SalesReport = ({ setHeaderActions }) => {
               )) : <SystemState state="empty" compact icon={Package} title="No category revenue in this range" message="Category contribution appears after categorized products are sold." />}
             </div>
           </section>
+
+          </div>
 
           <section className="ir-summary-panel ir-attention-panel product-ranking-panel sales-report-table-panel">
             <div className="sr-panel-header">
@@ -1820,51 +1778,52 @@ const SalesReport = ({ setHeaderActions }) => {
         <div className="inventory-summary-dashboard sales-report-tab-dashboard">
           <div className="ir-kpi-grid replacement-kpi-grid">
             <div className="ir-kpi-card ir-kpi-feature">
-              <div className="ir-kpi-head"><span>Pending Replacements</span><div className="ir-kpi-icon"><RotateCcw size={20} /></div></div>
+              <div className="ir-kpi-head"><span>Pending Cases</span><div className="ir-kpi-icon"><RotateCcw size={20} /></div></div>
               <strong>{formatCount(reportData.replacementStatusCounts.pending)}</strong>
-              <p>Awaiting approval</p>
+              <p>{reportData.replacementTypeBreakdown.Pending}</p>
             </div>
             <div className="ir-kpi-card">
               <div className="ir-kpi-head"><span>Approved</span><div className="ir-kpi-icon"><CheckCircle2 size={20} /></div></div>
               <strong>{formatCount(reportData.replacementStatusCounts.approved)}</strong>
-              <p>Approved, not yet released</p>
+              <p>{reportData.replacementTypeBreakdown.Approved}</p>
             </div>
             <div className="ir-kpi-card">
               <div className="ir-kpi-head"><span>Completed</span><div className="ir-kpi-icon"><CheckCircle2 size={20} /></div></div>
               <strong>{formatCount(reportData.replacementStatusCounts.completed)}</strong>
-              <p>Replacement released</p>
+              <p>{reportData.replacementTypeBreakdown.Completed}</p>
             </div>
             <div className="ir-kpi-card">
-              <div className="ir-kpi-head"><span>Replacement Rate</span><div className="ir-kpi-icon"><AlertTriangle size={20} /></div></div>
-              <strong>{reportData.replacementMetrics.rate.toFixed(1)}%</strong>
-              <p>{formatCount(reportData.replacementMetrics.count)} of {formatCount(reportData.replacementMetrics.completedTransactions)} completed transactions</p>
+              <div className="ir-kpi-head"><span>Replacement & Exchange Case Rate</span><div className="ir-kpi-icon"><AlertTriangle size={20} /></div></div>
+              <strong>{reportData.replacementMetrics.completedTransactions ? `${reportData.replacementMetrics.rate.toFixed(1)}%` : 'N/A'}</strong>
+              <p>{formatCount(reportData.replacementMetrics.count)} cases / {formatCount(reportData.replacementMetrics.completedTransactions)} completed sales</p>
             </div>
             <div className="ir-kpi-card">
               <div className="ir-kpi-head"><span>Affected Transactions</span><div className="ir-kpi-icon"><ClipboardList size={20} /></div></div>
-              <strong>{formatCount(reportData.replacementMetrics.count)}</strong>
-              <p>Sales with a replacement case</p>
+              <strong>{formatCount(reportData.replacementMetrics.affectedTransactions)}</strong>
+              <p>Unique original sales with either case type</p>
             </div>
           </div>
 
+          <div className="replacement-report-filters"><label>Type <select value={caseType} onChange={(event) => { setCaseType(event.target.value); setShowAllReplacementRecords(false); }}>{['All', 'Replacement', 'Exchange'].map((value) => <option key={value}>{value}</option>)}</select></label><label>Status <select value={caseStatus} onChange={(event) => { setCaseStatus(event.target.value); setShowAllReplacementRecords(false); }}>{['All', 'Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'].map((value) => <option key={value}>{value}</option>)}</select></label><button type="button" onClick={() => { setCaseType('All'); setCaseStatus('All'); setShowAllReplacementRecords(false); }}>Reset filters</button><span>Mixed cases with any exchanged line are classified as Exchange. Case rate = filtered cases / completed sales in the period.</span></div>
           <section className="ir-summary-panel replacement-activity-panel">
-            <div className="sr-panel-header"><div><h3>Replacement Activity Over Time</h3><p>Cases raised per day in this period.</p></div></div>
+            <div className="sr-panel-header"><div><h3>Replacement & Exchange Activity Over Time</h3><p>Cases raised per day in this period.</p></div></div>
             {reportData.replacementActivity.length ? (
               <div className="replacement-activity-chart">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <ResponsiveContainer debounce={50} width="100%" height="100%" minWidth={0}>
                   <BarChart data={reportData.replacementActivity} margin={{ top: 10, right: 18, bottom: 8, left: 8 }}>
                     <CartesianGrid stroke="#d7e1ec" strokeDasharray="4 4" vertical={false} />
                     <XAxis dataKey="label" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} />
                     <YAxis allowDecimals={false} tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} />
-                    <RechartsTooltip cursor={false} formatter={(value) => [value, 'Cases']} />
-                    <Bar dataKey="cases" fill="#efad00" radius={[8, 8, 0, 0]} maxBarSize={54} />
+                    <RechartsTooltip cursor={false} formatter={(value, name) => [value, name]} />
+                    <Legend /><Bar dataKey="Replacement" stackId="cases" fill="#3b82f6" maxBarSize={54} /><Bar dataKey="Exchange" stackId="cases" fill="#34c998" maxBarSize={54} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            ) : <SystemState state="empty" compact icon={RotateCcw} title="No replacement activity in this range" message="Replacement cases will appear here after they are created." />}
+            ) : <SystemState state="empty" compact icon={RotateCcw} title="No case activity matches this view" message="Try another period or clear the type and status filters." />}
           </section>
 
           <section className="ir-summary-panel replacement-reasons-panel">
-            <div className="sr-panel-header"><div><h3>Replacement Reasons</h3><p>Recorded reason values from replacement cases.</p></div></div>
+            <div className="sr-panel-header"><div><h3>Replacement & Exchange Reasons</h3><p>Recorded reasons by case type; a case may have multiple reasons.</p></div></div>
             <div className="replacement-reason-list">
               {reportData.replacementsByReason.length ? reportData.replacementsByReason.map((item) => (
                 <div key={item.reason}><span>{item.reason}</span><strong>{item.count} {item.count === 1 ? 'case' : 'cases'}</strong></div>
@@ -1873,28 +1832,28 @@ const SalesReport = ({ setHeaderActions }) => {
           </section>
 
           <section className="ir-summary-panel ir-attention-panel sales-report-table-panel replacement-records-panel">
-            <div className="sr-panel-header"><div><h3>Replacement Records</h3><p>Cases synchronized with the replacement workflow.</p></div></div>
+            <div className="sr-panel-header"><div><h3>Replacement & Exchange Records</h3><p>Cases synchronized with the replacement workflow.</p></div></div>
             <div className="reports-table-wrapper sales-report-table-wrapper">
               <table className="reports-table sales-report-data-table replacement-records-table">
-                <thead><tr><th>REPLACEMENT ID</th><th>ORIGINAL TRANSACTION</th><th>PRODUCT</th><th>DATE</th><th>STATUS</th><th>REASON</th><th>ACTION</th></tr></thead>
+                <thead><tr><th>REPLACEMENT ID</th><th>ORIGINAL TRANSACTION</th><th>TYPE</th><th>PRODUCT</th><th>ORIGINAL ITEMS</th><th>ISSUED ITEMS</th><th>DATE</th><th>STATUS</th><th>REASON</th><th>ACTION</th></tr></thead>
                 <tbody>
                   {visibleReplacementRecords.length ? visibleReplacementRecords.map((record) => (
                     <tr key={record.id}>
                       <td><strong>{record.code}</strong></td>
-                      <td>{record.transactionCode}</td>
+                      <td>{record.transactionCode}</td><td>{record.caseType}</td>
                       <td><div className="product-cell"><span className="product-name">{record.productLabel}{record.extraItemCount ? ` +${record.extraItemCount} more` : ''}</span><span className="sku-text">{record.productSku}</span></div></td>
-                      <td>{record.dateLabel}</td>
+                      <td><div className="replacement-item-list">{record.requestedItems.map((item, index) => <div key={index}><span>{item.name}</span><strong>×{item.quantity}</strong></div>)}</div></td><td><div className="replacement-item-list">{record.issuedItems.length ? record.issuedItems.map((item, index) => <div key={index}><span>{item.name}</span><strong>×{item.quantity}</strong></div>) : 'Not recorded'}</div></td><td>{record.dateLabel}</td>
                       <td><span className={`status-badge status-${record.status.toLowerCase()}`}>{record.status}</span></td>
                       <td>{record.reason}</td>
                       <td><button type="button" className="sr-icon-btn" title="View replacement" aria-label={`View ${record.code}`} onClick={() => setSelectedReplacement(record)}><Eye size={17} color="#0f2748" strokeWidth={2.25} /></button></td>
                     </tr>
-                  )) : <TableStateRow colSpan={7} state="empty" icon={RotateCcw} title="No replacement records in this range" message="Choose another period or create a replacement request." />}
+                  )) : <TableStateRow colSpan={10} state="empty" icon={RotateCcw} title="No cases match this view" message="Choose another period or reset the filters. If no cases exist yet, create one in Item Replacements." />}
                 </tbody>
               </table>
             </div>
             <div className="ir-attention-footer recent-transactions-footer">
-              <span>Showing {visibleReplacementRecords.length} of {reportData.replacementRecords.length} replacement records</span>
-              {reportData.replacementRecords.length > 5 && <button type="button" onClick={() => setShowAllReplacementRecords((current) => !current)}>{showAllReplacementRecords ? 'Show Less' : 'See More'}</button>}
+              <span>Showing {visibleReplacementRecords.length} of {reportData.replacementRecords.length} cases</span>
+              {reportData.replacementRecords.length > 10 && <button type="button" onClick={() => setShowAllReplacementRecords((current) => !current)}>{showAllReplacementRecords ? 'Show Less' : 'See More'}</button>}
             </div>
           </section>
           </div>
@@ -1913,7 +1872,7 @@ const SalesReport = ({ setHeaderActions }) => {
           <section className="ir-summary-panel cash-activity-panel">
             <div className="sr-panel-header"><div><h3>Cash Activity Over Time</h3><p>Completed cash payments and manual cash movements in the selected period.</p></div></div>
             {reportData.reconciliationData.cashActivity.length ? <div className="cash-activity-chart">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}><AreaChart data={reportData.reconciliationData.cashActivity} margin={{ top: 12, right: 18, bottom: 8, left: 12 }}>
+              <ResponsiveContainer debounce={50} width="100%" height="100%" minWidth={0}><AreaChart data={reportData.reconciliationData.cashActivity} margin={{ top: 12, right: 18, bottom: 8, left: 12 }}>
                 <defs><linearGradient id="cashSalesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#10a760" stopOpacity={0.18} /><stop offset="100%" stopColor="#10a760" stopOpacity={0.02} /></linearGradient></defs>
                 <CartesianGrid stroke="#d7e1ec" strokeDasharray="4 4" vertical={false} /><XAxis dataKey="label" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} /><YAxis tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} /><RechartsTooltip formatter={(value, name) => [formatCurrency(value), name]} cursor={{ stroke: '#cbd5e1', strokeDasharray: '4 4' }} />
                 <Area type="monotone" dataKey="sales" name="Cash Sales" stroke="#10a760" strokeWidth={2.5} fill="url(#cashSalesFill)" /><Line type="monotone" dataKey="added" name="Cash Added" stroke="#347de0" strokeWidth={2.5} dot={{ r: 3 }} /><Line type="monotone" dataKey="removed" name="Cash Removed" stroke="#e65b19" strokeWidth={2.5} dot={{ r: 3 }} />
@@ -1982,7 +1941,7 @@ const SalesReport = ({ setHeaderActions }) => {
             <div className="replacement-detail-summary">
               <div><span>Date</span><strong>{selectedReplacement.dateLabel}</strong></div>
               <div><span>Status</span><strong>{selectedReplacement.status}</strong></div>
-              <div><span>Reason</span><strong>{selectedReplacement.reason}</strong></div>
+              <div><span>Type</span><strong>{selectedReplacement.caseType}</strong></div><div><span>Recorded Price Difference</span><strong>{selectedReplacement.priceDifference === null ? 'Not recorded' : formatCurrency(selectedReplacement.priceDifference)}</strong></div><div><span>Reason</span><strong>{selectedReplacement.reason}</strong></div>
               <div><span>Processed By</span><strong>{selectedReplacement.processedBy || 'Not recorded'}</strong></div>
             </div>
 
@@ -2002,7 +1961,7 @@ const SalesReport = ({ setHeaderActions }) => {
                 </div>
 
                 <div className="replacement-detail-section">
-                  <h4>Issued Replacement Items</h4>
+                  <h4>Replacement / Exchange Items {selectedReplacement.status !== 'Completed' ? '(Planned)' : ''}</h4>
                   {selectedReplacement.issuedItems.length ? (
                     <div className="replacement-detail-items">
                       {selectedReplacement.issuedItems.map((item, index) => (
@@ -2144,11 +2103,14 @@ const SalesReport = ({ setHeaderActions }) => {
           const rangeLow = Math.max(0, Math.round(Number(selectedInsight.rangeLow || 0)));
           const rangeHigh = Math.max(0, Math.round(Number(selectedInsight.rangeHigh || 0)));
           const expectedRevenue = Math.max(0, Number(selectedInsight.revenue || selectedInsight.expectedRevenue || 0));
+          const catalogSnapshot = products.find((product) => product._id === selectedInsight.productId || (selectedInsight.sku && product.sku === selectedInsight.sku));
+          const action = insightNextStep({ ...selectedInsight, forecastDays: modalHorizon }, catalogSnapshot, selectedInsight.suggestedReorderQty ?? Math.max(0, expectedTotal - Number(catalogSnapshot?.stock || 0)));
 
           return (
             <div className="insight-modal-overlay" onClick={() => setSelectedInsight(null)}>
-              <div ref={modalRef} className="insight-modal insight-modal-showcase insight-modal-showcase--sales" onClick={(event) => event.stopPropagation()}>
-                <div className={`insight-showcase-hero ${priority.tone}`}>
+              <div ref={modalRef} className="insight-modal insight-modal-showcase insight-modal-showcase--sales" role="dialog" aria-modal="true" aria-label="Product sales insight" onClick={(event) => event.stopPropagation()}>
+                <button type="button" className="insight-plain-close" aria-label="Close insight" onClick={() => setSelectedInsight(null)}><X size={20} /></button>
+              <div className={`insight-showcase-hero ${priority.tone}`}>
                   <div className="insight-showcase-title">
                     <span className={`insight-priority-badge ${priority.tone}`}>{priority.label} Demand</span>
                     <h3>{selectedInsight.productName}</h3>
@@ -2184,29 +2146,45 @@ const SalesReport = ({ setHeaderActions }) => {
                   </div>
                 </div>
 
-                <div className="insight-showcase-layout">
+                <div className="insight-showcase-layout"><InsightStockProjection stock={catalogSnapshot?.stock ?? selectedInsight.currentStock ?? 0} demand={expectedTotal} reorder={catalogSnapshot?.reorderLevel ?? 0} days={modalHorizon} />
                   <section className="insight-story-panel">
-                    <div className="insight-modal-section-title">Client Summary</div>
-                    <p className="insight-modal-text">
-                      {selectedInsight.narrative || 'No analysis available for this item.'}
-                    </p>
-
-                    <div className="insight-modal-section-title">Recommended Next Step</div>
+                    <section className="insight-next-step-card"><div className="insight-next-step-heading"><span className="insight-next-step-icon"><AlertTriangle size={19} /></span><div className="insight-modal-section-title">Recommended Next Step</div></div>
                     <div className="insight-modal-recommendation insight-showcase-recommendation">
                       <Lightbulb size={16} />
-                      <span>{selectedInsight.recommendation || 'Monitor demand trend.'}</span>
+                      <span>{action.message}</span>
                     </div>
+                    <ul className="insight-next-step-details">
+                      <li>Review the forecast of {expectedTotal.toLocaleString()} units over the next {modalHorizon} days against {catalogSnapshot?.stock != null ? `${Number(catalogSnapshot.stock).toLocaleString()} units currently on hand` : 'the latest available stock count'}.</li>
+                      <li>{action.kind === 'purchase'
+                        ? 'Confirm the supplier, unit cost and expected delivery date in the pre-filled purchase order. Adjust the suggested quantity before submitting if needed.'
+                        : action.kind === 'adjust'
+                          ? 'Count the physical stock and compare it with recorded movements. Enter an adjustment only for a verified difference and include the reason.'
+                          : 'Check recent sales, receipts and adjustments in Stock Movement to understand the change in demand before deciding whether to replenish.'}</li>
+                      <li>{action.kind === 'purchase'
+                        ? 'Check outstanding purchase orders first to avoid ordering the same stock twice.'
+                        : 'Review this forecast again after new sales or stock changes; the current estimate is not a guarantee of future demand.'}</li>
+                    </ul>
+                  <button type="button" className="forecast-btn insight-context-action" disabled={!action.productId} onClick={() => runInsightNextStep(navigate, action, catalogSnapshot, selectedInsight)}>{action.label}</button></section>
 
-                    <div className="insight-modal-meta insight-showcase-meta">
+                    <div className="insight-modal-meta insight-showcase-meta"><h4>Product Information</h4><div><span>Category</span><strong>{catalogSnapshot?.category || selectedInsight.category || 'Not recorded'}</strong></div>
+                      <div><span>Supplier</span> <strong>{catalogSnapshot?.supplierName || catalogSnapshot?.supplier || selectedInsight.supplier || 'Not recorded'}</strong></div>
+                      <div><span>On Hand</span> <strong>{catalogSnapshot?.stock ?? selectedInsight.currentStock ?? 'Not recorded'}</strong></div>
+                      <div><span>Reorder Point</span> <strong>{catalogSnapshot?.reorderLevel ?? selectedInsight.reorderLevel ?? 'Not recorded'}</strong></div>
+                      <div><span>Unit Cost</span> <strong>{catalogSnapshot?.cost != null ? formatCurrency(catalogSnapshot.cost) : 'Not recorded'}</strong></div>
                       <div><span>SKU</span> <strong>{selectedInsight.sku || 'N/A'}</strong></div>
                       <div><span>Unit</span> <strong>{selectedInsight.unit || 'unit'}</strong></div>
                       <div><span>Demand</span> <strong>{selectedInsight.demandLevel || 'Moderate'}</strong></div>
                       <div><span>Urgency</span> <strong>{selectedInsight.urgencyLabel || priority.label}</strong></div>
                     </div>
-                  </section>
+                  <InsightSummary bullets={[
+                      `Forecast demand is ${expectedTotal.toLocaleString()} units within the next ${modalHorizon} days, with an expected range of ${rangeLow.toLocaleString()}–${rangeHigh.toLocaleString()} units.`,
+                      `Expected revenue is ${formatCurrency(expectedRevenue)} over this forecast period.`,
+                      `Demand confidence is ${demandScore}%.`,
+                      action.kind === 'purchase' ? `${action.message}${catalogSnapshot?.cost != null ? ` Estimated order value: ${formatCurrency(action.quantity * catalogSnapshot.cost)}.` : ''}${catalogSnapshot?.supplierName || selectedInsight.supplier ? ` Supplier: ${catalogSnapshot?.supplierName || selectedInsight.supplier}.` : ''}` : action.message
+                    ]} /></section>
 
                   <section className="insight-analytics-panel">
-                    <div className="insight-mini-chart-head">
+                    <div className="insight-analysis-card"><div className="insight-mini-chart-head">
                       <div>
                         <span>Demand Evolution</span>
                         <strong>{modalHorizon} days</strong>
@@ -2218,7 +2196,7 @@ const SalesReport = ({ setHeaderActions }) => {
                         {insightChartWidths.demand > 0 && (
                           <RechartsLineChart
                             width={insightChartWidths.demand}
-                            height={220}
+                            height={155}
                             data={demandEvolutionData}
                             margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
                           >
@@ -2232,7 +2210,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       </div>
                     </div>
 
-                    <div className="insight-mini-chart-head">
+                    </div><div className="insight-analysis-card"><div className="insight-mini-chart-head">
                       <div>
                         <span>Recent Sales History</span>
                         <strong>{modalHorizon} days</strong>
@@ -2242,9 +2220,9 @@ const SalesReport = ({ setHeaderActions }) => {
                     <div className="insight-chart-card line-chart showcase">
                       <div ref={salesChartRef} className="insight-recharts-shell showcase">
                         {insightChartWidths.sales > 0 && (
-                          <RechartsLineChart
+                          <BarChart
                             width={insightChartWidths.sales}
-                            height={220}
+                            height={155}
                             data={recentSalesHistoryData}
                             margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
                           >
@@ -2252,24 +2230,18 @@ const SalesReport = ({ setHeaderActions }) => {
                             <XAxis dataKey="day" axisLine={{ stroke: '#9CA3AF' }} tickLine={{ stroke: '#9CA3AF' }} tick={{ fill: '#8B94A6', fontSize: 12 }} />
                             <YAxis domain={[0, maxSalesValue]} allowDecimals={false} axisLine={{ stroke: '#9CA3AF' }} tickLine={{ stroke: '#9CA3AF' }} tick={{ fill: '#8B94A6', fontSize: 12 }} />
                             <RechartsTooltip content={renderHistoryTooltip} cursor={{ stroke: '#1E3A5F', strokeDasharray: '4 4' }} wrapperStyle={{ outline: 'none' }} />
-                            <Line type="monotone" dataKey="value" stroke="#0EA5E9" strokeWidth={3} dot={{ r: 4, fill: '#0EA5E9' }} activeDot={{ r: 6, fill: '#F59E0B', stroke: '#0EA5E9', strokeWidth: 2 }} />
-                          </RechartsLineChart>
+                            <Bar dataKey="value" name="Units sold" fill="#3985f7" radius={[3, 3, 0, 0]} maxBarSize={18} />
+                          </BarChart>
                         )}
                       </div>
                       {!hasRecentSalesData && (
                         <InlineEmptyState className="insight-chart-empty" icon={Activity} title="No recent sales data" />
                       )}
                     </div>
-                  </section>
+                  </div></section>
                 </div>
 
-                <div className="insight-modal-actions">
-                  <button type="button" className="forecast-btn ghost" onClick={() => setSelectedInsight(null)}>Close</button>
-                  <button type="button" className="forecast-btn" onClick={() => downloadItemReport(selectedInsight)}>
-                    <Download size={15} />
-                    Generate Report
-                  </button>
-                </div>
+
               </div>
             </div>
           );

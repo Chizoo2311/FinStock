@@ -1,3 +1,5 @@
+import ScrollRevealHeader from '../../components/ScrollRevealHeader';
+import { useUrlTab } from '../../hooks/useUrlTab';
 import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react';
 import {
   Archive,
@@ -241,7 +243,7 @@ const pageNumbers = (current, count) => {
 
 export default function Notifications() {
   const navigate = useNavigate();
-  const [category, setCategory] = useState('all');
+  const [category, setCategory] = useUrlTab('all', CATEGORY_TABS.map((tab) => tab.value));
   const [search, setSearch] = useState('');
   const [timeRange, setTimeRange] = useState('all');
   const [status, setStatus] = useState('all');
@@ -372,7 +374,7 @@ export default function Notifications() {
 
   return (
     <main className="notifications-page">
-      <header className="notifications-topbar">
+      <ScrollRevealHeader className="notifications-topbar">
         <div className="notifications-heading-group">
           <button
             className="notifications-back-dashboard"
@@ -381,6 +383,7 @@ export default function Notifications() {
             aria-label="Back to Dashboard"
           >
             <ArrowLeft size={18} />
+            <span>Dashboard</span>
           </button>
           <div className="notifications-title">
             <h1>Notifications</h1>
@@ -404,7 +407,7 @@ export default function Notifications() {
           </button>
           <AccountProfile user={storedUser} />
         </div>
-      </header>
+      </ScrollRevealHeader>
 
       <div className="notifications-workspace">
         <section className="notifications-filter-card" aria-label="Notification filters">

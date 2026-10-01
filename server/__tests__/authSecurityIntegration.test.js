@@ -93,6 +93,67 @@ const { sendOtpEmail } = require('../utils/mailer');
     expect((await request(app).post('/auth/request-login-otp').set('Cookie', `mfa_challenge=${pending}`).send({ email })).status).toBe(401);
   });
 
+  test('password change rejects a new password identical to the current password with a clear message', async () => {
+    const response = await request(app).post('/auth/change-password')
+      .set('Authorization', `Bearer ${accessToken()}`)
+      .send({ currentPassword: password, newPassword: password });
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('New password must be different from your current password.');
+    const unchanged = await User.findById(user._id).select('+password +passwordHistory');
+    expect(unchanged.sessionVersion).toBe(0);
+    expect(unchanged.passwordHistory).toHaveLength(0);
+    expect(await unchanged.comparePassword(password)).toBe(true);
+  });
+
+  test('password history blocks recent reuse across change and reset', async () => {
+    const firstToken = accessToken();
+    const firstChange = await request(app).post('/auth/change-password')
+      .set('Authorization', `Bearer ${firstToken}`)
+      .send({ currentPassword: password, newPassword: 'Changed!Secure38' });
+    expect(firstChange.status).toBe(200);
+
+    const changedUser = await User.findById(user._id).select('+password +passwordHistory');
+    expect(changedUser.passwordHistory).toHaveLength(1);
+    expect(changedUser.passwordHistory[0].hash).not.toBe(password);
+    expect(await bcrypt.compare(password, changedUser.passwordHistory[0].hash)).toBe(true);
+
+    const secondToken = accessToken(changedUser.sessionVersion);
+    const reuseOriginal = await request(app).post('/auth/change-password')
+      .set('Authorization', `Bearer ${secondToken}`)
+      .send({ currentPassword: 'Changed!Secure38', newPassword: password });
+    expect(reuseOriginal.status).toBe(400);
+    expect(reuseOriginal.body.message).toMatch(/not used recently/i);
+
+    const resetRecord = await PasswordReset.create({
+      email,
+      userId: user._id,
+      sessionVersion: changedUser.sessionVersion,
+      otpHash: 'unused',
+      verifiedAt: new Date(),
+      expiresAt: new Date(Date.now() + 300000)
+    });
+    const challenge = jwt.sign({ purpose: 'password_reset', resetId: String(resetRecord._id), email }, process.env.JWT_SECRET, { expiresIn: '5m' });
+    const resetReuse = await request(app).post('/auth/reset-password')
+      .set('Cookie', `password_reset_challenge=${challenge}`)
+      .send({ email, newPassword: password });
+    expect(resetReuse.status).toBe(400);
+    expect(resetReuse.body.message).toMatch(/not used recently/i);
+    expect((await PasswordReset.findById(resetRecord._id)).used).toBe(false);
+
+    const resetNew = await request(app).post('/auth/reset-password')
+      .set('Cookie', `password_reset_challenge=${challenge}`)
+      .send({ email, newPassword: 'Reset!Secure39' });
+    expect(resetNew.status).toBe(200);
+
+    const resetUser = await User.findById(user._id).select('+password +passwordHistory');
+    const thirdToken = accessToken(resetUser.sessionVersion);
+    const reuseChanged = await request(app).post('/auth/change-password')
+      .set('Authorization', `Bearer ${thirdToken}`)
+      .send({ currentPassword: 'Reset!Secure39', newPassword: 'Changed!Secure38' });
+    expect(reuseChanged.status).toBe(400);
+    expect(reuseChanged.body.message).toMatch(/not used recently/i);
+  });
+
   test('concurrent reset deliveries commit once and identical retries return success', async () => {
     const token = accessToken();
     const record = await PasswordReset.create({ email, userId: user._id, sessionVersion: 0, otpHash: 'unused', verifiedAt: new Date(), expiresAt: new Date(Date.now() + 300000) });

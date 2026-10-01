@@ -101,7 +101,7 @@ const quickFilterFields = (quick) => {
   }
   return { startDate: '', endDate: '', month: '', year: '' };
 };
-const DEFAULT_FILTERS = { search: '', ...quickFilterFields('last-7'), quick: 'last-7', sort: 'newest', page: 1 };
+const DEFAULT_FILTERS = { search: '', ...quickFilterFields(''), quick: '', sort: 'newest', page: 1 };
 const currency = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dateLabel = (value, fallback = 'Not available') => {
   const date = value ? new Date(value) : null;
@@ -663,7 +663,7 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
         replacementRequestKeyRef.current ||= createRequestKey('replacement');
         const created = await replacementAPI.create({ ...payload(), clientRequestId: replacementRequestKeyRef.current });
         replacementRequestKeyRef.current = null;
-        notify.success(`${created.code} was submitted and is pending approval.`);
+        notify.success('Replacement submitted for approval.');
         onCreated(created);
       });
     } catch (error) {
@@ -704,8 +704,8 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
     onAction={currentNotice.retry ? retryNotice : undefined}
   /> : null;
 
-  return <div className="ir-workflow-backdrop" onMouseDown={(event) => { if (!busy) onClose(event); }}>
-    <section className="ir-workflow-modal" role="dialog" aria-modal="true" aria-labelledby="ir-workflow-title" aria-busy={busy} onMouseDown={(event) => event.stopPropagation()}>
+  return <div className="ir-workflow-embedded">
+    <section className="ir-workflow-modal" role="region" aria-labelledby="ir-workflow-title" aria-busy={busy} onMouseDown={(event) => event.stopPropagation()}>
       <header className="ir-workflow-header">
         <div><h1 id="ir-workflow-title">New Item Replacement Request</h1><p>{step === 5 ? 'Review all details before submitting the request.' : 'Create a replacement request for items purchased from an existing transaction.'}</p></div>
         <button className="ir-icon-button" type="button" onClick={onClose} disabled={busy} aria-label="Close"><X size={23} /></button>
@@ -857,13 +857,13 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
       setBusy(true);
       if (action === 'approve') {
         const result = await replacementAPI.action(replacement._id, 'approve', { approvalRemarks: remarks.trim() });
-        notify.success(`${replacement.code} was approved.`);
+        notify.success('Replacement approved.');
         return onSaved(result);
       }
       if (action === 'reject') {
         if (!remarks.trim()) return notify.warning('Enter a rejection reason.');
         const result = await replacementAPI.action(replacement._id, 'reject', { rejectionReason: remarks.trim() });
-        notify.success(`${replacement.code} was rejected.`);
+        notify.success('Replacement rejected.');
         return onSaved(result);
       }
       if (fulfillmentMethod === 'Delivery') {
@@ -878,7 +878,7 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
       } : {};
       if (willSchedule) {
         const result = await replacementAPI.action(replacement._id, 'schedule', { fulfillmentMethod, scheduledDeliveryDate, deliveryNotes: deliveryNotes.trim(), ...deliveryFields });
-        notify.success(`Delivery for ${replacement.code} is scheduled for ${dateLabel(result.scheduledDeliveryDate)}. Complete the replacement once it has been delivered.`);
+        notify.success('Replacement delivery scheduled.');
         return onSaved(result);
       }
       if (awaitingDelivery) {
@@ -898,7 +898,7 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
         ...(replacement.priceDifference ? { settlementMethod: 'Cash' } : {}),
         returns: Object.entries(returns).map(([originalLineIndex, entry]) => ({ originalLineIndex: Number(originalLineIndex), physicalReturn: entry.physicalReturn, ...(entry.physicalReturn ? { handling: entry.handling, remarks: entry.remarks.trim() } : {}) }))
       });
-      notify.success(result.code ? `${result.code} was completed. Inventory${replacement.priceDifference ? ' and Payments & Cash were' : ' was'} updated automatically.` : 'Replacement completed.');
+      notify.success('Replacement completed successfully.');
       return onSaved(result);
     } catch (error) {
       notify.error(error.response?.data?.message || `Unable to ${action} this replacement.`);

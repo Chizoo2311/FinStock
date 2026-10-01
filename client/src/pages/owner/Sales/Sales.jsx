@@ -1,9 +1,8 @@
+import ScrollRevealHeader from '../../../components/ScrollRevealHeader';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Menu,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
   Bell,
   Package,
   ShoppingCart,
@@ -247,7 +246,18 @@ const OwnerSales = () => {
               <p className="logo-subtitle">Finishing Center</p>
             </div>
           </div>
-          <button className="sidebar-close" onClick={toggleSidebar}>
+
+            <button
+              type="button"
+              className="sidebar-collapse-toggle sidebar-brand-toggle"
+              onClick={toggleSidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              title={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              aria-pressed={sidebarCollapsed}
+            >
+              <Menu size={22} />
+            </button>
+          <button type="button" className="sidebar-close" onClick={toggleSidebar} aria-label="Close navigation">
             <X size={20} />
           </button>
         </div>
@@ -339,8 +349,9 @@ const OwnerSales = () => {
       {/* MAIN CONTENT */}
       <main className="main-content">
         {/* TOP HEADER */}
-        <header className="header">
+        <ScrollRevealHeader className="header">
           <div className="header-left">
+            {sidebarCollapsed && (
             <button
               type="button"
               className="sidebar-collapse-toggle"
@@ -349,9 +360,11 @@ const OwnerSales = () => {
               title={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
               aria-pressed={sidebarCollapsed}
             >
-              {sidebarCollapsed ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={22} />}
+              <Menu size={22} />
             </button>
-            <button className="menu-toggle" onClick={toggleSidebar}>
+            )}
+
+            <button type="button" className="menu-toggle" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'}>
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
             <div>
@@ -373,7 +386,7 @@ const OwnerSales = () => {
               onToggle={toggleDropdown}
             />
           </div>
-        </header>
+        </ScrollRevealHeader>
 
         {/* ROUTED PAGES */}
         <Routes>

@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useAsyncAction } from '../../hooks/useAsyncAction';
+import { createRequestKey, getErrorMessage } from '../../utils/errorMessages';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Eye, EyeOff, House, Mail, Lock, ShieldCheck, X } from 'lucide-react';
 import { authAPI } from '../../services/api';
@@ -144,7 +146,6 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [requiresVerification, setRequiresVerification] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -159,6 +160,10 @@ export default function LoginPage() {
   const [mfaMessageTone, setMfaMessageTone] = useState('info');
   const [mfaExpiresAt, setMfaExpiresAt] = useState(null);
   const [verifyingMfa, setVerifyingMfa] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
+  const [resendingMfa, setResendingMfa] = useState(false);
+  const trustRequestKey = useRef(createRequestKey('trust'));
+  const mfaAction = useAsyncAction();
   const [activePolicy, setActivePolicy] = useState(null);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
 
@@ -172,12 +177,11 @@ export default function LoginPage() {
     setMfaMessageTone(tone);
   };
 
-  const returnToPrimaryLogin = (message) => {
+  const returnToPrimaryLogin = () => {
     setRequiresMfa(false);
     setLoginOtpCode('');
     setMfaExpiresAt(null);
     showMfaMessage('');
-    setError(message);
   };
 
   // The server timestamp is authoritative; this only stops the client from
@@ -191,14 +195,12 @@ export default function LoginPage() {
   useEffect(() => {
     const reason = new URLSearchParams(location.search).get('reason');
     if (reason === 'session-expired') {
-      setError('Your session has expired. Log in again to continue. Your saved server records were not affected.');
+      notify.warning('Your session has expired. Log in again to continue. Your saved server records were not affected.');
     }
   }, [location.search]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-
     if (requiresMfa) {
       await handleVerifyLoginOtp();
       return;
@@ -213,7 +215,6 @@ export default function LoginPage() {
     showMfaMessage('');
 
     if (!acceptedPolicies) {
-      setError('Please read and accept the Terms & Conditions and Privacy Policy before logging in.');
       notify.warning('Please read and accept the Terms & Conditions and Privacy Policy before logging in.');
       return;
     }
@@ -221,7 +222,6 @@ export default function LoginPage() {
     const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail || !password) {
-      setError('Please enter both email and password');
       notify.warning('Please enter both email and password');
       return;
     }
@@ -235,6 +235,8 @@ export default function LoginPage() {
       });
 
       if (response?.requiresMfa) {
+        setTrustDevice(false);
+        trustRequestKey.current = createRequestKey('trust');
         localStorage.removeItem('user');
         sessionStorage.removeItem('user');
         setRequiresMfa(true);
@@ -247,12 +249,12 @@ export default function LoginPage() {
       }
 
       if (!response?.user) {
-        setError('Login response is incomplete. Please try again.');
         notify.error('Login response is incomplete. Please try again.');
         return;
       }
 
       localStorage.setItem('user', JSON.stringify(response.user));
+      localStorage.setItem(`finstock-idle:${response.user._id || response.user.id}`, String(Date.now()));
       notify.success(`Welcome back${response.user.fullName ? `, ${response.user.fullName}` : ''}.`);
 
       const returnTo = sessionStorage.getItem('finstock:return-to');
@@ -272,16 +274,13 @@ export default function LoginPage() {
         return;
       }
       if (status === 429) {
-        setError(data?.message || 'Too many login attempts. Please wait a few minutes before trying again.');
         notify.error(data?.message || 'Too many login attempts. Please wait a few minutes before trying again.');
         return;
       }
       if (err.code === 'ECONNABORTED') {
-        setError('Login request timed out. Please try again in a moment.');
         notify.error('Login request timed out. Please try again in a moment.');
         return;
       }
-      setError(data?.message || 'Login failed. Please check your credentials.');
       notify.error(data?.message || 'Login failed. Please check your credentials.');
     } finally {
       setLoading(false);
@@ -335,7 +334,8 @@ export default function LoginPage() {
     }
   };
 
-  const handleVerifyLoginOtp = async () => {
+  const handleVerifyLoginOtp = () => mfaAction.run(async () => {
+    if (resendingMfa) return;
     showMfaMessage('');
     if (isCodeExpired(mfaExpiresAt)) {
       showMfaMessage(EXPIRED_CODE_MESSAGE, 'error');
@@ -353,6 +353,8 @@ export default function LoginPage() {
       const result = await authAPI.verifyLoginOtp({
         email: (mfaEmail || email).trim().toLowerCase(),
         otp: loginOtpCode,
+        trustDevice,
+        requestKey: trustRequestKey.current,
       });
 
       if (!result?.user) {
@@ -362,15 +364,16 @@ export default function LoginPage() {
       }
 
       localStorage.setItem('user', JSON.stringify(result.user));
+      localStorage.setItem(`finstock-idle:${result.user._id || result.user.id}`, String(Date.now()));
       setRequiresMfa(false);
       setLoginOtpCode('');
       setMfaExpiresAt(null);
-      notify.success('Login verification successful');
+      notify.success(result.trustedUntil ? 'Login verified. This device is trusted for 30 days.' : 'Login verification successful');
 
       navigate(getDefaultOwnerRoute(result.user));
     } catch (err) {
       const data = err.response?.data;
-      const message = data?.message || 'Failed to verify login code.';
+      const message = data?.requiresPrimaryLogin ? data.message : getErrorMessage(err, 'Login verification could not be confirmed. Retry, or sign in again if your code expired.');
       if (data?.requiresPrimaryLogin) {
         returnToPrimaryLogin(message);
         notify.warning(message);
@@ -381,12 +384,13 @@ export default function LoginPage() {
     } finally {
       setVerifyingMfa(false);
     }
-  };
+  });
 
   const handleResendLoginOtp = async () => {
     showMfaMessage('');
     try {
       const result = await authAPI.requestLoginOtp(mfaEmail || email);
+      trustRequestKey.current = createRequestKey('trust');
       setMfaExpiresAt(result.expiresAt || null);
       showMfaMessage(result.message || 'Login OTP sent.');
       notify.info(result.message || 'Login OTP sent.');
@@ -495,12 +499,6 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            {error && (
-              <div className="login-error-box">
-                {error}
-              </div>
-            )}
-
             {requiresVerification && (
               <OtpVerifyPanel
                 title="Verify Your Email"
@@ -524,13 +522,17 @@ export default function LoginPage() {
                 expiresAt={mfaExpiresAt}
                 message={mfaMessage}
                 messageTone={mfaMessageTone}
+                busy={verifyingMfa || mfaAction.processing}
+                onResendingChange={setResendingMfa}
+                trustDevice={trustDevice}
+                onTrustDeviceChange={setTrustDevice}
               />
             )}
 
             <button
               type="submit"
               className="login-button"
-              disabled={loading || verifying || verifyingMfa}
+              disabled={loading || verifying || verifyingMfa || resendingMfa}
             >
               {submitLabel}
             </button>

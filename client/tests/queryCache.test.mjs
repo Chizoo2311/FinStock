@@ -20,6 +20,18 @@ const deferred = () => {
 };
 afterEach(() => { queryClient.clear(); stored.clear(); });
 
+test('profile is reused between pages and refreshed after an account mutation', async () => {
+  signIn();
+  let calls = 0;
+  const options = businessQueryOptions('profile', {}, async () => ({ user: { name: `Name ${++calls}` } }), { staleTime: 60_000 });
+  await queryClient.fetchQuery(options);
+  assert.equal((await queryClient.fetchQuery(options)).user.name, 'Name 1');
+  invalidateBusinessCache('/auth/profile');
+  assert.equal((await queryClient.fetchQuery(options)).user.name, 'Name 2');
+  signIn('owner-2');
+  assert.equal(queryClient.getQueryData(businessQueryOptions('profile', {}, () => {}).queryKey), undefined);
+});
+
 test('fresh revisit reuses results, including a confirmed empty collection', async () => {
   signIn();
   let calls = 0;

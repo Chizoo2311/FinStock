@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import { useUrlTab } from '../../../hooks/useUrlTab';
+import React, { useMemo } from 'react';
 import {
   AreaChart,
   Area,
@@ -41,7 +42,7 @@ const CustomTooltip = ({ active, payload }) => {
 };
 
 const DailySalesDashboard = ({ data, showTabs = true }) => {
-  const [activeTab, setActiveTab] = useState('Daily Sales');
+  const [activeTab, setActiveTab] = useUrlTab('Daily Sales', TABS, 'salesChartTab');
   const chartData = useMemo(() => (Array.isArray(data) && data.length ? data : mockDailySales), [data]);
   const dataMax = useMemo(
     () => Math.max(0, ...chartData.map((item) => Number(item?.value || 0))),

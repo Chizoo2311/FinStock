@@ -1,10 +1,9 @@
+import ScrollRevealHeader from '../../components/ScrollRevealHeader';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Menu,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
   Bell,
   Package,
   ShoppingCart,
@@ -552,7 +551,7 @@ const UserManagement = () => {
       // If API didn't return phone, use the form value as fallback
       if ((!mapped.phone || mapped.phone === '') && newUser.phone) mapped.phone = newUser.phone;
       setUsers((prev) => [mapped, ...prev]);
-      notify.success('User account created successfully. Login credentials have been sent to the user\'s email.');
+      notify.success('User account created successfully.');
       setShowAddUserModal(false);
       setNewUser(buildDefaultNewUser());
     } catch (err) {
@@ -1211,7 +1210,18 @@ const UserManagement = () => {
               <p className="logo-subtitle">Finishing Center</p>
             </div>
           </div>
-          <button className="sidebar-close" onClick={toggleSidebar}>
+
+            <button
+              type="button"
+              className="sidebar-collapse-toggle sidebar-brand-toggle"
+              onClick={toggleSidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              title={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
+              aria-pressed={sidebarCollapsed}
+            >
+              <Menu size={22} />
+            </button>
+          <button type="button" className="sidebar-close" onClick={toggleSidebar} aria-label="Close navigation">
             <X size={20} />
           </button>
         </div>
@@ -1295,8 +1305,9 @@ const UserManagement = () => {
       </aside>
 
       <main className="main-content">
-        <header className="header">
+        <ScrollRevealHeader className="header">
           <div className="header-left">
+            {sidebarCollapsed && (
             <button
               type="button"
               className="sidebar-collapse-toggle"
@@ -1305,9 +1316,11 @@ const UserManagement = () => {
               title={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'}
               aria-pressed={sidebarCollapsed}
             >
-              {sidebarCollapsed ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={22} />}
+              <Menu size={22} />
             </button>
-            <button className="menu-toggle" onClick={toggleSidebar}>
+            )}
+
+            <button type="button" className="menu-toggle" onClick={toggleSidebar} aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'}>
               {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
             <div>
@@ -1337,7 +1350,7 @@ const UserManagement = () => {
               onToggle={toggleDropdown}
             />
           </div>
-        </header>
+        </ScrollRevealHeader>
 
         <div className="content">
           <div className="um-stats-grid">

@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const trustedDevices = require('../utils/trustedDevices');
 const { generateOtp, reserveOtpAttempt, consumeOtp } = require('../utils/otpSecurity');
 const mongoose = require('mongoose');
 const { validationResult } = require('express-validator');
@@ -35,7 +36,7 @@ const PHONE_REGEX = /^\d{1,15}$/;
 const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
 
 const withPassword = async (query) => (
-  typeof query?.select === 'function' ? query.select('+password') : query
+  typeof query?.select === 'function' ? query.select('+password +passwordHistory') : query
 );
 
 // Cookie options
@@ -49,6 +50,9 @@ const MFA_CHALLENGE_COOKIE = 'mfa_challenge';
 const PASSWORD_RESET_CHALLENGE_COOKIE = 'password_reset_challenge';
 const MFA_CHALLENGE_TTL_SECONDS = 15 * 60;
 const PASSWORD_RESET_RESEND_SECONDS = 60;
+const PASSWORD_HISTORY_LIMIT = 5;
+const PASSWORD_REUSE_MESSAGE = 'Choose a password you have not used recently.';
+const PASSWORD_SAME_AS_CURRENT_MESSAGE = 'New password must be different from your current password.';
 const mfaChallengeCookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
@@ -193,6 +197,27 @@ const rejectMissingMfaChallenge = (res) => res.status(401).json({
   requiresPrimaryLogin: true
 });
 
+const recentPasswordHashes = (user) => [
+  user?.password,
+  ...(Array.isArray(user?.passwordHistory) ? user.passwordHistory.map((entry) => entry?.hash) : [])
+].filter(Boolean).slice(0, PASSWORD_HISTORY_LIMIT + 1);
+
+const assertPasswordNotRecentlyUsed = async (user, candidatePassword) => {
+  for (const hash of recentPasswordHashes(user)) {
+    if (await bcrypt.compare(String(candidatePassword), hash)) {
+      const error = new Error(PASSWORD_REUSE_MESSAGE);
+      error.status = 400;
+      throw error;
+    }
+  }
+};
+
+const passwordHistoryPush = (user) => ({
+  $each: [{ hash: user.password, changedAt: new Date() }],
+  $position: 0,
+  $slice: PASSWORD_HISTORY_LIMIT
+});
+
 const invalidateExistingLoginSession = async (req, res) => {
   const existingToken = getToken(req);
   if (existingToken) await blacklistToken(existingToken);
@@ -295,9 +320,11 @@ const generateAndSendLoginOtp = async (email) => {
   }
 };
 
-const issueLoginToken = async (user, res) => {
-  user.lastLogin = new Date();
-  await user.save();
+const issueLoginToken = async (user, res, { persisted = false, authenticationMethods = ['password', 'email_otp'], trustedUntil } = {}) => {
+  if (!persisted) {
+    user.lastLogin = new Date();
+    await user.save();
+  }
 
   const resolvedPermissions = normalizeRole(user.role) === 'admin'
     ? buildAllPermissions()
@@ -310,7 +337,7 @@ const issueLoginToken = async (user, res) => {
       sessionVersion: user.sessionVersion || 0,
       jti: crypto.randomUUID(),
       mfaVerified: true,
-      authenticationMethods: ['password', 'email_otp']
+      authenticationMethods
     },
     process.env.JWT_SECRET,
     { expiresIn: '7d' }
@@ -325,11 +352,13 @@ const issueLoginToken = async (user, res) => {
     action: 'Login',
     details: {
       userId: user._id.toString(),
-      role: normalizeRole(user.role)
+      role: normalizeRole(user.role),
+      authenticationMethods
     }
   });
   res.json({
     message: 'Login successful',
+    ...(trustedUntil ? { trustedUntil } : {}),
     user: {
       id: user._id,
       businessName: user.businessName,
@@ -468,6 +497,7 @@ const validateRegistrationInvite = async (req, res, next) => {
       expiresAt: invite.expiresAt
     });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     next(error);
   }
 };
@@ -499,9 +529,7 @@ const login = async (req, res, next) => {
       }
     }
 
-    // Once primary credentials are accepted, this browser is deliberately
-    // moved into an MFA-pending state. No normal access token is issued until
-    // the login OTP succeeds.
+    // Replace any previous session only after validating primary credentials.
     await invalidateExistingLoginSession(req, res);
 
     if (!user.emailVerified) {
@@ -526,6 +554,11 @@ const login = async (req, res, next) => {
         userId: user._id.toString()
       });
       return res.status(403).json({ message: 'MFA is required but no login email is configured' });
+    }
+
+    const trustedDevice = await trustedDevices.findTrustedDevice(req, user);
+    if (trustedDevice) {
+      return await issueLoginToken(user, res, { authenticationMethods: ['password', 'trusted_device'] });
     }
 
     const result = await generateAndSendLoginOtp(loginEmail);
@@ -637,6 +670,13 @@ const verifyLoginOtp = async (req, res, next) => {
     const challenge = readMfaChallenge(req, email);
     if (!challenge) return rejectMissingMfaChallenge(res);
 
+    if (req.body.trustDevice === true) {
+      const { user, device, token } = await trustedDevices.verifyAndTrust(req, challenge);
+      trustedDevices.setTrustCookie(res, token, device.expiresAt);
+      clearMfaChallenge(res);
+      return await issueLoginToken(user, res, { persisted: true, trustedUntil: device.expiresAt });
+    }
+
     const loginOtpQuery = LoginOtp.findOne({ email: email.toLowerCase(), purpose: 'login', used: false });
     const record = typeof loginOtpQuery?.sort === 'function'
       ? await loginOtpQuery.sort({ createdAt: -1 })
@@ -699,8 +739,14 @@ const verifyLoginOtp = async (req, res, next) => {
     if (!await consumeOtp(LoginOtp, record)) return res.status(400).json({ message: 'This code has already been used. Request a new code.' });
     clearMfaChallenge(res);
 
-    return issueLoginToken(user, res);
+    return await issueLoginToken(user, res);
   } catch (error) {
+    if (req.body.trustDevice === true) {
+      return res.status(error.trustedDeviceError ? error.status : 503).json({
+        message: error.trustedDeviceError ? error.message : 'Verification could not be confirmed. Retry with the same code and device choice; if it expired, sign in again.',
+        ...(error.status === 401 ? { requiresPrimaryLogin: true } : {})
+      });
+    }
     next(error);
   }
 };
@@ -835,10 +881,16 @@ const changePassword = async (req, res, next) => {
     if (!isPasswordValid) {
       return res.status(401).json({ message: 'Current password is incorrect' });
     }
+    if (await bcrypt.compare(String(newPassword), user.password)) {
+      return res.status(400).json({ message: PASSWORD_SAME_AS_CURRENT_MESSAGE });
+    }
+    await assertPasswordNotRecentlyUsed(user, newPassword);
 
     const passwordHash = await bcrypt.hash(newPassword, 10);
     const changed = await User.updateOne({ _id: user._id, password: user.password, isActive: true, archived: { $ne: true } }, {
-      $set: { password: passwordHash }, $inc: { sessionVersion: 1 }
+      $set: { password: passwordHash },
+      $push: { passwordHistory: passwordHistoryPush(user) },
+      $inc: { sessionVersion: 1 }
     });
     if (!changed.modifiedCount) return res.status(409).json({ message: 'Your account changed. Sign in again before retrying.' });
     res.clearCookie('token', clearedCookieOptions);
@@ -846,6 +898,7 @@ const changePassword = async (req, res, next) => {
     await safeAuditLog({ req, entity: 'Auth', action: 'Password Change', details: { userId: String(user._id) } });
     res.json({ message: 'Password changed. Please sign in again on all devices.', requiresLogin: true });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     next(error);
   }
 };
@@ -1008,13 +1061,14 @@ const resetPassword = async (req, res, next) => {
       clearPasswordResetChallenge(res);
       return res.json({ message: 'Password reset successful' });
     }
-    const user = await findUserByLoginEmail(email);
+    const user = await withPassword(findUserByLoginEmail(email));
 
     if (!user) {
       logSuspicious(req, 'auth_reset_password', 'user_not_found', { email });
       return res.status(404).json({ message: 'User not found' });
     }
 
+    await assertPasswordNotRecentlyUsed(user, newPassword);
     const passwordHash = await bcrypt.hash(newPassword, 10);
     session = await mongoose.startSession();
     await session.withTransaction(async () => {
@@ -1032,7 +1086,9 @@ const resetPassword = async (req, res, next) => {
       const changed = await User.updateOne({ _id: record.userId,
         sessionVersion: record.sessionVersion === 0 ? { $in: [0, null] } : record.sessionVersion,
         isActive: true, archived: { $ne: true } }, {
-        $set: { password: passwordHash }, $inc: { sessionVersion: 1 }
+        $set: { password: passwordHash },
+        $push: { passwordHistory: passwordHistoryPush(user) },
+        $inc: { sessionVersion: 1 }
       }, { session });
       if (!changed.matchedCount) { const error = new Error('Account changed. Request a new code. No password was changed.'); error.status = 409; throw error; }
       await logAudit({
@@ -1050,6 +1106,7 @@ const resetPassword = async (req, res, next) => {
     clearPasswordResetChallenge(res);
     res.json({ message: 'Password reset successful' });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     if (error.hasErrorLabel?.('UnknownTransactionCommitResult')) {
       return res.status(503).json({ message: 'The reset result could not be confirmed. Retry with the same password and reset authorization.' });
     }

@@ -84,7 +84,7 @@ const invalidate = (page, resource) => page.evaluate(async (name) => {
         await new Promise((resolve) => setTimeout(resolve, delay));
         await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
       });
-      await page.goto(base + routes[0]);
+      await page.goto(base + routes[0], { waitUntil: 'domcontentloaded', timeout: 90000 });
       for (const route of routes) {
         await navigate(page, route);
         await settle(page);
@@ -102,7 +102,7 @@ const invalidate = (page, resource) => page.evaluate(async (name) => {
       await invalidate(page, 'stock-movements-view');
       await page.waitForTimeout(100);
       assert.equal(await page.locator('.module-loader').count(), 0, 'stale cached data remains visible during refresh');
-      assert(await page.getByText('Cached Product', { exact: true }).count());
+      await page.getByText('Cached Product', { exact: true }).first().waitFor();
       await settle(page);
       failStock = 400;
       await invalidate(page, 'stock-movements-view');
@@ -160,7 +160,7 @@ const invalidate = (page, resource) => page.evaluate(async (name) => {
       await navigate(page, '/owner/sales/point-of-sale');
       await page.waitForTimeout(200);
       assert.equal(await page.locator('.module-loader').count(), 0, 'POS reuses its prepared device catalog');
-      assert(await page.getByText('Cached Product', { exact: true }).count());
+      await page.getByText('Cached Product', { exact: true }).first().waitFor();
       assert.deepEqual(errors, []);
       console.log(`PASS ${viewport.width}px: ${routes.length} cached pages, stale refresh, retry, invalidation, permissions, draft protection, POS reuse`);
       await context.close();

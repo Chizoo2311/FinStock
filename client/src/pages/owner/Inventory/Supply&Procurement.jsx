@@ -1,3 +1,6 @@
+import { useUrlTab } from '../../../hooks/useUrlTab';
+import ActionMenuButton from '../../../components/ActionMenuButton';
+import { DollarSign } from 'lucide-react';
 import { UsersRound, FilePlus2, PackageCheck } from 'lucide-react';
 import React, { useState, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
@@ -57,6 +60,7 @@ import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton } from '..
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { csvRows } from '../../../utils/csvExport';
 import SupplierPayments from './SupplierPayments';
+import { buildPurchaseOrderWatch } from '../../../utils/purchaseOrderWatch.mjs';
 
 const formatPOMoney = (value) => Number(value || 0).toLocaleString('en-PH', {
   minimumFractionDigits: 2,
@@ -69,7 +73,7 @@ const getProductSupplierAssociation = (product, supplier) => {
   const supplierId = String(supplier._id || '');
   const supplierName = normalizeSupplierName(supplier.company);
   const association = (product.suppliers || []).find((item) => (
-    (item?.supplierId && String(item.supplierId) === supplierId)
+    (item?.supplierId && String(item.supplierId?._id || item.supplierId) === supplierId)
     || normalizeSupplierName(item?.name) === supplierName
   ));
   if (association) return association;
@@ -79,7 +83,7 @@ const getProductSupplierAssociation = (product, supplier) => {
 };
 const getSupplierUnitCost = (product, supplier) => {
   const association = getProductSupplierAssociation(product, supplier);
-  const associatedCost = Number(association?.cost);
+  const associatedCost = Number(association?.cost ?? product?.cost);
   return Math.max(0, Number.isFinite(associatedCost) ? associatedCost : 0);
 };
 const getPOUnitCost = (product, supplier, unitCosts) => {
@@ -118,7 +122,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     };
   };
 
-  const [activeTab, setActiveTab] = useState('suppliers');
+  const [activeTab, setActiveTab] = useUrlTab('suppliers', ['suppliers', 'purchase', 'receiving']);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [activeMenu, setActiveMenu] = useState(null);
@@ -135,16 +139,20 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [visiblePurchaseOrderCount, setVisiblePurchaseOrderCount] = useState(10);
   const [visibleReceivingCount, setVisibleReceivingCount] = useState(10);
   const [showCreatePOModal, setShowCreatePOModal] = useState(false);
+  const [poPrefillNotice, setPoPrefillNotice] = useState('');
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [selectedReceivingReport, setSelectedReceivingReport] = useState(null);
+  const [watchLimit, setWatchLimit] = useState(5);
+  const [watchPayment, setWatchPayment] = useState(null);
+  const poTableRef = useRef(null);
   const [poActionMenu, setPoActionMenu] = useState(null);
   const poMenuRef = useRef(null);
   const poMenuRefs = useRef({});
   const floatingActionMenuRef = useRef(null);
   const floatingActionTriggerRef = useRef(null);
   const suppliersRead = useCachedQuery('suppliers', {}, supplierAPI.getAll, { fallback: [] });
-  const ordersRead = useCachedQuery('purchaseOrders', {}, procurementAPI.getPurchaseOrders, { fallback: [] });
-  const receivingsRead = useCachedQuery('receivings', {}, procurementAPI.getReceivings, { fallback: [] });
+  const ordersRead = useCachedQuery('purchaseOrders', {}, procurementAPI.getPurchaseOrders, { fallback: [], refetchInterval: activeTab === 'purchase' ? 30000 : false, refetchOnWindowFocus: true });
+  const receivingsRead = useCachedQuery('receivings', {}, procurementAPI.getReceivings, { fallback: [], refetchInterval: activeTab === 'purchase' ? 30000 : false, refetchOnWindowFocus: true });
   const productsRead = useCachedQuery('products', {}, productAPI.getAll, { fallback: [] });
   const categoriesRead = useCachedQuery('product-categories', {}, productAPI.getCategories, { fallback: [] });
   const suppliers = suppliersRead.data;
@@ -153,6 +161,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const setPurchaseOrders = ordersRead.setData;
   const receivingHistory = receivingsRead.data;
   const setReceivingHistory = receivingsRead.setData;
+  const watchedOrders = useMemo(() => buildPurchaseOrderWatch(purchaseOrders, receivingHistory), [purchaseOrders, receivingHistory]);
   const products = useMemo(() => productsRead.data.filter((product) => !product.archived), [productsRead.data]);
   const setProducts = productsRead.setData;
   const catalogCategories = categoriesRead.data;
@@ -538,7 +547,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   }, [floatingActionMenu]);
 
   const hasOpenModal = Boolean(showAddUserModal || showEditModal || showViewModal
-    || showCreatePOModal || showReceiveModal || showViewPOModal || selectedReceivingReport);
+    || showReceiveModal || showViewPOModal || selectedReceivingReport);
 
   useEffect(() => {
     if (!hasOpenModal) return undefined;
@@ -570,18 +579,14 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
     handledDashboardActionRef.current = actionKey;
     if (quickAction === 'create-purchase-order') {
-      setActiveTab('purchase');
       setPoStep(1);
       setShowCreatePOModal(true);
     } else if (quickAction === 'receive-order') {
-      setActiveTab('receiving');
       setShowReceiveModal(true);
     } else if (dashboardView === 'purchase-orders') {
-      setActiveTab('purchase');
       setPoStatusFilter(location.state?.poStatus || 'All');
       setPoDashboardDateFilter(location.state?.poDate || '');
     } else {
-      setActiveTab('receiving');
       setReceivingDashboardFilter(location.state?.receivingView || '');
     }
 
@@ -591,7 +596,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
     delete remainingState.poStatus;
     delete remainingState.poDate;
     delete remainingState.receivingView;
-    navigate(`${location.pathname}${location.search}`, {
+    const nextSearch = new URLSearchParams(location.search);
+    nextSearch.set('tab', quickAction === 'create-purchase-order' || (quickAction !== 'receive-order' && dashboardView === 'purchase-orders') ? 'purchase' : 'receiving');
+    navigate(`${location.pathname}?${nextSearch}`, {
       replace: true,
       state: Object.keys(remainingState).length ? remainingState : null
     });
@@ -599,25 +606,29 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   useEffect(() => {
     const request = location.state?.createPurchaseOrder;
-    if (!request || !products.length || !suppliers.length || handledCreatePORequestRef.current === request.requestKey) return;
+    if (!request || !productsRead.hasData || !suppliersRead.hasData || handledCreatePORequestRef.current === request.requestKey) return;
 
-    if (Array.isArray(request.products) && request.products.length > 0) {
+    const requestedProducts = Array.isArray(request.products) ? request.products : [{ productId: request.productId, quantity: request.quantity }];
+    if (requestedProducts.length > 0) {
       const groupedProducts = new Map();
       const unassignedProducts = [];
       const supplierChoiceGroups = [];
-      request.products.forEach((requestedProduct) => {
+      requestedProducts.forEach((requestedProduct) => {
         const product = products.find((item) => item._id === requestedProduct.productId);
-        if (!product) return;
-        const associatedSuppliers = suppliers.filter((item) => (
+        if (!product) { unassignedProducts.push('Unavailable product'); return; }
+        let associatedSuppliers = suppliers.filter((item) => (
           item.status === 'Active' && getProductSupplierAssociation(product, item)
         ));
+        const preferredSupplier = associatedSuppliers.find((item) => [item.company, item.name, item._id].includes(request.supplierName));
+        if (preferredSupplier) associatedSuppliers = [preferredSupplier];
         if (!associatedSuppliers.length) {
           unassignedProducts.push(product.name);
+          supplierChoiceGroups.push({ supplier: null, entries: [{ product, quantity: getPOQuantity(requestedProduct.quantity) }] });
           return;
         }
         const entry = {
           product,
-          quantity: Math.max(1, Number(requestedProduct.quantity) || 1)
+          quantity: getPOQuantity(requestedProduct.quantity)
         };
         if (associatedSuppliers.length > 1) {
           supplierChoiceGroups.push({ supplier: null, entries: [entry] });
@@ -632,12 +643,17 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       const groups = [...Array.from(groupedProducts.values()), ...supplierChoiceGroups];
       if (!groups.length) {
-        notify.warning('Assign an active supplier to the selected products in Product Catalog first.');
+        notify.warning('The selected products are unavailable. Refresh Inventory Watch and try again.');
         handledCreatePORequestRef.current = request.requestKey;
         return;
       }
       const [firstGroup, ...remainingGroups] = groups;
       setActiveTab('purchase');
+      setPoPrefillNotice(unassignedProducts.length ? 'Some selected products need an active supplier association. Update them in Product Catalog before placing the order.' : !firstGroup.supplier ? 'Choose an associated supplier to load its unit price. Your selected product and quantity are ready to review.' : 'Product, quantity, supplier and unit price are pre-filled. Review them before creating the purchase order.');
+      setPaymentArrangement('Pay Upon Receiving');
+      poRequestKeyRef.current = null;
+      setProductSearchQuery('');
+      setPoCategoryFilter('All categories');
       setPoForm({ supplierId: firstGroup.supplier?._id || '', supplier: firstGroup.supplier?.company || '', expectedDelivery: '', notes: '', status: 'Pending' });
       setSelectedProducts(firstGroup.entries.map((entry) => entry.product));
       setProductQuantities(Object.fromEntries(firstGroup.entries.map((entry) => [entry.product._id, entry.quantity])));
@@ -650,7 +666,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       setShowCreatePOModal(true);
       handledCreatePORequestRef.current = request.requestKey;
       if (unassignedProducts.length) {
-        notify.warning(`Supplier assignment is missing for: ${unassignedProducts.join(', ')}.`);
+        notify.warning('Review the missing supplier associations.');
       } else if (groups.length > 1) {
         notify.info(`${groups.length} supplier-specific purchase order drafts were prepared.`);
       } else if (!firstGroup.supplier) {
@@ -659,17 +675,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
       return;
     }
 
-    const product = products.find((item) => item._id === request.productId);
-    if (!product) return;
 
-    setActiveTab('purchase');
-    setSelectedProducts([product]);
-    setProductQuantities({ [product._id]: Math.max(1, Number(request.quantity) || 1) });
-    setProductUnitCosts({});
-    setPoStep(1);
-    setShowCreatePOModal(true);
-    handledCreatePORequestRef.current = request.requestKey;
-  }, [location.state, products, suppliers]);
+  }, [location.state, products, suppliers, productsRead.hasData, suppliersRead.hasData, setActiveTab]);
 
   useEffect(() => {
     const query = new URLSearchParams(location.search);
@@ -698,7 +705,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setPendingPOGroups([]);
     setShowCreatePOModal(true);
     handledNotificationRouteRef.current = routeKey;
-  }, [location.search, products, purchaseOrders, linkedArchivedPO]);
+  }, [location.search, products, purchaseOrders, linkedArchivedPO, setActiveTab]);
 
   // Close all custom dropdowns on outside click
   useEffect(() => {
@@ -963,7 +970,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
               try {
                 await procurementAPI.updatePurchaseOrder(po._id, { status: 'Cancelled' });
                 setPurchaseOrders((prev) => prev.map((p) => p._id === po._id ? { ...p, status: 'Cancelled' } : p));
-                notify.success(`${po.poNumber} has been cancelled.`);
+                notify.success('Purchase order cancelled.');
               } catch (err) {
                 console.error(err);
                 notify.error('Failed to cancel PO.');
@@ -1048,6 +1055,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   };
 
   const resetCreatePOForm = () => {
+    setPoPrefillNotice('');
     setPaymentArrangement('Pay Upon Receiving');
     setPoForm({ supplierId: '', supplier: '', expectedDelivery: '', notes: '', status: 'Pending' });
     setSelectedProducts([]);
@@ -1676,7 +1684,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
             <span className="owner-header-primary__label">Add Supplier</span>
           </button>
         )}
-        {activeTab === 'purchase' && (
+        {activeTab === 'purchase' && !showCreatePOModal && (
           <button className="um-add-btn supply-header-primary owner-header-primary" type="button" onClick={() => setShowCreatePOModal(true)}>
             <span className="owner-header-primary__icon" aria-hidden="true"><FilePlus2 size={18} /></span>
             <span className="owner-header-primary__label">Create PO</span>
@@ -1695,6 +1703,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     setHeaderActions,
+    showCreatePOModal,
     activeTab,
     suppliers,
     purchaseOrders,
@@ -1708,9 +1717,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const selectedSupplierObj = suppliers.find((s) => s._id === poForm.supplierId);
 
-  const supplierProducts = products.filter((product) => (
+  const supplierProducts = selectedSupplierObj ? products.filter((product) => (
     getProductSupplierAssociation(product, selectedSupplierObj)
-  ));
+  )) : selectedProducts;
   const poCategoryOptions = [
     'All categories',
     ...Array.from(new Set(supplierProducts.map((product) => product.category).filter(Boolean))).sort()
@@ -1917,11 +1926,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
         setProductSearchQuery('');
         setPoStep(1);
         setShowProductDropdown(false);
-        notify.success(`${created.poNumber} created (${created.paymentStatus || 'Unpaid'}). The next supplier draft is ready.`);
+        notify.success('Purchase order created. Next draft is ready.');
       } else {
         setShowCreatePOModal(false);
         resetCreatePOForm();
-        notify.success(`${created.poNumber} for ${created.supplier || poForm.supplier} created (${created.paymentStatus || 'Unpaid'}).`);
+        notify.success('Purchase order created successfully.');
       }
     } catch (error) {
       console.error('Error creating purchase order:', error);
@@ -2031,7 +2040,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       setShowReceiveModal(false);
       resetReceiveForm();
-      notify.success(`${created.poNumber || receiveForm.poNumber} received ${totalReceivedItems} unit${totalReceivedItems === 1 ? '' : 's'}; inventory and PO status were updated.${recordFullPayment ? ' Full payment is recorded as Paid.' : ''}`);
+      notify.success('Items received successfully.');
     } catch (error) {
       console.error('Error receiving items:', error);
       notify.error(getErrorMessage(error, 'Receiving could not be recorded. Inventory was not changed; refresh the PO and try again.'));
@@ -2153,7 +2162,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         <>
           {/* Stats Cards */}
           <div className="st-stats-row supplier-stats-row">
-            <div className="st-stat-card">
+            <div className="summary-metric-card st-stat-card">
               <div className="st-stat-icon-wrap st-stat-blue">
                 <Building2 size={20} />
               </div>
@@ -2162,7 +2171,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <span className="st-stat-value">{stats.total}</span>
               </div>
             </div>
-            <div className="st-stat-card">
+            <div className="summary-metric-card st-stat-card">
               <div className="st-stat-icon-wrap st-stat-green">
                 <UserCheck size={20} />
               </div>
@@ -2171,7 +2180,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <span className="st-stat-value">{stats.active}</span>
               </div>
             </div>
-            <div className="st-stat-card">
+            <div className="summary-metric-card st-stat-card">
               <div className="st-stat-icon-wrap st-stat-amber">
                 <UserX size={20} />
               </div>
@@ -2336,13 +2345,13 @@ const SupplierManagement = ({ setHeaderActions }) => {
         </>
       )}
 
-      {activeTab === 'purchase' && (isLoading ? (
+      {activeTab === 'purchase' && !showCreatePOModal && (isLoading ? (
         <LoadingSkeleton rows={8} label="Loading purchase orders" />
       ) : (
         <>
           {/* PO Stats Cards */}
           <div className="st-stats-row">
-            <div className="st-stat-card">
+            <div className="summary-metric-card st-stat-card">
               <div className="st-stat-icon-wrap st-stat-amber">
                 <Clock size={20} />
               </div>
@@ -2351,7 +2360,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <span className="st-stat-value">{poStats.pending}</span>
               </div>
             </div>
-            <div className="st-stat-card">
+            <div className="summary-metric-card st-stat-card">
               <div className="st-stat-icon-wrap st-stat-blue">
                 <Truck size={20} />
               </div>
@@ -2360,7 +2369,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <span className="st-stat-value">{poStats.partial}</span>
               </div>
             </div>
-            <div className="st-stat-card">
+            <div className="summary-metric-card st-stat-card">
               <div className="st-stat-icon-wrap st-stat-green">
                 <CircleCheck size={20} />
               </div>
@@ -2369,7 +2378,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <span className="st-stat-value">{poStats.received}</span>
               </div>
             </div>
-            <div className="st-stat-card">
+            <div className="summary-metric-card st-stat-card">
               <div className="st-stat-icon-wrap st-stat-red">
                 <Ban size={20} />
               </div>
@@ -2380,8 +2389,44 @@ const SupplierManagement = ({ setHeaderActions }) => {
             </div>
           </div>
 
+          <section className="live-po-watch" aria-label="Live Purchase Order Watch">
+            <div className="live-po-watch-header"><div><h2><AlertCircle size={20} /> Live Purchase Order Watch <span>{watchedOrders.length} require attention</span></h2><p>Delayed, pending, partially received or unpaid orders. Refreshes every 30 seconds while this tab is open.</p></div><button type="button" onClick={() => { clearPurchaseOrderFilters(); poTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>View All Purchase Orders <ArrowRight size={14} /></button></div>
+            {(ordersRead.refreshing || receivingsRead.refreshing) && <InlineLoader label="Updating purchase order watch" />}
+            <div className="live-po-watch-scroll"><table><thead><tr>{['PO Number', 'Supplier', 'Order Date', 'Expected Date', 'Receiving Status', 'Payment Status', 'Amount', 'Progress / Remaining', 'Days', 'Actions'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{watchedOrders.slice(0, watchLimit).map((po) => <tr key={po._id}>
+              <td><strong>{po.poNumber}</strong></td><td>{po.supplier}</td><td>{po.createdAt ? new Date(po.createdAt).toLocaleDateString() : 'Not recorded'}</td><td>{po.expectedDelivery ? new Date(po.expectedDelivery).toLocaleDateString() : 'Not set'}</td>
+              <td><span className={`st-status-pill po-status-${po.status.toLowerCase()}`}>{po.status === 'Partial' ? 'Partially Received' : po.status}</span></td><td><span className={`live-po-payment ${po.paymentStatus === 'Paid' ? 'paid' : ''}`}>{po.paymentStatus || 'Unpaid'}</span></td><td>PHP {formatPOMoney(po.total)}</td>
+              <td>{po.progress === null ? 'Not recorded' : <><progress max="100" value={po.progress} aria-label={`${po.poNumber} receiving progress`} /><small>{po.progress}% / {po.remaining} units remaining</small></>}</td>
+              <td className={po.overdue ? 'live-po-overdue' : ''}>{po.overdue ? `${po.overdue} days overdue` : po.open && po.daysUntil !== null ? po.daysUntil === 0 ? 'Due today' : `Due in ${po.daysUntil} days` : po.open ? `${po.daysPending ?? '-'} days pending` : 'Awaiting payment'}</td>
+              <td>
+                <ActionMenuButton
+                  expanded={poActionMenu === `watch:${po._id}`}
+                  label={`Actions for ${po.poNumber || 'purchase order'}`}
+                  onClick={(event) => togglePoActionMenu(`watch:${po._id}`, event.currentTarget)}
+                />
+                {poActionMenu === `watch:${po._id}` && renderFloatingActionMenuShell(
+                  <>
+                    <div className="um-user-menu-header"><span className="um-user-menu-label">Quick Actions</span></div>
+                    <button type="button" className="um-user-menu-item" onClick={() => { closeFloatingActionMenu(); setSelectedPO(po); setShowViewPOModal(true); }}>
+                      <span className="um-user-menu-icon view"><Eye size={16} /></span>
+                      <span className="um-user-menu-text"><strong>View PO</strong><small>Inspect purchase order details</small></span>
+                    </button>
+                    {po.open && <button type="button" className="um-user-menu-item" onClick={() => { closeFloatingActionMenu(); openReceivingForPO(po); }}>
+                      <span className="um-user-menu-icon success"><CircleCheck size={16} /></span>
+                      <span className="um-user-menu-text"><strong>Receive Items</strong><small>Record the delivered quantities</small></span>
+                    </button>}
+                    {po.paymentStatus !== 'Paid' && <button type="button" className="um-user-menu-item" onClick={() => { closeFloatingActionMenu(); setWatchPayment(po); }}>
+                      <span className="um-user-menu-icon edit"><DollarSign size={16} /></span>
+                      <span className="um-user-menu-text"><strong>Process Payment</strong><small>Record payment for this order</small></span>
+                    </button>}
+                  </>
+                )}
+              </td>
+            </tr>)}</tbody></table></div>
+            {!watchedOrders.length && <SystemState state="empty" compact title="No purchase orders require attention" message="There are no active orders awaiting receiving or payment." />}
+            {watchedOrders.length > watchLimit && <button className="live-po-more" onClick={() => setWatchLimit((limit) => limit + 5)}>Show more orders</button>}
+          </section>
           {/* PO Table */}
-          <div className="st-table-card">
+          <div className="st-table-card" ref={poTableRef}>
             <div className="st-table-header">
               <div className="st-table-header-left">
                 <h2 className="st-table-title">All Purchase Orders</h2>
@@ -2537,18 +2582,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
                             poMenuRefs.current[po._id] = el;
                             if (poActionMenu === po._id) poMenuRef.current = el;
                           }}>
-                            <button
-                              type="button"
-                              className={`um-more-btn ${poActionMenu === po._id ? 'active' : ''}`}
-                              aria-haspopup="menu"
-                              aria-expanded={poActionMenu === po._id}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                togglePoActionMenu(po._id, event.currentTarget);
-                              }}
-                            >
-                              <MoreHorizontal size={20} />
-                            </button>
+                            <ActionMenuButton
+                              expanded={poActionMenu === po._id}
+                              label={`Actions for ${po.poNumber || 'purchase order'}`}
+                              onClick={(event) => togglePoActionMenu(po._id, event.currentTarget)}
+                            />
                             {poActionMenu === po._id && renderPoActionMenu(po)}
                           </div>
                         </td>
@@ -2622,7 +2660,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
             ) : (
             <div>
               <div className="st-table-scroll">
-                <table className="st-table">
+                <table className="st-table receiving-history-table">
                 <thead>
                   <tr>
                     <th>PO Number</th>
@@ -2682,9 +2720,14 @@ const SupplierManagement = ({ setHeaderActions }) => {
         </>
       ))}
 
+      {watchPayment && <div className="um-modal-overlay"><div className="live-po-payment-modal" role="dialog" aria-modal="true" aria-label={`Payment for ${watchPayment.poNumber}`}><header><div><h3>Purchase Order Payment</h3><p>{watchPayment.poNumber} / {watchPayment.supplier}</p></div><button aria-label="Close payment" onClick={() => setWatchPayment(null)}><X size={18} /></button></header><SupplierPayments key={watchPayment._id} order={watchPayment} onPaid={() => { void ordersRead.reload(); void receivingsRead.reload(); }} /></div></div>}
       {selectedReceivingReport && (() => {
         const reportPO = purchaseOrders.find((po) => po._id === selectedReceivingReport.purchaseOrderId || po.poNumber === selectedReceivingReport.poNumber);
+        const reportReceipts = receivingHistory
+          .filter((receipt) => receipt.poNumber === selectedReceivingReport.poNumber)
+          .sort((a, b) => new Date(a.receivedDate || a.createdAt || 0) - new Date(b.receivedDate || b.createdAt || 0));
         const currentStatus = reportPO?.status === 'Received' ? 'Fully Received' : 'Partially Received';
+        const receiptIndex = Math.max(0, reportReceipts.findIndex((receipt) => String(receipt._id || receipt.id) === String(selectedReceivingReport._id || selectedReceivingReport.id)));
         return (
           <div className="um-modal-overlay" onClick={() => setSelectedReceivingReport(null)}>
             <div className="sv-detail-modal receiving-report-modal" onClick={(event) => event.stopPropagation()}>
@@ -2705,7 +2748,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <div className="sv-detail-record-grid receiving-report-summary">
                   <div className="sv-detail-record-row"><span className="sv-detail-record-label">PO Number</span><strong className="sv-detail-record-value">{selectedReceivingReport.poNumber}</strong></div>
                   <div className="sv-detail-record-row"><span className="sv-detail-record-label">Supplier</span><strong className="sv-detail-record-value">{selectedReceivingReport.supplier || reportPO?.supplier || 'Not recorded'}</strong></div>
-                  <div className="sv-detail-record-row"><span className="sv-detail-record-label">Received</span><strong className="sv-detail-record-value">{formatReceivingDateTime(selectedReceivingReport.receivedDate)}</strong></div>
+                  <div className="sv-detail-record-row"><span className="sv-detail-record-label">Receiving Date</span><strong className="sv-detail-record-value">{formatReceivingDateTime(selectedReceivingReport.receivedDate)}</strong></div>
+                  <div className="sv-detail-record-row"><span className="sv-detail-record-label">Receiving Status</span><strong className="sv-detail-record-value">{currentStatus}</strong></div>
+                  <div className="sv-detail-record-row"><span className="sv-detail-record-label">Receipt Sequence</span><strong className="sv-detail-record-value">{receiptIndex >= 0 ? `${receiptIndex + 1} of ${reportReceipts.length}` : 'Current receipt'}</strong></div>
                   <div className="sv-detail-record-row"><span className="sv-detail-record-label">Received By</span><strong className="sv-detail-record-value">{selectedReceivingReport.receivedBy}</strong></div>
                   {selectedReceivingReport.supplierDocumentReference && <div className="sv-detail-record-row"><span className="sv-detail-record-label">Supplier DR / Invoice</span><strong className="sv-detail-record-value">{selectedReceivingReport.supplierDocumentReference}</strong></div>}
                 </div>
@@ -2718,6 +2763,38 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         <div className="po-detail-item-qty"><span>+{item.receivedQty} received</span><span className="po-detail-item-cost">Total {Number(item.previousReceivedQty || 0) + Number(item.receivedQty || 0)} · Remaining {item.remainingQty}</span></div>
                       </div>
                     ))}
+                  </div>
+                </div>
+                <div className="sv-detail-section receiving-report-section">
+                  <h3 className="sv-detail-section-title"><Clock size={16} />Receiving History</h3>
+                  <div className="receiving-report-history">
+                    {reportReceipts.length ? reportReceipts.map((receipt, index) => {
+                      const receiptUnits = (receipt.receivedItems || []).reduce((sum, item) => sum + Number(item.receivedQty || 0), 0);
+                      const isSelectedReceipt = String(receipt._id || receipt.id) === String(selectedReceivingReport._id || selectedReceivingReport.id);
+                      return (
+                        <div key={receipt._id || receipt.id || `${receipt.poNumber}-${index}`} className={`receiving-report-history-card ${isSelectedReceipt ? 'current' : ''}`}>
+                          <div className="receiving-report-history-head">
+                            <div>
+                              <strong>Receipt {index + 1}</strong>
+                              <span>{formatReceivingDateTime(receipt.receivedDate || receipt.createdAt)}</span>
+                            </div>
+                            <span className="receiving-report-history-pill">{receiptUnits.toLocaleString()} unit{receiptUnits === 1 ? '' : 's'}</span>
+                          </div>
+                          <div className="receiving-report-history-items">
+                            {(receipt.receivedItems || []).map((item) => (
+                              <div key={`${receipt._id || receipt.id}-${item.productId}`} className="receiving-report-history-item">
+                                <span>{item.productName}</span>
+                                <strong>{Number(item.receivedQty || 0).toLocaleString()} received</strong>
+                                <small>Ordered {Number(item.orderedQty || 0).toLocaleString()} · Previous {Number(item.previousReceivedQty || 0).toLocaleString()} · Remaining {Number(item.remainingQty || 0).toLocaleString()}</small>
+                              </div>
+                            ))}
+                          </div>
+                          {receipt.receivedBy && <small className="receiving-report-history-by">Received by {receipt.receivedBy}</small>}
+                        </div>
+                      );
+                    }) : (
+                      <SystemState state="empty" compact title="No receiving history found" message="This receipt is available, but no other receiving transactions were returned for this purchase order." />
+                    )}
                   </div>
                 </div>
                 {selectedReceivingReport.notes && <div className="sv-detail-meta receiving-report-notes"><strong>Notes</strong>{selectedReceivingReport.notes}</div>}
@@ -3385,8 +3462,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       {/* Create PO Modal */}
       {showCreatePOModal && (
-        <div className="um-modal-overlay create-po-overlay" onClick={handleCloseCreatePOModal}>
-          <div className="sa-modal create-po-modal" role="dialog" aria-modal="true" aria-labelledby="create-po-title" aria-busy={isSavingPO} onClick={(e) => e.stopPropagation()}>
+        <div className="create-po-overlay" hidden={activeTab !== 'purchase'}>
+          <div className="sa-modal create-po-modal" role="region" aria-labelledby="create-po-title" aria-busy={isSavingPO} onClick={(e) => e.stopPropagation()}>
+            {poPrefillNotice && <p className="po-prefill-notice" role="status">{poPrefillNotice}</p>}
             {/* Header with icon */}
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">

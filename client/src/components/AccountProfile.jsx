@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Crown, LogOut, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
+import { businessQueryOptions, queryClient } from '../services/queryCache';
 import { confirmAction, notify } from '../services/notify';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { getErrorMessage } from '../utils/errorMessages';
@@ -97,7 +98,7 @@ export default function AccountProfile({
 
   useEffect(() => {
     let active = true;
-    authAPI.getProfile()
+    queryClient.fetchQuery(businessQueryOptions('profile', {}, authAPI.getProfile, { staleTime: 60_000 }))
       .then((response) => {
         const profile = response?.user;
         if (!active || !profile) return;

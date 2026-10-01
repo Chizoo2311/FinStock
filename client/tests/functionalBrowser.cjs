@@ -47,27 +47,27 @@ const output = path.join(process.env.TEMP, 'finstock-functional-browser');
         else if (endpoint === '/sales') { salesReads++; body = { sales: [] }; }
         else if (endpoint === '/sales/purchase-orders') body = { transactions: [
           { _id: poId, purchaseOrderId: poId, poNumber: order.poNumber, supplier: order.supplier, total: 100, paymentStatus: paid ? 'Paid' : 'Unpaid', createdAt: order.createdAt, recordedBy: 'QA Owner', kind: 'purchase-order', cashOut: 0 },
-          ...(paid ? [{ _id: 'payment-1', purchaseOrderId: poId, poNumber: order.poNumber, supplier: order.supplier, total: paid, paymentStatus: 'Paid', createdAt: order.createdAt, recordedBy: 'QA Owner', kind: 'supplier-payment', cashOut: paid }] : [])
+          ...(paid ? [{ _id: 'payment-1', purchaseOrderId: poId, poNumber: order.poNumber, supplier: order.supplier, total: paid, paymentStatus: 'Paid', createdAt: order.createdAt, recordedBy: 'QA Owner', kind: 'supplier-payment', typeLabel: 'Purchase Order', cashOut: paid }] : [])
         ] };
         else if (endpoint === '/sales/replacements') {
           if (failReplacements) { status = 403; body = { message: 'Source temporarily unavailable' }; }
           else body = { replacements: [], total: 0, page: 1, limit: 100 };
         } else if (endpoint === '/cash/balance') body = { balance: { openingBalance: 1000 } };
         else if (endpoint === '/cash/adjustments') body = { adjustments: [] };
-        else if (endpoint === '/cash/summary') body = { timeZone: 'Asia/Manila', currentPosition: { hasOpeningCash: true, openingBalance: { amount: 1000, effectiveDate: new Date().toISOString().slice(0, 10) }, currentCashBalance: 1000 - paid, totalCashOut: paid }, periodSummary: { cashSales: 0, adjustmentsIn: 0, adjustmentsOut: 0, supplierCashOut: paid, totalCashOut: paid, netCashMovement: -paid }, cashLedger: paid ? [{ dateTime: order.createdAt, reference: order.poNumber, type: 'Cash Out', description: 'Purchase Order payment - QA Supplier', cashIn: 0, cashOut: paid, runningBalance: 1000 - paid, recordedBy: 'QA Owner', sourceType: 'supplier_payment', sourceId: poId }] : [] };
+        else if (endpoint === '/cash/summary') body = { timeZone: 'Asia/Manila', currentPosition: { hasOpeningCash: true, openingBalance: { amount: 1000, effectiveDate: new Date().toISOString().slice(0, 10) }, currentCashBalance: 1000 - paid, totalCashOut: paid }, periodSummary: { cashSales: 0, adjustmentsIn: 0, adjustmentsOut: 0, supplierCashOut: paid, totalCashOut: paid, netCashMovement: -paid }, cashLedger: paid ? [{ dateTime: order.createdAt, reference: order.poNumber, type: 'Purchase Order', description: 'Purchase Order payment - QA Supplier', cashIn: 0, cashOut: paid, runningBalance: 1000 - paid, recordedBy: 'QA Owner', sourceType: 'supplier_payment', sourceId: poId }] : [] };
         else if (endpoint === '/settings') body = { settings: { company: { businessName: 'QA Store' }, branding: {} } };
         else if (endpoint === '/notifications') body = { notifications: [], counts: { all: 0, unread: 0 }, unreadCount: 0 };
         else if (endpoint.includes('health')) body = { database: 'connected', status: 'ok' };
         await route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': base, 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'content-type,x-csrf-token' }, body: JSON.stringify(body) });
       });
       await page.goto(`${base}/owner/inventory/supply-procurement?purchaseOrder=${poId}`);
-      await page.getByRole('heading', { name: 'Supplier Payments', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Purchase Order Payment', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Record Payment', exact: true }).click();
       await page.locator('.swal2-confirm').click();
       await page.getByRole('button', { name: 'Retry Payment Confirmation', exact: true }).waitFor();
       await page.reload();
       await page.getByRole('button', { name: 'Retry Payment Confirmation', exact: true }).click();
-      await page.getByText(/Payment Status: Paid \| Paid:/).waitFor();
+      await page.locator('.sv-detail-record-row').filter({ hasText: 'Payment Status' }).filter({ hasText: 'Paid' }).waitFor();
       assert.equal(paymentKeys.length, 2);
       assert.equal(paymentKeys[0], paymentKeys[1]);
       await page.locator('.Toastify__toast').waitFor({ state: 'detached' });
@@ -76,11 +76,12 @@ const output = path.join(process.env.TEMP, 'finstock-functional-browser');
       await page.screenshot({ path: path.join(output, `payments-${viewport.width}.png`), fullPage: true });
       assert.equal(paid, 100, 'full PO amount only');
       await page.goto(`${base}/owner/sales/transactions`);
-      await page.getByText('Supplier Payment', { exact: true }).waitFor();
+      await page.getByText('Purchase Order', { exact: true }).first().waitFor();
+      assert.equal(await page.getByText('Purchase Order', { exact: true }).count(), 2, 'PO and payment rows use the standardized Purchase Order label');
       assert.equal(await page.locator('tbody tr').count(), 2, 'PO and actual payment have distinct traceability rows');
       await page.screenshot({ path: path.join(output, `po-transactions-${viewport.width}.png`), fullPage: true });
-      await page.locator('tbody tr').filter({ hasText: 'Supplier Payment' }).getByRole('button').click();
-      await page.getByRole('heading', { name: 'Supplier Payments', exact: true }).waitFor();
+      await page.locator('tbody tr').filter({ hasText: 'Purchase Order' }).filter({ hasText: 'Paid' }).nth(1).getByRole('button').click();
+      await page.getByRole('heading', { name: 'Purchase Order Payment', exact: true }).waitFor();
       assert.ok(page.url().includes(`purchaseOrder=${poId}`), 'payment opens exact PO');
       await page.getByRole('button', { name: 'Receive Remaining Items', exact: true }).click();
       await page.getByText('Payment Status: Paid', { exact: true }).waitFor();
@@ -88,7 +89,7 @@ const output = path.join(process.env.TEMP, 'finstock-functional-browser');
       await page.screenshot({ path: path.join(output, `paid-receiving-${viewport.width}.png`), fullPage: true });
       paid = 0;
       await page.goto(`${base}/owner/inventory/supply-procurement?purchaseOrder=${poId}`);
-      await page.getByRole('heading', { name: 'Supplier Payments', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Purchase Order Payment', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Receive Remaining Items', exact: true }).click();
       await page.getByLabel(/Record Full Payment/).check();
       await page.screenshot({ path: path.join(output, `unpaid-receiving-${viewport.width}.png`), fullPage: true });
@@ -109,11 +110,11 @@ const output = path.join(process.env.TEMP, 'finstock-functional-browser');
       await page.getByText('Purchase Order payment - QA Supplier', { exact: true }).waitFor();
       await page.screenshot({ path: path.join(output, `po-cash-ledger-${viewport.width}.png`), fullPage: true });
       await page.getByRole('button', { name: 'View source record', exact: true }).first().click();
-      await page.getByRole('heading', { name: 'Supplier Payments', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Purchase Order Payment', exact: true }).waitFor();
       assert.ok(page.url().includes(`purchaseOrder=${poId}`));
       archived = true;
       await page.reload();
-      await page.getByRole('heading', { name: 'Supplier Payments', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Purchase Order Payment', exact: true }).waitFor();
       assert.equal(await page.getByRole('button', { name: 'Receive Remaining Items', exact: true }).count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Record Payment', exact: true }).count(), 0);
       archived = false;

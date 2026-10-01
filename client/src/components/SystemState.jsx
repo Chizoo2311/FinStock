@@ -111,12 +111,10 @@ export const LoadingSkeleton = ({ compact = false, label = 'Preparing your works
   >
     <div className="module-loader__emblem" aria-hidden="true">
       <span className="module-loader__track" />
-      <span className="module-loader__orbit" />
-      <span className="module-loader__mark"><House /><i /></span>
+      <span className="module-loader__mark"><House /></span>
     </div>
     <strong className="module-loader__wordmark">FinStock</strong>
     <span className="module-loader__tagline">Powering your business, every day.</span>
-    <span className="module-loader__dots" aria-hidden="true"><i /><i /><i /></span>
     <span className="module-loader__label">{label.replace(/^Loading\s+/i, 'Preparing ')}</span>
   </div>
 );

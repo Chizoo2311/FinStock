@@ -1,0 +1,91 @@
+/* Reference layout shared by generated Inventory and Sales insights. */
+#root .insight-modal.insight-modal-showcase {
+  width: min(1180px, calc(100vw - 32px)) !important;
+  max-width: 1180px !important;
+  max-height: 90dvh !important;
+  overscroll-behavior: contain;
+  display: grid !important;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px !important;
+  align-content: start;
+  padding: 18px !important;
+}
+#root .insight-modal-showcase :is(.insight-showcase-layout, .insight-story-panel, .insight-analytics-panel) { display: contents !important; }
+#root .insight-modal-showcase :is(.insight-showcase-hero, .insight-showcase-metrics) { grid-column: 1 / -1; margin: 0 !important; }
+#root .insight-modal-showcase .insight-showcase-hero { grid-row: 1; padding: 0 30px 4px 0 !important; border: 0; }
+#root .insight-modal-showcase .insight-showcase-title h3 { font-size: 19px; margin: 6px 0; }
+#root .insight-modal-showcase .insight-showcase-metrics { grid-row: 2; padding: 0; border: 0; }
+#root .insight-modal-showcase .insight-showcase-metrics > div { padding: 10px !important; }
+#root .insight-modal-showcase :is(.insight-next-step-card, .insight-stock-projection, .insight-showcase-meta, .insight-summary-block, .insight-analysis-card, .insight-recent-movements) {
+  min-width: 0; margin: 0 !important; padding: 12px !important; border: 1px solid #e0e8f2 !important; border-radius: 8px !important; background: #fff; box-shadow: none !important;
+}
+#root .insight-modal-showcase .insight-next-step-card { grid-column: 3; grid-row: 5; background: #fff7f7; }
+#root .insight-modal-showcase .insight-stock-projection { grid-column: 2 / 4; grid-row: 3; }
+#root .insight-modal-showcase .insight-showcase-meta { grid-column: 1; grid-row: 4; display: block; }
+#root .insight-modal-showcase .insight-showcase-meta > div { display:flex; justify-content:space-between; gap:10px; padding: 6px 0 !important; min-height:0; font-size:11px; }
+#root .insight-modal-showcase .insight-analysis-card:first-child { grid-column: 2; grid-row: 4; }
+#root .insight-modal-showcase .insight-analysis-card:last-child { grid-column: 3; grid-row: 4; }
+#root .insight-modal-showcase .insight-recent-movements { grid-column: 1 / 3; grid-row: 5; }
+#root .insight-modal-showcase .insight-summary-block { grid-column: 1; grid-row: 3; }
+#root .insight-modal-showcase .insight-recharts-shell.showcase { height:155px !important; min-height:155px !important; }
+#root .insight-modal-showcase .insight-chart-card.showcase { height:auto !important; min-height:0 !important; }
+#root .insight-modal-showcase .insight-modal-recommendation { padding:8px 0; background:transparent; border:0; }
+#root .insight-modal-showcase .insight-context-action { margin:10px 0 0; border-radius:6px; background:#072b54; box-shadow:none; }
+#root .insight-modal-showcase .insight-context-action { border-radius:6px !important; background:#072b54 !important; box-shadow:none !important; }
+#root .insight-modal-showcase .insight-chart-card:has(.insight-chart-empty) .insight-recharts-shell { display:none; }
+#root .insight-modal-showcase .insight-chart-empty { min-height:155px !important; height:auto !important; padding:12px !important; margin:0 !important; }
+#root .insight-modal-showcase .insight-chart-empty .system-state { min-height:0 !important; padding:12px !important; }
+#root .insight-modal-showcase :is(h4, .insight-modal-section-title) { margin:0 0 8px; font-size:12px; color:#18365a; }
+#root .insight-modal-showcase .insight-stock-projection p,
+#root .insight-modal-showcase .insight-stock-projection small { margin:0 0 4px; font-size:10px; color:#72839c; }
+#root .insight-modal-showcase .insight-recent-movements .reports-table-wrapper { overflow:auto; max-height:235px; }
+#root .insight-modal-showcase .insight-recent-movements table { min-width:780px; table-layout:auto; }
+#root .insight-modal-showcase .insight-recent-movements :is(th,td) { padding:8px 10px !important; font-size:11px !important; overflow-wrap:normal; word-break:normal; }
+#root .insight-modal-showcase .insight-recent-movements th { white-space:nowrap; }
+#root .insight-modal-showcase .insight-recent-movements td:nth-child(-n+5) { white-space:nowrap; }
+#root .insight-modal-showcase .insight-movement-time { display:block; margin-top:3px; color:#72839c; font-size:10px; }
+#root .insight-modal-showcase .insight-movement-reference { display:block; max-width:160px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#root .insight-modal-showcase .insight-recent-movements td:last-child { min-width:100px; }
+#root .insight-modal-showcase--sales .insight-next-step-card { grid-column:1 / -1; }
+#root .insight-modal-showcase .insight-next-step-heading { display:flex; align-items:center; gap:9px; }
+#root .insight-modal-showcase .insight-next-step-heading .insight-modal-section-title { margin:0; }
+#root .insight-modal-showcase .insight-next-step-icon { display:grid; place-items:center; width:30px; height:30px; flex-shrink:0; border-radius:7px; background:#ffe0e4; color:#fb5266; }
+#root .insight-modal-showcase .insight-next-step-card .insight-modal-recommendation > svg { display:none; }
+#root .insight-modal-showcase .insight-next-step-card .insight-modal-recommendation { font-size:12px; line-height:1.5; }
+#root .insight-modal-overlay:has(.insight-modal-showcase) { overscroll-behavior:none; }
+#root .insight-modal-showcase .insight-summary-heading { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; margin:0 0 8px; }
+#root .insight-summary-heading svg { flex-shrink:0; }
+#root .insight-modal-showcase .insight-summary-bullets { margin:0; padding-left:18px; list-style:disc; color:#637994; font-size:11px; line-height:1.55; }
+#root .insight-modal-showcase .insight-summary-bullets li { margin:0 0 5px; padding-left:1px; }
+#root .insight-summary-bullets li::marker { color:#8299b8; }
+/* Sales has no movement table: use balanced pairs instead of an empty third column. */
+#root .insight-modal.insight-modal-showcase--sales { grid-template-columns:repeat(10,minmax(0,1fr)); gap:12px !important; }
+#root .insight-modal-showcase--sales .insight-summary-block { grid-column:6 / 11; grid-row:5; }
+#root .insight-modal-showcase--sales .insight-stock-projection { grid-column:6 / 11; grid-row:3; }
+#root .insight-modal-showcase--sales .insight-analysis-card:first-child { grid-column:1 / 6; grid-row:4; }
+#root .insight-modal-showcase--sales .insight-analysis-card:last-child { grid-column:6 / 11; grid-row:4; }
+#root .insight-modal-showcase--sales .insight-showcase-meta { grid-column:1 / 6; grid-row:5; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; }
+#root .insight-modal-showcase--sales .insight-showcase-meta h4 { grid-column:1 / -1; }
+#root .insight-modal-showcase--sales .insight-showcase-meta > div { align-items:baseline; border-bottom:1px solid #edf2f7; overflow-wrap:anywhere; }
+#root .insight-modal-showcase--sales .insight-showcase-meta strong { text-align:right; }
+#root .insight-modal-showcase--sales .insight-next-step-card { grid-column:1 / 6; grid-row:3; align-self:stretch; }
+#root .insight-modal-showcase--sales .insight-chart-card.showcase { box-shadow:none !important; border:0 !important; background:transparent !important; border-radius:0; }
+#root .insight-modal-showcase--sales .insight-context-action { margin-top:8px !important; }
+#root .insight-modal-showcase--sales .insight-next-step-details { margin:0 0 10px; padding-left:17px; color:#637994; font-size:11px; line-height:1.5; }
+#root .insight-modal-showcase--sales .insight-next-step-details li { margin-bottom:6px; }
+#root .insight-modal-showcase--sales .insight-showcase-hero { padding-top:0 !important; }
+#root .insight-modal.insight-modal-showcase:not(.insight-modal-showcase--sales) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#root .insight-modal-showcase:not(.insight-modal-showcase--sales) .insight-next-step-card { grid-column:1; grid-row:3; }
+#root .insight-modal-showcase:not(.insight-modal-showcase--sales) .insight-stock-projection { grid-column:2; grid-row:3; }
+#root .insight-modal-showcase:not(.insight-modal-showcase--sales) .insight-analysis-card:first-child { grid-column:1; grid-row:4; }
+#root .insight-modal-showcase:not(.insight-modal-showcase--sales) .insight-analysis-card:last-child { grid-column:2; grid-row:4; }
+#root .insight-modal-showcase:not(.insight-modal-showcase--sales) .insight-showcase-meta { grid-column:1; grid-row:5; }
+#root .insight-modal-showcase:not(.insight-modal-showcase--sales) .insight-summary-block { grid-column:2; grid-row:5; }
+#root .insight-modal-showcase:not(.insight-modal-showcase--sales) .insight-recent-movements { grid-column:1 / -1; grid-row:6; }
+#root .insight-modal-showcase .insight-next-step-details { margin:0 0 10px; padding-left:17px; color:#637994; font-size:11px; line-height:1.5; }
+#root .insight-modal-showcase .insight-next-step-details li { margin-bottom:6px; }
+@media(max-width:850px) {
+  #root .insight-modal.insight-modal-showcase:not(.insight-modal-showcase--sales) { grid-template-columns:minmax(0,1fr); }
+  #root .insight-modal.insight-modal-showcase { grid-template-columns:minmax(0,1fr); }
+  #root .insight-modal-showcase :is(.insight-next-step-card,.insight-stock-projection,.insight-showcase-meta,.insight-summary-block,.insight-analysis-card,.insight-recent-movements) { grid-column:1 !important; grid-row:auto !important; }
+}

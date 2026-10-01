@@ -10,7 +10,7 @@ export const useNotifications = (filters = {}) => {
   const { archived, category, search, unread, range, actor, page = 1, limit = 20 } = filters;
   const params = { archived, category, search, unread, range, actor, page, limit };
   const query = useQuery(businessQueryOptions('notifications', params,
-    () => notificationAPI.list(params), { staleTime: 20_000, refetchInterval: 60_000 }));
+    () => notificationAPI.list(params), { staleTime: 60_000, refetchInterval: 60_000 }));
   const result = readableQueryData(query);
   const notifications = (result?.notifications || []).map((item) => ({ ...item, unread: !item.read }));
   const unreadCount = result?.unreadCount || 0;

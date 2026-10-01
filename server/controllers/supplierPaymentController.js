@@ -36,7 +36,7 @@ exports.transactions = async (req, res, next) => {
       transactions.push({ _id: String(payment._id), purchaseOrderId: String(payment.purchaseOrder), poNumber: payment.poNumber,
         supplier: payment.supplierName || order?.supplier || '', total: payment.amount,
         paymentStatus: order ? paymentSummary(order).paymentStatus : 'Paid', createdAt: payment.createdAt,
-        recordedBy: payment.recordedBy, kind: 'supplier-payment', cashOut: payment.amount });
+        recordedBy: payment.recordedBy, kind: 'supplier-payment', typeLabel: 'Purchase Order', cashOut: payment.amount });
     }
     res.json({ transactions });
   } catch (error) { next(error); }

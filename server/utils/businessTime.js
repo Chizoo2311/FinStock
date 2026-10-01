@@ -79,6 +79,7 @@ const addDaysToBusinessKey = (value, amount, timeZone = DEFAULT_TIME_ZONE) => {
 
 const getPresetRange = (preset = 'today', now = new Date(), timeZone = DEFAULT_TIME_ZONE) => {
   const todayKey = getBusinessDateKey(now, timeZone);
+  if (preset === 'all') return { startKey: '1970-01-01', endKey: todayKey };
   if (preset === 'yesterday') {
     const key = addDaysToBusinessKey(todayKey, -1, timeZone);
     return {

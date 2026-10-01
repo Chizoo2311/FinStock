@@ -1,3 +1,4 @@
+import { useUrlTab } from '../../../hooks/useUrlTab';
 import { createPortal } from 'react-dom';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -24,6 +25,7 @@ import { csvRows } from '../../../utils/csvExport';
 const LIMIT = 99999999;
 const PAGE_SIZE = 10;
 const PRESETS = [
+  ['all', 'All Dates'],
   ['today', 'Today'],
   ['yesterday', 'Yesterday'],
   ['last-7', 'Last 7 Days'],
@@ -211,8 +213,8 @@ const Payments = ({ setHeaderActions }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const handledDashboardActionRef = useRef('');
-  const [tab, setTab] = useState('ledger');
-  const [preset, setPreset] = useState('today');
+  const [tab, setTab] = useUrlTab('ledger', ['ledger', 'sales', 'adjustments']);
+  const [preset, setPreset] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -242,10 +244,9 @@ const Payments = ({ setHeaderActions }) => {
     const openingDate = query.get('opening');
     const reconciliationId = query.get('reconciliation');
     const recordDate = query.get('date') || openingDate;
-    if (['ledger', 'sales', 'adjustments'].includes(requestedTab)) setTab(requestedTab);
     if (adjustmentId) {
       const adjustmentReference = `ADJ-${adjustmentId.slice(-8).toUpperCase()}`;
-      setTab('adjustments');
+      if (!requestedTab) setTab('adjustments');
       setSearchInput(adjustmentReference);
       setSearch(adjustmentReference);
     } else if (requestedSearch) {
@@ -257,13 +258,13 @@ const Payments = ({ setHeaderActions }) => {
       setEndDate(recordDate);
     }
     setFocusedReconciliationId(reconciliationId || '');
-    if (reconciliationId) {
+    if (reconciliationId && !requestedTab) {
       setTab('ledger');
     }
-    if (openingDate) {
+    if (openingDate && !requestedTab) {
       setTab('ledger');
     }
-  }, [location.search]);
+  }, [location.search, setTab]);
 
   const params = useMemo(() => ({
     preset,
@@ -291,14 +292,14 @@ const Payments = ({ setHeaderActions }) => {
     setPages((state) => ({ ...state, [tab]: 1 }));
   }, [activityType, adjustmentType, endDate, preset, startDate, tab]);
 
-  const filtersActive = Boolean(search || startDate || endDate) || preset !== 'today'
+  const filtersActive = Boolean(search || startDate || endDate) || preset !== 'all'
     || activityType !== 'all' || adjustmentType !== 'all';
   const clearCashFilters = () => {
     setSearchInput('');
     setSearch('');
     setStartDate('');
     setEndDate('');
-    setPreset('today');
+    setPreset('all');
     setActivityType('all');
     setAdjustmentType('all');
   };
@@ -368,7 +369,7 @@ const Payments = ({ setHeaderActions }) => {
     setPages({ ledger: 1, sales: 1, adjustments: 1 });
   };
   const clearFilters = () => {
-    setPreset('today');
+    setPreset('all');
     setStartDate('');
     setEndDate('');
     setSearchInput('');
@@ -387,7 +388,7 @@ const Payments = ({ setHeaderActions }) => {
   const analytics = summary?.salesAnalytics || {};
   const adjustmentAnalytics = summary?.adjustmentAnalytics || {};
   const timeZone = summary?.timeZone || 'Asia/Manila';
-  const periodText = summary?.period ? `${dateLabel(summary.period.startDate)} - ${dateLabel(summary.period.endDate)}` : 'Selected period';
+  const periodText = summary?.period?.preset === 'all' ? 'All recorded dates' : summary?.period ? `${dateLabel(summary.period.startDate)} - ${dateLabel(summary.period.endDate)}` : 'Selected period';
   const currentPage = pages[tab] || 1;
   const setPage = (value) => setPages((state) => ({ ...state, [tab]: value }));
   const pageRows = (rows) => rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -407,7 +408,6 @@ const Payments = ({ setHeaderActions }) => {
     ) return;
 
     handledDashboardActionRef.current = actionKey;
-    setTab('ledger');
     if (quickAction === 'opening-cash' && !current?.hasOpeningCash) {
       setOpeningAmount('');
       setOpeningRemarks('');
@@ -421,7 +421,9 @@ const Payments = ({ setHeaderActions }) => {
 
     const remainingState = { ...(location.state || {}) };
     delete remainingState.quickAction;
-    navigate(`${location.pathname}${location.search}`, {
+    const nextSearch = new URLSearchParams(location.search);
+    nextSearch.set('tab', 'ledger');
+    navigate(`${location.pathname}?${nextSearch}`, {
       replace: true,
       state: Object.keys(remainingState).length ? remainingState : null
     });
@@ -439,7 +441,7 @@ const Payments = ({ setHeaderActions }) => {
   const saveAdjustment = () => runSave(async () => {
     if (saving) return;
     try {
-      const created = await cashAPI.createAdjustment({
+      await cashAPI.createAdjustment({
         type: adjustment.type,
         amount: Number(adjustment.amount),
         reason: adjustment.reason,
@@ -447,7 +449,7 @@ const Payments = ({ setHeaderActions }) => {
         clientRequestId: adjustment.clientRequestId
       });
       setDialog(null);
-      notify.success(`${adjustmentCode(created?._id)} was recorded.`);
+      notify.success('Cash adjustment recorded.');
       await load('refresh');
     } catch (requestError) {
       notify.error(getErrorMessage(requestError, 'Unable to record the cash adjustment. Retry with the same details.'));
