@@ -1,3 +1,4 @@
+jest.mock('../utils/activeSessions', () => ({ track: jest.fn().mockResolvedValue() }));
 jest.mock('../models/User', () => ({
   findOne: jest.fn(),
   findOneAndUpdate: jest.fn()

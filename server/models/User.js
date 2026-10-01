@@ -58,6 +58,7 @@ const userSchema = new mongoose.Schema({
     select: false
   },
   sessionVersion: { type: Number, default: 0 },
+  loginSessionVersion: { type: Number, default: 0 },
   role: {
     type: String,
     enum: ['owner', 'admin', 'employee', 'staff'],

@@ -148,6 +148,8 @@ export const authAPI = {
   requestLoginOtp: async (email) => (await api.post('/auth/request-login-otp', { email })).data,
   verifyLoginOtp: async (payload) => (await api.post('/auth/verify-login-otp', payload)).data,
   getProfile: async () => (await api.get('/auth/profile')).data,
+  getActiveSessions: async () => (await api.get('/auth/sessions')).data,
+  signOutSession: async (id) => (await api.delete(`/auth/sessions/${encodeURIComponent(id)}`)).data,
   getTrustedDevices: async () => (await api.get('/auth/trusted-devices')).data,
   removeTrustedDevice: async (id) => (await api.delete(`/auth/trusted-devices/${encodeURIComponent(id)}`)).data,
   updateProfile: async (updates) => (await api.put('/auth/profile', updates)).data,
@@ -282,6 +284,16 @@ export const replacementAPI = {
   preview: async payload => (await api.post('/sales/replacements/preview', payload)).data.replacement,
   create: async payload => (await api.post('/sales/replacements', payload)).data.replacement,
   action: async (id, action, payload = {}) => (await api.post(`/sales/replacements/${id}/${action}`, payload)).data.replacement
+};
+export const transactionsAPI = {
+  getAll: async () => {
+    const { data } = await api.get('/transactions');
+    if (!Array.isArray(data.transactions) || data.transactions.some(row =>
+      !row.sourceId || !row.kind || (['sale', 'exchange'].includes(row.kind) && !row.source))) {
+      throw new Error('Transaction data was incomplete. Please refresh.');
+    }
+    return data.transactions;
+  }
 };
 export const salesAPI = {
   getInventoryReplacementHistory: async () => (await api.get('/sales/inventory-replacement-history')).data.sales,

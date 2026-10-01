@@ -91,7 +91,7 @@ const authenticateToken = async (req, res, next) => {
       try {
         const User = require('../models/User');
         const activeUser = await User.findById(user.id)
-          .select('isActive archived emailVerified sessionVersion role permissions ownerId accountType fullName ownerEmailAddress businessEmail').lean();
+          .select('isActive archived emailVerified sessionVersion loginSessionVersion role permissions ownerId accountType fullName ownerEmailAddress businessEmail').lean();
         if (!activeUser || activeUser.isActive === false || activeUser.archived === true) {
           return res.status(401).json({ message: 'Account is deactivated' });
         }
@@ -99,6 +99,10 @@ const authenticateToken = async (req, res, next) => {
           return res.status(401).json({ message: 'Your session has ended. Please sign in again.' });
         }
 
+        if ((user.loginSessionVersion || 0) !== (activeUser.loginSessionVersion || 0)) {
+          return res.status(401).json({ message: 'This session was signed out. Please sign in again.' });
+        }
+        await require('../utils/activeSessions').track(req, token, user);
         req.user = {
           ...user,
           role: activeUser.role === 'owner' ? 'admin' : activeUser.role === 'staff' ? 'employee' : activeUser.role,

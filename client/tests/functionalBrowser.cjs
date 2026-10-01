@@ -45,6 +45,10 @@ const output = path.join(process.env.TEMP, 'finstock-functional-browser');
         else if (endpoint === '/suppliers') body = { suppliers: [{ _id: order.supplierId, company: 'QA Supplier', status: 'Active' }] };
         else if (endpoint === '/products') body = { products: [{ _id: order.itemDetails[0].productId, name: 'QA Product', stock: 10, cost: 25, price: 30, category: 'Tools', sku: 'QA-001', suppliers: [{ supplierId: order.supplierId, name: 'QA Supplier', cost: 25 }] }] };
         else if (endpoint === '/sales') { salesReads++; body = { sales: [] }; }
+        else if (endpoint === '/transactions') body = { transactions: [
+          { _id: `purchase-order:${poId}`, sourceId: poId, purchaseOrderId: poId, code: order.poNumber, customer: order.supplier, total: 100, status: paid ? 'Paid' : 'Unpaid', createdAt: order.createdAt, recordedBy: 'QA Owner', kind: 'purchase-order' },
+          ...(paid ? [{ _id: 'supplier-payment:payment-1', sourceId: 'payment-1', purchaseOrderId: poId, code: order.poNumber, customer: order.supplier, total: -paid, status: 'Paid', createdAt: order.createdAt, recordedBy: 'QA Owner', kind: 'supplier-payment' }] : [])
+        ] };
         else if (endpoint === '/sales/purchase-orders') body = { transactions: [
           { _id: poId, purchaseOrderId: poId, poNumber: order.poNumber, supplier: order.supplier, total: 100, paymentStatus: paid ? 'Paid' : 'Unpaid', createdAt: order.createdAt, recordedBy: 'QA Owner', kind: 'purchase-order', cashOut: 0 },
           ...(paid ? [{ _id: 'payment-1', purchaseOrderId: poId, poNumber: order.poNumber, supplier: order.supplier, total: paid, paymentStatus: 'Paid', createdAt: order.createdAt, recordedBy: 'QA Owner', kind: 'supplier-payment', typeLabel: 'Purchase Order', cashOut: paid }] : [])

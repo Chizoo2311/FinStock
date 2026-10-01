@@ -1,5 +1,6 @@
 import { useUrlTab } from '../../hooks/useUrlTab';
 import { passwordPolicyError } from '../../utils/passwordPolicy';
+import ActiveSessions from '../../components/ActiveSessions';
 import TrustedDevices from '../../components/TrustedDevices';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -695,6 +696,7 @@ const SettingsHub = ({
         </section>
         <p className="settings-security-note"><Info size={16} /> Use a password that you do not reuse on another account.</p>
       </div>
+      <ActiveSessions />
       <TrustedDevices />
     </div>
   );

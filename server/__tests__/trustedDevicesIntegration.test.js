@@ -27,7 +27,7 @@ const { sendOtpEmail } = require('../utils/mailer');
   app.use((error, req, res, next) => res.status(500).json({ message: 'Test request failed' }));
   let user, record, challenge, payload;
   const cookie = (response, name) => response.headers['set-cookie']?.findLast((value) => value.startsWith(`${name}=`))?.split(';')[0];
-  const access = (id = user._id) => `token=${jwt.sign({ id: String(id), role: 'admin', sessionVersion: 0 }, process.env.JWT_SECRET)}`;
+  const access = (id = user._id) => `token=${jwt.sign({ id: String(id), role: 'admin', sessionVersion: 0 }, process.env.JWT_SECRET, { expiresIn: '1h' })}`;
   const verify = (body = payload, mfa = challenge) => request(app).post('/api/auth/verify-login-otp').set('Cookie', mfa).set('User-Agent', 'Mozilla Windows Chrome/130').send(body);
   const login = (deviceCookie, password = 'TrustTest!123') => request(app).post('/api/auth/login').set('Cookie', deviceCookie || '').send({ email: user.ownerEmailAddress, password });
 

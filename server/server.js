@@ -225,6 +225,9 @@ const warnIfTransactionsUnavailable = async () => {
 };
 
 mongoose.connection.once('open', async () => {
+  try { await require('./utils/transactionsView').ensureTransactionsView(mongoose.connection.db); }
+  catch (error) { logger.error('Transactions view setup failed; the transaction endpoint will retry.'); }
+
   try {
     const collection = mongoose.connection.collection('auditlogs');
     const indexes = await collection.indexes();
@@ -348,6 +351,7 @@ app.use('/api/suppliers', supplierRoutes);
 
 // Sales Routes
 app.use('/api/sales', salesRoutes);
+app.use('/api/transactions', require('./routes/transactions'));
 
 // Inventory Reports Routes
 app.use('/api/inventory-reports', inventoryReportRoutes);

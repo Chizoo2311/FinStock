@@ -320,7 +320,7 @@ const generateAndSendLoginOtp = async (email) => {
   }
 };
 
-const issueLoginToken = async (user, res, { persisted = false, authenticationMethods = ['password', 'email_otp'], trustedUntil } = {}) => {
+const issueLoginToken = async (user, res, { persisted = false, authenticationMethods = ['password', 'email_otp'], trustedUntil, req } = {}) => {
   if (!persisted) {
     user.lastLogin = new Date();
     await user.save();
@@ -335,6 +335,7 @@ const issueLoginToken = async (user, res, { persisted = false, authenticationMet
       id: user._id,
       ownerId: (user.ownerId || user._id).toString(),
       sessionVersion: user.sessionVersion || 0,
+      loginSessionVersion: user.loginSessionVersion || 0,
       jti: crypto.randomUUID(),
       mfaVerified: true,
       authenticationMethods
@@ -343,6 +344,7 @@ const issueLoginToken = async (user, res, { persisted = false, authenticationMet
     { expiresIn: '7d' }
   );
 
+  await require('../utils/activeSessions').track(req, token, jwt.decode(token));
   res.cookie('token', token, cookieOptions);
   await safeAuditLog({
     ownerId: user.ownerId || user._id,
@@ -558,7 +560,7 @@ const login = async (req, res, next) => {
 
     const trustedDevice = await trustedDevices.findTrustedDevice(req, user);
     if (trustedDevice) {
-      return await issueLoginToken(user, res, { authenticationMethods: ['password', 'trusted_device'] });
+      return await issueLoginToken(user, res, { req, authenticationMethods: ['password', 'trusted_device'] });
     }
 
     const result = await generateAndSendLoginOtp(loginEmail);
@@ -674,7 +676,7 @@ const verifyLoginOtp = async (req, res, next) => {
       const { user, device, token } = await trustedDevices.verifyAndTrust(req, challenge);
       trustedDevices.setTrustCookie(res, token, device.expiresAt);
       clearMfaChallenge(res);
-      return await issueLoginToken(user, res, { persisted: true, trustedUntil: device.expiresAt });
+      return await issueLoginToken(user, res, { req, persisted: true, trustedUntil: device.expiresAt });
     }
 
     const loginOtpQuery = LoginOtp.findOne({ email: email.toLowerCase(), purpose: 'login', used: false });
@@ -739,7 +741,7 @@ const verifyLoginOtp = async (req, res, next) => {
     if (!await consumeOtp(LoginOtp, record)) return res.status(400).json({ message: 'This code has already been used. Request a new code.' });
     clearMfaChallenge(res);
 
-    return await issueLoginToken(user, res);
+    return await issueLoginToken(user, res, { req });
   } catch (error) {
     if (req.body.trustDevice === true) {
       return res.status(error.trustedDeviceError ? error.status : 503).json({

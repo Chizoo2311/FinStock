@@ -25,7 +25,8 @@ const base = process.env.FINSTOCK_TEST_URL || 'http://127.0.0.1:5173';
           await new Promise((resolve) => setTimeout(resolve, 350));
           status = failVerify ? 503 : 200;
           body = failVerify ? { message: 'Verification could not be confirmed. Retry with the same code and device choice.' } : { user, trustedUntil: devices[0].expiresAt };
-        } else if (endpoint === '/auth/profile') body = { user };
+        } else if (endpoint === '/auth/sessions') body = { sessions: [] };
+        else if (endpoint === '/auth/profile') body = { user };
         else if (endpoint === '/auth/trusted-devices') {
           status = failList ? 503 : 200;
           body = failList ? { message: 'Trusted devices could not be loaded. Retry.' } : { devices };

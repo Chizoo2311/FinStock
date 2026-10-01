@@ -65,6 +65,9 @@ router.post('/verify-email-otp', [
 // Get Profile
 router.get('/profile', authenticateToken, authController.getProfile);
 
+const activeSessions = require('../controllers/activeSessionController');
+router.get('/sessions', authenticateToken, activeSessions.list);
+router.delete('/sessions/:id', authenticateToken, param('id').custom(value => value === 'all' || /^[a-f0-9]{24}$/i.test(value)), validateExpress, activeSessions.revoke);
 router.get('/trusted-devices', authenticateToken, trustedDeviceController.list);
 router.delete('/trusted-devices/:id', authenticateToken, param('id').isMongoId(), validateExpress, trustedDeviceController.remove);
 

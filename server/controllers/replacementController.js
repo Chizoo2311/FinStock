@@ -884,3 +884,6 @@ exports._test = {
   resolveDeliveryContact,
   RETURN_HANDLING_OPTIONS
 };
+
+// Shared receipt presentation for the unified, owner-scoped transaction feed.
+exports.presentTransactionReplacement = present;

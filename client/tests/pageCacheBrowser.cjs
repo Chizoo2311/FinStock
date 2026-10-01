@@ -67,7 +67,7 @@ const invalidate = (page, resource) => page.evaluate(async (name) => {
           status = failStock || 200;
           body = status === 200 ? { movements: [{ _id: 'movement-1', type: 'Stock In', product, quantity: stockQuantity, date: now, currentStock: 10, reason: 'Cached stock receipt' }] } : { message: 'Stock data unavailable. Retry.' };
         } else if (endpoint === '/sales' || endpoint === '/sales/inventory-replacement-history') body = { sales: [] };
-        else if (endpoint === '/sales/purchase-orders') body = { transactions: [] };
+        else if (endpoint === '/sales/purchase-orders' || endpoint === '/transactions') body = { transactions: [] };
         else if (endpoint === '/sales/replacements') body = { replacements: [], stats: {}, total: 0, page: 1, limit: 100 };
         else if (endpoint === '/sales/offline-catalog') body = { token: 'test', businessId: ownerId, issuedAt: Date.now(), validUntil: Date.now() + 86400000, products: [product] };
         else if (endpoint === '/cash/summary') body = cash;
