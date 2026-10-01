@@ -1,3 +1,4 @@
+const { hiddenPoReferences } = require('./historyVisibility');
 // A live, read-only projection. Never copy or mutate business records here.
 const ref = (prefix) => ({ $concat: [prefix, '-', { $dateToString: { format: '%Y', date: '$createdAt', timezone: 'Asia/Manila' } }, '-', { $toUpper: { $substrBytes: [{ $toString: '$_id' }, 20, 4] } }] });
 const base = (kind, collection) => ({
@@ -37,6 +38,7 @@ const pipeline = [
         { $multiply: ['$settlementRecord.amount', { $cond: [{ $eq: ['$settlementRecord.direction', 'refund'] }, -1, 1] }] },
         { $ifNull: ['$priceDifference', 0] }] } } }
   ] } }
+  , { $match: { $nor: [{ kind: { $in: ['purchase-order', 'supplier-payment'] }, code: { $in: hiddenPoReferences } }] } }
 ];
 
 const ensureTransactionsView = async (db) => {

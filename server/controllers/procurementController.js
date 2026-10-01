@@ -1,3 +1,4 @@
+const { getBusinessDateKey } = require('../utils/businessTime');
 const mongoose = require('mongoose');
 const { generatePoNumber } = require('../utils/purchaseOrderNumber');
 const Receiving = require('../models/Receiving');
@@ -328,10 +329,12 @@ const createReceiving = async (req, res, next) => {
     if (Number.isNaN(parsedReceivedDate.getTime())) {
       return res.status(400).json({ message: 'Invalid received date' });
     }
-    const receivedDateOnly = new Date(parsedReceivedDate);
-    receivedDateOnly.setHours(0, 0, 0, 0);
-    if (receivedDateOnly < getStartOfToday()) {
-      return res.status(400).json({ message: 'Received date cannot be earlier than today' });
+    const now = new Date();
+    if (getBusinessDateKey(parsedReceivedDate) < getBusinessDateKey(now)) {
+      return res.status(400).json({ message: 'Received date cannot be earlier than today. No items were received.' });
+    }
+    if (parsedReceivedDate > now) {
+      return res.status(400).json({ message: 'Received date and time cannot be in the future. No items were received.' });
     }
     const trimmedReceivedBy = String(receivedBy || req.user?.fullName || req.user?.name || 'Authenticated User').trim();
     if (trimmedReceivedBy.length > 64) {

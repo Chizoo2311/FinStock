@@ -1,3 +1,4 @@
+const { visibleCashLedger } = require('../utils/historyVisibility');
 const SupplierPayment = require('../models/SupplierPayment');
 const CashAdjustment = require('../models/CashAdjustment');
 const mongoose = require('mongoose');
@@ -696,7 +697,8 @@ const getCashSummary = async (req, res, next) => {
       salesActivity,
       settlementHistory,
       adjustmentHistory,
-      cashLedger: ledger,
+      cashLedger: visibleCashLedger(ledger),
+      hiddenLedgerCount: ledger.length - visibleCashLedger(ledger).length,
       chart: chart.points,
       chartResolution: chart.resolution
     });

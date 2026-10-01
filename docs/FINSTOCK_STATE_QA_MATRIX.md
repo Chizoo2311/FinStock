@@ -1265,3 +1265,30 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 
 - Follow-up: Active Sessions browser checks passed at both 1440px and 390px, including current-session marker, retained list on failure, retry, confirmed remote sign-out, and all-session redirect. Trusted-device integration test access tokens now include expiry like real issued tokens.
 
+
+### Owner-only permanent purchase order deletion (2026-10-01)
+- Scope: separate DELETE /procurement/purchase-orders/:id/permanent; existing Archive unchanged. Requires owner account, exact PO number, updatedAt confirmation and reason. Deletes unreceived PO and reconciled-to-PO same-day payments only when cash day is open. Receiving/stock history, historical payments, closed/missing cash day, linked legacy cash adjustments or inconsistent payments block with Nothing was deleted. These cases remain available for Archive and accounting review; no stock reversal is attempted.
+- Transaction: serialize via PO revision and cash-opening revision; delete supplier payments/PO, preserve DeletedPurchaseOrder snapshot+result for idempotent retry, resolve source notifications, write audit. Audit failure rolls back all writes. Source view removes deleted rows automatically; shared client invalidation refreshes reports/cash. Inventory report Redis key includes latest deletion receipt so stale pre-delete reports are not reused.
+- UI: owner-only Delete permanently action; PO confirmation then reason/paid amount disclosure. Shared async guard, loader, retained reason/errors on failure and success notification. No real source PO was deleted during implementation. Local isolated DB tests passed for unpaid/paid deletion, repeats, receipt blocks, stale/scope checks, historical/closed cash blocks and audit rollback. Desktop mocked UI passed for wrong PO confirmation, blocked deletion preserving input and retry success. Manual pending: production deletion and concurrent receipt/payment race, mobile review.
+
+- Follow-up verification: mocked deletion UI passed at 1440px and 390px after closing action menu before confirmation; full server suite 243 passed/108 skipped, with six gated deletion integration tests run separately and passed. Lint/build checked after final UI fix.
+
+
+### Superseding PO deletion with history visibility only (2026-10-01)
+- User selected option 1: hide exactly PO-2026-6EB41E8DBFB54F0EBA1AB9379D9B457D and PO-2026-A8E1EF6DE98D43D3B462FDF49AA4A156 from Transactions and Cash Ledger. Removed the unpushed permanent-deletion implementation above; no original records deleted. Exact references are configured in server/utils/historyVisibility.js, not a general long-ID filter.
+- Transactions live view filters only matching PO/payment rows. Cash response filters completed ledger output, preserving all calculations and running balances; exports share visible rows. Ledger discloses hidden history when applicable. Source POs/payments, stock, cash balance, reports, permissions and existing audit history unchanged; no mutation or deletion endpoint added.
+- Existing async success/loading/empty/error/retry behavior retained. Unit checks cover exact scope, no source mutations and unchanged cash accounting. Local view updated; selected references were not present locally (277 rows unchanged). Atlas not accessed/deployed; source effects must remain unchanged after deployment. Previous permanent-delete QA entry records a superseded implementation, not available functionality.
+
+
+### Notification badge number alignment (2026-10-01)
+- Shared NotificationBell badge now uses explicit flex centering and border-box sizing so single/double-digit and 99+ counts stay centered vertically and horizontally. Presentation only; notification counts, fetching, permissions, audit and async success/empty/error/loading/recovery behavior unchanged. Server tests not applicable. Live browser visual check pending.
+
+
+### Receive Items future date/time restriction (2026-10-01)
+- Impact: Receive Items date picker/submission and createReceiving server boundary. Existing today-only lower bound retained; max date today and explicit date/time <= now enforced. Browser sends ISO timestamp with timezone; server uses business date for lower bound. Guard precedes transaction and prevents invalid PO receiving, product stock, stock movement, supplier payment, notification and audit side effects. Existing idempotent receipt replay precedes new-date validation.
+- Existing success, empty, loading and recovery preserved; invalid submission retains form and shows contextual error. Five server tests passed: future date, future same-day time, valid current time, Philippine midnight crossing UTC date, and past-day rejection. Lint/build checked. Manual pending: live date picker and deployed client/server clock differences; no real receiving created.
+
+
+### Inventory Status modal condition label (2026-10-01)
+- Removed the condition badge (New/Replaced/Damaged) beside the stock status in the shared product details modal for all stock statuses. Presentation only; condition data, exports, stock calculations, permissions, audit and async states unchanged. Manual visual check pending; server tests not applicable.
+

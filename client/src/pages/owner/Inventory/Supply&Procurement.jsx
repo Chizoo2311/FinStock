@@ -341,7 +341,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
       hour24 += 12;
     }
 
-    return `${receiveForm.receivedDate}T${String(hour24).padStart(2, '0')}:${receiveMinute}`;
+    const localDateTime = new Date(`${receiveForm.receivedDate}T${String(hour24).padStart(2, '0')}:${receiveMinute}`);
+    return Number.isNaN(localDateTime.getTime()) ? '' : localDateTime.toISOString();
   };
 
   const defaultCategoryOptions = [...new Map([
@@ -1956,6 +1957,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
     }
     if (!receiveHour || !receiveMinute || !receivePeriod) {
       notify.warning('Please complete the received time.');
+      return;
+    }
+    if (!receivedDateTime || new Date(receivedDateTime).getTime() > Date.now()) {
+      notify.warning('Received date and time cannot be in the future.');
       return;
     }
     if (receiveForm.receivedDate < todayDateString) {
@@ -3832,6 +3837,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         value={receiveForm.receivedDate}
                         onChange={e => setReceiveForm(prev => ({ ...prev, receivedDate: e.target.value }))}
                         min={todayDateString}
+                        max={todayDateString}
                         required
                       />
                     </div>

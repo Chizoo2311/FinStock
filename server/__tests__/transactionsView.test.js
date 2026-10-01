@@ -44,6 +44,12 @@ integration('live transactions view on isolated MongoDB database', () => {
       { _id: id(), userId: tenant, sale: saleId, createdAt, status: 'Pending', items: [] }
     ]);
     await db.collection('exchangesettlements').insertOne({ _id: settlementId, userId: tenant, direction: 'refund', amount: 25 });
+    const { hiddenPoReferences } = require('../utils/historyVisibility');
+    for (const poNumber of hiddenPoReferences) {
+      const purchaseOrder = id();
+      await db.collection('purchaseorders').insertOne({ _id: purchaseOrder, userId: tenant, createdAt, poNumber, total: 100, amountPaid: 100 });
+      await db.collection('supplierpayments').insertOne({ _id: id(), userId: tenant, purchaseOrder, createdAt, poNumber, amount: 100 });
+    }
     await ensureTransactionsView(db);
   }, 30000);
   afterAll(async () => {

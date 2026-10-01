@@ -558,7 +558,7 @@ const Payments = ({ setHeaderActions }) => {
 
       <section className="pc-table-card">
         <header className="pc-table-header">
-          <SectionTitle icon={ReceiptText} title="Cash ledger" subtitle="Daily drawer movements and balances. Balances require opening cash for that day." />
+          <SectionTitle icon={ReceiptText} title="Cash ledger" subtitle={summary?.hiddenLedgerCount ? "Selected history entries are hidden. Balances and totals still include all recorded payments." : "Daily drawer movements and balances. Balances require opening cash for that day."} />
           <div className="pc-table-tools"><span>{rows.length} records</span></div>
         </header>
         <div className="pc-table-scroll">

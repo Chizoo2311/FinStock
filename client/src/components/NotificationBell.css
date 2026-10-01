@@ -25,6 +25,10 @@
 
 .live-notification-badge {
   position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   top: -1px;
   right: -4px;
   min-width: 22px;
@@ -36,7 +40,8 @@
   color: #fff;
   font-size: 10px;
   font-weight: 700;
-  line-height: 16px;
+  line-height: 1;
+  white-space: nowrap;
   text-align: center;
 }
 

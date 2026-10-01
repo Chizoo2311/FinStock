@@ -486,7 +486,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
     if (!selectedProduct) return null;
     
     const status = getStockStatus(selectedProduct.quantity, selectedProduct.reorderPoint, selectedProduct.maxLevel);
-    const condition = getCondition(selectedProduct);
     const stockPercentage = Math.min((selectedProduct.quantity / selectedProduct.maxLevel) * 100, 100);
     const variance = selectedProduct.quantity - selectedProduct.reorderPoint;
     const totalValue = (Number(selectedProduct.quantity || 0) * Number(selectedProduct.unitPrice || 0));
@@ -526,16 +525,13 @@ const InventoryStatus = ({ setHeaderActions }) => {
           {/* Body */}
           <div className="is-vd-body">
 
-            {/* Status + Condition Badges */}
+            {/* Stock status */}
             <div className="is-vd-badges">
               <span className="is-vd-badge" style={{ background: statusColor.bg, color: statusColor.text }}>
                 {status === 'Low Stock' && <AlertTriangle size={14} />}
                 {status === 'Out of Stock' && <PackageX size={14} />}
                 {status === 'In Stock' && <Check size={14} />}
                 {status}
-              </span>
-              <span className={`is-vd-condition-badge ${getConditionBadgeClass(condition)}`}>
-                {condition}
               </span>
             </div>
 
