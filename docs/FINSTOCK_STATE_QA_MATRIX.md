@@ -1292,3 +1292,9 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 ### Inventory Status modal condition label (2026-10-01)
 - Removed the condition badge (New/Replaced/Damaged) beside the stock status in the shared product details modal for all stock statuses. Presentation only; condition data, exports, stock calculations, permissions, audit and async states unchanged. Manual visual check pending; server tests not applicable.
 
+
+### Vercel Transactions read availability (2026-10-01)
+- Public production API route responds 401 without credentials, confirming route reachability; authenticated production logs unavailable. Found that every GET depended on view creation/collMod and failed on conflicting namespace or restricted Atlas DDL permissions. Removed that dependency: GET executes identical live-view pipeline directly against source collections with tenant filters on every branch and existing staff visibility. Existing transactions namespace untouched; source records/accounting unchanged; exact hidden-reference exclusions preserved.
+- Regression covers blocked DDL permissions, tenant scoping, empty/error/retry, receipt payload and stale source handling. Actual authenticated Vercel verification remains pending deployment. Existing UI processing/recovery states retained.
+
+- Validation: client lint/build passed (existing bundle warnings); full server suite 251 passed / 102 gated skipped; isolated MongoDB view integration 7 passed; read-only local controller probe returned 8 rows successfully. Authenticated production verification remains pending.

@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { ensureTransactionsView } = require('../utils/transactionsView');
+const { pipeline } = require('../utils/transactionsView');
 const Sale = require('../models/Sale');
 const Replacement = require('../models/Replacement');
 const { presentTransactionReplacement } = require('./replacementController');
@@ -17,9 +17,16 @@ exports.readFilter = readFilter;
 exports.list = async (req, res, next) => {
   try {
     const db = mongoose.connection.db;
-    await ensureTransactionsView(db);
-    const rows = await db.collection('transactions').find(readFilter(req.user), { maxTimeMS: 20000 })
-      .sort({ createdAt: -1, _id: 1 }).toArray();
+    const filter = readFilter(req.user);
+    // Reading history must not require createCollection/collMod permissions.
+    // Use the view's exact projection directly; never overwrite a conflicting namespace.
+    const scopedPipeline = pipeline.map(stage => stage.$unionWith ? {
+      $unionWith: { ...stage.$unionWith, pipeline: [{ $match: { userId: filter.userId } }, ...stage.$unionWith.pipeline] }
+    } : stage);
+    const rows = await db.collection('sales').aggregate([
+      { $match: { userId: filter.userId } }, ...scopedPipeline,
+      { $match: filter }, { $sort: { createdAt: -1, _id: 1 } }
+    ], { maxTimeMS: 20000 }).toArray();
     const ids = (kind) => rows.filter(row => row.kind === kind).map(row => row.sourceId);
     const [sales, exchanges] = await Promise.all([
       Sale.find({ userId: req.user.effectiveUserId, _id: { $in: ids('sale') } }).lean(),

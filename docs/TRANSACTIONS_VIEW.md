@@ -4,7 +4,7 @@
 
 Rows contain a type-prefixed unique id, source id/collection, owner id, reference, date, amount, status, and display fields. Supplier payments are negative amounts; exchanges use the signed recorded settlement, with the historical price difference as fallback. PO values are commitments, not sales revenue. Original sale details remain in sales for receipts and inventory workflows.
 
-The server creates/verifies the view on connection and retries setup on GET `/api/transactions`. Existing history appears without a copy/backfill. Source updates/deletions affect the next query. Client reads refresh through the shared cache (mutation invalidation, focus/reconnect and periodic refresh); an open Compass/Atlas result needs Refresh. The endpoint applies owner and staff visibility; a direct database user can see records allowed by that database credential, so filter `userId` to compare one business with its page. Search/date filters only change presentation.
+The server creates/verifies the view on connection on a best-effort basis. GET `/api/transactions` executes the same pipeline against source collections without requiring view creation/modification permissions. Existing history appears without a copy/backfill. Source updates/deletions affect the next query. Client reads refresh through the shared cache (mutation invalidation, focus/reconnect and periodic refresh); an open Compass/Atlas result needs Refresh. The endpoint applies owner and staff visibility; a direct database user can see records allowed by that database credential, so filter `userId` to compare one business with its page. Search/date filters only change presentation.
 
 ## Setup
 
