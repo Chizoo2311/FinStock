@@ -18,3 +18,10 @@ export function performanceComparison(current, previous, hasHistory) {
   const change = (current - previous) / previous * 100;
   return `${change > 0 ? '+' : ''}${change.toFixed(1)}% vs previous period`;
 }
+
+// Keep the complete selected range readable without dropping days or sales.
+export function defaultPerformanceInterval(calendarDays) {
+  if (calendarDays <= 14) return 'day';
+  if (calendarDays <= 70) return 'week';
+  return 'month';
+}

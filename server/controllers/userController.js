@@ -1,3 +1,4 @@
+const { resolveArchiveNames } = require('../utils/archiveNames');
 const crypto = require('crypto');
 const User = require('../models/User');
 const { safeAuditLog, serializeDoc: serializeRecord } = require('../utils/auditLog');
@@ -67,10 +68,11 @@ const getArchivedUsers = async (req, res, next) => {
     const users = await User.find({
       ownerId: owner._id,
       accountType: 'staff',
-      archived: true
+      archived: true,
+      archiveDeletedAt: null
     }).sort({ archivedAt: -1, updatedAt: -1 }).lean();
 
-    res.json({ users: users.map(formatUserResponse) });
+    res.json({ users: (await resolveArchiveNames(users, owner._id)).map(formatUserResponse) });
   } catch (error) {
     next(error);
   }
@@ -403,7 +405,7 @@ const archiveUser = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const archivedBy = req.user?.email || req.user?.fullName || req.user?.id || 'Unknown user';
+    const archivedBy = req.user?.fullName || req.user?.email || req.user?.id || 'Unknown user';
     const user = await User.findOneAndUpdate(
       {
         _id: req.params.id,
@@ -477,7 +479,8 @@ const restoreUser = async (req, res, next) => {
         _id: req.params.id,
         ownerId: owner._id,
         accountType: 'staff',
-        archived: true
+        archived: true,
+        archiveDeletedAt: null
       },
       {
         $set: {

@@ -92,6 +92,7 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  archiveDeletedAt: { type: Date, default: null },
   archived: {
     type: Boolean,
     default: false

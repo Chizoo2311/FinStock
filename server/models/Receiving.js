@@ -39,9 +39,7 @@ const receivingSchema = new mongoose.Schema(
     receivedBy: {
       type: String,
       required: true,
-      trim: true,
-      maxlength: 64,
-      match: [/^[A-Za-z\s]+$/, 'Received by must contain letters and spaces only']
+      trim: true
     },
     items: {
       type: Number,

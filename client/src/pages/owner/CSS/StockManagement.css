@@ -1154,14 +1154,14 @@
   overflow-y: auto;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1),
     0 10px 10px -5px rgba(0, 0, 0, 0.04);
-  animation: slideUp 0.3s ease;
+  animation: stockmanagementSlideUp 0.3s ease;
 }
 
 .view-modal-large {
   max-width: 700px;
 }
 
-@keyframes slideUp {
+@keyframes stockmanagementSlideUp {
   from {
     transform: translateY(20px);
     opacity: 0;

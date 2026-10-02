@@ -37,6 +37,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { userAPI } from '../../services/api';
 import { useCachedQuery } from '../../hooks/useCachedQuery';
+import { latestUserActivity, relativeUserActivity } from '../../utils/userActivity.mjs';
 import { notify, confirmAction } from '../../services/notify';
 import NotificationBell from '../../components/NotificationBell';
 import AccountProfile from '../../components/AccountProfile';
@@ -179,27 +180,16 @@ const UserManagement = () => {
     return ensureRequiredPermissions(base);
   };
 
-  // Helper: convert a date to relative time string (e.g., "5 min ago", "2 hours ago")
-  const getRelativeTime = (dateValue) => {
-    if (!dateValue) return 'Never';
-    const date = new Date(dateValue);
-    if (isNaN(date.getTime())) return 'Never';
-    const now = new Date();
-    const diffMs = now - date;
-    const diffSec = Math.floor(diffMs / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHr = Math.floor(diffMin / 60);
-    const diffDay = Math.floor(diffHr / 24);
-
-    if (diffSec < 60) return 'Just now';
-    if (diffMin < 2) return '1 min ago';
-    if (diffMin < 60) return `${diffMin} min ago`;
-    if (diffHr < 2) return '1 hour ago';
-    if (diffHr < 24) return `${diffHr} hours ago`;
-    if (diffDay < 2) return '1 day ago';
-    if (diffDay < 30) return `${diffDay} days ago`;
-    return date.toLocaleDateString();
-  };
+  const [activityNow, setActivityNow] = useState(Date.now);
+  useEffect(() => {
+    const updateClock = () => setActivityNow(Date.now());
+    const timer = window.setInterval(updateClock, 15_000);
+    document.addEventListener('visibilitychange', updateClock);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', updateClock);
+    };
+  }, []);
 
   const buildDefaultNewUser = () => ({
     firstName: '',
@@ -432,8 +422,7 @@ const UserManagement = () => {
       role: roleLabel,
       customRoleName: user.customRoleName || '',
       status: user.isActive === false ? 'Inactive' : 'Active',
-      lastActive: getRelativeTime(user.lastActive || user.lastLogin),
-      lastActiveRaw: user.lastActive || user.lastLogin || null,
+      lastActiveRaw: latestUserActivity(user),
       created: user.createdAt ? String(user.createdAt).slice(0, 10) : '',
       avatar: firstName && lastName ? getInitials(firstName, lastName) : 'US',
       roleColor: getRoleColor(roleLabel),
@@ -1495,6 +1484,7 @@ const UserManagement = () => {
             </div>
 
             <div className="um-table-container">
+              {usersRead.refreshing && <InlineLoader label="Refreshing user activity…" />}
               {usersLoadError && users.length > 0 && (
                 <SystemState state="error" compact title="User list may be out of date" message={usersLoadError} actionLabel="Retry" onAction={loadUsers} />
               )}
@@ -1505,7 +1495,7 @@ const UserManagement = () => {
                     <th>Phone</th>
                     <th>Role</th>
                     <th>Status</th>
-                    <th>Last Active</th>
+                    <th title="Latest recorded login or authenticated server request. Updates approximately every minute; not an online indicator.">Last Active</th>
                     <th>Created</th>
                     <th></th>
                   </tr>
@@ -1546,7 +1536,9 @@ const UserManagement = () => {
                           {user.status}
                         </span>
                       </td>
-                      <td className="um-text-muted">{user.lastActive}</td>
+                      <td className="um-text-muted" title={user.lastActiveRaw ? new Date(user.lastActiveRaw).toLocaleString() : 'No recorded login or activity'}>
+                        {relativeUserActivity(user.lastActiveRaw, activityNow)}
+                      </td>
                       <td className="um-text-muted">{user.created}</td>
                       <td>
                         <div

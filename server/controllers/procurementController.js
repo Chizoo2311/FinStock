@@ -1,4 +1,4 @@
-const { getBusinessDateKey } = require('../utils/businessTime');
+const { resolveArchiveNames } = require('../utils/archiveNames');
 const mongoose = require('mongoose');
 const { generatePoNumber } = require('../utils/purchaseOrderNumber');
 const Receiving = require('../models/Receiving');
@@ -18,7 +18,6 @@ const getStartOfToday = () => {
   return today;
 };
 
-const RECEIVER_NAME_REGEX = /^[A-Za-z\s]+$/;
 const roundCurrency = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 // ===== GET ALL PURCHASE ORDERS =====
@@ -312,7 +311,7 @@ const createReceiving = async (req, res, next) => {
     if (!userId) {
       return res.status(401).json({ message: 'Invalid user token' });
     }
-    const { poNumber, receivedDate, receivedBy, receivedItems, supplierDocumentReference, notes } = req.body;
+    const { poNumber, receivedDate, receivedItems, supplierDocumentReference, notes } = req.body;
     if (req.body.recordFullPayment && !req.body.clientRequestId) return res.status(400).json({ message: 'A request key is required when recording payment.' });
     const clientRequestId = String(req.body?.clientRequestId || '').trim();
     if (clientRequestId) {
@@ -330,18 +329,12 @@ const createReceiving = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid received date' });
     }
     const now = new Date();
-    if (getBusinessDateKey(parsedReceivedDate) < getBusinessDateKey(now)) {
-      return res.status(400).json({ message: 'Received date cannot be earlier than today. No items were received.' });
-    }
     if (parsedReceivedDate > now) {
       return res.status(400).json({ message: 'Received date and time cannot be in the future. No items were received.' });
     }
-    const trimmedReceivedBy = String(receivedBy || req.user?.fullName || req.user?.name || 'Authenticated User').trim();
-    if (trimmedReceivedBy.length > 64) {
-      return res.status(400).json({ message: 'Received by must be 64 characters or less' });
-    }
-    if (!RECEIVER_NAME_REGEX.test(trimmedReceivedBy)) {
-      return res.status(400).json({ message: 'Received by must contain letters and spaces only' });
+    const actorName = String(req.user?.fullName || '').trim();
+    if (!actorName) {
+      return res.status(400).json({ message: 'Update your account full name before receiving items. Nothing was changed.' });
     }
     if ((notes || '').trim().length > 200) {
       return res.status(400).json({ message: 'Notes must be 200 characters or less' });
@@ -355,6 +348,9 @@ const createReceiving = async (req, res, next) => {
         inventoryStateChanges = [];
         purchaseOrder = await PurchaseOrder.findOne({ poNumber, userId }).session(session);
         if (!purchaseOrder) throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
+        const orderCreatedAt = new Date(purchaseOrder.createdAt);
+        if (!purchaseOrder.createdAt || Number.isNaN(orderCreatedAt.getTime())) throw Object.assign(new Error('Purchase order creation time is unavailable. No items were received.'), { statusCode: 409 });
+        if (parsedReceivedDate < orderCreatedAt) throw Object.assign(new Error('Received date and time cannot be earlier than purchase order creation. No items were received.'), { statusCode: 400 });
         if (purchaseOrder.archived) throw Object.assign(new Error('Archived purchase orders cannot receive items'), { statusCode: 409 });
         if (purchaseOrder.status === 'Cancelled') throw Object.assign(new Error('Cancelled purchase orders cannot receive items'), { statusCode: 400 });
         if (purchaseOrder.status === 'Received') throw Object.assign(new Error('This purchase order is already fully received'), { statusCode: 400 });
@@ -382,7 +378,6 @@ const createReceiving = async (req, res, next) => {
         });
         if (!normalizedItems.length) throw Object.assign(new Error('Receive at least one item'), { statusCode: 400 });
 
-        const actorName = req.user?.fullName || req.user?.name || trimmedReceivedBy;
         const movements = [];
         for (const item of normalizedItems) {
           const product = await Product.findOne({ _id: item.productId, userId, archived: { $ne: true } }).session(session);
@@ -400,7 +395,10 @@ const createReceiving = async (req, res, next) => {
         purchaseOrder.status = isComplete ? 'Received' : 'Partial';
         purchaseOrder.actualReceivedDate = isComplete ? parsedReceivedDate : null;
         await purchaseOrder.save({ session });
-        if (req.body.recordFullPayment) await recordFullPayment({ req, order: purchaseOrder, session, clientRequestId: `receiving:${clientRequestId}` });
+        if ((isComplete || req.body.recordFullPayment) && paymentSummary(purchaseOrder).paymentStatus !== 'Paid') {
+          if (!clientRequestId) throw Object.assign(new Error('A request key is required when recording payment. Nothing was changed.'), { statusCode: 400 });
+          await recordFullPayment({ req, order: purchaseOrder, session, clientRequestId: `receiving:${clientRequestId}` });
+        }
 
         [receiving] = await Receiving.create([{ clientRequestId: clientRequestId || undefined, userId, poNumber: purchaseOrder.poNumber, purchaseOrderId: purchaseOrder._id, supplier: purchaseOrder.supplier, receivedDate: parsedReceivedDate, receivedBy: actorName, items: normalizedItems.reduce((sum, item) => sum + item.receivedQty, 0), receivedItems: normalizedItems, supplierDocumentReference: String(supplierDocumentReference || '').trim(), notes: (notes || '').trim() }], { session });
         await StockMovement.insertMany(movements, { session });
@@ -479,15 +477,15 @@ const createReceiving = async (req, res, next) => {
 const getArchivedPurchaseOrders = async (req, res, next) => {
   try {
     const userId = req.user?.effectiveUserId;
-    const purchaseOrders = await PurchaseOrder.find({ userId, archived: true }).sort({ archivedAt: -1 }).lean();
-    res.json({ purchaseOrders: purchaseOrders.map(order => ({ ...order, ...paymentSummary(order) })) });
+    const purchaseOrders = await PurchaseOrder.find({ userId, archived: true, archiveDeletedAt: null }).sort({ archivedAt: -1 }).lean();
+    res.json({ purchaseOrders: (await resolveArchiveNames(purchaseOrders, userId)).map(order => ({ ...order, ...paymentSummary(order) })) });
   } catch (error) { next(error); }
 };
 
 const restorePurchaseOrder = async (req, res, next) => {
   try {
     const userId = req.user?.effectiveUserId;
-    const purchaseOrder = await PurchaseOrder.findOneAndUpdate({ _id: req.params.id, userId, archived: true }, { $set: { archived: false, archivedAt: null, archivedBy: '' } }, { new: true }).lean();
+    const purchaseOrder = await PurchaseOrder.findOneAndUpdate({ _id: req.params.id, userId, archived: true, archiveDeletedAt: null }, { $set: { archived: false, archivedAt: null, archivedBy: '' } }, { new: true }).lean();
     if (!purchaseOrder) return res.status(404).json({ message: 'Archived purchase order not found' });
     res.json({ purchaseOrder });
   } catch (error) { next(error); }

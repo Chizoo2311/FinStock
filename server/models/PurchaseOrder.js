@@ -67,6 +67,7 @@ const purchaseOrderSchema = new mongoose.Schema(
     // field existed simply have no value.
     createdByName: { type: String, trim: true, default: '' },
     createdById: { type: String, trim: true, default: '' },
+    archiveDeletedAt: { type: Date, default: null },
     archived: { type: Boolean, default: false },
     archivedAt: { type: Date, default: null },
     archivedBy: { type: String, default: '' },

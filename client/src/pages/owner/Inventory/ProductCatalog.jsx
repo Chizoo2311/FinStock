@@ -1,3 +1,5 @@
+import ViewIcon from '../../../components/ViewIcon';
+import StyledSelect from '../../../components/StyledSelect';
 import ActionMenuButton from '../../../components/ActionMenuButton';
 import { PackagePlus } from 'lucide-react';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
@@ -7,7 +9,6 @@ import { createPortal } from 'react-dom';
 import {
   Search,
   Plus,
-  Eye,
   Edit,
   Archive,
   Package,
@@ -666,7 +667,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
           <span className="pc-action-menu-label">Quick Actions</span>
         </div>
         <button type="button" className="pc-action-menu-item" onClick={() => handleViewProduct(product)}>
-          <span className="pc-action-menu-icon view"><Eye size={16} /></span>
+          <span className="pc-action-menu-icon view"><ViewIcon /></span>
           <span className="pc-action-menu-text">
             <strong>View Details</strong>
             <small>Inspect product information</small>
@@ -1662,7 +1663,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
               <div key={field.key} className="form-group">
                 <label className="form-label">{field.label}</label>
                 {field.type === 'select' ? (
-                  <select
+                  <StyledSelect
+                    aria-label={field.label}
                     className="form-input wizard-input"
                     value={formData[field.key] || ''}
                     onChange={(e) => updateField(field.key, e.target.value)}
@@ -1673,7 +1675,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
                         {option}
                       </option>
                     ))}
-                  </select>
+                  </StyledSelect>
                 ) : field.type === 'color' ? (
                   <input
                     type="text"
@@ -2772,7 +2774,6 @@ return (
       {viewModalProduct && (() => {
         const metrics = getStockMetrics(viewModalProduct);
         const statusLabel = formatStatusLabel(resolveStatus(viewModalProduct));
-        const conditionLabel = viewModalProduct.condition || viewModalProduct.productCondition || viewModalProduct.itemCondition || null;
 
         return (
         <div className="pc-modal-overlay">
@@ -2793,7 +2794,6 @@ return (
             <div className="product-detail-body">
               <div className="product-detail-badges">
                 <span className={`detail-badge ${getStatusClass(resolveStatus(viewModalProduct))}`}>{statusLabel}</span>
-                {conditionLabel && <span className="detail-badge neutral">{conditionLabel}</span>}
                 <span className="detail-badge category">{viewModalProduct.category || 'Uncategorized'}</span>
               </div>
 

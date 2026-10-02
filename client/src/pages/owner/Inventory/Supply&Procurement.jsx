@@ -1,3 +1,4 @@
+import ViewIcon from '../../../components/ViewIcon';
 import { useUrlTab } from '../../../hooks/useUrlTab';
 import ActionMenuButton from '../../../components/ActionMenuButton';
 import { DollarSign } from 'lucide-react';
@@ -21,7 +22,6 @@ import {
   MoreHorizontal,
   Edit,
   Trash2,
-  Eye,
   Check,
   Package,
   FileText,
@@ -52,7 +52,7 @@ import {
 import '../CSS/Supplier.css';
 import '../CSS/UserManagement.css';
 import '../CSS/StockManagement.css';
-import { supplierAPI, procurementAPI, productAPI } from '../../../services/api';
+import { authAPI, supplierAPI, procurementAPI, productAPI } from '../../../services/api';
 import { notify, confirmAction } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -60,6 +60,7 @@ import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton } from '..
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { csvRows } from '../../../utils/csvExport';
 import SupplierPayments from './SupplierPayments';
+import PaymentArrangementSelect from '../../../components/PaymentArrangementSelect';
 import { buildPurchaseOrderWatch } from '../../../utils/purchaseOrderWatch.mjs';
 
 const formatPOMoney = (value) => Number(value || 0).toLocaleString('en-PH', {
@@ -241,7 +242,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [receiveQuantities, setReceiveQuantities] = useState({});
 
   const [paymentArrangement, setPaymentArrangement] = useState('Pay Upon Receiving');
-  const [recordFullPayment, setRecordFullPayment] = useState(false);
+  const [manualFullPayment, setRecordFullPayment] = useState(false);
+  const receiverProfile = useCachedQuery('profile', {}, authAPI.getProfile);
+  const receiverFullName = String(receiverProfile.data?.user?.fullName || '').trim();
   const [poForm, setPoForm] = useState({
     supplierId: '',
     supplier: '',
@@ -313,8 +316,19 @@ const SupplierManagement = ({ setHeaderActions }) => {
     return (withoutCountryCode.startsWith('0') ? withoutCountryCode.slice(1) : withoutCountryCode).slice(0, 10);
   };
   const formatPhilippineMobile = (value) => `+63${normalizePhilippineMobile(value)}`;
+  const receivingOrder = purchaseOrders.find((po) => po._id === receiveForm.poId);
+  const receivingOrderCreatedAt = receivingOrder?.createdAt ? new Date(receivingOrder.createdAt) : null;
+  const receivingMinDate = receivingOrderCreatedAt && !Number.isNaN(receivingOrderCreatedAt.getTime())
+    ? receivingOrderCreatedAt.toLocaleDateString('en-CA') : undefined;
   const todayDateString = new Date().toLocaleDateString('en-CA');
-  const receiverNameRegex = /^[A-Za-z\s]+$/;
+  const completesReceiving = Boolean(receivingOrder?.itemDetails?.length) && receivingOrder.itemDetails.every((item) => {
+    const previous = receivingHistory.filter((receipt) => receipt.poNumber === receivingOrder.poNumber)
+      .reduce((sum, receipt) => sum + (receipt.receivedItems || []).filter((row) => String(row.productId) === String(item.productId))
+        .reduce((qty, row) => qty + Number(row.receivedQty || 0), 0), 0);
+    return previous >= Number(item.quantity) || (receiveChecked[item.productId]
+      && previous + Number(receiveQuantities[item.productId] || 0) === Number(item.quantity));
+  });
+  const recordFullPayment = receivingOrder?.paymentStatus !== 'Paid' && (completesReceiving || manualFullPayment);
   const hourOptions = Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0'));
   const minuteOptions = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
 
@@ -897,7 +911,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         <span className="um-user-menu-label">Quick Actions</span>
       </div>
       <button className="um-user-menu-item" onClick={() => handleViewDetails(supplier._id)}>
-        <span className="um-user-menu-icon view"><Eye size={14} /></span>
+        <span className="um-user-menu-icon view"><ViewIcon /></span>
         <span className="um-user-menu-text">
           <strong>View Details</strong>
           <small>Inspect supplier information</small>
@@ -936,7 +950,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         <span className="um-user-menu-label">Quick Actions</span>
       </div>
       <button className="um-user-menu-item" onClick={() => { setSelectedPO(po); setShowViewPOModal(true); closeFloatingActionMenu(); }}>
-        <span className="um-user-menu-icon view"><Eye size={14} /></span>
+        <span className="um-user-menu-icon view"><ViewIcon /></span>
         <span className="um-user-menu-text">
           <strong>View Details</strong>
           <small>Inspect purchase order details</small>
@@ -1963,21 +1977,16 @@ const SupplierManagement = ({ setHeaderActions }) => {
       notify.warning('Received date and time cannot be in the future.');
       return;
     }
-    if (receiveForm.receivedDate < todayDateString) {
-      notify.warning('Received date cannot be earlier than today.');
+    if (!receivingMinDate) {
+      notify.warning('Purchase order creation time is unavailable. Refresh the purchase orders and try again.');
       return;
     }
-    if (!receiveForm.receivedBy || !receiveForm.receivedBy.trim()) {
-      notify.warning('Please enter who received the items.');
+    if (new Date(receivedDateTime) < receivingOrderCreatedAt) {
+      notify.warning(`Received date and time cannot be earlier than PO creation (${receivingOrderCreatedAt.toLocaleString()}).`);
       return;
     }
-    const trimmedReceivedBy = receiveForm.receivedBy.trim();
-    if (trimmedReceivedBy.length > 64) {
-      notify.warning('Received by must be 64 characters or less.');
-      return;
-    }
-    if (!receiverNameRegex.test(trimmedReceivedBy)) {
-      notify.warning('Received by must contain letters and spaces only.');
+    if (!receiverFullName) {
+      notify.warning('Your full name is unavailable. Refresh your profile or update your full name in Settings before receiving.');
       return;
     }
     if (receiveForm.notes.trim().length > 200) {
@@ -1996,11 +2005,16 @@ const SupplierManagement = ({ setHeaderActions }) => {
         productName: item.productName,
         sku: item.sku || '',
         orderedQty: item.quantity,
-        receivedQty: Number(receiveQuantities[item.productId]) || item.quantity
+        receivedQty: Number(receiveQuantities[item.productId])
       }));
 
     if (receivedItems.length === 0) {
       notify.warning('Please select at least one item to receive.');
+      return;
+    }
+
+    if (receivedItems.some((item) => !Number.isInteger(item.receivedQty) || item.receivedQty <= 0)) {
+      notify.warning('Enter a positive whole received quantity for each selected item.');
       return;
     }
 
@@ -2023,7 +2037,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
         poNumber: receiveForm.poNumber,
         recordFullPayment,
         receivedDate: receivedDateTime,
-        receivedBy: trimmedReceivedBy,
         items: totalReceivedItems,
         receivedItems,
         supplierDocumentReference: receiveForm.supplierDocumentReference.trim(),
@@ -2045,7 +2058,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       setShowReceiveModal(false);
       resetReceiveForm();
-      notify.success('Items received successfully.');
+      notify.success(`${created.poNumber}: items received by ${created.receivedBy}.${recordFullPayment && receivingResult.purchaseOrder?.paymentStatus === 'Paid' ? ' Full cash payment recorded.' : ''}`);
     } catch (error) {
       console.error('Error receiving items:', error);
       notify.error(getErrorMessage(error, 'Receiving could not be recorded. Inventory was not changed; refresh the PO and try again.'));
@@ -2412,7 +2425,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   <>
                     <div className="um-user-menu-header"><span className="um-user-menu-label">Quick Actions</span></div>
                     <button type="button" className="um-user-menu-item" onClick={() => { closeFloatingActionMenu(); setSelectedPO(po); setShowViewPOModal(true); }}>
-                      <span className="um-user-menu-icon view"><Eye size={16} /></span>
+                      <span className="um-user-menu-icon view"><ViewIcon /></span>
                       <span className="um-user-menu-text"><strong>View PO</strong><small>Inspect purchase order details</small></span>
                     </button>
                     {po.open && <button type="button" className="um-user-menu-item" onClick={() => { closeFloatingActionMenu(); openReceivingForPO(po); }}>
@@ -2695,8 +2708,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       </td>
                       <td>{row.notes || '—'}</td>
                       <td>
-                        <button type="button" className="um-more-btn" onClick={() => setSelectedReceivingReport(row)} aria-label="View receiving report">
-                          <Eye size={18} />
+                        <button data-view-icon-only="true" type="button" className="um-more-btn" onClick={() => setSelectedReceivingReport(row)} aria-label="View receiving report">
+                          <ViewIcon />
                         </button>
                       </td>
                     </tr>
@@ -3706,7 +3719,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           )}
                         </div>
                       </section>
-                      <label className="po-reference-notes"><span>Payment Arrangement</span><select className="po-date-field" value={paymentArrangement} onChange={(event) => setPaymentArrangement(event.target.value)} disabled={isSavingPO}><option>Pay Upon Receiving</option><option>Pay Now</option></select></label>
+                      <PaymentArrangementSelect value={paymentArrangement} onChange={setPaymentArrangement} disabled={isSavingPO} />
                       <label className="po-reference-notes"><span>Notes (Optional)</span><div className="po-reference-notes-field"><textarea placeholder="Add notes, instructions, or other details..." value={poForm.notes} onChange={(event) => setPoForm((prev) => ({ ...prev, notes: event.target.value.slice(0, 500) }))} maxLength={500} /><small>{poForm.notes.length}/500</small></div></label>
                     </main>
 
@@ -3836,7 +3849,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         className="sa-form-input sa-date-time-input"
                         value={receiveForm.receivedDate}
                         onChange={e => setReceiveForm(prev => ({ ...prev, receivedDate: e.target.value }))}
-                        min={todayDateString}
+                        min={receivingMinDate}
                         max={todayDateString}
                         required
                       />
@@ -3946,19 +3959,18 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   </div>
                   <div className="sa-receive-meta-row">
                     <div className="sa-form-group sa-received-by-group">
-                      <label className="sa-form-label">Received By <span className="sa-required">*</span></label>
+                      <label htmlFor="receiving-actor" className="sa-form-label">Received By <span className="sa-required">*</span></label>
                       <input
                         type="text"
                         className="sa-form-input sa-received-by-input"
-                        placeholder="Enter receiver's name"
-                        value={receiveForm.receivedBy}
-                        onChange={e => {
-                          const sanitizedValue = e.target.value.replace(/[^A-Za-z\s]/g, '').slice(0, 64);
-                          setReceiveForm(prev => ({ ...prev, receivedBy: sanitizedValue }));
-                        }}
-                        maxLength={64}
+                        id="receiving-actor"
+                        placeholder={receiverProfile.loading ? 'Loading your full name...' : 'Full name unavailable'}
+                        value={receiverFullName}
+                        readOnly
                         required
                       />
+                      {receiverProfile.error && <SystemState state="error" compact message={receiverProfile.error} actionLabel="Retry profile" onAction={receiverProfile.reload} />}
+                      {!receiverProfile.loading && !receiverProfile.error && !receiverFullName && <SystemState state="empty" compact title="Full name required" message="Update your full name in Settings, then retry your profile." actionLabel="Retry profile" onAction={receiverProfile.reload} />}
                     </div>
                     <div className="sa-form-group sa-received-by-group">
                       <label className="sa-form-label">Supplier DR / Invoice No. <span className="sa-optional">(optional)</span></label>
@@ -4005,7 +4017,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                 if (e.target.checked) {
                                   receivableItems.forEach((item) => {
                                     checked[item.productId] = true;
-                                    if (!qtys[item.productId]) qtys[item.productId] = item.quantity;
+                                    if (!qtys[item.productId]) qtys[item.productId] = item.remainingQty;
                                   });
                                 }
                                 setReceiveChecked(checked);
@@ -4030,7 +4042,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                   onChange={(e) => {
                                     setReceiveChecked((prev) => ({ ...prev, [item.productId]: e.target.checked }));
                                     if (e.target.checked && !receiveQuantities[item.productId]) {
-                                      setReceiveQuantities((prev) => ({ ...prev, [item.productId]: item.quantity }));
+                                      setReceiveQuantities((prev) => ({ ...prev, [item.productId]: item.remainingQty }));
                                     }
                                   }}
                                 />
@@ -4086,7 +4098,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   <div className="sa-section-label"><FileText size={14} /><span>Payment</span></div>
                   <p>Payment Status: {purchaseOrders.find(order => order._id === receiveForm.poId)?.paymentStatus || 'Unpaid'}</p>
                   {purchaseOrders.find(order => order._id === receiveForm.poId)?.paymentStatus !== 'Paid' && <label>
-                    <input type="checkbox" checked={recordFullPayment} disabled={isSavingReceiving} onChange={event => setRecordFullPayment(event.target.checked)} />
+                    <input type="checkbox" checked={recordFullPayment} disabled={isSavingReceiving || completesReceiving} onChange={event => setRecordFullPayment(event.target.checked)} />
                     Record Full Payment (Cash): PHP {Number(purchaseOrders.find(order => order._id === receiveForm.poId)?.total || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}
                   </label>}
                 </div>}
@@ -4111,7 +4123,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 <button type="button" className="sa-btn-cancel" onClick={handleCloseReceiveModal} disabled={isSavingReceiving}>
                   Cancel
                 </button>
-                <button type="submit" className="sa-btn-submit" disabled={isSavingReceiving} aria-busy={isSavingReceiving}>
+                <button type="submit" className="sa-btn-submit" disabled={isSavingReceiving || !receiverFullName} aria-busy={isSavingReceiving}>
                   {isSavingReceiving ? <InlineLoader label="Recording receipt…" /> : <><Plus size={16} /> Save Receiving</>}
                 </button>
               </div>

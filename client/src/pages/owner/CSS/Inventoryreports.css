@@ -4467,6 +4467,22 @@
   width: min(620px, 100%);
 }
 
+/* Keep the native scrollbar inside the rounded, bordered shell. */
+.inventory-reports-container .ir-product-modal-shell {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.inventory-reports-container .ir-product-modal-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 22px;
+  overscroll-behavior: contain;
+}
+
 .inventory-reports-container .ir-product-detail-grid {
   border: 1px solid #dbe4ef;
   border-radius: 14px;
@@ -5319,6 +5335,36 @@
   overflow: hidden;
 }
 
+.inventory-reports-container .ir-movement-log-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.inventory-reports-container .ir-movement-log-heading {
+  min-width: 0;
+}
+
+.inventory-reports-container .ir-movement-log-heading p {
+  margin: 0;
+  font-size: 13px;
+  color: #66758c;
+  overflow-wrap: anywhere;
+}
+
+.inventory-reports-container .ir-movement-log-header .ir-movement-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  margin: 0;
+}
+
 .inventory-reports-container .ir-movement-table-panel h3,
 .inventory-reports-container .ir-movement-table-panel > p {
   margin-right: 0;
@@ -5614,6 +5660,10 @@
 .inventory-reports-container .ir-value-products-table td strong,
 .inventory-reports-container .ir-value-summary-table td strong {
   font-weight: 700;
+}
+
+.inventory-reports-container :is(.ir-value-table-panel, .ir-value-products-panel) > .ir-attention-footer {
+  justify-content: flex-end;
 }
 
 .inventory-reports-container .ir-value-products-panel .action-icon-btn.view-btn {
@@ -6600,3 +6650,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Report date controls share the top action area with export, as in Sales. */
+.inventory-report-header-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.inventory-report-header-actions .inventory-report-period { margin: 0; min-width: 0; flex-wrap: wrap; }
+.inventory-report-header-actions .fs-select { width: auto; min-width: 150px; }
+.inventory-report-header-actions input[type="date"] { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.inventory-reports-main > .header { flex-wrap: wrap; }
+.inventory-reports-main > .header .header-right,
+.inventory-reports-main > .header .header-action-slot { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.inventory-report-header-actions .inventory-report-period { display: flex; align-items: center; gap: 8px; max-width: 100%; overflow-wrap: anywhere; }
+.inventory-report-header-actions .inventory-report-period > span { flex-basis: 100%; font-size: 12px; }

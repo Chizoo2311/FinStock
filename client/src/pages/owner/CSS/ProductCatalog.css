@@ -1158,7 +1158,7 @@ input[type='number'] {
   transform: none;
 }
 
-@keyframes slideUp {
+@keyframes productcatalogSlideUp {
   from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }
 }
@@ -1753,7 +1753,7 @@ input[type='number'] {
   box-sizing: border-box;
 }
 
-select.wizard-input {
+:is(select, .fs-select).wizard-input {
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
@@ -1881,7 +1881,7 @@ select.wizard-input {
   max-width: 420px;
   padding: 2rem;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-  animation: slideUp 0.3s ease-out;
+  animation: productcatalogSlideUp 0.3s ease-out;
   text-align: center;
 }
 

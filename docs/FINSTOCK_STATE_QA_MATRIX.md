@@ -1,3 +1,10 @@
+## Replacement Reasons Doughnut Chart (2026-10-02)
+
+- Impact/success: Sales Report reasons now use a doughnut, matching text legend, counts and tooltips. Existing case-type grouping, filtering and per-case reason deduplication remain; multi-reason cases contribute to multiple slices. Read-only display: records, inventory/cash, exports, permissions, notifications, audits and downstream writes are unchanged.
+- Empty: shared SystemState directs users to change the period/reset filters without claiming the source has no records. Processing: existing report skeleton retained. Error/recovery: existing incomplete/unavailable-source states and retry retained; no new requests or mutations.
+- Edge cases: long labels wrap, counts are formatted, text legend exposes values, and layout stacks below 640px. Existing offline/session/permission handling retained. Manual browser checks for narrow layouts, tooltips, single/many reasons, empty filters, offline/session errors and retry remain pending.
+- Verification: client lint/build passed with existing SweetAlert mixed-import and bundle-size warnings; 6 client replacement/report-source tests and 22 server replacement-workflow/report-range tests passed. Diff whitespace check passed.
+
 ## Compact Inventory And Sales Reports (2026-09-25)
 
 - Impact: shared report-only stylesheet reduces KPI/panel padding, typography, row spacing and chart heights across Inventory Summary, Stock Status, Stock Movement, Procurement, Inventory Value and Sales report tabs. Consistent gaps and responsive grids align sections. Summary category/health panels use a 3:2 desktop split; health ring now shows total with adjacent count/percentage bars using existing aggregates. KPI feature cards use neutral surfaces with colored icons.
@@ -1311,3 +1318,251 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 ### Performance Trend KPI alignment (2026-10-01)
 - All five metrics use shared report KPI markup instead of legacy stat cards: consistent white cards, visible icons, aligned header/value/comparison rows, responsive five/three/two columns. Financial values/calculations and async states unchanged. No source mutation, permissions or downstream changes; server tests not applicable. Manual browser verification pending.
 - Final validation for supplier layout, catalog-style filters and performance KPI cards: client lint and production build passed; existing bundle-size/SweetAlert import warnings remain. Manual browser checks remain pending.
+
+
+### Receiving date/time range (2026-10-02)
+- Accept PO creation timestamp through now, including previous days. Calendar minimum follows selected PO; submission and transactional server checks enforce exact time. Minute-only entry must be at or after creation. Missing creation timestamps block receiving.
+- Impact traced: receiving, stock movements, PO completion date, date-based reports, optional payment, notifications and audit. Existing atomic stock/payment writes, permissions and idempotent replay retained; selected business timestamp flows to receipt, movement and notification.
+- Success: existing receipt/PO confirmation. Empty: existing no-PO/no-match states. Error/recovery: preserve inputs, explain range errors before writes. Processing: existing duplicate guard/busy state. Edges: past days, earlier same-day time, future time and missing/stale PO; authoritative server validation retained. Shared offline/session/permission handling unchanged.
+- Validation: 9 receiving tests passed; 40 integration tests environment-gated/skipped. Manual calendar/time selection, midnight rollover, narrow layout, offline/session and backdated report/payment scenarios pending.
+- Client lint and production build passed; existing bundle-size and SweetAlert import warnings remain.
+- Follow-up validation: enabled isolated local MongoDB replica-set tests; all 50 receiving/unit and functional integration tests passed, including backdated receipt/movement timestamps, rejection before stock writes and idempotent replay. Headless Edge with mocked API passed calendar minimum, allowed prior-day selection and pre-creation rejection at 1440px and 390px. Real-session UI submission, midnight rollover and offline/session manual checks remain pending.
+
+### Automatic receiver and final cash payment (2026-10-02)
+
+- Impact: authenticated full name feeds receipts, stock movements, audit, notifications and receiving reports/exports. Cumulative completion updates PO Received/Paid, supplier payment/audit, cash ledger and transaction reports atomically. Sales/replacements are unchanged.
+- Success: read-only full name; completion automatically checks payment; confirmation previews cash amount; success identifies PO and receiver/payment. Server checks completion and skips already paid orders; duplicate receipt keys reuse the result.
+- Empty: unavailable name offers profile retry and Settings guidance; no remaining quantities retains existing empty state.
+- Error/recovery: profile retry preserves input. Missing payment permission, opening cash, insufficient funds or reconciled drawer rolls back all receiving writes. Existing stale refresh, request-key retry and retained form remain.
+- Processing: contextual profile placeholder; existing save lock/cancel disabling retained; automatic full-payment checkbox cannot be unchecked.
+- Edges: checked rows with partial quantities do not imply completion; prior receipts count; authenticated names preserve punctuation/Unicode; missing names are rejected. Offline/session handling retained.
+- Manual scenarios pending: narrow layouts, offline/session expiry, profile retry, Select All with partial/prior deliveries and browser cash-failure recovery.
+- Automated verification: client lint and production build passed (existing chunk-size/mixed-import warnings); 52 server integration/date tests passed against local MongoDB transactions with 30-second timeout. Initial concurrent checks hit two 5-second setup timeouts; rerun passed. Browser/manual checks above remain pending.
+
+- Receiving copy cleanup (2026-10-02): removed visible allowed-date range and automatic-payment helper paragraphs at user request. Date validation, automatic payment, confirmation and all six workflow states remain unchanged. Visual browser check pending.
+
+### Product Catalog details condition badge removal (2026-10-02)
+- Impact: removed Returned/New/other condition badge between stock status and category. Presentation only; no write path, calculations, records, reports, permissions, notifications, audit or downstream workflow changes.
+- Success: details show stock status and category. Empty/error/processing/recovery: existing behavior retained; no new async operation. Edges: all condition values hidden; category fallback and responsive layout retained. Offline/session/stale-record handling unchanged.
+- Manual browser checks for condition variants and narrow layouts pending. Server tests not applicable to this presentation-only change.
+- Validation: client lint and production build passed; existing SweetAlert mixed-import and bundle-size warnings remain. Manual browser verification pending.
+
+### Receiving quantity and payment dropdown styling (2026-10-02)
+- Impact: receiving quantity input presentation and Create PO Payment Arrangement selector only. Existing quantity handlers, payment values, validation and save paths retained; no changes to calculations, inventory/cash records, reports, permissions, notifications or audit.
+- Success: selected payment label/checkmark shown; quantity uses one outer stepper border. Empty: two fixed payment choices; existing no-PO/no-items states retained. Error/recovery: existing form values and retry paths retained. Processing: payment selector disabled during save. No new asynchronous operation.
+- Edges: keyboard arrows/Home/End, Enter/Space selection, Escape with focus return, outside click and focus exit supported; receiving focus indicator moves to outer control. Existing quantity limits, offline/session/stale-record handling retained.
+- Validation: client lint/build and all 9 receiving date validation server tests passed; existing build chunk-size and SweetAlert mixed-import warnings remain. Manual browser checks for desktop/mobile layout, menu clipping, keyboard/focus behavior and disabled states pending.
+
+## Settings Archive delete and actor names (2026-10-02)
+
+- Impact: Settings archive UI, archived product/user/supplier/PO reads, restore predicates, actor labels, settings authorization, API cache invalidation, and transactional audit. Delete stamps `archiveDeletedAt`; retained archived records preserve sales, stock movements, receiving, replacements, supplier payments, cash/report references, and existing notifications. It does not adjust stock/cash or send a new notification. Archived staff remain unable to authenticate. No existing workspace edits were discarded.
+- Success: trash icon immediately right of Restore; confirmation names the record and explains that restoration is unavailable while historical references remain. Remove row only after commit; named success toast.
+- Empty: existing no-record/no-filter-match states and clear-filter action remain; initial read errors do not claim the archive is empty.
+- Error/recovery: safe shared error messages and refresh/retry controls; preserve records and filters; offline requests are blocked; refresh stale 404/409 responses. Unknown transaction commit status explicitly asks for refresh or safe retry.
+- Processing: shared synchronous `useAsyncAction` lock, contextual inline loader, and both actions disabled during confirmation/request.
+- Edge cases: server requires settings/archive access plus the record's module permission; business-scoped archived records only; invalid types/IDs rejected; duplicate delete returns success without another audit; deleted records cannot be restored. Existing table scroll and compact action group handle narrow layouts. Legacy email/ID actor labels resolve to full names only within the business; unresolved legacy identities show `Unknown user` rather than email.
+- Verification: client lint and production build passed. Archive unit tests passed (7). Real local disposable replica-set tests passed (2): history/stock retention, duplicate deletion, restore rejection, and audit-failure rollback. Full server run: 35 suites passed, 6 skipped, 1 failed; 260 tests passed, 107 skipped, 2 failed in unrelated `insightsGeneration.test.js` (fallback timeout and fallback-model expectation). Build emitted bundle-size/mixed-import warnings.
+- Manual scenarios pending: browser mouse/keyboard confirmation, narrow-screen appearance, offline/reconnect, expired session, live permission revocation, concurrent restore/delete, and partial-response UI.
+
+### Archive action sizing (2026-10-02)
+- Impact: archive table column allocation and status/Restore/Delete pill sizing only. No mutation, calculation, record, report, permission, notification, audit or downstream workflow changes.
+- Success: content-sized pills and a 32px icon-only Delete beside Restore. Empty/error/processing/recovery: existing shared states, disabled actions, confirmation, retry and retained records unchanged.
+- Edges: action column widened and buttons prevented from shrinking; existing horizontal scrolling retained for narrow screens. Offline, expired session, stale records and duplicate-action behavior unchanged.
+- Manual browser checks pending: desktop/mobile visibility, long record/actor labels, zoom, keyboard focus and disabled appearance.
+- Validation: client lint and production build passed; all 7 archive deletion server tests passed. Existing bundle-size and SweetAlert mixed-import warnings remain. Manual browser scenarios above remain pending.
+
+### User Management Last Active accuracy (2026-10-02)
+- Impact traced: login/MFA writes lastLogin; authenticated request middleware throttles lastActive writes to once per minute; logout records activity; user API returns both. User Management now selects the newest valid timestamp and formats it at render time. Active Sessions and idle timeout are separate workflows. No server write, stock/cash, permission, report, notification or audit changes.
+- Success: newest recorded activity shown, exact local date/time available on hover. Relative age ticks every 15 seconds; existing query polling/focus/reconnect refresh retained. Column tooltip explains server activity semantics and approximate refresh interval.
+- Empty: no history displays Never; existing no-users/no-matches states retained. Error/recovery: cached rows continue aging during failed refresh; shared safe error and Retry retained. Processing: shared inline refresh loader preserves rows.
+- Edges: newer login beats older logout/activity; invalid dates cannot suppress valid login; substantial future clock skew shows Time unavailable. Existing offline/session/permission cache handling retained. Background requests still count as server activity; this is not human presence or an online indicator.
+- Manual checks pending: two simultaneous user sessions, idle/logout/relogin, offline recovery, expired permissions/session, narrow layout and tooltip accessibility.
+- Validation: client lint/build passed; 3 activity timestamp regression tests and 25 server authorization/MFA guard tests passed. Existing build chunk-size and SweetAlert mixed-import warnings remain. Browser/manual checks above are pending.
+
+### Cash report terminology and chart readability (2026-10-02)
+- Impact: Sales Report cash chart legend/tooltips, KPI labels, reconciliation labels, adjustment table and detail modal now use Cash In / Cash Out. These mean manual adjustments; Cash Sales stays separate. Read path reviewed: cash summary/accounting and adjustment records feed reports; operational adjustments retain add/remove types, actor/reference, audit and notifications. No write, balance calculation, inventory, permission or API changes.
+- Success: consistent movement names and explicit chart description; more date-label spacing, wider currency axis and wrapping legend with reserved space.
+- Empty: existing shared SystemState/TableStateRow identify no activity in the selected range and direct users to another period or Payments & Cash. Error/recovery: existing unavailable-source retry and stale-data warnings retained. Processing: existing loading skeleton and source gating retained; no new async action.
+- Edges: legend entries stay intact when wrapping; currency axis allows more room for large amounts. Offline, expired session, permissions and partial-load handling remain in existing shared read flow. No mutation or duplicate-click behavior changed.
+- Review follow-ups: report daily activity is built from sales/adjustments, while server net movement also includes replacement settlements and supplier payments. A full reconciliation presentation change needs those categories and matching daily data. Manual adjustment creation also uses separate record/audit/notification writes; transaction hardening is a separate backend change. Neither issue is represented as fixed by this terminology update.
+- Verification: 22 server tests passed across cash accounting, cash route permissions/validation and opening cash. Client lint/build results recorded below.
+- Manual checks pending: browser tooltip/detail labels, narrow-screen legend/date/currency layout, very large values, offline/reconnect, expired session, stale/partial response and empty-range retry.
+- Validation complete: client lint and production build passed; existing bundle-size and SweetAlert mixed-import warnings remain. Manual browser checks listed above remain pending.
+
+### Replacement reason donut (2026-10-03)
+- Impact: replacement API and legacy sale read sources feed filtered report records, then the reason summary and donut/legend. Combines case types and known reason aliases, deduplicating each normalized reason within a case; custom reasons remain visible. Center counts distinct report cases; legend percentages use cases as denominator. Multiple reasons can exceed 100%, with a contextual explanation. Detail records retain original reasons. No write path, inventory/cash mutation, export, permission, notification or audit changes.
+- Success: screenshot-style donut, centered case total, compact count/percentage legend. Empty: existing shared filtered-empty state and guidance retained. Processing: existing report skeleton/source gating retained. Error/recovery: existing source failure/retry and cached-data behavior retained; no new asynchronous operation.
+- Edges: aliases across types, multiple reasons, missing reasons and custom text covered by unit tests; long labels wrap and layout stacks on narrow screens. Offline, expired session, permissions and partial responses use existing report handling.
+- Manual checks pending: browser screenshot comparison, narrow/zoom layout, large totals, hover, offline/reconnect and source retry.
+- Validation: client lint and production build passed; 8 client reason/source regression tests and 19 server replacement workflow/policy tests passed. Existing SweetAlert mixed-import and bundle-size build warnings remain. Manual browser checks above remain pending.
+
+### Replacement detail layout and inventory-style donut (2026-10-03)
+- Impact reviewed before implementation: replacement API/legacy sales feed the filtered records, selected read-only detail and reason aggregation. Affected presentation includes item quantities/prices, assessment/eligibility and audit history display. No mutations, inventory/cash calculations, permissions, notifications, audit writes, exports or downstream workflow changes.
+- Success: record/transaction identifiers remain in a fixed header; desktop item and assessment columns reduce vertical scrolling. Scroll stays inside the bordered modal. Reasons reuse Inventory Reports' outside-tooltip hook, compact ring sizing and center typography; existing case totals and percentages retained.
+- Empty: shared report and issued-item empty states retained. Error/recovery: existing source retries, cached data and safe messages retained; no new requests. Processing: existing source gating/skeletons retained, so loading is not presented as zero cases.
+- Edges: body scroll is locked while details are open; Escape closes, keyboard focus stays in the dialog and returns to the opener. Interior scrollbar preserves rounded borders; responsive columns and wrapping support narrow screens/long values. Offline, expired session, permission, stale data and partial-load paths continue through existing report reads. Read-only opening has no duplicate-write risk.
+- Validation: client lint passed; 19 replacement server tests and 2 reason aggregation client tests passed. Production build result recorded below.
+- Manual browser scenarios pending: screenshot comparison at desktop/mobile/zoom, long item labels and large currency values, long audit history, pointer tooltip position near viewport edges, keyboard focus, offline/session recovery and partial-response retry. These have not been represented as tested.
+- Production build passed; existing SweetAlert mixed-import and chunk-size warnings remain. Manual browser checks above remain pending.
+
+### Category revenue consistency and compact product ranking (2026-10-03)
+- Impact: sales/catalog read sources feed category totals and product ranking; changes only slice displayed results and adjust presentation. Category percentages still use all category revenue; sorting applies before the ranking limit. No mutations, financial/stock calculation changes, exports, permissions, notifications, audit writes or downstream workflow changes.
+- Success: category rows reuse product rank badges and Top 5/Top 10/All controls. Ranking starts at 10, See More adds 10, Show Less restores 10, and period/sort changes reset the limit. Visible/total count confirms the result. Rows and SKU spacing are compact.
+- Empty: existing shared SystemState/TableStateRow and period guidance retained; no ranking footer for zero rows. Processing/error/recovery: existing report source gating, skeletons, cached content and retry retained; these controls perform no asynchronous writes.
+- Edges: fewer than 10 and exact multiples hide unnecessary See More; dropdowns dismiss on focus exit/Escape; long product/SKU labels wrap, large numeric values stay together, narrow tables scroll, card headers wrap on small screens. Existing offline/session/permission/stale/partial-response handling retained.
+- Manual checks pending: desktop/mobile screenshot comparison, keyboard dropdown behavior, 0/1/10/11/20+ products, period/sort reset, category limits and unchanged percentages, long labels/large values, offline/session recovery and source retry.
+- Validation: client lint and production build passed; 18 server tests passed for report initial ranges and sales route permissions. Existing SweetAlert mixed-import and bundle-size warnings remain. Manual browser scenarios above remain pending.
+
+### Performance & Trend reference styling (2026-10-03)
+- Impact reviewed: filtered completed sales feed trend buckets, net/average totals, peak days and transaction details. Presentation and local search/order only; existing financial calculations, exports, permissions, stock/cash writes, notifications and audit remain unchanged.
+- Success: removed standalone interval/date note; individual chart interval selectors group the header-filtered period. Net/average use shaded curves and point markers for short series; transaction counts use bars. Two-column summary, highlighted net, bold totals, section/peak icons and compact searchable transactions follow supplied reference.
+- Empty: shared chart states distinguish all-time no-sales from filtered periods; table distinguishes search misses and gives recovery guidance. Search clear preserves date filter. Processing/error/recovery: existing report skeleton, unavailable-source gating, cached data warning and retry retained; controls are synchronous local reads.
+- Edges: dense chart series omit persistent dots, currency ticks use compact notation, exact values remain in tooltips. Responsive cards stack, long values wrap, table scroll remains; search/order resets pagination. Existing offline/session/permission/partial-response handling retained.
+- Manual checks pending: screenshot comparison, desktop/mobile/zoom, chart tooltip/dropdown keyboard operation, empty and search-miss scenarios, large all-time series, offline/session/partial response retry. No manual browser verification claimed.
+- Validation: client lint and production build passed; 2 client performance calculation tests and 18 server report-range/RBAC tests passed. Existing SweetAlert mixed-import and bundle-size warnings remain. Manual browser scenarios listed above remain pending.
+
+
+### Shared styled dropdowns (2026-10-03)
+- Impact reviewed: replaced all 14 native select instances in Replacement Workspace (quick dates, reason, resolution, exchange product, return handling), Payments (ledger/adjustment filters), Audit Log (four filters), Product Catalog (dynamic specifications), and Sales Report (interval/order). Existing values and change handlers remain the source of form/filter updates; replacement reason still determines resolution and exchange selection still clamps quantity to catalog stock. No API, stock/cash calculation, persistence, reports aggregation, permission, notification or audit-write changes.
+- Success: shared rounded popup, selected checkmark and immediately updated trigger; existing form confirmation remains authoritative. Empty: explicit no-options message and existing placeholder options; existing filtered-page empty states remain. Error/recovery: selection stays controlled by existing form state, and existing SystemState/useAsyncAction/error message handling remains unchanged. Processing: shared disabled support; existing page loading/submission gates retained; no new asynchronous operations.
+- Edges: Arrow keys/Home/End, Enter/Space, Escape, Tab and typeahead supported; focus remains on trigger for modal focus traps. Portal avoids modal clipping, opens above when necessary, scrolls long lists and wraps long option labels. Outside click, blur, viewport resize and surrounding scroll dismiss menu. Disabled choices cannot fire handlers. Offline/session/permission/stale/partial-response paths remain owned by existing workflows; changing selections does not submit records.
+- Validation: client lint passed; 42 server tests passed across replacement workflow/policy, cash route validation, report ranges and sales RBAC. Production build result recorded below.
+- Manual checks pending: desktop/mobile visual comparison, keyboard and screen-reader operation in every modal, long catalog options, narrow viewport/zoom, touch scrolling, empty catalog, offline/session expiry and failed-submission value retention. No manual browser verification claimed.
+- Production build passed; existing SweetAlert mixed-import and large-chunk warnings remain. Manual browser checks listed above remain pending.
+
+
+### Dropdown alignment with Transactions All Time (2026-10-03)
+- Impact: shared StyledSelect presentation on Replacement, Payments, Audit Log, Product Catalog and Sales Report. Existing selection handlers, calculations, records, reports, permissions, notifications, audit and downstream write paths are unchanged.
+- Success: oblong trigger/selected rows, Transactions-style open highlight, checkmark, spacing and shadow; arrow rotates up only while expanded and returns down on dismissal. Empty/error/processing/recovery: existing no-options display, controlled values, disabled controls and page request handling retained.
+- Edges: modal overrides explicitly accounted for, thin scrollbar for long lists, wrapping option labels, viewport-aware portal and keyboard/outside dismissal retained; reduced-motion preference disables arrow animation. Offline/session/stale/partial-data behavior unchanged.
+- Validation results recorded below. Manual real-data cross-page and assistive-technology checks remain pending.
+- Validation: lint and production build passed (existing SweetAlert mixed-import and bundle-size warnings); 19 replacement server tests passed. Mocked-data Edge browser checks passed at 1440px and 390px for computed pill shape, expanded/collapsed arrow, pointer selection, Escape, and keyboard selection. Screenshots reviewed at both widths. Real-data cross-page and screen-reader checks remain pending.
+
+### Performance chart density and hover correction (2026-10-03)
+- Impact: report display only. Existing header-filtered daily/weekly/monthly series retain completed-sale revenue and counts, with average calculated as bucket revenue/count. Summary, peak days, transaction records, exports, permissions, writes, notifications and audits unchanged.
+- Success: Net Sales summary background appears only on pointer hover. Default chart grouping is Daily up to 14 days, Weekly up to 70, Monthly beyond 70; the dropdown shows the actual grouping and manual selections remain available. This prevents All Time daily points collapsing into thin spikes/bars. Shaded lines retain outlined markers; dense manually selected series scroll horizontally instead of compressing.
+- Empty/error/processing/recovery: existing shared empty states, source gating, loading and retry remain; grouping is synchronous and preserves data. Keyboard-focusable horizontal region supports narrow layouts. Offline/session/permission/partial response handling unchanged.
+- Manual scenarios pending: browser screenshot comparison, pointer enter/leave, long-range dropdown selection and keyboard/touch scrolling, mobile/zoom, offline/retry. Reference curve values are not fabricated; shapes follow actual sales.
+- Validation: client lint/build passed; 3 client performance tests and 18 server report-range/permission tests passed. Existing SweetAlert mixed-import and large-bundle build warnings remain. Browser visual and interaction checks remain pending.
+
+### Summary card spacing and consistent hover (2026-10-03)
+- Impact reviewed: CSS-only Sales Performance Summary presentation. Header-filtered calculations, charts, record/detail reads, exports, permissions, notifications, audit and business writes unchanged.
+- Success: every summary row shares pointer hover feedback, including final total; none is highlighted at rest. Summary card sizes to its content instead of stretching to the adjacent chart, with tighter padding/header spacing.
+- Empty/error/processing/recovery: existing shared report states and retries unchanged; no asynchronous feature added. Edge cases: hover limited to hover-capable devices to avoid sticky touch highlights; existing narrow-screen stacking and large-value wrapping retained.
+- Manual checks pending: desktop card height, each row pointer enter/leave, touch behavior, mobile/zoom and long amounts. No browser verification claimed.
+
+### Summary matched height and larger type (2026-10-03)
+- User refinement supersedes content-height card: summary stretches to the Average Transaction Value Trend card height on desktop. Body type increased to 13px, final total to 15px; row padding increased and five financial rows share available height. All-row hover retained.
+- Impact: presentation only; calculations/records/exports/permissions/notifications/audit unchanged. Existing success/empty/error/processing/recovery handling unchanged. Narrow layout stacks naturally and long values wrap. Manual desktop/mobile/zoom and pointer checks remain pending.
+- Validation: client lint/build and 18 server report-range/RBAC tests passed. Existing SweetAlert mixed-import and bundle-size warnings remain. Manual visual checks remain pending.
+
+### Performance charts fit their cards without scrolling (2026-10-03)
+- Impact: chart container sizing only across Net Sales, Transaction Count and Average Transaction Value. Removed the per-point minimum width and horizontal scroll region; ResponsiveContainer uses card width for every interval. Removed obsolete scroll instructions and unnecessary keyboard tab stop. Full series, grouping, tooltips, calculations, summary, records, exports, permissions, notifications and audit unchanged.
+- Success: chart fits its card without horizontal scrolling. Empty/error/processing/recovery: existing shared report handling retained; no new asynchronous behavior. Edges: narrow cards retain zero minimum width; explicit Daily over long ranges remains denser, with all data retained and existing automatic grouping available by default.
+- Manual checks pending: all three charts at desktop/mobile widths, long-range Daily/Weekly/Monthly selections, resize/zoom and tooltip placement.
+- Validation: client lint/build and 18 server report-range/RBAC tests passed. Existing SweetAlert mixed-import and bundle-size warnings remain. Manual browser checks remain pending.
+
+### Replacement status tabs content-width background (2026-10-03)
+- Impact reviewed: replacement list status-tab CSS only, including optional New request draft tab. Status filtering, loading, records, exports, replacement/stock/cash mutations, permissions, notifications and audit unchanged.
+- Success: light-blue pill fits its tab labels instead of spanning the page. Existing icons/active styling retained. Empty/error/processing/recovery handling unchanged; no asynchronous behavior added.
+- Edges: max-width and horizontal overflow retained for narrow screens; buttons do not shrink and optional draft tab remains reachable. Manual desktop/mobile, keyboard tab focus and draft-tab checks pending.
+- Validation: client lint/build and 19 server replacement workflow/policy tests passed. Existing SweetAlert mixed-import and bundle-size warnings remain. Manual browser checks remain pending.
+
+### Purchase activity opens within Transactions (2026-10-03)
+- Impact traced: owner-scoped transactions projection returns PO and supplier-payment references, supplier, signed amount, order payment status and actor. Client previously navigated both View and transaction deep links to Procurement. Both now select the existing authorized snapshot in the Transactions modal; no new API or permission dependency.
+- Success: dedicated purchase/order-payment summary shows reference, supplier, timestamp, order payment status, recorded by and transaction ID. Order total is distinguished from amount paid; Print Summary avoids representing a PO as a sales receipt. Sales/exchange receipt bodies and signed table/export amounts retained. No PO, receiving, stock, cash, notification, audit or business-write changes.
+- Empty: unavailable actor/supplier fields say Not recorded; no invented line-item/balance data. Processing/error/recovery: existing shared list skeleton, error/retry and cached-history behavior retained; opening is synchronous with no new requests or duplicate-write risk.
+- Edges: dialog has accessible name, focus containment/restoration, Escape close and body scroll lock. Existing modal scrolling retained. Offline/session/permission/partial responses remain in authorized history read flow. Detail is the loaded history snapshot, refreshed through existing list refresh.
+- Manual checks pending: PO/payment View and deep links, retained filters after close, print/popup failure, keyboard and mobile layout, long IDs/supplier names, offline/stale refresh and expired session. Full PO line-item/receiving management remains in Procurement; this modal shows transaction-level information available in history.
+- Validation: client lint/build passed; 10 transaction endpoint/view server tests passed. Three live MongoDB tests skipped because TEST_TRANSACTIONS_MONGO_URI is not configured. Existing build warnings remain; browser/print scenarios above remain untested.
+
+### Animated insight generation loading (2026-10-03)
+- Impact: Inventory and Sales Generate Insights processing presentation uses a shared InsightLoader built on SystemState. Request payloads, generation endpoint, permission/gate checks, calculations, reports/results, notifications, audit and business records are unchanged; no inventory or financial mutation introduced.
+- Success/empty: existing result dashboards and no-data/filter states resume after generation. Processing: animated lightbulb/ring and indeterminate bar, contextual copy, existing synchronous useAsyncAction guard and cooldown retained. No simulated percentage, completion stage or data values.
+- Error/recovery: existing safe errors and retry/cooldown flow retained; loader follows request state rather than a timer. Existing result retention/reset behavior unchanged.
+- Edges: shared status/busy semantics, decorative animation hidden from assistive technology, reduced-motion fallback and fluid narrow-screen width. Offline/session/permission/partial-response behavior remains in existing request flow.
+- Manual checks pending: slow Vercel response, success/error/retry, offline/session expiry, duplicate clicks, mobile/zoom, screen reader and reduced-motion browser checks.
+- Validation: client lint and production build passed; 22 insight generation/gate server tests passed. Existing SweetAlert mixed-import, bundle-size and Mongoose mock-timer warnings remain. Browser and live Vercel scenarios above are untested.
+
+### Product insight sizing and forecast readability (2026-10-03)
+- Impact: shared Inventory/Sales insight presentation and stock projection only. Forecast totals, risk, reorder quantity, order value and contextual PO draft handoff retain existing calculations. No record writes, permissions, notifications, audit entries or downstream mutation changes.
+- Success: smaller contextual action; larger summary heading/body; matching risk/forecast/reorder typography and card sizing; transparent metric row and cells. Chart uses clearer ticks, headroom above reorder line, bottom padding for zero stock, distinct demand/stock markers and formatted tooltips.
+- Empty/error/processing/recovery: existing shared report/insight states and retry paths preserved; this change adds no asynchronous operation. Existing unresolved-product action disable remains.
+- Edge cases: existing narrow-screen stacking retained; values wrap; chart axes abbreviate large quantities, tooltip retains precision, coincident zero series use distinct markers. Offline/session/permission and stale-record handling remain in existing source and destination workflows.
+- Manual pending: desktop/mobile visual inspection with live data, zero/overlapping series, long values and keyboard PO navigation. Automated validation recorded below after execution.
+- Automated validation: client lint and production build passed; all 3 insight action/PO-handoff tests and 22 server insight generation/gate tests passed; git diff whitespace check passed. Existing bundle-size, SweetAlert mixed-import and Mongoose mock-timer warnings remain. Browser visual scenarios above remain untested.
+
+### Product insight metric border correction (2026-10-03)
+- Restored individual rounded borders for On hand, Reorder point, Average Monthly Sales, Unit Cost and Suggested Order Value; row/cell backgrounds remain transparent. Shared Inventory/Sales CSS only; no calculations, records, PO handoff, permissions, notification or audit changes.
+- Success/empty/error/processing/recovery behaviors unchanged. Existing responsive wrapping/stacking retained. Manual browser visual inspection remains pending. Server tests not applicable to this CSS-only correction; prior insight checks remain recorded above.
+- Validation: client lint and production build passed (existing mixed-import and bundle-size warnings). Browser visual verification remains pending.
+
+### Inventory Value See More alignment (2026-10-03)
+- Impact: right-align the existing footer buttons in Capital Concentration and Highest-Value Products only. CSS-only; existing ten-row reveal, sort order, value calculations and other report footers preserved. No record writes, permission, notification, audit or downstream mutation changes.
+- Success: button reveals the next rows and disappears at the end as before. Empty/error/processing/recovery: existing shared report states unchanged; reveal uses already-loaded rows. Edge cases: existing mobile table scrolling and button keyboard access retained. Manual desktop/mobile visual checks pending. Server tests not applicable to this alignment-only change.
+- Validation: client lint, production build and diff whitespace check passed. Build retains existing mixed-import/bundle-size warnings. Browser visual checks remain pending.
+
+### Procurement report typography and attention-panel layout — 2026-10-03
+- Impact: Inventory & Reports Procurement tab only: KPIs, chart legends, controls, PO/supplier tables, delayed/outstanding and upcoming receipt panels. Presentation only; calculations, exports, records, permissions, notifications, audit and write paths unchanged.
+- Success: loaded records use larger text; attention panels span the available width and compact tables wrap. Mobile compact rows show labeled fields without a forced table minimum width.
+- Empty/error/processing/recovery: existing shared table empty states, loaders, error handling, retries, filters and See More behavior retained.
+- Edges: wrapping supports long supplier/reference/status values; main detailed tables retain horizontal overflow on narrow screens. No fixed-height internal scroll in attention panels. Offline, session and stale-data behavior unchanged.
+- Manual browser checks pending: desktop/mobile appearance, zoom, long values, screen-reader table navigation, loading/empty/error and retry scenarios.
+- Automated validation: client lint and production build passed; 15 server tests passed (reportInitialRanges and purchaseOrderNumber). Existing SweetAlert mixed-import and bundle-size build warnings remain.
+
+## Procurement Report Cards, Charts And View Details (2026-10-03)
+
+- Impact/success: six KPI cards share one row on wide screens; spend trend uses the full width and receiving status, payment status and supplier spend share a compact row below. Removed forced chart minimum heights. All PO View icons (list, delayed and outstanding) open an in-report details dialog with the PO reference, supplier, dates, total, statuses, quantities and remaining items, preserving report filters and scroll instead of navigating to Supply and Procurement.
+- Read path: existing permission-checked inventory report -> server orderReports aggregation -> local read-only dialog. No additional request or write; stock, receiving, cash, payments, calculations, exports, permissions, notifications and audit records are unchanged. Dialog explicitly identifies its data as a loaded report snapshot.
+- Empty: existing shared report/table states retained; dialog distinguishes missing quantities from no remaining items. Error/recovery: existing safe report errors/retry and loaded content retained, closing details preserves filters. Processing: existing report loading retained; View does not launch asynchronous work. Edge cases: native dialog provides modal focus containment, Escape and focus restoration; responsive cards/charts, scrollable dialog/table, wrapping long labels and large values; existing offline, session and permission handling retained.
+- Pending manual checks: desktop/mobile layout, all three PO View tables, keyboard/backdrop close and focus restoration, stale snapshots, missing quantities, long values, offline/session/error retry. Automated verification recorded after execution below.
+- Verification: client lint and production build passed; all 11 server reportInitialRanges tests passed; diff whitespace check passed. Existing SweetAlert mixed-import and bundle-size build warnings remain. Browser/manual scenarios above have not been run.
+
+### Procurement summary card alignment (2026-10-03)
+- Impact/success: CSS-only grid alignment makes receiving status, payment status and supplier spend cards fill the same row height. Existing responsive two-column and single-column layouts retained without fixed heights.
+- Calculations, report data/exports, records, permissions, notifications, audit and downstream write paths unchanged. Empty/error/processing/recovery use existing shared report states; no asynchronous behavior added.
+- Edge cases: natural content height accommodates different legend counts, supplier counts and wrapped labels. Manual desktop/mobile, zoom and empty-state visual checks pending. Server tests not applicable to this CSS-only correction.
+- Validation: client lint, production build and diff whitespace check passed. Existing SweetAlert mixed-import and bundle-size warnings remain. Browser visual checks remain untested.
+
+### Procurement donut center label size (2026-10-03)
+- Impact/success: reduce Purchase Orders center labels from 14px to 11px in both procurement status donuts. Count size and other report labels retained. CSS only; no calculations, records, exports, permissions, notifications, audit or downstream writes affected.
+- Empty/error/processing/recovery retain existing shared report states. Existing responsive layout retained; manual desktop/mobile, zoom and large-count visual checks pending. Server tests not applicable to this presentation-only change.
+- Validation: client lint, production build and diff whitespace check passed. Existing mixed-import and bundle-size build warnings remain; browser visual verification pending.
+
+## Recent Movement Log Export Icon (2026-10-03)
+
+- Impact/success: movement CSV export is now an icon-only button at the right edge of the title/description header. Export filename, filtered rows, columns and historical-balance handling are retained. No calculations, records, permissions, notifications, audits or downstream writes change.
+- Empty: export remains disabled without matching rows. Error/processing/recovery: existing report loading, error and retry behavior retained; export remains a synchronous local download. Edge cases: fixed-size icon target, wrapping description, accessible label, tooltip and existing keyboard focus styling retained.
+- Verification: client lint and build passed, with existing SweetAlert mixed-import and bundle-size warnings. Server tests not applicable to this presentation-only change. Manual desktop/mobile visual checks, keyboard interaction, CSV download and offline/session recovery remain untested.
+
+### Shared record View icons (2026-10-03)
+- Impact/success: Inventory Status, Stock Management, Product Catalog, procurement/receiving, Inventory Reports, Transactions, replacements, Sales Reports, Payments, Settings activity and Audit Log share the Inventory Status eye (16px, stroke 2) and icon-only button appearance (32px, white, black, 8px corners). Text/menu actions keep their labels and layout. Password visibility and POS fullscreen controls retain their distinct purpose.
+- Read paths and handlers, records, calculations, reports/exports, permissions, notifications, audit entries and downstream workflows are unchanged; no inventory/financial writes added.
+- Empty/error/processing/recovery: existing shared page/dialog states and retry handling retained. Disabled View controls remain disabled and visibly dimmed; focus indicators added. No asynchronous operation added.
+- Edge/manual checks pending: desktop/mobile visual comparison, menu and text action layout, keyboard focus, disabled records, all dialogs/navigation, offline/session and stale-record recovery. These browser scenarios have not been run. Server tests not applicable to this presentation-only change.
+- Validation: client lint passed; production build result recorded below.
+- Validation result: production build and diff whitespace check passed. Existing SweetAlert mixed-import and bundle-size warnings remain; browser/manual scenarios above remain pending.
+
+### Inventory product details rounded border (2026-10-03)
+- Impact/success: product details use a rounded outer shell and inner scroll area so the native scrollbar cannot cover the right corners. Stock movement and PO dialogs retain their existing layouts. Read-only presentation; calculations, records, reports/exports, permissions, notifications, audit and downstream writes unaffected.
+- Empty/error/processing/recovery: existing report states, loaded details, close and action handlers retained; no asynchronous operation added.
+- Edge cases: inner scrolling retains access to all rows and actions on short/narrow screens; scroll chaining contained. Manual Windows scrollbar, mobile, zoom, long values and action/close checks remain untested. Server tests not applicable to this layout-only change.
+- Validation: client lint and production build passed; diff whitespace check passed. Existing SweetAlert mixed-import and bundle-size build warnings remain. Browser visual checks pending.
+
+### Cross-module dialog right-edge layout (2026-10-03)
+- Impact: shared dialog/overlay sizing for catalog, stock management, inventory status, procurement/suppliers, inventory and sales reports, transactions, POS, payments, replacements, users, settings, audit details and native session dialogs. Module-specific dialog widths remain intact. Catalog, stock, supplier and transaction entrance animations now have distinct names to prevent cross-module transform collisions.
+- Write-path assessment: presentation-only CSS and stylesheet import; no API handlers, quantities, money, records, report calculations/exports, permissions, notifications, audit entries or downstream mutations changed.
+- Success/empty/error/processing/recovery: existing record confirmations, shared SystemState messages, contextual busy controls, retries and preserved inputs remain under their existing handlers. Dialog bodies can scroll instead of clipping overflowing content; no async lifecycle added or replaced.
+- Edge verification: automated browser geometry fixtures for 18 modal families plus native idle dialog at 320, 390, 768, 1024 and 1440 CSS pixels passed, including long unbroken references, full-width padded inputs and animation midpoint/end. These fixtures exercise loaded module CSS, not every real form or live-data workflow.
+- Validation: client lint and production build passed (existing mixed SweetAlert import and chunk-size warnings). Server Jest: 36 suites / 262 tests passed; 6 suites / 107 tests skipped.
+- Broader browser limitations: functionalBrowser.cjs stopped at line 75 (expected two payment delivery keys, observed one); replacementLayoutBrowser.cjs stopped at line 72 (replacement workspace still visible after All Replacements). Neither run passed in full; these assertions concern existing workflow behavior outside this CSS change.
+- Pending manual checks: real-data dialogs in every module; offline/session-expiry/permission/stale-record recovery; mobile virtual keyboard, POS fullscreen, browser zoom, dropdown interactions, keyboard focus and close/cancel behavior. No manual passes claimed.
+
+### Inventory Reports header and Notifications layout (2026-10-03)
+- Removed Report period label; moved presets and custom-date controls beside header export. Shared StyledSelect supports keyboard selection and viewport-positioned menus. Header wraps at narrow widths. Notifications uses shrinkable grid tracks instead of clipping cards.
+- Impact: presentation of report filters and Notifications only. Date state, range validation, report calculations/exports, permissions, records, notifications data and audit writes unchanged.
+- Success: selected period/applied dates visible. Empty/error/processing/recovery: existing shared states/retries retained; date controls remain usable during report errors; invalid custom dates disable Apply and preserve inputs.
+- Browser: inventoryHeaderLayoutBrowser.cjs passed at 1440 and 390px for header placement, preset selection, custom date application, document width and notification filter-card bounds. Report endpoint intentionally mocked unavailable; populated reports and real-device checks remain pending.
+- Earlier broad route smoke did not verify every page rendered successfully: inventory report mock omitted required arrays. Do not count that smoke as full module verification. Independent modal geometry fixtures passed.
+- Client lint passed; production build passed before final wrapping CSS, final rebuild underway. Server suite previously passed 262 tests / 36 suites, with 107 tests / 6 suites skipped; no server changes since.
+- Final production rebuild passed; existing SweetAlert mixed-import and bundle-size warnings remain.

@@ -2011,8 +2011,9 @@
 }
 
 .return-refund-container .return-toolbar-tabs {
-  display: flex !important;
-  width: 100% !important;
+  display: inline-flex !important;
+  flex: 0 1 auto;
+  width: fit-content !important;
   max-width: 100% !important;
   flex-wrap: nowrap !important;
   overflow-x: auto !important;

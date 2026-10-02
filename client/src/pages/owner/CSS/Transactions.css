@@ -745,12 +745,12 @@
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  animation: slideUp 0.3s ease;
+  animation: transactionsSlideUp 0.3s ease;
   border: 2px solid #e2e8f0;
   overflow: hidden;
 }
 
-@keyframes slideUp {
+@keyframes transactionsSlideUp {
   from {
     opacity: 0;
     transform: translate(-50%, -45%);

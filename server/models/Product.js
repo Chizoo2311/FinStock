@@ -205,6 +205,7 @@ const productSchema = new mongoose.Schema({
     ref: 'User',
     required: true
   },
+  archiveDeletedAt: { type: Date, default: null },
   archived: {
     type: Boolean,
     default: false

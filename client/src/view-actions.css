@@ -1,0 +1,49 @@
+/* Shared record-view icons, based on Inventory Status. Scoped markers exclude
+   password visibility and fullscreen controls. Important rules override legacy
+   module styles; labeled menu/mobile buttons retain their existing layout. */
+#root svg.finstock-view-icon {
+  display: block !important;
+  flex: 0 0 16px;
+  width: 16px !important;
+  height: 16px !important;
+  color: inherit !important;
+  stroke: currentColor !important;
+  stroke-width: 2 !important;
+  fill: none !important;
+}
+
+#root button:has(> svg.finstock-view-icon:only-child) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 32px;
+  box-sizing: border-box;
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 8px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: #000 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+#root button:has(> svg.finstock-view-icon:only-child):hover:not(:disabled),
+#root button:has(> svg.finstock-view-icon:only-child):focus-visible {
+  background: #f8fafc !important;
+  color: var(--primary-blue, #122e8f) !important;
+}
+
+#root button:has(> svg.finstock-view-icon:only-child):focus-visible {
+  outline: 2px solid var(--primary-blue, #122e8f) !important;
+  outline-offset: 2px !important;
+}
+
+#root button:has(> svg.finstock-view-icon:only-child):disabled {
+  opacity: 0.5 !important;
+  cursor: not-allowed;
+}

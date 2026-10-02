@@ -43,7 +43,7 @@ const receivingSchema = z.object({
   clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
   poNumber: z.string().min(1),
   receivedDate: z.string().min(1),
-  receivedBy: z.string().min(1).max(64).regex(/^[A-Za-z\s]+$/),
+  receivedBy: z.string().optional(), // Legacy clients only; the authenticated full name is authoritative.
   items: z.number().int().positive(),
   receivedItems: z.array(z.object({
     productId: z.string().min(1),

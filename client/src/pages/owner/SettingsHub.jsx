@@ -1,3 +1,4 @@
+import ViewIcon from '../../components/ViewIcon';
 import { useUrlTab } from '../../hooks/useUrlTab';
 import { passwordPolicyError } from '../../utils/passwordPolicy';
 import ActiveSessions from '../../components/ActiveSessions';
@@ -35,9 +36,11 @@ import {
   UserPlus,
   X
 } from 'lucide-react';
-import { auditLogAPI, authAPI, procurementAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
+import { archiveAPI, auditLogAPI, authAPI, procurementAPI, productAPI, supplierAPI, userAPI } from '../../services/api';
 import { confirmAction, notify } from '../../services/notify';
-import SystemState, { LoadingSkeleton } from '../../components/SystemState';
+import SystemState, { InlineLoader, LoadingSkeleton } from '../../components/SystemState';
+import { useAsyncAction } from '../../hooks/useAsyncAction';
+import { getErrorMessage } from '../../utils/errorMessages';
 import { useCachedQuery } from '../../hooks/useCachedQuery';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 
@@ -289,6 +292,7 @@ const SettingsHub = ({
   const [openArchiveFilter, setOpenArchiveFilter] = useState('');
   const [visibleActivityCount, setVisibleActivityCount] = useState(10);
   const [visibleArchiveCount, setVisibleArchiveCount] = useState(10);
+  const archiveAction = useAsyncAction();
   const [archiveSearch, setArchiveSearch] = useState('');
   const [archiveType, setArchiveType] = useState('all');
 
@@ -470,81 +474,34 @@ const SettingsHub = ({
     }
   };
 
-  const restoreProduct = async (item) => {
-    const confirmed = await confirmAction({
-      title: 'Restore this product?',
-      text: `${item.name} (${item.sku}) will return to the Product Catalog.`,
-      confirmText: 'Restore Product',
-      cancelText: 'Cancel'
-    });
-    if (!confirmed) return;
+  const mutateArchivedItem = async (item, deleting = false) => {
     try {
-      await productAPI.restore(item._id);
-      setArchiveItems((items) => items.filter((current) => current._id !== item._id));
-      notify.success('Product restored to the catalog.');
+      await archiveAction.run(async () => {
+        const name = item.fullName || item.name || item.company || item.poNumber || 'This record';
+        const id = item.id || item._id;
+        const confirmed = await confirmAction({
+          title: deleting ? 'Delete this archived record?' : 'Restore this record?',
+          text: deleting
+            ? `${name} will be removed from Archive and cannot be restored. Historical transactions and audit references will be retained.`
+            : `${name} will return to its active module.`,
+          confirmText: deleting ? 'Delete Record' : 'Restore Record', cancelText: 'Cancel'
+        });
+        if (!confirmed) return;
+        if (!navigator.onLine) throw new Error('Offline');
+        if (deleting) await archiveAPI.delete(item.archiveType, id);
+        else {
+          const restore = { product: productAPI.restore, user: userAPI.restore,
+            supplier: supplierAPI.restore, purchaseOrder: procurementAPI.restorePurchaseOrder };
+          await restore[item.archiveType](id);
+        }
+        setArchiveItems(items => items.filter(current =>
+          !(current.archiveType === item.archiveType && (current.id || current._id) === id)));
+        notify.success(`${name} ${deleting ? 'deleted from Archive' : 'restored successfully'}.`);
+      });
     } catch (error) {
-      notify.error(error.response?.data?.message || 'Failed to restore product.');
+      notify.error(getErrorMessage(error, 'The action could not be confirmed. Refresh the archive before retrying.'));
+      if ([404, 409].includes(error.response?.status)) archiveRead.reload();
     }
-  };
-
-  const restoreUser = async (item) => {
-    const name = item.fullName || item.name || item.email || 'This user';
-    const confirmed = await confirmAction({
-      title: 'Restore this user?',
-      text: `${name} will return to User Management and can be activated again.`,
-      confirmText: 'Restore User',
-      cancelText: 'Cancel'
-    });
-    if (!confirmed) return;
-    try {
-      await userAPI.restore(item.id || item._id);
-      setArchiveItems((items) => items.filter((current) => (current.id || current._id) !== (item.id || item._id)));
-      notify.success('User restored to User Management.');
-    } catch (error) {
-      notify.error(error.response?.data?.message || 'Failed to restore user.');
-    }
-  };
-
-  const restoreSupplier = async (item) => {
-    const name = item.company || 'This supplier';
-    const confirmed = await confirmAction({
-      title: 'Restore this supplier?',
-      text: `${name} will return to Supply & Procurement.`,
-      confirmText: 'Restore Supplier',
-      cancelText: 'Cancel'
-    });
-    if (!confirmed) return;
-    try {
-      await supplierAPI.restore(item._id);
-      setArchiveItems((items) => items.filter((current) => current._id !== item._id));
-      notify.success('Supplier restored to Supply & Procurement.');
-    } catch (error) {
-      notify.error(error.response?.data?.message || 'Failed to restore supplier.');
-    }
-  };
-
-  const restorePurchaseOrder = async (item) => {
-    const confirmed = await confirmAction({
-      title: 'Restore this purchase order?',
-      text: `${item.poNumber || 'This purchase order'} will return to Supply & Procurement.`,
-      confirmText: 'Restore Purchase Order',
-      cancelText: 'Cancel'
-    });
-    if (!confirmed) return;
-    try {
-      await procurementAPI.restorePurchaseOrder(item._id);
-      setArchiveItems((items) => items.filter((current) => current._id !== item._id));
-      notify.success('Purchase order restored to Supply & Procurement.');
-    } catch (error) {
-      notify.error(error.response?.data?.message || 'Failed to restore purchase order.');
-    }
-  };
-
-  const restoreArchivedItem = (item) => {
-    if (item.archiveType === 'user') return restoreUser(item);
-    if (item.archiveType === 'supplier') return restoreSupplier(item);
-    if (item.archiveType === 'purchaseOrder') return restorePurchaseOrder(item);
-    return restoreProduct(item);
   };
 
   const renderCompany = () => (
@@ -793,7 +750,7 @@ const SettingsHub = ({
                       </td>
                       <td><span className={`settings-module-pill module-${getModuleSlug(entry)}`}><ModuleIcon size={13} />{moduleLabel}</span></td>
                       <td className="settings-activity-record">{getActivityRecord(entry)}</td>
-                      <td><button type="button" className="settings-icon-action settings-activity-view-btn" onClick={() => setSelectedActivity(entry)} title="View activity details" aria-label="View activity details"><Eye size={18} strokeWidth={1.6} /></button></td>
+                      <td><button data-view-icon-only="true" type="button" className="settings-icon-action settings-activity-view-btn" onClick={() => setSelectedActivity(entry)} title="View activity details" aria-label="View activity details"><ViewIcon /></button></td>
                     </tr>
                   );
                 })}
@@ -824,7 +781,8 @@ const SettingsHub = ({
 
   const renderArchive = () => (
     <div className="settings-module-stack">
-      <SectionHeading icon={Archive} title="Archive" description="Records removed from active modules are kept here instead of being deleted." />
+      <SectionHeading icon={Archive} title="Archive" description="Restore archived records or delete them from Archive." />
+      {archiveAction.processing && <InlineLoader label="Processing archive action…" />}
       {!canViewArchive ? (
         <SystemState state="restricted" compact icon={Lock} title="Archive access required" message="Ask the owner to grant Product Catalog or User Management permission before viewing archived records." />
       ) : (
@@ -859,10 +817,14 @@ const SettingsHub = ({
                 <button type="button" className="settings-hub-secondary-btn" onClick={() => { setArchiveSearch(''); setArchiveType('all'); }}><X size={16} /> Clear</button>
               </div>
             </div>
-            {archiveError && <div className="settings-state-message error"><span>{archiveError}</span><button type="button" onClick={() => archiveRead.reload()}>Retry</button></div>}
+            {archiveAction.error && <SystemState state="error" compact title="Archive action could not be completed"
+              message={getErrorMessage(archiveAction.error, 'The action could not be confirmed. Refresh the archive before retrying.')}
+              actionLabel="Refresh archive" onAction={() => archiveRead.reload()} />}
+            {archiveError && <SystemState state="error" compact title="Archive could not be loaded" message={archiveError}
+              actionLabel="Retry" onAction={() => archiveRead.reload()} />}
             {archiveLoading ? (
               <LoadingSkeleton rows={5} compact label="Loading archived records" />
-            ) : filteredArchiveItems.length === 0 ? (
+            ) : archiveError && archiveItems.length === 0 ? null : filteredArchiveItems.length === 0 ? (
               <SystemState
                 state="empty"
                 compact
@@ -912,7 +874,11 @@ const SettingsHub = ({
                           <td>{item.archivedBy || 'Unknown user'}</td>
                           <td>{formatDateTime(item.archivedAt || item.updatedAt)}</td>
                           <td><span className="settings-archive-action-pill archived"><Archive size={14} /> Archived</span></td>
-                          <td><button type="button" className="settings-archive-action-pill restore" onClick={() => restoreArchivedItem(item)}><RotateCcw size={14} /> Restore</button></td>
+                          <td><div className="settings-archive-row-actions"><button type="button" className="settings-archive-action-pill restore" disabled={archiveAction.processing} onClick={() => mutateArchivedItem(item)}><RotateCcw size={14} /> Restore</button>
+                            <button type="button" className="settings-archive-action-pill delete" disabled={archiveAction.processing}
+                              aria-label={`Delete ${item.fullName || item.name || item.company || item.poNumber || 'archived record'}`} title="Delete archived record"
+                              onClick={() => mutateArchivedItem(item, true)}><Trash2 size={16} /></button>
+                          </div></td>
                         </tr>
                       );
                     })}

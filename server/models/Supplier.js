@@ -53,6 +53,7 @@ const supplierSchema = new mongoose.Schema({
     enum: ['Active', 'Inactive'],
     default: 'Active'
   },
+  archiveDeletedAt: { type: Date, default: null },
   archived: {
     type: Boolean,
     default: false

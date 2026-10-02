@@ -1,0 +1,10 @@
+.report-period-select { position: relative; width: fit-content; max-width: 100%; flex: 0 0 auto; }
+.report-period-select__calendar { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: #16243b; z-index: 1; }
+#root .dashboard-container .report-period-select button.fs-select[role="combobox"][aria-expanded] {
+  width: auto; min-width: 0; height: 44px; min-height: 44px;
+  padding: 0 14px 0 40px !important; gap: 8px;
+  border: 1px solid #dbe4ef !important; border-radius: 999px !important;
+  background: #fff; color: #001f4d; font-size: 14px; font-weight: 500;
+}
+.report-period-select .fs-select-value { flex: 0 1 auto; text-align: left; }
+.report-period-select .fs-select-chevron { color: #61738f; }

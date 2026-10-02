@@ -13,6 +13,8 @@ import './App.css'
 import './shared-pagination.css'
 import './summary-metric-cards.css'
 import './insight-modal-layout.css'
+import './view-actions.css'
+import './dialog-layout.css'
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/pos-sw.js').catch(() => {

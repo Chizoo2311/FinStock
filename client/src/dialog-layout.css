@@ -1,0 +1,44 @@
+/* Shared viewport boundaries. Keep each module's preferred dialog width and
+   body scrolling, but include borders/padding in those widths. */
+:is(.um-modal-overlay, .pc-modal-overlay, .user-mgmt-modal-overlay,
+    .inventory-status-modal-overlay, .insight-modal-overlay, .sales-date-modal-overlay,
+    .pc-modal-backdrop, .audit-modal-backdrop, .settings-details-backdrop,
+    .rr-modal-overlay, .modal-overlay, .modal-overlay-return, .pos-modal-overlay,
+    .pos-dialog-layer, .responsive-modal-backdrop) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:is(.um-modal, .um-modal-confirm, .sa-modal, .pc-modal, .pc-modal-wide,
+    .user-mgmt-modal, .inventory-status-modal-container, .insight-modal,
+    .sales-date-modal, .pcm-modal, .pc-simple-modal, .audit-modal,
+    .settings-details-modal, .rr-modal, .return-modal, .transaction-modal,
+    .modal-container, .pos-modal, .pos-dialog, .responsive-modal,
+    .ir-report-modal, .live-po-payment-modal, dialog),
+:is(.um-modal, .um-modal-confirm, .sa-modal, .pc-modal, .pc-modal-wide,
+    .user-mgmt-modal, .inventory-status-modal-container, .insight-modal,
+    .sales-date-modal, .pcm-modal, .pc-simple-modal, .audit-modal,
+    .settings-details-modal, .rr-modal, .return-modal, .transaction-modal,
+    .modal-container, .pos-modal, .pos-dialog, .responsive-modal,
+    .ir-report-modal, .live-po-payment-modal, dialog) * {
+  box-sizing: border-box;
+}
+
+/* Flex/grid children must be allowed to shrink around long record labels. */
+:is(.um-modal, .sa-modal, .pc-modal, .pc-modal-wide, .user-mgmt-modal,
+    .inventory-status-modal-container, .insight-modal, .pcm-modal,
+    .pc-simple-modal, .audit-modal, .settings-details-modal, .pos-dialog) > * {
+  min-width: 0;
+}
+
+:is(.um-modal-body, .sa-modal-body, .pc-modal-body, .modal-body,
+    .pos-modal-body, .user-mgmt-modal-body) {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Native dialogs (including idle-session prompts) also need padding included. */
+dialog { max-width: calc(100% - 24px); }

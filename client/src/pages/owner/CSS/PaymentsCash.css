@@ -65,17 +65,17 @@
 .pc-date-field, .pc-select-field { width: 174px; display: grid; flex: 0 0 174px; gap: 7px; }
 .pc-filter-form.adjustments .pc-select-field { width: 165px; flex-basis: 165px; }
 .pc-date-field > span, .pc-select-field > span { color: var(--pc-ink); font-size: 12px; line-height: 1; font-weight: 600; }
-.pc-date-field input, .pc-select-field select, .pc-search-field input { width: 100%; height: 46px; border: 1px solid #cfdae8; border-radius: 999px; outline: 0; background: #fff; color: var(--pc-ink); font: inherit; font-size: 13px; font-weight: 400 !important; }
-.pc-date-field input, .pc-select-field select { padding: 0 16px; }
-.pc-select-field select { padding-right: 42px; appearance: none; }
-.pc-select-field select option { font-weight: 400; }
+.pc-date-field input, .pc-select-field :is(select, .fs-select), .pc-search-field input { width: 100%; height: 46px; border: 1px solid #cfdae8; border-radius: 999px; outline: 0; background: #fff; color: var(--pc-ink); font: inherit; font-size: 13px; font-weight: 400 !important; }
+.pc-date-field input, .pc-select-field :is(select, .fs-select) { padding: 0 16px; }
+.pc-select-field :is(select, .fs-select) { padding-right: 42px; appearance: none; }
+.pc-select-field :is(select, .fs-select) option { font-weight: 400; }
 .pc-select-field > svg { position: absolute; right: 17px; bottom: 15px; color: #163c6b; pointer-events: none; }
-.pc-select-field select:disabled { opacity: 1; color: #354d6b; cursor: not-allowed; }
+.pc-select-field :is(select, .fs-select):disabled { opacity: 1; color: #354d6b; cursor: not-allowed; }
 .pc-search-field { flex: 1 1 240px; }
 .pc-search-field > svg { position: absolute; left: 16px; top: 15px; color: #617b9d; }
 .pc-search-field input { padding: 0 18px 0 43px; }
 .pc-search-field input::placeholder { font-weight: 400; }
-.pc-date-field input:focus, .pc-select-field select:focus, .pc-search-field input:focus { border-color: #79aee6; box-shadow: 0 0 0 3px rgba(22,119,223,.09); }
+.pc-date-field input:focus, .pc-select-field :is(select, .fs-select):focus, .pc-search-field input:focus { border-color: #79aee6; box-shadow: 0 0 0 3px rgba(22,119,223,.09); }
 .pc-search-button, .pc-clear-button, .pc-table-tools button { height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 19px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 400 !important; cursor: pointer; white-space: nowrap; }
 .pc-search-button { min-width: 92px; border: 1px solid var(--pc-navy); background: var(--pc-navy); color: #fff; box-shadow: 0 4px 9px rgba(8,47,97,.15); }
 .pc-clear-button { min-width: 88px; border: 1px solid #cfdae8; background: #fff; color: var(--pc-ink); }
@@ -234,14 +234,14 @@
 .pcm-direction button.active > i { border: 5px solid #1582ec; }
 .pcm-field { position: relative; display: grid; gap: 8px; margin-top: 15px; color: #1e3a5c; font-size: 14px; font-weight: 600; }
 .pcm-field > span b { color: #ef3347; }
-.pcm-field input, .pcm-field select, .pcm-field textarea, .pcm-money-input input, .pcm-transaction-search input { width: 100%; border: 1px solid #cfdbe9; border-radius: 8px; outline: 0; background: #fff; color: var(--pc-ink); font: inherit; font-size: 14px; font-weight: 400; }
-.pcm-field input, .pcm-field select { height: 40px; padding: 0 12px; }
-.pcm-field select { padding-right: 33px; appearance: none; }
+.pcm-field input, .pcm-field :is(select, .fs-select), .pcm-field textarea, .pcm-money-input input, .pcm-transaction-search input { width: 100%; border: 1px solid #cfdbe9; border-radius: 8px; outline: 0; background: #fff; color: var(--pc-ink); font: inherit; font-size: 14px; font-weight: 400; }
+.pcm-field input, .pcm-field :is(select, .fs-select) { height: 40px; padding: 0 12px; }
+.pcm-field :is(select, .fs-select) { padding-right: 33px; appearance: none; }
 .pcm-field > svg { position: absolute; right: 12px; bottom: 12px; color: #173b66; pointer-events: none; }
 .pcm-field textarea { min-height: 96px; padding: 13px 15px; resize: vertical; }
 .dashboard-container .pcm-field textarea.pcm-remarks { width: 100% !important; height: 104px !important; min-height: 104px !important; padding: 14px 18px !important; border: 1px solid #d7e3f2 !important; border-radius: 22px !important; background: #f8fbff !important; color: #405372 !important; box-sizing: border-box !important; font-size: 14px !important; line-height: 1.5 !important; resize: vertical; }
 .pcm-field > small { margin-top: -3px; color: var(--pc-muted); font-size: 11px; font-weight: 400; text-align: right; }
-.pcm-field input:focus, .pcm-field select:focus, .pcm-field textarea:focus, .pcm-money-input:focus-within, .pcm-transaction-search label:focus-within { border-color: #75ace5; box-shadow: 0 0 0 3px rgba(22,119,223,.08); }
+.pcm-field input:focus, .pcm-field :is(select, .fs-select):focus, .pcm-field textarea:focus, .pcm-money-input:focus-within, .pcm-transaction-search label:focus-within { border-color: #75ace5; box-shadow: 0 0 0 3px rgba(22,119,223,.08); }
 .pcm-money-input { height: 40px; display: grid; grid-template-columns: 38px 1fr; overflow: hidden; border: 1px solid #cfdbe9; border-radius: 8px; }
 .pcm-money-input i { display: flex; align-items: center; justify-content: center; border-right: 1px solid #e0e7ef; background: #f5f8fb; color: #244667; font-size: 13px; font-style: normal; }
 .pcm-money-input input { height: 100%; padding: 0 11px; border: 0; border-radius: 0; }

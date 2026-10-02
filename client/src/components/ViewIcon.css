@@ -1,0 +1,46 @@
+/* Keep record-view icons consistent even inside module-specific menus. */
+#root svg.finstock-view-icon {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px;
+  flex-shrink: 0;
+  color: #000;
+  stroke-width: 2;
+}
+
+/* Text actions retain their labels and layout; only icon-only buttons use this target. */
+#root#root button[data-view-icon-only="true"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  padding: 8px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: #fff !important;
+  color: #000 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+#root#root button[data-view-icon-only="true"]:hover:not(:disabled) {
+  background: #f8fafc !important;
+}
+
+#root button:hover:not(:disabled) > svg.finstock-view-icon {
+  color: var(--primary-blue, #2563eb);
+}
+
+#root button:has(> svg.finstock-view-icon):focus-visible {
+  outline: 2px solid var(--primary-blue, #2563eb);
+  outline-offset: 2px;
+}
+
+#root#root button:has(> svg.finstock-view-icon):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

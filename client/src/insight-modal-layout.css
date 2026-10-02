@@ -14,8 +14,12 @@
 #root .insight-modal-showcase :is(.insight-showcase-hero, .insight-showcase-metrics) { grid-column: 1 / -1; margin: 0 !important; }
 #root .insight-modal-showcase .insight-showcase-hero { grid-row: 1; padding: 0 30px 4px 0 !important; border: 0; }
 #root .insight-modal-showcase .insight-showcase-title h3 { font-size: 19px; margin: 6px 0; }
-#root .insight-modal-showcase .insight-showcase-metrics { grid-row: 2; padding: 0; border: 0; }
-#root .insight-modal-showcase .insight-showcase-metrics > div { padding: 10px !important; }
+#root .insight-modal-showcase .insight-showcase-metrics { grid-row: 2; padding: 0; border: 0; background: transparent; }
+#root .insight-modal-showcase .insight-showcase-metrics > div { padding: 10px !important; background: transparent; border: 1px solid #e2e8f0 !important; border-radius: 8px; overflow-wrap: anywhere; }
+#root .insight-modal-showcase:not(.insight-modal-showcase--sales) .insight-showcase-hero { align-items: stretch; }
+#root .insight-modal-showcase :is(.insight-hero-stat, .insight-showcase-risk) { min-width: 0; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+#root .insight-modal-showcase :is(.insight-hero-stat, .insight-showcase-risk) span { font-size: 12px; line-height: 1.4; }
+#root .insight-modal-showcase :is(.insight-hero-stat, .insight-showcase-risk) strong { margin: 6px 0 10px; font-size: 22px; font-weight: 600; line-height: 1.2; color: #0f172a; overflow-wrap: anywhere; }
 #root .insight-modal-showcase :is(.insight-next-step-card, .insight-stock-projection, .insight-showcase-meta, .insight-summary-block, .insight-analysis-card, .insight-recent-movements) {
   min-width: 0; margin: 0 !important; padding: 12px !important; border: 1px solid #e0e8f2 !important; border-radius: 8px !important; background: #fff; box-shadow: none !important;
 }
@@ -30,7 +34,7 @@
 #root .insight-modal-showcase .insight-recharts-shell.showcase { height:155px !important; min-height:155px !important; }
 #root .insight-modal-showcase .insight-chart-card.showcase { height:auto !important; min-height:0 !important; }
 #root .insight-modal-showcase .insight-modal-recommendation { padding:8px 0; background:transparent; border:0; }
-#root .insight-modal-showcase .insight-context-action { margin:10px 0 0; border-radius:6px; background:#072b54; box-shadow:none; }
+#root .insight-modal-showcase .insight-context-action { margin:10px 0 0; padding:7px 11px; min-height:32px; width:fit-content; max-width:100%; font-size:11px; line-height:1.4; white-space:normal; border-radius:6px; background:#072b54; box-shadow:none; }
 #root .insight-modal-showcase .insight-context-action { border-radius:6px !important; background:#072b54 !important; box-shadow:none !important; }
 #root .insight-modal-showcase .insight-chart-card:has(.insight-chart-empty) .insight-recharts-shell { display:none; }
 #root .insight-modal-showcase .insight-chart-empty { min-height:155px !important; height:auto !important; padding:12px !important; margin:0 !important; }
@@ -53,9 +57,9 @@
 #root .insight-modal-showcase .insight-next-step-card .insight-modal-recommendation > svg { display:none; }
 #root .insight-modal-showcase .insight-next-step-card .insight-modal-recommendation { font-size:12px; line-height:1.5; }
 #root .insight-modal-overlay:has(.insight-modal-showcase) { overscroll-behavior:none; }
-#root .insight-modal-showcase .insight-summary-heading { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; margin:0 0 8px; }
+#root .insight-modal-showcase .insight-summary-heading { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; margin:0 0 8px; }
 #root .insight-summary-heading svg { flex-shrink:0; }
-#root .insight-modal-showcase .insight-summary-bullets { margin:0; padding-left:18px; list-style:disc; color:#637994; font-size:11px; line-height:1.55; }
+#root .insight-modal-showcase .insight-summary-bullets { margin:0; padding-left:18px; list-style:disc; color:#526780; font-size:12px; line-height:1.65; }
 #root .insight-modal-showcase .insight-summary-bullets li { margin:0 0 5px; padding-left:1px; }
 #root .insight-summary-bullets li::marker { color:#8299b8; }
 /* Sales has no movement table: use balanced pairs instead of an empty third column. */

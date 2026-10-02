@@ -63,7 +63,55 @@ const { getBusinessDateKey } = require('../utils/businessTime');
     return result;
   };
   const receiptBody = (order, quantity = 1) => ({ clientRequestId: crypto.randomUUID(), poNumber: order.poNumber, receivedDate: new Date().toISOString(), receivedBy: 'QA Owner', receivedItems: [{ productId: String(product._id), receivedQty: quantity }] });
+  test('backdated receiving enforces creation boundary and replays without duplicate stock', async () => {
+    const order = await createOrder();
+    const createdAt = new Date(Date.now() - 3 * 86400000);
+    await PurchaseOrder.collection.updateOne({ _id: order._id }, { $set: { createdAt } });
+    const rejected = await invoke(procurement.createReceiving, req({ ...receiptBody(order), receivedDate: new Date(createdAt.getTime() - 1).toISOString() }));
+    expect(rejected.statusCode).toBe(400);
+    expect(await Receiving.countDocuments({})).toBe(0);
+    expect(await StockMovement.countDocuments({})).toBe(0);
+    expect((await Product.findById(product._id)).stock).toBe(10);
+    const receivedDate = new Date(Date.now() - 86400000).toISOString();
+    const body = { ...receiptBody(order), receivedDate };
+    const accepted = await invoke(procurement.createReceiving, req(body));
+    expect(accepted.error).toBeUndefined();
+    expect(accepted.statusCode).toBe(201);
+    expect(new Date(accepted.body.receiving.receivedDate).toISOString()).toBe(receivedDate);
+    expect((await StockMovement.findOne({ reference: order.poNumber })).date.toISOString()).toBe(receivedDate);
+    const replay = await invoke(procurement.createReceiving, req(body));
+    expect(replay.body.duplicate).toBe(true);
+    expect(await Receiving.countDocuments({})).toBe(1);
+    expect((await Product.findById(product._id)).stock).toBe(11);
+  });
   const rejectAudit = () => jest.spyOn(AuditLog.prototype, 'save').mockRejectedValueOnce(new Error('Injected audit failure'));
+
+  test('archive deletion retains stock/history, replays safely and blocks restoration', async () => {
+    const { deleteArchivedRecord } = require('../controllers/archiveController');
+    await Product.updateOne({ _id: product._id }, { archived: true, archivedBy: 'qa@example.com' });
+    const request = req({}, product._id);
+    request.params.type = 'product';
+    const result = await invoke(deleteArchivedRecord, request);
+    expect(result.statusCode).toBe(200);
+    const retained = await Product.findById(product._id);
+    expect(retained.stock).toBe(10);
+    expect(retained.archiveDeletedAt).toBeTruthy();
+    expect((await invoke(products.getArchivedProducts, req())).body.products).toEqual([]);
+    expect((await invoke(products.restoreProduct, req({}, product._id))).statusCode).toBe(404);
+    expect((await invoke(deleteArchivedRecord, request)).statusCode).toBe(200);
+    expect(await AuditLog.countDocuments({ entity: 'Product', action: 'Delete' })).toBe(1);
+  });
+
+  test('archive deletion rolls back when its audit cannot commit', async () => {
+    const { deleteArchivedRecord } = require('../controllers/archiveController');
+    await Product.updateOne({ _id: product._id }, { archived: true });
+    const request = req({}, product._id);
+    request.params.type = 'product';
+    rejectAudit();
+    expect((await invoke(deleteArchivedRecord, request)).statusCode).toBe(503);
+    expect((await Product.findById(product._id)).archiveDeletedAt).toBeNull();
+    expect(await AuditLog.countDocuments({ entity: 'Product', action: 'Delete' })).toBe(0);
+  });
 
   beforeAll(async () => {
     await mongoose.connect('mongodb://127.0.0.1:27017/?directConnection=true', { dbName, serverSelectionTimeoutMS: 3000 });
@@ -138,7 +186,7 @@ const { getBusinessDateKey } = require('../utils/businessTime');
     expect(second.error).toBeUndefined();
     expect(second.body.purchaseOrder.status).toBe('Received');
     if (stage === 'after') {
-      expect(second.body.purchaseOrder.paymentStatus).toBe('Unpaid');
+      expect(second.body.purchaseOrder.paymentStatus).toBe('Paid');
       expect((await invoke(payments.create, req({ clientRequestId: crypto.randomUUID() }, order._id))).statusCode).toBe(201);
     }
     await invoke(procurement.createReceiving, req(remainingBody));
@@ -148,6 +196,35 @@ const { getBusinessDateKey } = require('../utils/businessTime');
     const position = await cash._test.getBusinessDayPosition({ userId: owner._id, businessDate: getBusinessDateKey(new Date()), timeZone: 'Asia/Manila' });
     expect(position.position.expectedCash).toBe(900);
   });
+  test('automatic completion uses authenticated full name and pays once despite a false payment flag', async () => {
+    await openCash();
+    const order = await createOrder();
+    const request = req({ ...receiptBody(order, 4), receivedBy: 'Forged Receiver', recordFullPayment: false });
+    request.user.fullName = "Jos\u00e9 Dela Cruz-Santos Jr.";
+    const result = await invoke(procurement.createReceiving, request);
+    expect(result.error).toBeUndefined();
+    expect(result.statusCode).toBe(201);
+    expect(result.body.receiving.receivedBy).toBe(request.user.fullName);
+    expect(result.body.purchaseOrder.paymentStatus).toBe('Paid');
+    expect((await StockMovement.findOne()).performedByName).toBe(request.user.fullName);
+    expect((await invoke(procurement.createReceiving, request)).body.duplicate).toBe(true);
+    expect(await SupplierPayment.countDocuments()).toBe(1);
+    expect(await Receiving.countDocuments()).toBe(1);
+  });
+  test('automatic completion requires cash permission and rolls back all receiving writes', async () => {
+    await openCash();
+    const order = await createOrder();
+    const request = req(receiptBody(order, 4));
+    request.user.id = String(new mongoose.Types.ObjectId());
+    request.user.role = 'employee';
+    request.user.permissions = { supplyProcurement: true };
+    expect((await invoke(procurement.createReceiving, request)).statusCode).toBe(403);
+    expect((await Product.findById(product._id)).stock).toBe(10);
+    expect((await PurchaseOrder.findById(order._id)).status).toBe('Pending');
+    expect(await Receiving.countDocuments()).toBe(0);
+    expect(await StockMovement.countDocuments()).toBe(0);
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+  });
   test('Pay Now without opening cash rolls back the PO and payment', async () => {
     const result = await invoke(procurement.createPurchaseOrder, req({ ...orderBody(), paymentArrangement: 'Pay Now' }));
     expect(result.statusCode).toBe(409);
@@ -156,7 +233,7 @@ const { getBusinessDateKey } = require('../utils/businessTime');
   });
   test('payment failure during receiving rolls back received stock and movements', async () => {
     const order = await createOrder();
-    const result = await invoke(procurement.createReceiving, req({ ...receiptBody(order), recordFullPayment: true }));
+    const result = await invoke(procurement.createReceiving, req({ ...receiptBody(order, 4), recordFullPayment: false }));
     expect(result.statusCode).toBe(409);
     expect((await Product.findById(product._id)).stock).toBe(10);
     expect(await Receiving.countDocuments()).toBe(0);
@@ -257,6 +334,7 @@ const { getBusinessDateKey } = require('../utils/businessTime');
     expect(await Receiving.countDocuments()).toBe(1);
   });
   test('concurrent full receiving commits one stock increment', async () => {
+    await openCash();
     const order = await createOrder();
     const results = await Promise.all([1, 2].map(() => invoke(procurement.createReceiving, req(receiptBody(order, 4)))));
     expect(results.map((result) => result.statusCode).sort()).toEqual([201, 400]);

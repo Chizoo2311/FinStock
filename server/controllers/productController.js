@@ -1,3 +1,4 @@
+const { resolveArchiveNames } = require('../utils/archiveNames');
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const ProductCategory = require('../models/ProductCategory');
@@ -329,7 +330,7 @@ const getAllProducts = async (req, res, next) => {
 const getArchivedProducts = async (req, res, next) => {
   try {
     const { category, search } = req.query;
-    const filter = { userId: req.user.effectiveUserId, archived: true };
+    const filter = { userId: req.user.effectiveUserId, archived: true, archiveDeletedAt: null };
 
     if (category && category !== 'all') {
       filter.category = category;
@@ -349,7 +350,7 @@ const getArchivedProducts = async (req, res, next) => {
       .sort({ archivedAt: -1, updatedAt: -1 })
       .lean();
 
-    const normalizedProducts = products.map(withProductDefaults);
+    const normalizedProducts = (await resolveArchiveNames(products, req.user.effectiveUserId)).map(withProductDefaults);
     res.json({
       success: true,
       products: normalizedProducts,
@@ -650,7 +651,7 @@ const archiveProduct = async (req, res, next) => {
       {
         archived: true,
         archivedAt: new Date(),
-        archivedBy: req.user?.email || req.user?.fullName || req.user?.id || 'Unknown user'
+        archivedBy: req.user?.fullName || req.user?.email || req.user?.id || 'Unknown user'
       },
       { new: true }
     );
@@ -688,7 +689,8 @@ const restoreProduct = async (req, res, next) => {
       {
         _id: id,
         userId: req.user.effectiveUserId,
-        archived: true
+        archived: true,
+        archiveDeletedAt: null
       },
       {
         archived: false,

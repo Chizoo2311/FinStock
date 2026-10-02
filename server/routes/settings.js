@@ -6,6 +6,7 @@ const { validateBody } = require('../middleware/validation');
 const settingsController = require('../controllers/settingsController');
 const router = express.Router();
 router.use(authenticateToken);
+router.delete('/archive/:type/:id', requireAnyPermission(['settingsArchive', 'settings']), require('../controllers/archiveController').deleteArchivedRecord);
 
 const requireBusinessSettingsAccess = requireAnyPermission([
   'settings',

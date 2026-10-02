@@ -3,6 +3,7 @@ import {
   AlertTriangle, ArrowRight, CheckCircle2, House, Lightbulb, LoaderCircle, LockKeyhole, PackageOpen
 } from 'lucide-react';
 import './SystemState.css';
+import './InsightLoader.css';
 
 const STATE_CONFIG = {
   success: {
@@ -124,6 +125,20 @@ export const InlineLoader = ({ label = 'Loading' }) => (
     <LoaderCircle className="inline-loader__spinner" size={16} aria-hidden="true" />
     <span>{label}</span>
   </span>
+);
+
+export const InsightLoader = ({ subject = 'inventory' }) => (
+  <div className="insight-loader">
+    <SystemState
+      state="processing"
+      icon={Lightbulb}
+      className="insight-loader__state"
+      title={`Generating your ${subject} insights`}
+      message="Turning your data into useful recommendations. This may take a little while."
+    />
+    <div className="insight-loader__track" aria-hidden="true"><span /></div>
+    <p className="insight-loader__hint">Hang tight — your insights will appear here when ready.</p>
+  </div>
 );
 
 export const InlineEmptyState = ({

@@ -1,3 +1,4 @@
+import ViewIcon from '../../../components/ViewIcon';
 import { useUrlTab } from '../../../hooks/useUrlTab';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
@@ -15,7 +16,6 @@ import {
   X,
   ChevronDown,
   Calendar,
-  Eye,
   AlertCircle,
   Check,
   Clock,
@@ -1173,12 +1173,12 @@ const StockManagement = ({ setHeaderActions }) => {
                         <span className="date-text">{movement.date}</span>
                       </td>
                       <td className="action-cell">
-                        <button
+                        <button data-view-icon-only="true"
                           className="stock-action-icon"
                           title="View details"
                           onClick={() => handleViewMovement(movement)}
                         >
-                          <Eye size={16} />
+                          <ViewIcon />
                         </button>
                         {/* copy action removed (keeps View details only) */}
                       </td>
@@ -1254,7 +1254,7 @@ const StockManagement = ({ setHeaderActions }) => {
                       className="stock-mobile-btn"
                       onClick={() => handleViewMovement(movement)}
                     >
-                      <Eye size={14} />
+                      <ViewIcon />
                       View
                     </button>
                     {/* mobile copy action removed (keeps View only) */}

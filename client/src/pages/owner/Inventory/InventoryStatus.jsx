@@ -1,3 +1,4 @@
+import ViewIcon from '../../../components/ViewIcon';
 import { useUrlTab } from '../../../hooks/useUrlTab';
 import { useQuery } from '@tanstack/react-query';
 import { businessQueryOptions, readableQueryData } from '../../../services/queryCache';
@@ -9,7 +10,6 @@ import {
   PackageX,
   Package,
   AlertCircle,
-  Eye,
   X,
   Check,
   Copy,
@@ -992,12 +992,12 @@ const InventoryStatus = ({ setHeaderActions }) => {
                         </span>
                       </td>
                       <td className="action-cell">
-                        <button
+                        <button data-view-icon-only="true"
                           className="stock-action-icon"
                           onClick={() => handleViewProduct(product)}
                           title="View details"
                         >
-                          <Eye size={16} />
+                          <ViewIcon />
                         </button>
                       </td>
                     </tr>
@@ -1171,7 +1171,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
                       onClick={() => handleViewProduct(product)}
                       type="button"
                     >
-                      <Eye size={14} />
+                      <ViewIcon />
                       View Details
                     </button>
                   </div>

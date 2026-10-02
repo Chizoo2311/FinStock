@@ -1,3 +1,4 @@
+const { resolveArchiveNames } = require('../utils/archiveNames');
 const mongoose = require('mongoose');
 const Supplier = require('../models/Supplier');
 const { safeAuditLog } = require('../utils/auditLog');
@@ -109,14 +110,15 @@ const getArchivedSuppliers = async (req, res, next) => {
   try {
     const suppliers = await Supplier.find({
       userId: req.user.effectiveUserId,
-      archived: true
+      archived: true,
+      archiveDeletedAt: null
     })
       .sort({ archivedAt: -1, updatedAt: -1 })
       .lean();
 
     res.json({
       success: true,
-      suppliers,
+      suppliers: await resolveArchiveNames(suppliers, req.user.effectiveUserId),
       count: suppliers.length
     });
   } catch (error) {
@@ -496,7 +498,8 @@ const restoreSupplier = async (req, res, next) => {
       {
         _id: id,
         userId: req.user.effectiveUserId,
-        archived: true
+        archived: true,
+        archiveDeletedAt: null
       },
       {
         archived: false,

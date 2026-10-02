@@ -520,3 +520,7 @@ export const insightsAPI = {
     return response.data;
   }
 };
+
+export const archiveAPI = {
+  delete: async (type, id) => (await api.delete(`/settings/archive/${type}/${id}`)).data
+};

@@ -2953,7 +2953,7 @@ input:checked + .slider:before {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 92px;
+  min-width: 0;
   min-height: 32px;
   padding: 0 12px;
   border: 1px solid transparent;
@@ -4150,11 +4150,13 @@ input:checked + .slider:before {
 }
 
 .settings-container .settings-archive-table th:nth-child(1),
-.settings-container .settings-archive-table td:nth-child(1) { width: 16%; }
+.settings-container .settings-archive-table td:nth-child(1) { width: 15%; }
+.settings-container .settings-archive-table th:nth-child(4),
+.settings-container .settings-archive-table td:nth-child(4) { width: 15%; }
 .settings-container .settings-archive-table th:nth-child(7),
 .settings-container .settings-archive-table td:nth-child(7) {
-  width: 10%;
-  padding-right: 24px !important;
+  width: 14%;
+  padding-inline: 8px !important;
   text-align: right;
 }
 
@@ -4308,3 +4310,10 @@ input:checked + .slider:before {
     flex: none !important;
   }
 }
+
+.settings-container .settings-archive-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.settings-container .settings-archive-row-actions button { flex: 0 0 auto; }
+.settings-container .settings-archive-action-pill.delete { width: 32px; min-width: 32px; height: 32px; padding: 0; }
+.settings-container .settings-archive-action-pill.delete { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; cursor: pointer; }
+.settings-container .settings-archive-action-pill.delete:hover { background: #fee2e2; }
+.settings-container .settings-archive-row-actions button:disabled { opacity: .55; cursor: wait; }

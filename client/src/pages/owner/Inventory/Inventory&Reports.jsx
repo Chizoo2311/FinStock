@@ -1,3 +1,6 @@
+import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
+import ViewIcon from '../../../components/ViewIcon';
+import PurchaseOrderReportDialog from '../../../components/PurchaseOrderReportDialog';
 import useOutsidePieTooltip from '../../../hooks/useOutsidePieTooltip';
 import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
 import InsightSummary from '../../../components/InsightSummary';
@@ -40,7 +43,6 @@ import {
   Lightbulb,
   Activity,
   Check,
-  Eye,
   X,
   CheckCircle2,
   AlertTriangle,
@@ -55,7 +57,7 @@ import '../CSS/Inventoryreports.css';
 import '../CSS/CompactReports.css';
 import { inventoryReportAPI, insightsAPI } from '../../../services/api';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
-import SystemState, { InlineEmptyState, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import SystemState, { InlineEmptyState, InsightLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { useInsightAction } from '../../../hooks/useInsightAction';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
@@ -157,6 +159,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   const [lowMovementVisibleCount, setLowMovementVisibleCount] = useState(5);
   const [logVisibleCount, setLogVisibleCount] = useState(5);
   const [selectedMovement, setSelectedMovement] = useState(null);
+  const [selectedOrder, setSelectedOrder] = useState(null);
 
   const renderReportDropdown = ({ id, value, defaultLabel, options, onChange, ariaLabel }) => {
     const selected = options.find((option) => option.value === value);
@@ -453,7 +456,19 @@ const InventoryReports = ({ setHeaderActions }) => {
     if (!setHeaderActions) return undefined;
 
     setHeaderActions(
-      <div className="sales-header-actions">
+      <div className="sales-header-actions inventory-report-header-actions">
+      <div className="inventory-report-period">
+        <ReportPeriodSelect label="Inventory report period" value={dateFilter}
+          options={['All Time', 'Last 7 Days', 'Last 30 Days', 'Last 90 Days', 'This Year', 'Custom']}
+          onChange={value => { setDateFilter(value); setAppliedDates({}); }} />
+      </div>
+      {dateFilter === 'Custom' && <div className="inventory-report-period">
+        <label>From <input type="date" value={customDates.start} onChange={(event) => setCustomDates((dates) => ({ ...dates, start: event.target.value }))} /></label>
+        <label>To <input type="date" value={customDates.end} onChange={(event) => setCustomDates((dates) => ({ ...dates, end: event.target.value }))} /></label>
+        <button disabled={!customDates.start || !customDates.end || customDates.start > customDates.end} onClick={() => setAppliedDates({ ...customDates })}>Apply dates</button>
+        <span>{appliedDates.start ? `${appliedDates.start} to ${appliedDates.end}` : 'Choose dates and apply. Showing last 30 days until applied.'}</span>
+      </div>}
+
         <button
           className="export-report-btn owner-export-icon-btn"
           type="button"
@@ -468,7 +483,7 @@ const InventoryReports = ({ setHeaderActions }) => {
 
     return () => setHeaderActions(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setHeaderActions, forecastData, insightHorizon]);
+  }, [setHeaderActions, forecastData, insightHorizon, dateFilter, customDates, appliedDates]);
 
   const normalizeForecast = (forecast) => {
     if (!forecast) return null;
@@ -1178,14 +1193,14 @@ const InventoryReports = ({ setHeaderActions }) => {
                       <td className="report-number text-center">{item.minimumLevel.toLocaleString()}</td>
                       <td className="report-text"><span className={`ir-attention-badge ${item.statusTone}`}>{item.statusLabel}</span></td>
                       <td className="report-action text-center">
-                        <button
+                        <button data-view-icon-only="true"
                           type="button"
                           className="action-icon-btn view-btn"
                           onClick={() => setSelectedProduct(item)}
                           aria-label={`View ${item.name}`}
                           title={`View ${item.name}`}
                         >
-                          <Eye size={16} />
+                          <ViewIcon />
                         </button>
                       </td>
                     </tr>
@@ -1266,14 +1281,14 @@ const InventoryReports = ({ setHeaderActions }) => {
           {rows.length > 0 && <div className="ir-stock-chart-layout"><div className="ir-stock-donut"><ResponsiveContainer width="100%" height={190}><PieChart><Pie {...pieEvents} data={statuses.slice(0, 3).map(([key, name]) => ({ name, value: counts[key] }))} dataKey="value" innerRadius={57} outerRadius={80} strokeWidth={1}>{statuses.slice(0, 3).map(([key, , color]) => <Cell key={key} fill={color} />)}</Pie><RechartsTooltip {...pieTooltipProps} /></PieChart></ResponsiveContainer><div className="ir-stock-donut-total"><strong>{rows.length.toLocaleString()}</strong><span>Products</span></div></div><div className="ir-stock-legend">{statuses.map(([key, label, color]) => <div key={key}><i style={{ backgroundColor: color }} /><span>{label}</span><strong>{counts[key]}</strong><small>{(counts[key] / rows.length * 100).toFixed(1)}%</small></div>)}</div></div>}
           <p className="ir-stock-chart-note">Replacement activity overlaps stock statuses and is shown separately.</p>
         </section>
-        <section className="ir-status-category-panel"><h3>Stock Status by Category</h3><p>How each category’s products are distributed across stock states.</p><div className="reports-table-wrapper"><table className="ir-status-category-table"><thead><tr><th>Category</th>{['Products', 'Sufficient', 'Low', 'Out', 'Replaced'].map((label) => <th className="ir-stock-count-cell" key={label}>{label}</th>)}<th>Action</th></tr></thead><tbody>{categories.slice(0, categoryVisibleCount).map((group) => <tr key={group.category}><td>{group.category}</td>{['total', 'good', 'low', 'out', 'replaced'].map((key) => <td className="ir-stock-count-cell" key={key}><button className={`ir-stock-count ${key}`} aria-label={`${group.category}: ${group[key]} ${key} products`} onClick={() => { setStockDrill({ category: group.category, status: key === 'total' ? 'all' : key }); setStockLimit(5); }}><span aria-hidden="true" />{group[key].toLocaleString()}</button></td>)}<td><button className="ir-category-view" aria-label={`View ${group.category} products`} onClick={() => { setStockDrill({ category: group.category, status: 'all' }); setStockLimit(5); }}><Eye size={14} /></button></td></tr>)}</tbody></table></div><div className="ir-category-footer"><span>Showing {Math.min(categoryVisibleCount, categories.length)} of {categories.length} categories</span>{categories.length > categoryVisibleCount && <button onClick={() => setCategoryVisibleCount((count) => count + 5)}>See More</button>}</div></section>
+        <section className="ir-status-category-panel"><h3>Stock Status by Category</h3><p>How each category’s products are distributed across stock states.</p><div className="reports-table-wrapper"><table className="ir-status-category-table"><thead><tr><th>Category</th>{['Products', 'Sufficient', 'Low', 'Out', 'Replaced'].map((label) => <th className="ir-stock-count-cell" key={label}>{label}</th>)}<th>Action</th></tr></thead><tbody>{categories.slice(0, categoryVisibleCount).map((group) => <tr key={group.category}><td>{group.category}</td>{['total', 'good', 'low', 'out', 'replaced'].map((key) => <td className="ir-stock-count-cell" key={key}><button className={`ir-stock-count ${key}`} aria-label={`${group.category}: ${group[key]} ${key} products`} onClick={() => { setStockDrill({ category: group.category, status: key === 'total' ? 'all' : key }); setStockLimit(5); }}><span aria-hidden="true" />{group[key].toLocaleString()}</button></td>)}<td><button data-view-icon-only="true" className="ir-category-view" aria-label={`View ${group.category} products`} onClick={() => { setStockDrill({ category: group.category, status: 'all' }); setStockLimit(5); }}><ViewIcon /></button></td></tr>)}</tbody></table></div><div className="ir-category-footer"><span>Showing {Math.min(categoryVisibleCount, categories.length)} of {categories.length} categories</span>{categories.length > categoryVisibleCount && <button onClick={() => setCategoryVisibleCount((count) => count + 5)}>See More</button>}</div></section>
       </div>
       <section className="ir-status-category-panel">
         <div className="ir-stock-section-head"><div><h3>{stockDrill ? `${stockDrill.category} / ${stockDrill.status === 'all' ? 'All Products' : statuses.find(([key]) => key === stockDrill.status)?.[1]}` : 'Products Requiring Attention'}</h3><p>Products that are low in stock or out of stock based on their reorder level.</p></div><div className="ir-stock-head-actions"><button disabled={!rows.length} onClick={exportRows}><Download size={13} /> Export CSV</button>{detailRows.length > stockLimit && <button onClick={() => setStockLimit((count) => count + 5)}>See More</button>}</div></div>
         {stockDrill ? <button className="ir-stock-back" onClick={() => { setStockDrill(null); setStockLimit(5); }}>Back to attention items</button> : <div className="ir-stock-attention-tabs">{[['all', 'All', attention.length], ['low', 'Low Stock', counts.low], ['out', 'Out of Stock', counts.out], ['critical', 'Critical', critical.length]].map(([key, label, count]) => <button key={key} className={stockAttention === key ? 'active' : ''} aria-pressed={stockAttention === key} onClick={() => { setStockAttention(key); setStockLimit(5); }}>{label} ({count})</button>)}</div>}
         <div className="reports-table-wrapper"><table className="ir-status-category-table ir-stock-detail-table"><thead><tr>{['Product', 'SKU', 'Category', 'Current Stock', 'Reorder Level', 'Status', 'Supplier', 'Last Movement', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{detailRows.slice(0, stockLimit).map((item) => {
           const movement = getRecentMovementForProduct(item);
-          return <tr key={item.productId}><td><strong>{item.name}</strong></td><td>{item.sku || '-'}</td><td>{item.category}</td><td className={item.statusTone === 'out' ? 'ir-stock-zero' : ''}>{item.currentStock.toLocaleString()}</td><td>{item.minimumLevel.toLocaleString()}</td><td><span className={`ir-stock-status-badge ${item.statusTone}`}>{item.statusLabel}</span></td><td>{item.supplier}</td><td>{movement ? formatMovementDate(movement.date) : 'No movement in period'}</td><td><button className="ir-stock-eye" aria-label={`View details for ${item.name}`} onClick={() => setSelectedProduct(item)}><Eye size={14} /></button></td></tr>;
+          return <tr key={item.productId}><td><strong>{item.name}</strong></td><td>{item.sku || '-'}</td><td>{item.category}</td><td className={item.statusTone === 'out' ? 'ir-stock-zero' : ''}>{item.currentStock.toLocaleString()}</td><td>{item.minimumLevel.toLocaleString()}</td><td><span className={`ir-stock-status-badge ${item.statusTone}`}>{item.statusLabel}</span></td><td>{item.supplier}</td><td>{movement ? formatMovementDate(movement.date) : 'No movement in period'}</td><td><button data-view-icon-only="true" className="ir-stock-eye" aria-label={`View details for ${item.name}`} onClick={() => setSelectedProduct(item)}><ViewIcon /></button></td></tr>;
         })}{!detailRows.length && <TableStateRow colSpan={9} state="empty" title="No products in this selection" message="Choose another status or reset the filters." />}</tbody></table></div><div className="ir-attention-footer"><span>Showing {Math.min(stockLimit, detailRows.length)} of {detailRows.length} products</span></div>
       </section>
       <div className="ir-stock-rankings">{[['low', 'Top Categories by Low Stock'], ['out', 'Top Categories by Out of Stock']].map(([key, title]) => <section key={key} className={`ir-status-category-panel ir-stock-rank-${key}`}><h3>{title}</h3><p>Categories with the highest number of {key === 'low' ? 'low-stock' : 'out-of-stock'} products.</p><div className="reports-table-wrapper"><table className="ir-status-category-table"><thead><tr><th>Rank</th><th>Category</th><th>Total Products</th><th>{key === 'low' ? 'Low Stock' : 'Out of Stock'}</th><th>% {key === 'low' ? 'Low Stock' : 'Out of Stock'}</th></tr></thead><tbody>{[...categories].sort((a, b) => b[key] - a[key]).slice(0, 5).map((group, index) => <tr key={group.category}><td>{index + 1}</td><td>{group.category}</td><td>{group.total}</td><td>{group[key]}</td><td><div className="ir-stock-percent"><span>{(group[key] / group.total * 100).toFixed(1)}%</span><progress value={group[key]} max={group.total} /></div></td></tr>)}{!categories.length && <TableStateRow colSpan={5} state="empty" title="No categories in this view" message="Reset filters to view available categories." />}</tbody></table></div></section>)}</div>
@@ -1512,7 +1527,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                           <span className="ir-idle-pill">{item.idleDays === null ? 'Not recorded' : `${item.idleDays}d`}</span>
                         </td>
                         <td className="report-action">
-                          <button
+                          <button data-view-icon-only="true"
                             type="button"
                             className="action-icon-btn view-btn"
                             onClick={() => setSelectedProduct({
@@ -1535,7 +1550,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                             aria-label={`View ${item.product}`}
                             title={`View ${item.product}`}
                           >
-                            <Eye size={16} />
+                            <ViewIcon />
                           </button>
                         </td>
                       </tr>
@@ -1562,7 +1577,7 @@ const InventoryReports = ({ setHeaderActions }) => {
         <section className="ir-status-category-panel ir-movement-table-panel">
           <h3>Low Movement Products</h3>
           <p>Products with 1 to 3 matching movement records in the selected period. Last activity includes all movement types through the period end.</p>
-          <div className="reports-table-wrapper"><table className="ir-movement-summary-table"><thead><tr>{['Product / SKU', 'Category', 'Movements', 'Last Movement', 'Days Since', 'Current Stock', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{visibleLowMovementProducts.map((item) => <tr key={item.key}><td>{item.product}<small className="ir-stock-sku">{item.sku}</small></td><td>{item.category}</td><td>{item.recordCount}</td><td>{item.lastMovementDate ? formatMovementDate(item.lastMovementDate) : 'Not recorded'}</td><td>{item.idleDays ?? 'Not recorded'}</td><td>{item.onHand}</td><td><button aria-label={`View ${item.product}`} onClick={() => setSelectedProduct({ ...item, name: item.product, currentStock: item.onHand, minimumLevel: item.reorderLevel, maximumLevel: item.maxStock, unitCost: item.cost, inventoryValue: item.onHand * item.cost, statusLabel: getInventoryStatus(item).label })}><Eye size={14} /></button></td></tr>)}{!visibleLowMovementProducts.length && <TableStateRow colSpan={7} state="empty" title="No low-movement products" message="No products have 1 to 3 matching movements in this period." />}</tbody></table></div>
+          <div className="reports-table-wrapper"><table className="ir-movement-summary-table"><thead><tr>{['Product / SKU', 'Category', 'Movements', 'Last Movement', 'Days Since', 'Current Stock', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{visibleLowMovementProducts.map((item) => <tr key={item.key}><td>{item.product}<small className="ir-stock-sku">{item.sku}</small></td><td>{item.category}</td><td>{item.recordCount}</td><td>{item.lastMovementDate ? formatMovementDate(item.lastMovementDate) : 'Not recorded'}</td><td>{item.idleDays ?? 'Not recorded'}</td><td>{item.onHand}</td><td><button data-view-icon-only="true" aria-label={`View ${item.product}`} onClick={() => setSelectedProduct({ ...item, name: item.product, currentStock: item.onHand, minimumLevel: item.reorderLevel, maximumLevel: item.maxStock, unitCost: item.cost, inventoryValue: item.onHand * item.cost, statusLabel: getInventoryStatus(item).label })}><ViewIcon /></button></td></tr>)}{!visibleLowMovementProducts.length && <TableStateRow colSpan={7} state="empty" title="No low-movement products" message="No products have 1 to 3 matching movements in this period." />}</tbody></table></div>
           <div className="ir-attention-footer">
             <span>
               Showing {visibleLowMovementProducts.length} of {lowMovementProducts.length} products
@@ -1576,13 +1591,17 @@ const InventoryReports = ({ setHeaderActions }) => {
         </section>
 
         <section className="ir-status-category-panel ir-movement-table-panel">
-          <h3>Recent Movement Log</h3>
-          <p>All totals and charts use these same filtered records. Unavailable historical balances are shown as not recorded.</p>
-          <button disabled={!movementRows.length} onClick={() => downloadTextFile('stock-movements.csv', csvRows([
+          <div className="ir-movement-log-header">
+            <div className="ir-movement-log-heading">
+              <h3>Recent Movement Log</h3>
+              <p>All totals and charts use these same filtered records. Unavailable historical balances are shown as not recorded.</p>
+            </div>
+          <button type="button" className="ir-movement-export-btn" aria-label="Export movement log" title="Export movement log" disabled={!movementRows.length} onClick={() => downloadTextFile('stock-movements.csv', csvRows([
             ['Date and Time', 'Product', 'SKU', 'Type', 'Quantity', 'Previous Stock', 'Resulting Stock', 'Source', 'Reason', 'Reference', 'Processed By'],
             ...movementRows.map((item) => [new Date(item.date).toLocaleString(), item.product, item.code, item.type, item.quantity, item.previousStock ?? 'Not recorded', item.resultingStock ?? 'Not recorded', item.source, item.reason, item.reference, item.performedBy])
-          ]), 'text/csv;charset=utf-8;')}><Download size={14} /> Export</button>
-          <div className="reports-table-wrapper"><table className="reports-table recent-movement-log-table"><colgroup>{[10, 14, 9, 7, 8, 8, 15, 12, 12, 5].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup><thead><tr>{['Date & Time', 'Product / SKU', 'Type', 'Quantity', 'Previous Stock', 'New Stock', 'Source / Reason', 'Reference', 'Processed By', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{visibleMovementRows.map((movement) => <tr key={movement.id}><td><span className="movement-log-date">{formatMovementDate(movement.date)}</span><small className="ir-stock-sku">{new Date(movement.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></td><td>{movement.product}<small className="ir-stock-sku">{movement.code}</small></td><td><span className={`ir-stock-status-badge ${movement.type === 'Stock Out' ? 'out' : movement.type === 'Adjustment' ? 'low' : 'good'}`}>{movement.type}</span></td><td>{movement.quantity}</td><td>{movement.previousStock ?? 'Not recorded'}</td><td>{movement.resultingStock ?? 'Not recorded'}</td><td>{movement.source}<small className="ir-stock-sku">{movement.reason}</small></td><td>{movement.reference}</td><td>{movement.performedBy}</td><td><button aria-label={`View movement for ${movement.product}`} onClick={() => setSelectedMovement(movement)}><Eye size={14} /></button></td></tr>)}{!visibleMovementRows.length && <TableStateRow colSpan={10} state="empty" title="No movements match this view" message="Reset filters or choose another reporting period." />}</tbody></table></div>
+          ]), 'text/csv;charset=utf-8;')}><Download size={18} aria-hidden="true" /></button>
+          </div>
+          <div className="reports-table-wrapper"><table className="reports-table recent-movement-log-table"><colgroup>{[10, 14, 9, 7, 8, 8, 15, 12, 12, 5].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup><thead><tr>{['Date & Time', 'Product / SKU', 'Type', 'Quantity', 'Previous Stock', 'New Stock', 'Source / Reason', 'Reference', 'Processed By', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{visibleMovementRows.map((movement) => <tr key={movement.id}><td><span className="movement-log-date">{formatMovementDate(movement.date)}</span><small className="ir-stock-sku">{new Date(movement.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></td><td>{movement.product}<small className="ir-stock-sku">{movement.code}</small></td><td><span className={`ir-stock-status-badge ${movement.type === 'Stock Out' ? 'out' : movement.type === 'Adjustment' ? 'low' : 'good'}`}>{movement.type}</span></td><td>{movement.quantity}</td><td>{movement.previousStock ?? 'Not recorded'}</td><td>{movement.resultingStock ?? 'Not recorded'}</td><td>{movement.source}<small className="ir-stock-sku">{movement.reason}</small></td><td>{movement.reference}</td><td>{movement.performedBy}</td><td><button data-view-icon-only="true" aria-label={`View movement for ${movement.product}`} onClick={() => setSelectedMovement(movement)}><ViewIcon /></button></td></tr>)}{!visibleMovementRows.length && <TableStateRow colSpan={10} state="empty" title="No movements match this view" message="Reset filters or choose another reporting period." />}</tbody></table></div>
           <div className="ir-attention-footer">
             <span>
               Showing {visibleMovementRows.length} of {movementRows.length} movements
@@ -1644,29 +1663,29 @@ const InventoryReports = ({ setHeaderActions }) => {
     const orders = [...(procurementData.orderReports || [])].sort((a, b) => new Date(b.orderDate) - new Date(a.orderDate));
     const receivingCounts = ['Pending', 'Partially Received', 'Received', 'Cancelled'].map((name, index) => ({ name, value: orders.filter((po) => po.receivingStatus === name).length, color: ['#ffb611', '#3b82f6', '#10b981', '#94a3b8'][index] }));
     const paymentCounts = ['Paid', 'Unpaid'].map((name, index) => ({ name, value: orders.filter((po) => po.paymentStatus === name).length, color: ['#10b981', '#ef5569'][index] }));
-    const openOrder = (po) => navigate(`/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(po.id)}`);
+    const openOrder = (po) => setSelectedOrder(po);
     const resetPO = () => { setPoFilters({ poSearch: '', poSupplier: '', poReceiving: '', poPayment: '' }); setPoLimit(5); };
     const updatePOFilter = (key, value) => { setPoFilters((previous) => ({ ...previous, [key]: value })); setPoLimit(5); };
     const poSupplierOptions = (procurementData.supplierOptions || []).map((supplier) => ({ value: supplier, label: supplier }));
     const poReceivingOptions = ['Pending', 'Partial', 'Received', 'Cancelled'].map((status) => ({ value: status, label: status === 'Partial' ? 'Partially Received' : status }));
     const poPaymentOptions = ['Paid', 'Unpaid'].map((status) => ({ value: status, label: status }));
-    const statusChart = (title, entries) => <section className="ir-summary-panel"><h3>{title}</h3><p>Distribution of purchase orders based on {title.includes('Payment') ? 'payment' : 'receiving'} status.</p><div className="ir-stock-chart-layout"><div className="ir-stock-donut"><ResponsiveContainer width="100%" height={210}><PieChart><Pie {...pieEvents} data={entries} dataKey="value" innerRadius={58} outerRadius={80}>{entries.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><RechartsTooltip {...pieTooltipProps} /></PieChart></ResponsiveContainer><div className="ir-stock-donut-total"><strong>{orders.length}</strong><span>Purchase Orders</span></div></div><div className="ir-stock-legend">{entries.map((entry) => <div key={entry.name}><i style={{ background: entry.color }} /><span>{entry.name}</span><strong>{entry.value}</strong><small>{orders.length ? (entry.value / orders.length * 100).toFixed(1) : 0}%</small></div>)}</div></div></section>;
+    const statusChart = (title, entries) => <section className="ir-summary-panel"><h3>{title}</h3><p>Distribution of purchase orders based on {title.includes('Payment') ? 'payment' : 'receiving'} status.</p><div className="ir-stock-chart-layout"><div className="ir-stock-donut"><ResponsiveContainer width="100%" height={180}><PieChart><Pie {...pieEvents} data={entries} dataKey="value" innerRadius={58} outerRadius={80}>{entries.map((entry) => <Cell key={entry.name} fill={entry.color} />)}</Pie><RechartsTooltip {...pieTooltipProps} /></PieChart></ResponsiveContainer><div className="ir-stock-donut-total"><strong>{orders.length}</strong><span>Purchase Orders</span></div></div><div className="ir-stock-legend">{entries.map((entry) => <div key={entry.name}><i style={{ background: entry.color }} /><span>{entry.name}</span><strong>{entry.value}</strong><small>{orders.length ? (entry.value / orders.length * 100).toFixed(1) : 0}%</small></div>)}</div></div></section>;
     const poDate = (value) => value ? new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not set';
     const receivingBadge = (po) => <span className={`ir-stock-status-badge ${po.receivingStatus === 'Received' ? 'good' : po.receivingStatus === 'Partially Received' ? 'partial' : 'low'}`}>{po.receivingStatus}</span>;
     const poTable = (list, compact = false) => <>
       <div className="reports-table-wrapper"><table className={`reports-table procurement-po-table ${compact ? 'compact' : ''}`}>
         <thead><tr>{(compact ? ['PO Number', 'Supplier', 'Expected Date', 'Days', 'Receiving Status', 'Remaining', 'Action'] : ['PO Number', 'Supplier', 'Order Date', 'Expected Date', 'Total Amount', 'Receiving Status', 'Payment Status', 'Received', 'Remaining', 'Action']).map((label) => <th key={label}>{label}</th>)}</tr></thead>
         <tbody>{list.slice(0, poLimit).map((po) => <tr key={po.id || po.poNumber}>
-          <td>{po.poNumber}</td><td>{po.supplier}</td>
+          <td data-label="PO Number">{po.poNumber}</td><td data-label="Supplier">{po.supplier}</td>
           {!compact && <td>{poDate(po.orderDate)}</td>}
-          <td>{poDate(po.expectedDate)}</td>
-          {compact ? <><td className={po.daysUntil < 0 ? 'ir-po-overdue' : 'ir-po-upcoming'}>{po.daysUntil == null ? '—' : `${Math.abs(po.daysUntil)}${po.daysUntil < 0 ? ' overdue' : ' left'}`}</td><td>{receivingBadge(po)}</td></> : <>
-            <td>{formatCurrency(po.total)}</td><td>{receivingBadge(po)}</td>
+          <td data-label="Expected Date">{poDate(po.expectedDate)}</td>
+          {compact ? <><td data-label="Days" className={po.daysUntil < 0 ? 'ir-po-overdue' : 'ir-po-upcoming'}>{po.daysUntil == null ? '—' : `${Math.abs(po.daysUntil)}${po.daysUntil < 0 ? ' overdue' : ' left'}`}</td><td data-label="Receiving Status">{receivingBadge(po)}</td></> : <>
+            <td>{formatCurrency(po.total)}</td><td data-label="Receiving Status">{receivingBadge(po)}</td>
             <td><span className={`ir-stock-status-badge ${po.paymentStatus === 'Paid' ? 'good' : 'out'}`}>{po.paymentStatus}</span></td>
             <td title={`${po.receivedQty} / ${po.orderedQty} units`}>{po.progress == null ? 'Not recorded' : `${po.progress}%`}</td>
           </>}
-          <td title={(po.remainingItems || []).map((item) => `${item.product}: ${item.remaining}`).join('; ')}>{po.progress == null ? 'Not recorded' : `${Math.max(0, 100 - po.progress)}%`}</td>
-          <td><button className="ir-po-view" disabled={!po.id} aria-label={`Open ${po.poNumber}`} onClick={() => openOrder(po)}><Eye size={14} /></button></td>
+          <td data-label="Remaining" title={(po.remainingItems || []).map((item) => `${item.product}: ${item.remaining}`).join('; ')}>{po.progress == null ? 'Not recorded' : `${Math.max(0, 100 - po.progress)}%`}</td>
+          <td data-label="Action"><button data-view-icon-only="true" className="ir-po-view" disabled={!po.id} aria-label={`View ${po.poNumber}`} onClick={() => openOrder(po)}><ViewIcon /></button></td>
         </tr>)}{!list.length && <TableStateRow colSpan={compact ? 7 : 10} state="empty" title="No purchase orders in this view" message="Change the filters or report period to review other orders." />}</tbody>
       </table></div>
       <div className="ir-attention-footer"><span>Showing {Math.min(poLimit, list.length)} of {list.length} orders</span>{list.length > poLimit && <button onClick={() => setPoLimit((limit) => limit + 5)}>See More</button>}</div>
@@ -1935,13 +1954,13 @@ const InventoryReports = ({ setHeaderActions }) => {
                     <td className="report-number text-center">{totalInventoryValue ? `${((item.inventoryValue / totalInventoryValue) * 100).toFixed(1)}%` : '0.0%'}</td>
                     <td className="report-text"><span className={`ir-attention-badge ${item.statusTone}`}>{item.statusLabel}</span></td>
                     <td className="report-action text-center">
-                      <button
+                      <button data-view-icon-only="true"
                         type="button"
                         className="action-icon-btn view-btn"
                         onClick={() => setSelectedProduct(item)}
                         aria-label={`View ${item.name}`}
                       >
-                        <Eye size={16} />
+                        <ViewIcon />
                       </button>
                     </td>
                   </tr>
@@ -2065,14 +2084,7 @@ const InventoryReports = ({ setHeaderActions }) => {
         ) : forecastError && !forecastData?.items?.length && !forecastLoading ? (
           <SystemState state="error" title="Inventory insights could not be generated" message={forecastError} actionLabel={insightCooldown > 0 ? undefined : 'Retry insights'} onAction={insightCooldown > 0 ? undefined : handleGenerateForecast} />
         ) : forecastLoading ? (
-          <div className="insights-loading">
-            <div className="insights-loading-icon">
-              <Lightbulb size={26} />
-            </div>
-            <div className="insights-loading-text">
-              Preparing inventory insights...
-            </div>
-          </div>
+          <InsightLoader subject="inventory" />
         ) : forecastData?.items?.length ? (
           <div className="insight-dashboard sales-insight-dashboard">
             <div className="insight-executive-grid sales-insight-kpis">
@@ -2214,14 +2226,14 @@ const InventoryReports = ({ setHeaderActions }) => {
                           </td>
                           <td className="report-action text-center">
                             <div className="sales-insight-row-actions">
-                              <button
+                              <button data-view-icon-only="true"
                                 type="button"
                                 className="action-icon-btn view-btn"
                                 onClick={() => setSelectedInsight(item)}
                                 aria-label={`View ${item.productName}`}
                                 title={`View ${item.productName}`}
                               >
-                                <Eye size={16} />
+                                <ViewIcon />
                               </button>
                             </div>
                           </td>
@@ -2473,7 +2485,8 @@ const InventoryReports = ({ setHeaderActions }) => {
 
       {selectedProduct && (
         <div className="insight-modal-overlay" onClick={() => setSelectedProduct(null)}>
-          <div className="insight-modal ir-product-modal" onClick={(event) => event.stopPropagation()}>
+          <div className="insight-modal ir-product-modal ir-product-modal-shell" onClick={(event) => event.stopPropagation()}>
+            <div className="ir-product-modal-scroll">
             <div className="insight-modal-header">
               <div>
                 <h3>{selectedProduct.name}</h3>
@@ -2518,9 +2531,12 @@ const InventoryReports = ({ setHeaderActions }) => {
                 </>
               );
             })()}
+            </div>
           </div>
         </div>
       )}
+
+      {selectedOrder && <PurchaseOrderReportDialog order={selectedOrder} onClose={() => setSelectedOrder(null)} formatCurrency={formatCurrency} />}
 
       {selectedMovement && (
         <div className="insight-modal-overlay" onClick={() => setSelectedMovement(null)}>
@@ -2565,15 +2581,6 @@ const InventoryReports = ({ setHeaderActions }) => {
         </div>
       )}
 
-      <div className="inventory-report-period"><span>Report period</span>
-        {renderReportDropdown({ id: 'report-period', value: dateFilter === 'All Time' ? '' : dateFilter, defaultLabel: 'All Time', options: ['Last 7 Days', 'Last 30 Days', 'Last 90 Days', 'This Year', 'Custom'].map((period) => ({ value: period, label: period })), onChange: (value) => { setDateFilter(value || 'All Time'); setAppliedDates({}); }, ariaLabel: 'Inventory report period' })}
-      </div>
-      {dateFilter === 'Custom' && <div className="inventory-report-period">
-        <label>From <input type="date" value={customDates.start} onChange={(event) => setCustomDates((dates) => ({ ...dates, start: event.target.value }))} /></label>
-        <label>To <input type="date" value={customDates.end} onChange={(event) => setCustomDates((dates) => ({ ...dates, end: event.target.value }))} /></label>
-        <button disabled={!customDates.start || !customDates.end || customDates.start > customDates.end} onClick={() => setAppliedDates({ ...customDates })}>Apply dates</button>
-        <span>{appliedDates.start ? `${appliedDates.start} to ${appliedDates.end}` : 'Choose dates and apply. Showing last 30 days until applied.'}</span>
-      </div>}
       {/* Tabs */}
       <div className="report-tabs">
         <button

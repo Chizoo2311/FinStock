@@ -1,0 +1,45 @@
+.fs-select { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; min-height: 40px; padding: 10px 14px; border: 1px solid #cbdbee; border-radius: 999px; background: #fff; color: #10345c; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.fs-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fs-select-chevron { flex-shrink: 0; }
+.fs-select:focus-visible { outline: 2px solid #3986e8; outline-offset: 2px; }
+.fs-select:disabled { opacity: .6; cursor: not-allowed; }
+.fs-select-menu { z-index: 100000; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 6px; border: 1px solid #cbdbee; border-radius: 12px; background: #fff; box-shadow: 0 10px 25px -5px rgb(0 0 0 / 10%), 0 10px 10px -5px rgb(0 0 0 / 4%); color: #17365d; font-family: var(--font-sans, sans-serif); font-size: 14px; }
+.fs-select-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; box-sizing: border-box; padding: 10px 12px; border-radius: 999px; cursor: pointer; }
+.fs-select-option span { overflow-wrap: anywhere; }
+.fs-select-option svg { flex-shrink: 0; }
+.fs-select-option.is-active, .fs-select-option[aria-selected="true"] { background: #e8f2ff; color: #0a67cd; }
+.fs-select-option[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.fs-select-empty { padding: 12px; color: #64748b; }
+.pc-select-field > .fs-select + svg { display: none; }
+
+/* Existing field styles sometimes supply their own background chevron. */
+#root button.fs-select { background-image: none !important; padding-right: 14px !important; box-sizing: border-box; }
+
+/* Match Transactions filters even inside modals with input/button overrides. */
+#root .dashboard-container button.fs-select[role="combobox"][aria-expanded] {
+  border-radius: 999px !important;
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+  border: 1px solid #dbe4ef !important;
+  color: #001f4d;
+  transition: background-color .2s, border-color .2s, box-shadow .2s;
+}
+#root .dashboard-container button.fs-select[role="combobox"][aria-expanded="true"] {
+  background: #eef2ff !important;
+  border-color: #bccce4 !important;
+  color: #1f3bb9 !important;
+  box-shadow: 0 0 0 3px #f1f5f9 !important;
+}
+#root .dashboard-container button.fs-select[role="combobox"]:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(47, 63, 184, .14) !important;
+}
+.fs-select-chevron { color: #17365d; transition: transform .2s ease; }
+.fs-select[aria-expanded="true"] .fs-select-chevron { transform: rotate(180deg); }
+.fs-select-option.is-active:not([aria-selected="true"]) { background: #f8fafc; color: #17365d; }
+.fs-select-option[aria-selected="true"] { background: #eaf3ff; color: #0965c5; font-weight: 500; }
+.fs-select-menu { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+.fs-select-menu::-webkit-scrollbar { width: 6px; }
+.fs-select-menu::-webkit-scrollbar-track { background: transparent; }
+.fs-select-menu::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .fs-select-chevron { transition: none; } }

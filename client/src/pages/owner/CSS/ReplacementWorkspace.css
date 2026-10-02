@@ -174,13 +174,13 @@
 .ir-field b,
 .ir-card-title b { color: #d83a4d; }
 .ir-field input,
-.ir-field select,
+.ir-field :is(select, .fs-select),
 .ir-field textarea,
 .ir-review-section > textarea { width: 100%; min-width: 0; min-height: 40px; padding: 9px 11px; box-sizing: border-box; border: 1px solid #ccd9e7; border-radius: 8px; outline: none; background: #fff; color: #112d55; font: inherit; font-size: 12.5px; }
 .ir-field textarea,
 .ir-review-section > textarea { resize: vertical; line-height: 1.45; }
 .ir-field input:focus,
-.ir-field select:focus,
+.ir-field :is(select, .fs-select):focus,
 .ir-field textarea:focus,
 .ir-review-section > textarea:focus { border-color: #5a9be0; box-shadow: 0 0 0 3px rgba(32, 111, 195, .1); }
 .ir-field small { color: #8796aa; font-weight: 400; }
@@ -532,9 +532,9 @@
 .ir-details-footer .ir-secondary-button.danger-text + .ir-primary-button { margin-left: 0; }
 
 /* Keep the workflow independent from the dashboard's global pill-control theme. */
-.ir-workflow-modal :is(input:not([type='checkbox']):not([type='radio']), select, textarea),
-.ir-details-modal :is(input:not([type='checkbox']):not([type='radio']), select, textarea),
-.ir-action-dialog :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+.ir-workflow-modal :is(input:not([type='checkbox']):not([type='radio']), :is(select, .fs-select), textarea),
+.ir-details-modal :is(input:not([type='checkbox']):not([type='radio']), :is(select, .fs-select), textarea),
+.ir-action-dialog :is(input:not([type='checkbox']):not([type='radio']), :is(select, .fs-select), textarea) {
   min-height: 40px !important;
   border-radius: 8px !important;
 }
@@ -575,7 +575,7 @@
   -webkit-appearance: none !important;
 }
 
-#root .dashboard-container .ir-workflow-modal .ir-field select {
+#root .dashboard-container .ir-workflow-modal .ir-field :is(select, .fs-select) {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 44px !important;
@@ -597,7 +597,7 @@
 
 /* The exchange product picker sits beside the catalog search, so it carries the
    same pill treatment the dashboard uses for every other owner control. */
-#root .dashboard-container .ir-workflow-modal .ir-exchange-select select {
+#root .dashboard-container .ir-workflow-modal .ir-exchange-select :is(select, .fs-select) {
   min-height: 40px !important;
   padding: 0 44px 0 18px !important;
   border-radius: 999px !important;
@@ -619,13 +619,13 @@
 }
 
 /* The owner dashboard applies important pill styles after feature styles. */
-.dashboard-container .ir-workflow-modal .ir-transaction-filters .ir-field :is(input, select) {
+.dashboard-container .ir-workflow-modal .ir-transaction-filters .ir-field :is(input, :is(select, .fs-select)) {
   min-height: 40px !important;
   padding: 0 16px !important;
   border-radius: 999px !important;
   font-weight: 400 !important;
 }
-.dashboard-container .ir-workflow-modal .ir-transaction-filters .ir-field select {
+.dashboard-container .ir-workflow-modal .ir-transaction-filters .ir-field :is(select, .fs-select) {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 44px !important;
@@ -668,13 +668,13 @@
 /* The dashboard's global pill theme outranks the plain .ir-action-dialog rules
    above, so the dialog's own fields are styled as pills here rather than
    fighting it — the id keeps these ahead of the global block. */
-#root .dashboard-container .ir-action-dialog .ir-field :is(input, select) {
+#root .dashboard-container .ir-action-dialog .ir-field :is(input, :is(select, .fs-select)) {
   min-height: 42px !important;
   padding: 0 18px !important;
   border-radius: 999px !important;
   font-weight: 400 !important;
 }
-#root .dashboard-container .ir-action-dialog .ir-field select {
+#root .dashboard-container .ir-action-dialog .ir-field :is(select, .fs-select) {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 44px !important;

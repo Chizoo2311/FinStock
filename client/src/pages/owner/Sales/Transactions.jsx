@@ -1,9 +1,9 @@
+import ViewIcon from '../../../components/ViewIcon';
 import React, { useEffect, useState, useRef } from 'react';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { 
   Search, 
   Calendar, 
-  Eye, 
   X,
   Receipt,
   Upload,
@@ -16,7 +16,7 @@ import {
   Tag,
   ChevronDown
 } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import '../CSS/Transactions.css';
 import { transactionsAPI } from '../../../services/api';
 import { notify } from '../../../services/notify';
@@ -103,9 +103,33 @@ const ExchangeReceiptBody = ({ transaction }) => {
   );
 };
 
+// Purchase activity uses the same authorized history snapshot as the table.
+// It is an order/payment record, not a customer sales receipt.
+const PurchaseTransactionBody = ({ transaction }) => {
+  const payment = transaction.kind === 'supplier-payment';
+  const amount = Number(transaction.total);
+  const money = Number.isFinite(amount)
+    ? `₱${Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : 'Not recorded';
+  return <>
+    <div className="receipt-brand"><div className="receipt-brand-title">{payment ? 'Purchase Order Payment' : 'Purchase Order'}</div><div className="receipt-brand-subtitle">Transaction Summary</div></div>
+    <div className="receipt-divider" />
+    <div className="receipt-meta"><div className="receipt-value">{transaction.code}</div><div className="receipt-muted">{transaction.date} at {transaction.time}</div></div>
+    <div className="receipt-divider dashed" />
+    <div className="receipt-payment">
+      <div className="receipt-row"><span>Supplier</span><span>{transaction.customer || 'Not recorded'}</span></div>
+      <div className="receipt-row"><span>Order Payment Status</span><span>{transaction.status || 'Not recorded'}</span></div>
+      <div className="receipt-row"><span>Recorded By</span><span>{transaction.recordedBy || 'Not recorded'}</span></div>
+      <div className="receipt-row"><span>Transaction ID</span><span>{transaction.id}</span></div>
+      <div className="receipt-row total"><span>{payment ? 'Amount Paid' : 'Order Total'}</span><span>{money}</span></div>
+    </div>
+    <div className="receipt-divider dashed" />
+    <div className="receipt-footer-note">{payment ? 'Payment to supplier.' : 'Order value; this does not confirm a payment.'}</div>
+  </>;
+};
+
 const Transactions = ({ setHeaderActions }) => {
   const location = useLocation();
-  const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
@@ -117,6 +141,33 @@ const Transactions = ({ setHeaderActions }) => {
   const [showDateDD, setShowDateDD] = useState(false);
   const dropdownRef = useRef(null);
   const transReceiptRef = useRef(null);
+  const transactionModalRef = useRef(null);
+  const isPurchaseTransaction = ['purchase-order', 'supplier-payment'].includes(selectedTransaction?.kind);
+
+  useEffect(() => {
+    if (!selectedTransaction) return undefined;
+    const opener = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const modal = transactionModalRef.current;
+    modal?.querySelector('button')?.focus();
+    const onKeyDown = event => {
+      if (event.key === 'Escape') setSelectedTransaction(null);
+      if (event.key !== 'Tab') return;
+      const controls = modal?.querySelectorAll('button:not(:disabled), [href], input, select, textarea, [tabindex="0"]');
+      if (!controls?.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [selectedTransaction]);
   const handlePrintReceipt = () => {
     const content = transReceiptRef.current;
     if (!content) return;
@@ -352,17 +403,13 @@ const Transactions = ({ setHeaderActions }) => {
       transaction.id === transactionId || transaction.code.toLowerCase() === transactionId.toLowerCase()
     ));
     if (match) {
-      if (match.purchaseOrderId) {
-        navigate(`/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(match.purchaseOrderId)}`);
-        return;
-      }
       setDateFilter('all');
       setSearchQuery(match.code);
       setSelectedTransaction(match);
     }
     // The mapped records change only when the loaded source lists change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search, transactionRows, navigate]);
+  }, [location.search, transactionRows]);
 
   const isReplacementTransaction = (transaction) => (
     (Array.isArray(transaction.rawReplacementItems) && transaction.rawReplacementItems.length > 0)
@@ -416,7 +463,6 @@ const Transactions = ({ setHeaderActions }) => {
   }, [searchQuery, statusFilter, dateFilter, typeFilter]);
 
   const viewTransaction = (transaction) => {
-    if (transaction.purchaseOrderId) return navigate(`/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(transaction.purchaseOrderId)}`);
     setSelectedTransaction(transaction);
   };
 
@@ -788,12 +834,12 @@ const Transactions = ({ setHeaderActions }) => {
                     </td>
                     <td>
                       <div className="action-buttons">
-                        <button
+                        <button data-view-icon-only="true"
                           className="action-icon-btn action-icon-view"
                           onClick={() => viewTransaction(transaction)}
                           title="View Details"
                         >
-                          <Eye size={16} />
+                          <ViewIcon />
                         </button>
                       </div>
                     </td>
@@ -846,13 +892,13 @@ const Transactions = ({ setHeaderActions }) => {
       {selectedTransaction && (
         <>
           <div className="modal-overlay"></div>
-          <div className="transaction-modal">
+          <div className="transaction-modal" ref={transactionModalRef} role="dialog" aria-modal="true" aria-labelledby="transaction-details-title">
             <div className="modal-header">
               <div className="modal-title-section">
                 <div className="modal-icon">
                   {selectedTransaction.kind === 'exchange' ? <RefreshCcw size={22} /> : <Receipt size={22} />}
                 </div>
-                <h2>{selectedTransaction.kind === 'exchange' ? 'Exchange Details' : 'Transaction Details'}</h2>
+                <h2 id="transaction-details-title">{isPurchaseTransaction ? selectedTransaction.kind === 'supplier-payment' ? 'Purchase Order Payment Details' : 'Purchase Order Details' : selectedTransaction.kind === 'exchange' ? 'Exchange Details' : 'Transaction Details'}</h2>
               </div>
               <button className="modal-close-btn5" onClick={closeModal} title="Close">
                 <X size={20} />
@@ -860,7 +906,7 @@ const Transactions = ({ setHeaderActions }) => {
             </div>
 
             <div className="modal-body" ref={transReceiptRef}>
-              {selectedTransaction.kind === 'exchange' ? <ExchangeReceiptBody transaction={selectedTransaction} /> : <>
+              {isPurchaseTransaction ? <PurchaseTransactionBody transaction={selectedTransaction} /> : selectedTransaction.kind === 'exchange' ? <ExchangeReceiptBody transaction={selectedTransaction} /> : <>
               <div className="receipt-brand">
                 <div className="receipt-brand-title">David's Home Finishing Center</div>
                 <div className="receipt-brand-subtitle">Official Receipt</div>
@@ -982,7 +1028,7 @@ const Transactions = ({ setHeaderActions }) => {
             <div className="modal-footer">
               <button className="modal-action-btn secondary" onClick={handlePrintReceipt}>
                 <Printer size={16} />
-                Print Receipt
+                {isPurchaseTransaction ? 'Print Summary' : 'Print Receipt'}
               </button>
             </div>
           </div>
