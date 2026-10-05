@@ -1,3 +1,75 @@
+## Compact Insight Global Layout Override Fix (2026-10-05)
+
+- Fixed collision with insight-modal-layout.css global grid placement and important width/background rules. Inventory compact dialog now explicitly uses a vertical flex layout and scoped important width/highlight styles; DOM order keeps identity, AI summary, metrics and action together. Other insight dialogs unchanged. Existing data, actions and all async states retained; no server impact. Production build checked; manual browser verification remains pending.
+
+## Compact Inventory Insight Details (2026-10-05)
+
+- Impact: inventory insight dialog now shows product identity, highlighted AI Insight Summary, four essential cards (on hand with reorder point, forecast demand, suggested reorder, estimated cost), and next action. Removed duplicated product metadata, history/risk/projection charts and movement table from this dialog. Forecast generation/history inputs and existing next-step handoff remain; no writes, permissions, notifications or audits change. Sales insight modal and shared summary component unchanged.
+- States: existing generation loading/error/empty/retry remain. Missing product link disables action with catalog guidance; zero quantities remain visible. Supplier/price/incoming-order review guidance retained. Dialog remains scrollable with Escape/close and responsive cards. Manual browser checks pending for desktop/mobile, long values, close behavior, unavailable product and purchase/adjust/review navigation.
+- Verification: Inventory lint passed; client build checked. Presentation-only change; server calculations unchanged.
+
+## Sales Summary Replacement Filter Layout (2026-10-05)
+
+- Impact: restored a contained flex filter row for the consolidated summary, independent of the removed tab wrapper. Type, Status and Reset align horizontally; explanatory text occupies a separate full-width line. Small screens stack labeled controls. No filtering logic, calculations, records, permissions, notifications or audits change.
+- Existing success/empty/error/loading/recovery paths and keyboard dropdown handling retained. Manual desktop/mobile dropdown and reset checks pending. Sales lint and client build checked; server tests not applicable to CSS-only change.
+
+## Consolidated Sales Summary and Procurement Cards (2026-10-05)
+
+- Impact: Sales Reports tabs replaced by one summary: net sales/completed transactions/average net sale/items/discounts cards, net sales trend, category sales, recent transactions, replacement overview and reasons, cash overview and separate collapsible product highlights. Detailed replacement/cash records remain collapsible with existing review dialogs. Period/custom-range control and CSV export now sit in Summary; global header actions cleared. Legacy tab query parameters no longer hide sections; trend grouping remains. CSV adds core summary figures before transaction rows.
+- Data: reused completed-sale performance math, category/product allocations, deduplicated replacement cases and server cash summary. Current cash balance stays labeled separately from period movement. Each section gates its required sources; stale-source warning and retries remain. Replacement polling continues while summary is visible; background refresh preserves loaded content. No business records, permissions, inventory/cash writes, notifications or audits changed.
+- States: successful reads show cards and charts; empty trends/categories and record tables offer period/workflow guidance. Initial loading uses skeletons; unavailable sections show recovery controls instead of fabricated zero totals; CSV disables when Sales is unavailable/stale. Custom-date validation and detail dialogs retained. Cards stack, tables scroll and long metrics remain readable. Manual browser checks pending for responsive appearance, custom date apply/cancel, partial/offline/session failures, stale polling, export, chart tooltips and record dialogs.
+- Inventory follow-up: procurement metrics now use four separate bordered cards with responsive two/one-column layout; data and states unchanged.
+- Verification: 11 client performance/replacement/report-source tests and 18 server report-range/route-permission tests passed. Inventory/Sales lint and production build checked; existing SweetAlert mixed-import and bundle-size warnings remain.
+
+## Restore Inventory Summary Period Selector (2026-10-05)
+
+- Correction: restored period selection beside Export summary inside Inventory Summary only. Page header remains without filter/export actions; Sales Reports untouched. Preset/custom dates again scope the existing report request and CSV period label. Current inventory snapshots retain existing semantics; no records, permissions, notifications, audits or write paths change.
+- States: custom inputs persist in parent state; invalid/incomplete date ranges disable Apply. Controls remain available during loading and initial error for recovery; shared error/retry and empty states retained. Empty activity guidance again offers another period. Manual browser checks pending for custom dates, period switches, error/retry, export and mobile wrapping.
+- Verification: Inventory ESLint passed; production build checked. Existing report range tests cover the reused server endpoint; no server changes.
+
+## Inventory-Only Period Filter Removal (2026-10-05)
+
+- Impact: removed Inventory Reports period/custom-date controls and fixed its query and summary CSV scope to All Time. Sales Reports and shared period selector are untouched. Empty-state guidance now describes recorded activity instead of suggesting an unavailable date filter. Records, server calculations, permissions, notifications and audits remain unchanged.
+- Success/empty/error/processing/recovery: report content, shared empty states, loading and retry retained. Manual browser review remains pending. Inventory lint and client build checked; server behavior unchanged and existing all-time report tests cover the selected scope.
+
+## Inventory Summary Controls and Highlight Panels (2026-10-05)
+
+- Impact: Most stock out and Highest inventory value now have separate bordered panels. Removed AT A GLANCE text. Existing report period selector and custom date controls moved immediately left of Export summary; page-header forecast export icon removed. Summary CSV remains. Report queries, calculations, records, permissions, notifications and audit/write paths unchanged.
+- States/recovery: date controls remain available during loading or initial failure; custom dates and applied dates stay in parent state. Existing loading, empty, error/retry and loaded states retained. Controls wrap on narrow screens; highlights retain aligned grid tracks. Manual browser checks pending for panel separation, selector dropdown, custom-date apply, retry, export and narrow layouts.
+- Verification: Inventory lint and production build checked; server tests not applicable to this presentation-only change.
+
+## Inventory Highlights Alignment and Health Tooltip (2026-10-05)
+
+- Impact: Product Highlights columns share heading/description/list grid tracks; list rows share minimum height and button padding is removed. Inventory Health now reuses useOutsidePieTooltip, matching Replacement & Exchange Reasons: viewport-constrained external tooltip, unobscured center total, status label and formatted count. Zero-value slices are omitted while the text legend retains all statuses. No records, calculations, permissions, notifications, audits or server writes change.
+- States: loaded/empty health ring and legend retained; existing processing/error/retry unaffected. Tooltip uses the shared portal to escape panel clipping. Manual browser checks pending for hover near viewport edges, single/zero-status data, narrow screens and long product names. Relevant Inventory lint/build run for this change; server tests not applicable to presentation-only changes.
+
+## Inventory Chart Spacing and Movement Trend (2026-10-05)
+
+- Impact: category/health chart heights and bottom padding reduced; panel minimum height explicitly cleared. Movement trend restores smooth green/orange/blue lines, circular legend, and peak daily volume (maximum daily sum of in, out and absolute adjustments). Only dates with recorded activity are plotted; period totals remain below the chart. Report records, permissions, mutations, notifications and audits are unchanged.
+- States: existing loading/error/retry retained; no activity uses shared empty state; single activity date shows dots. Health counts and category data remain unchanged. Manual visual checks for desktop/mobile, sparse dates, long labels, empty charts and tooltips remain pending.
+- Verification: Inventory ESLint passed. Client build checked in this task; server tests not rerun for presentation-only changes.
+
+## Inventory Summary Card Fit and Final Order (2026-10-05)
+
+- Impact: presentation order is overview cards, category/health charts, stock movement, attention products, procurement, product highlights. Cards now use independent styles instead of report panel styles, aligned header space, compact spacing and container-relative value sizes. Currency stays on one line, with local horizontal overflow for extreme values rather than broken digits. No calculations, records, permissions, notifications, audit entries or downstream writes change.
+- Success/empty/error/processing/recovery: existing report states, retry, export and review actions retained. Responsive card grids and empty chart/table messages remain. Manual desktop/mobile visual checks, long amounts and browser zoom remain pending.
+- Verification: Inventory ESLint, client production build and diff whitespace check passed. Existing SweetAlert mixed-import and bundle-size warnings remain. Server tests not rerun for this presentation-only follow-up.
+
+## Inventory Summary Priority and Reference Layout (2026-10-05)
+
+- Impact: summary presentation now follows overview cards, attention products, category/health charts, procurement, movement and collapsed highlights. Five cards include units in stock from existing category quantity totals. Category bars use current quantities sorted descending; health doughnut uses existing product status counts with a text legend. Records, permissions, notifications, audit entries, server calculations, review actions and write paths are unchanged.
+- Success/empty/processing/error/recovery: existing loaded report, product/period empty states, skeleton, cached-data error feedback and retry retained. Empty health uses a neutral ring and zero total; categories direct users to Product Catalog when empty.
+- Edge cases: categories scroll horizontally, status counts and percentages remain readable outside the chart, cards and panels stack on narrow screens, and attention products retain out-of-stock-first sorting. Manual browser checks remain pending for reference fidelity, responsive layouts, tooltips, keyboard scrolling, empty data and existing report retry paths.
+- Verification: Inventory ESLint passed. Server behavior unchanged; the preceding 11 report tests cover reused quantity and period sources. Production build result recorded in the task response.
+
+## Inventory Summary Consolidation (2026-10-05)
+
+- Impact/success: Inventory Reports now opens one summary instead of five tabs. Current stock/value cards, stock health, category value, attention products, period movements and procurement reuse existing report data. Product highlights are collapsed; product/PO review dialogs and Smart Insights remain. Summary CSV replaces tab exports. Legacy tab query parameters no longer select separate views. Records, server calculations, permissions, notifications, audits and inventory/cash write paths are unchanged.
+- Empty: shared states distinguish no active products, healthy stock, no period movements, no stock value and no outstanding orders. Messages direct users to Product Catalog or another period. Processing: report skeleton and forecast controls retained; loaded zero counts represent returned data.
+- Error/recovery: safe report errors and retry retained, including stale-data feedback for cached content. Missing procurement is labeled unavailable. Existing offline/session/permission handling remains.
+- Edge cases: large values wrap, tables scroll, grids stack on narrow screens, attention rows expand five at a time, and remaining categories aggregate. Current snapshots and period activity are labeled separately. PO metrics use orders created in the selected period and current delivery status. Quantity fallback preserves explicit zero stock.
+- Verification: Inventory directory ESLint, client production build and all 11 server reportInitialRanges tests passed. Existing SweetAlert mixed-import and large-chunk build warnings remain. Manual browser checks pending: desktop/mobile layout, keyboard interaction, review dialogs, CSV download, period changes, empty/partial responses, offline/session errors and retry.
+
 ## Replacement Reasons Doughnut Chart (2026-10-02)
 
 - Impact/success: Sales Report reasons now use a doughnut, matching text legend, counts and tooltips. Existing case-type grouping, filtering and per-case reason deduplication remain; multi-reason cases contribute to multiple slices. Read-only display: records, inventory/cash, exports, permissions, notifications, audits and downstream writes are unchanged.

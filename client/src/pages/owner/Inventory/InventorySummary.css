@@ -1,0 +1,91 @@
+.inventory-overview { display: flex; flex-direction: column; gap: 18px; }
+.inventory-overview-heading, .inventory-section-title { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.inventory-overview-heading h2 { margin: 5px 0 7px; font-size: 23px; color: #20364b; letter-spacing: -.5px; }
+.inventory-overview-heading p, .inventory-overview .inventory-period-heading p { margin: 0; color: #64748b; font-size: 13px; line-height: 1.6; }
+.inventory-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; color: #718096; }
+.inventory-summary-export { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border: 1px solid #dce3eb; border-radius: 9px; background: white; color: #334e68; cursor: pointer; flex-shrink: 0; }
+.inventory-overview-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.inventory-overview .inventory-overview-card { padding: 18px; box-sizing: border-box; min-width: 0; container-type: inline-size; border: 1px solid #d1e1f7; }
+.inventory-overview-card > div { display: flex; justify-content: space-between; align-items: flex-start; min-height: 44px; gap: 10px; color: #64748b; font-size: 12px; }
+.inventory-overview-card > strong { display: block; margin: 12px 0 8px; color: #20364b; font-size: clamp(18px, 10cqw, 28px); line-height: 1.25; letter-spacing: -.6px; white-space: nowrap; overflow-x: auto; font-variant-numeric: tabular-nums; }
+.inventory-overview-card.value > strong { font-size: clamp(16px, 8cqw, 28px); }
+.inventory-overview-card > p { margin: 0; color: #64748b; font-size: 12px; line-height: 1.5; }
+.inventory-overview-card.warning > strong { color: #ab740d; }
+.inventory-overview-card.danger > strong, .inventory-danger { color: #c63f51; }
+.inventory-overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.inventory-overview .ir-summary-panel { min-width: 0; }
+.inventory-health-bar { display: flex; height: 15px; background: #eef2f6; border-radius: 8px; overflow: hidden; margin: 32px 0 24px; }
+.inventory-health-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.inventory-health-numbers strong { display: block; font-size: 25px; color: #20364b; }
+.inventory-health-numbers span, .inventory-inline-metrics span { display: block; font-size: 12px; color: #64748b; margin-top: 5px; }
+.inventory-value-list { display: grid; gap: 12px; margin-top: 18px; }
+.inventory-value-list > div > div:first-child { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; overflow-wrap: anywhere; }
+.inventory-value-list strong { text-align: right; }
+.inventory-value-list small { color: #64748b; font-weight: 400; }
+.inventory-value-track { height: 5px; background: #eef2f6; border-radius: 5px; margin-top: 7px; overflow: hidden; }
+.inventory-value-track span { display: block; height: 100%; background: #527a97; }
+.inventory-count { border-radius: 20px; background: #f3f5f8; padding: 6px 10px; color: #64748b; font-size: 12px; white-space: nowrap; }
+.inventory-cell-note { display: block; color: #64748b; margin-top: 4px; }
+.inventory-text-button { border: 0; padding: 5px 0; background: transparent; color: #286387; cursor: pointer; font: inherit; text-align: left; }
+.inventory-text-button:hover { text-decoration: underline; }
+.inventory-text-button:disabled { opacity: .5; cursor: default; }
+.inventory-overview button:focus-visible, .inventory-overview summary:focus-visible { outline: 2px solid #286387; outline-offset: 4px; }
+.inventory-period-heading { padding: 10px 0 0; }
+.inventory-period-heading h3 { margin: 5px 0; }
+.inventory-inline-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 20px 0; padding: 16px; background: #f7f9fb; border-radius: 10px; }
+.inventory-inline-metrics strong { display: block; font-size: 21px; margin-top: 8px; overflow-wrap: anywhere; }
+.inventory-inline-metrics small { font-size: 12px; font-weight: 400; color: #64748b; }
+.inventory-inline-metrics.inventory-procurement-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; background: transparent; border-radius: 0; }
+.inventory-procurement-metrics > div { min-width: 0; padding: 18px 20px; border: 1px solid #d7e3f2; border-radius: 12px; background: #fff; box-shadow: 0 3px 10px rgba(34, 59, 90, .04); }
+.inventory-procurement-metrics > div > span { margin: 0; line-height: 1.5; }
+.inventory-procurement-metrics > div > strong { margin-top: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.inventory-movement-chart { height: 310px; width: 100%; }
+.inventory-overview .reports-table-wrapper { overflow-x: auto; margin-top: 16px; }
+.inventory-overview .reports-table { min-width: 640px; }
+.inventory-list-footnote { margin-top: 12px !important; }
+.inventory-extra-details > summary { cursor: pointer; color: #20364b; font-weight: 600; font-size: 14px; }
+.inventory-extra-details > summary span { font-size: 12px; color: #64748b; font-weight: 400; margin-left: 12px; }
+.inventory-extra-details[open] > summary { margin-bottom: 22px; }
+.inventory-ranking { list-style: none; padding: 0; margin: 14px 0 0; }
+.inventory-ranking li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid #edf1f5; font-size: 12px; overflow-wrap: anywhere; }
+.inventory-ranking strong { text-align: right; }
+.inventory-extra-details > .inventory-overview-grid { grid-template-rows: auto auto auto; }
+.inventory-extra-details > .inventory-overview-grid > section { display: grid; grid-template-rows: subgrid; grid-row: span 3; min-width: 0; }
+.inventory-extra-details > .inventory-overview-grid > section { padding: 18px; border: 1px solid #d7e3f2; border-radius: 12px; background: #fff; }
+.inventory-summary-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.inventory-summary-actions .inventory-report-period { margin: 0; }
+.inventory-summary-actions .inventory-report-period:has(input) { flex-basis: 100%; order: 1; }
+.inventory-summary-actions input { max-width: 100%; }
+.inventory-extra-details > .inventory-overview-grid > section > p { margin: 0; color: #64748b; font-size: 13px; line-height: 1.5; }
+.inventory-ranking li { min-height: 54px; box-sizing: border-box; line-height: 1.5; }
+.inventory-ranking .inventory-text-button { padding: 0; line-height: inherit; }
+.inventory-overview .ir-summary-panel { border: 1px solid #d1e1f7; border-radius: 10px; padding: 20px; background: linear-gradient(120deg, #fff, #f8fbff); }
+.inventory-overview .inventory-overview-card { border-radius: 20px; background: #fff; box-shadow: 0 8px 18px #20364b12; }
+.inventory-overview-card > div > span { text-transform: uppercase; font-weight: 700; letter-spacing: 1px; line-height: 1.5; }
+.inventory-overview-card svg { box-sizing: content-box; flex-shrink: 0; padding: 10px; border-radius: 50%; background: #e1f8eb; color: #00ad60; }
+.inventory-overview-card.units svg { background: #e4ecff; color: #3975ff; }
+.inventory-overview-card.value svg { background: #efe7ff; color: #8951f5; }
+.inventory-overview-card.warning svg { background: #fff3cc; color: #e99a00; }
+.inventory-overview-card.danger svg { background: #ffe1e7; color: #ed0030; }
+.inventory-snapshot-charts { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.inventory-category-scroll { overflow-x: auto; margin-top: 16px; }
+.inventory-health-layout { display: flex; align-items: center; gap: 24px; min-height: 270px; }
+.inventory-health-doughnut { position: relative; width: 42%; min-width: 150px; height: 210px; }
+.inventory-health-center { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; color: #173d66; }
+.inventory-health-center strong { font-size: 28px; }
+.inventory-health-center span { margin-top: 6px; font-size: 13px; color: #718096; }
+.inventory-health-legend { flex: 1; min-width: 0; display: grid; gap: 24px; }
+.inventory-health-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 12px; }
+.inventory-health-label i { display: inline-block; height: 8px; width: 8px; border-radius: 50%; margin-right: 8px; }
+.inventory-health-label small { color: #718096; }
+.inventory-health-track { height: 7px; margin-top: 10px; border-radius: 4px; overflow: hidden; background: #e8edf5; }
+.inventory-health-track > span { display: block; height: 100%; }
+@media (min-width: 701px) and (max-width: 1200px) { .inventory-health-layout { flex-direction: column; justify-content: center; gap: 12px; } .inventory-health-legend { width: 100%; flex: none; gap: 14px; } }
+@media (max-width: 1000px) { .inventory-overview-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .inventory-inline-metrics.inventory-procurement-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .inventory-overview-grid { grid-template-columns: minmax(0, 1fr); } .inventory-overview-heading { align-items: flex-start; flex-direction: column; } .inventory-extra-details > summary span { display: block; margin: 8px 0 0; } .inventory-section-title { flex-wrap: wrap; } .inventory-inline-metrics { gap: 10px; padding: 12px; } .inventory-inline-metrics strong { font-size: 17px; } }
+@media (max-width: 380px) { .inventory-overview-cards { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 450px) { .inventory-health-layout { flex-direction: column; } .inventory-health-legend { width: 100%; flex: none; } }
+@media (max-width: 450px) { .inventory-inline-metrics.inventory-procurement-metrics { grid-template-columns: minmax(0, 1fr); } }
+#root .inventory-reports-container .inventory-snapshot-charts > .ir-summary-panel { min-height: 0; height: auto; padding-bottom: 16px !important; }
+.inventory-peak-volume { border: 1px solid #d5e2f3; border-radius: 24px; padding: 10px 16px; color: #536783; font-size: 13px; background: #f7f9fc; }
+.inventory-trend-totals { margin-top: 12px; color: #64748b; font-size: 12px; line-height: 1.6; }
