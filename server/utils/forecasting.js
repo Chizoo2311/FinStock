@@ -7,7 +7,8 @@
 const generateSalesTrend = (historicalSales, forecastHorizon) => {
   if (!historicalSales || historicalSales.length < 2) {
     // Fallback if not enough data
-    return Array(forecastHorizon).fill(historicalSales[0] || 0);
+    const trendArray = Array(forecastHorizon).fill(historicalSales?.[0] || 0);
+    return { trendArray, expectedTotal: trendArray.reduce((sum, value) => sum + value, 0), trajectory: 'stable' };
   }
 
   const alpha = 0.3; // Weight for the level (recent data vs historical)

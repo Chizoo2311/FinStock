@@ -5,13 +5,11 @@ import StyledSelect from '../../../components/StyledSelect';
 import useOutsidePieTooltip from '../../../hooks/useOutsidePieTooltip';
 import { summarizeReplacementReasons } from '../../../utils/replacementReasons.mjs';
 import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
-import InsightSummary from '../../../components/InsightSummary';
-import InsightStockProjection from '../../../components/InsightStockProjection';
+import ProductInsightDialog from '../../../components/ProductInsightDialog';
 import { useUrlTab } from '../../../hooks/useUrlTab';
 import { selectReplacementSources, replacementCaseType } from '../../../utils/replacementReport.mjs';
 import { summarizePerformance, performanceComparison } from '../../../utils/salesPerformance.mjs';
 import { useNavigate } from 'react-router-dom';
-import { insightNextStep, runInsightNextStep } from '../../../utils/insightNextStep.mjs';
 import { useInsightAction } from '../../../hooks/useInsightAction';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -441,6 +439,7 @@ const SalesReport = ({ setHeaderActions }) => {
                 unit: identity.unit,
                 unitsSold: 0,
                 revenue: 0,
+                historyDates: Array.from({ length: historyDays }, (_, index) => { const day = new Date(historyWindowStart); day.setDate(day.getDate() + index); return toBusinessDateValue(day); }),
                 recentDailySales: Array(historyDays).fill(0)
               });
             }
@@ -1267,8 +1266,8 @@ const SalesReport = ({ setHeaderActions }) => {
           icon={Lightbulb}
           title="No sales insights generated yet"
           message="Select a forecast horizon, then use Generate Insights beside Horizon to see demand expectations and recommended actions."
-          supportingTitle="Insights use completed transaction history"
-          supportingMessage="Products without enough history are identified clearly instead of showing placeholder forecasts."
+          supportingTitle="Product forecasts vs. the reports below"
+          supportingMessage="Insights estimate future demand and recommended actions for each product. The reports below summarize sales already recorded for your selected period. Products with insufficient history are identified."
           supportingIcon={Activity}
         />
       )}
@@ -1736,103 +1735,13 @@ const SalesReport = ({ setHeaderActions }) => {
         </div>
       )}
 
-      {access.insights && selectedInsight && (
-        (() => {
-          const modalHorizon = Number(forecastData?.forecastDays || forecastHorizon || 7);
-          const demandScore = Math.max(0, Math.min(100, Math.round(Number(selectedInsight.probability || 0))));
-          const priority = selectedInsight.priority || getSalesInsightPriority(selectedInsight);
-          const expectedTotal = Math.max(0, Math.round(Number(selectedInsight.expectedTotal || 0)));
-          const rangeLow = Math.max(0, Math.round(Number(selectedInsight.rangeLow || 0)));
-          const rangeHigh = Math.max(0, Math.round(Number(selectedInsight.rangeHigh || 0)));
-          const expectedRevenue = Math.max(0, Number(selectedInsight.revenue || selectedInsight.expectedRevenue || 0));
-          const catalogSnapshot = products.find((product) => product._id === selectedInsight.productId || (selectedInsight.sku && product.sku === selectedInsight.sku));
-          const action = insightNextStep({ ...selectedInsight, forecastDays: modalHorizon }, catalogSnapshot, selectedInsight.suggestedReorderQty ?? Math.max(0, expectedTotal - Number(catalogSnapshot?.stock || 0)));
-
-          return (
-            <div className="insight-modal-overlay" onClick={() => setSelectedInsight(null)}>
-              <div ref={modalRef} className="insight-modal insight-modal-showcase insight-modal-showcase--sales sales-insight-focused" role="dialog" aria-modal="true" aria-label="Product sales insight" onClick={(event) => event.stopPropagation()}>
-                <button type="button" className="insight-plain-close" aria-label="Close insight" onClick={() => setSelectedInsight(null)}><X size={20} /></button>
-              <div className={`insight-showcase-hero ${priority.tone}`}>
-                  <div className="insight-showcase-title">
-                    <span className={`insight-priority-badge ${priority.tone}`}>{priority.label} Demand</span>
-                    <h3>{selectedInsight.productName}</h3>
-                    <p>{selectedInsight.sku || 'No SKU'} · {selectedInsight.unit || 'unit'} · {modalHorizon}-day forecast</p>
-                  </div>
-
-                  <div className="insight-showcase-risk">
-                    <span>Demand Confidence</span>
-                    <strong>{demandScore}%</strong>
-                    <div className="insight-showcase-risk-track">
-                      <i style={{ width: `${demandScore}%` }} />
-                    </div>
-                  </div>
-
-                </div>
-
-                <div className="insight-showcase-metrics">
-                  <div>
-                    <span>Expected units</span>
-                    <strong>{expectedTotal.toLocaleString()} {selectedInsight.unit || 'unit'}</strong>
-                  </div>
-                  <div>
-                    <span>Forecast range</span>
-                    <strong>{rangeLow.toLocaleString()}-{rangeHigh.toLocaleString()}</strong>
-                  </div>
-                  <div>
-                    <span>Expected revenue</span>
-                    <strong>{formatCurrency(expectedRevenue)}</strong>
-                  </div>
-                  <div>
-                    <span>Horizon</span>
-                    <strong>{modalHorizon} days</strong>
-                  </div>
-                </div>
-
-                <div className="sales-insight-guidance">
-                  <InsightSummary bullets={[
-                      `Forecast demand is ${expectedTotal.toLocaleString()} units within the next ${modalHorizon} days, with an expected range of ${rangeLow.toLocaleString()}–${rangeHigh.toLocaleString()} units.`,
-                      `Expected revenue is ${formatCurrency(expectedRevenue)} over this forecast period.`,
-                      `Demand confidence is ${demandScore}%.`,
-                      action.kind === 'purchase' ? `${action.message}${catalogSnapshot?.cost != null ? ` Estimated order value: ${formatCurrency(action.quantity * catalogSnapshot.cost)}.` : ''}${catalogSnapshot?.supplierName || selectedInsight.supplier ? ` Supplier: ${catalogSnapshot?.supplierName || selectedInsight.supplier}.` : ''}` : action.message
-                    ]} />
-                  <section className="insight-next-step-card"><div className="insight-next-step-heading"><span className="insight-next-step-icon"><AlertTriangle size={19} /></span><div className="insight-modal-section-title">Recommended Next Step</div></div>
-                    <div className="insight-modal-recommendation insight-showcase-recommendation">
-                      <Lightbulb size={16} />
-                      <span>{action.message}</span>
-                    </div>
-                    <ul className="insight-next-step-details">
-                      <li>Review the forecast of {expectedTotal.toLocaleString()} units over the next {modalHorizon} days against {catalogSnapshot?.stock != null ? `${Number(catalogSnapshot.stock).toLocaleString()} units currently on hand` : 'the latest available stock count'}.</li>
-                      <li>{action.kind === 'purchase'
-                        ? 'Confirm the supplier, unit cost, expected delivery date and suggested quantity in Supply & Procurement before submitting.'
-                        : action.kind === 'adjust'
-                          ? 'Count the physical stock and compare it with recorded movements. Enter an adjustment only for a verified difference and include the reason.'
-                          : 'Check recent sales, receipts and adjustments in Stock Movement to understand the change in demand before deciding whether to replenish.'}</li>
-                      <li>{action.kind === 'purchase'
-                        ? 'Check outstanding purchase orders first to avoid ordering the same stock twice.'
-                        : 'Review this forecast again after new sales or stock changes; the current estimate is not a guarantee of future demand.'}</li>
-                    </ul>
-                  {action.kind === 'adjust' && <button type="button" className="forecast-btn insight-context-action" disabled={!action.productId} onClick={() => runInsightNextStep(navigate, action, catalogSnapshot, selectedInsight)}>{action.label}</button>}</section>
-                </div>
-                <div className="sales-insight-support">
-                  <InsightStockProjection stock={catalogSnapshot?.stock ?? selectedInsight.currentStock ?? 0} demand={expectedTotal} reorder={catalogSnapshot?.reorderLevel ?? 0} days={modalHorizon} />
-                  <div className="insight-modal-meta insight-showcase-meta"><h4>Product Information</h4><div><span>Category</span><strong>{catalogSnapshot?.category || selectedInsight.category || 'Not recorded'}</strong></div>
-                      <div><span>Supplier</span> <strong>{catalogSnapshot?.supplierName || catalogSnapshot?.supplier || selectedInsight.supplier || 'Not recorded'}</strong></div>
-                      <div><span>On Hand</span> <strong>{catalogSnapshot?.stock ?? selectedInsight.currentStock ?? 'Not recorded'}</strong></div>
-                      <div><span>Reorder Point</span> <strong>{catalogSnapshot?.reorderLevel ?? selectedInsight.reorderLevel ?? 'Not recorded'}</strong></div>
-                      <div><span>Unit Cost</span> <strong>{catalogSnapshot?.cost != null ? formatCurrency(catalogSnapshot.cost) : 'Not recorded'}</strong></div>
-                      <div><span>SKU</span> <strong>{selectedInsight.sku || 'N/A'}</strong></div>
-                      <div><span>Unit</span> <strong>{selectedInsight.unit || 'unit'}</strong></div>
-                      <div><span>Demand</span> <strong>{selectedInsight.demandLevel || 'Moderate'}</strong></div>
-                      <div><span>Urgency</span> <strong>{selectedInsight.urgencyLabel || priority.label}</strong></div>
-                    </div>
-                </div>
+      {access.insights && selectedInsight && <ProductInsightDialog
+        insight={selectedInsight} product={products.find(product => product._id === selectedInsight.productId || (selectedInsight.sku && product.sku === selectedInsight.sku))} type="sales"
+        days={forecastData?.forecastDays || forecastHorizon} priority={getSalesInsightPriority(selectedInsight)}
+        canExport={access.export} navigate={navigate} onClose={() => setSelectedInsight(null)}
+      />}
 
 
-              </div>
-            </div>
-          );
-        })()
-      )}
     </div>
   );
 };

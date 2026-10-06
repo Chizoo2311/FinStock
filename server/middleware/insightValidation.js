@@ -9,6 +9,7 @@ const item = z.object({
   productName: text, category: text, supplier: text, unit: text, status: text,
   currentQty: quantity, currentStock: quantity, reorderLevel: quantity,
   maxStock: quantity, cost: quantity, price: quantity,
+  historyDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(366).optional(),
   recentDailySales: z.array(z.number().finite().min(0).max(1e12)).min(1).max(366).optional()
 });
 const validateInsightRequest = validateBody(z.object({

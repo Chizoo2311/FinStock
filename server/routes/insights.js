@@ -448,12 +448,18 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
         reorderLevel: hasNumericValue(sourceItem.reorderLevel) ? Number(sourceItem.reorderLevel) : null,
         unit: sourceItem.unit || 'unit',
         expectedTotal,
+        expectedRevenue: hasNumericValue(sourceItem.price) ? expectedTotal * Number(sourceItem.price) : null,
         probability: buildSalesConfidence(expectedTotal, dynamicSalesThresholds),
         rangeLow,
         rangeHigh,
         bufferUnits: salesMetrics.bufferUnits,
         recommendedUnits: salesMetrics.recommendedUnits,
         trend: statisticalTrend,
+        recentDailySales: sourceItem.recentDailySales || [],
+        historyDates: sourceItem.historyDates || [],
+        forecastGeneratedAt: sourceItem.forecastGeneratedAt,
+        stockoutProbability: sourceItem.stockoutProbability,
+        volatilityScore: sourceItem.volatilityScore,
         // Uses the predicted total sales amount
         demandLevel: aiItem.demandLevel || buildDemandLevel(expectedTotal, dynamicSalesThresholds),
         urgencyLabel: aiItem.urgencyLabel || buildSalesUrgency(sourceItem, horizonNum, dynamicSalesThresholds)
@@ -470,10 +476,10 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
       currentStock: Number(sourceItem.currentStock ?? sourceItem.currentQty ?? 0),
       reorderLevel: Number(sourceItem.reorderLevel ?? 0),
       maxStock: Number(sourceItem.maxStock ?? 0),
-      suggestedReorderQty: Math.max(
-        0,
-        Number(sourceItem.reorderLevel ?? 0) - Number(sourceItem.currentStock ?? sourceItem.currentQty ?? 0)
-      ),
+      suggestedReorderQty: getInventoryRecommendationMetrics(sourceItem).recommendedUnits,
+      recentDailySales: sourceItem.recentDailySales || [],
+      historyDates: sourceItem.historyDates || [],
+      forecastGeneratedAt: sourceItem.forecastGeneratedAt,
       supplier: sourceItem.supplier || 'Unknown',
       cost: Number(sourceItem.cost ?? 0),
       price: Number(sourceItem.price ?? 0),
@@ -591,21 +597,28 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
           currentQty: Number(matchedProduct.stock ?? item?.currentQty ?? item?.currentStock ?? 0),
           currentStock: Number(matchedProduct.stock ?? item?.currentStock ?? item?.currentQty ?? 0),
           reorderLevel: Number(matchedProduct.reorderLevel ?? item?.reorderLevel ?? 0),
-          unit: matchedProduct.unit || item?.unit || 'unit'
+          unit: matchedProduct.unit || item?.unit || 'unit',
+          price: Number(matchedProduct.price ?? item?.price ?? 0),
+          cost: Number(matchedProduct.cost ?? item?.cost ?? 0),
+          supplier: resolvedSupplier
         };
       });
     }
 
     const enrichedData = normalizedReportData.map(item => {
-      const historicalArray = item.recentDailySales || [2, 3, 1, 4, 3, 5, 2]; 
+      item = { ...item, forecastGeneratedAt: new Date().toISOString() };
+      const historicalArray = Array.isArray(item.recentDailySales) ? item.recentDailySales : [];
 
       if (type === 'sales') {
         const stats = generateSalesTrend(historicalArray, horizonNum);
+        const inventoryRisk = calculateInventoryRisk(historicalArray, Number(item.currentStock ?? item.currentQty ?? 0), horizonNum);
         return {
           ...item,
           statisticalTrend: stats.trendArray,
           statisticalExpectedTotal: stats.expectedTotal,
-          trajectory: stats.trajectory
+          trajectory: stats.trajectory,
+          stockoutProbability: historicalArray.length >= 2 ? inventoryRisk.probability : null,
+          volatilityScore: historicalArray.length >= 2 ? inventoryRisk.volatilityScore : null
         };
       } else {
         const currentStock = Number(item.currentQty || item.currentStock || 0);

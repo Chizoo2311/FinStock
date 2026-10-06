@@ -4,9 +4,7 @@ import InventorySummary from './InventorySummary';
 import ViewIcon from '../../../components/ViewIcon';
 import PurchaseOrderReportDialog from '../../../components/PurchaseOrderReportDialog';
 import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
-import InsightSummary from '../../../components/InsightSummary';
-import InsightStockProjection from '../../../components/InsightStockProjection';
-import { insightNextStep, runInsightNextStep } from '../../../utils/insightNextStep.mjs';
+import ProductInsightDialog from '../../../components/ProductInsightDialog';
 // src/pages/owner/Inventory/InventoryReports.jsx
 import React, { useEffect, useState } from 'react';
 import {
@@ -176,13 +174,6 @@ const InventoryReports = ({ setHeaderActions }) => {
     return `${base}, and review more frequently with smaller, staggered purchase orders.`;
   };
 
-  const getVolatilityLevel = (score) => {
-    const safeScore = Math.max(0, Math.round(Number(score) || 0));
-    if (safeScore >= 151) return 'High Volatility';
-    if (safeScore >= 76) return 'Moderate Volatility';
-    return 'Low Volatility';
-  };
-
   const getRecentSalesHistory = (item, days = 14) => {
     const horizon = Math.max(7, Number(days) || 14);
     const points = [];
@@ -196,7 +187,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     for (let i = horizon - 1; i >= 0; i -= 1) {
       const date = new Date(today);
       date.setDate(today.getDate() - i);
-      const key = date.toISOString().slice(0, 10);
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       daily.set(key, 0);
     }
 
@@ -204,7 +195,7 @@ const InventoryReports = ({ setHeaderActions }) => {
       const movementDate = movement?.date ? new Date(movement.date) : null;
       if (!movementDate || Number.isNaN(movementDate.getTime())) return;
       movementDate.setHours(0, 0, 0, 0);
-      const key = movementDate.toISOString().slice(0, 10);
+      const key = `${movementDate.getFullYear()}-${String(movementDate.getMonth() + 1).padStart(2, '0')}-${String(movementDate.getDate()).padStart(2, '0')}`;
       if (!daily.has(key)) return;
 
       const movementSku = String(movement?.code || '').toLowerCase();
@@ -214,7 +205,7 @@ const InventoryReports = ({ setHeaderActions }) => {
       if (!skuMatches && !productMatches) return;
 
       const type = String(movement?.type || '').toLowerCase();
-      if (type === 'stock in') return;
+      if (type === 'stock in' || !(movement.source === 'POS Sale' || movement.reason === 'Sale')) return;
 
       const quantity = Math.abs(parseNumericQuantity(movement?.quantity));
       daily.set(key, Number(daily.get(key) || 0) + quantity);
@@ -675,7 +666,8 @@ const InventoryReports = ({ setHeaderActions }) => {
 
         return {
           ...item,
-          recentDailySales
+          recentDailySales,
+          historyDates: salesHistory.map(point => point.key)
         };
       });
 
@@ -940,122 +932,20 @@ const InventoryReports = ({ setHeaderActions }) => {
           <SystemState
             state="empty"
             icon={Lightbulb}
-            title="No inventory insights generated yet"
-            message="Select a forecast horizon, then use Generate Insights beside Horizon to identify stockout risk and recommended actions."
-            supportingTitle="Insights use current inventory and movement history"
-            supportingMessage="Products without enough history are labeled clearly instead of receiving placeholder forecasts."
+            title="Generate inventory insights for each product"
+            message="Choose a forecast horizon and select Generate Insights to estimate each product's demand, stockout risk and recommended reorder quantity."
+            supportingTitle="Product forecasts vs. the reports below"
+            supportingMessage="Insights help you plan what to stock next for each product using current stock and sales history. The reports below summarize recorded inventory, movements and purchases for your selected period. Products with insufficient history are identified."
             supportingIcon={Package}
           />
         )}
       </div>)}
 
-      {access.insights && selectedInsight && (() => {
-        const catalogSnapshot = getCatalogSnapshot(selectedInsight);
-        const supplierLabel = selectedInsight.supplier || catalogSnapshot?.supplier || 'Unknown';
-        const currentStock = Number(
-          selectedInsight.currentStock
-          ?? catalogSnapshot?.currentQty
-          ?? catalogSnapshot?.currentStock
-          ?? 0
-        );
-        const reorderLevel = Number(selectedInsight.reorderLevel ?? catalogSnapshot?.reorderLevel ?? 0);
-        const reorderQty = Number(selectedInsight.maxStock ?? catalogSnapshot?.maxStock ?? 0);
-        const costValue = Number(selectedInsight.cost ?? catalogSnapshot?.cost ?? 0);
-        const categoryLabel = selectedInsight.category || catalogSnapshot?.category || 'Uncategorized';
-        const unitLabel = selectedInsight.unit || catalogSnapshot?.unit || 'unit';
-        const modalHorizon = Number(forecastData?.forecastDays || insightHorizon || 7);
-        const riskScore = Math.max(0, Math.min(100, Math.round(Number(selectedInsight.probability || 0))));
-        const priority = getInsightPriority(selectedInsight);
-        const forecastDemand = Math.max(
-          0,
-          Math.round(Number(selectedInsight.forecastDemand ?? selectedInsight.predictedDemand ?? selectedInsight.demandForecast ?? 0))
-        );
-        const suggestedReorder = Math.max(
-          0,
-          Math.round(Number(selectedInsight.suggestedReorderQty ?? selectedInsight.suggestedOrderQty ?? reorderQty ?? 0))
-        );
-
-        const action = insightNextStep({ ...selectedInsight, forecastDays: modalHorizon }, catalogSnapshot, suggestedReorder);
-        const productMovements = reportMovementHistory.filter((movement) => (catalogSnapshot?.productId && movement.productId === catalogSnapshot.productId) || (selectedInsight.sku && movement.code === selectedInsight.sku)).sort((a, b) => new Date(b.date) - new Date(a.date));
-        const saleMovements = productMovements.filter((movement) => movement.source === 'POS Sale' || movement.reason === 'Sale');
-        const observedStart = dateFilter === 'All Time' ? (productMovements.at(-1)?.date || null) : reportData.reportPeriod?.start;
-        const observedDays = observedStart ? Math.max(1, Math.ceil((Math.min(Date.now(), new Date(reportData.reportPeriod?.end || Date.now()).getTime()) - new Date(observedStart).getTime()) / 86400000)) : null;
-        const averageMonthlySales = observedDays ? saleMovements.reduce((sum, movement) => sum + Math.abs(parseNumericQuantity(movement.quantity)), 0) / observedDays * 30 : null;
-
-        return (
-          <div className="insight-modal-overlay" onClick={() => setSelectedInsight(null)}>
-            <div className="insight-modal insight-modal-showcase inventory-insight-focused" role="dialog" aria-modal="true" aria-label="Product inventory insight" tabIndex={-1} onKeyDown={(event) => { if (event.key === 'Escape') setSelectedInsight(null); }} onClick={(event) => event.stopPropagation()}>
-              <button type="button" className="insight-plain-close" aria-label="Close insight" onClick={() => setSelectedInsight(null)}><X size={20} /></button>
-              <div className={`insight-showcase-hero ${priority.tone}`}>
-                <div className="insight-showcase-title">
-                  <span className={`insight-priority-badge ${priority.tone}`}>{priority.label}</span>
-                  <h3>{selectedInsight.productName}</h3>
-                  <p>{selectedInsight.sku || 'N/A'} · {categoryLabel} · {modalHorizon}-day forecast</p>
-                </div>
-
-                <div className="insight-showcase-risk">
-                  <span>Stockout Risk</span>
-                  <strong>{riskScore}%</strong>
-                  <div className="insight-showcase-risk-track">
-                    <i style={{ width: `${riskScore}%` }} />
-                  </div>
-                </div>
-                <div className="insight-hero-stat"><span>Demand Forecast ({modalHorizon} days)</span><strong>{forecastDemand.toLocaleString()} {unitLabel}</strong></div>
-                <div className="insight-hero-stat"><span>Recommended Reorder</span><strong>{suggestedReorder.toLocaleString()} {unitLabel}</strong></div>
-              </div>
-
-              <div className="insight-showcase-metrics">
-                <div>
-                  <span>On hand</span>
-                  <strong>{Math.max(0, currentStock)} {unitLabel}</strong>
-                </div>
-                <div>
-                  <span>Reorder point</span>
-                  <strong>{reorderLevel} {unitLabel}</strong>
-                </div>
-                <div><span>Average Monthly Sales</span><strong>{averageMonthlySales === null ? 'Not enough history' : `${averageMonthlySales.toFixed(1)} units`}</strong></div>
-                <div><span>Unit Cost</span><strong>{formatCurrency(costValue)}</strong></div>
-                <div><span>Suggested Order Value</span><strong>{formatCurrency(suggestedReorder * costValue)}</strong></div>
-              </div>
-
-<div className="inventory-insight-guidance"><InsightSummary bullets={[
-                    `Current stock (${currentStock}) is ${currentStock < reorderLevel ? 'below' : currentStock === reorderLevel ? 'at' : 'above'} the reorder point (${reorderLevel}) and ${currentStock < forecastDemand ? 'is insufficient' : 'is sufficient'} to meet forecast demand of ${forecastDemand} units within the next ${modalHorizon} days.`,
-                    averageMonthlySales === null ? 'Not enough recorded sales history to estimate average monthly sales.' : `Average monthly sales are ${averageMonthlySales.toFixed(1)} units, based on recorded sales in this report period.`,
-                    `Estimated stockout risk is ${riskScore}% over the next ${modalHorizon} days.`,
-                    action.kind === 'purchase' ? `Recommended to order ${action.quantity.toLocaleString()} units (${formatCurrency(action.quantity * costValue)})${supplierLabel && supplierLabel !== 'Unknown' ? ` from ${supplierLabel}` : ''} to replenish inventory. Review supplier and pricing before submitting.` : action.message,
-                    selectedInsight.volatilityTag === 'seasonal_volatile' ? `${getVolatilityLevel(selectedInsight.volatilityScore)}: demand may fluctuate across the forecast period.` : null
-                  ]} />
-<section className="insight-next-step-card"><div className="insight-next-step-heading"><span className="insight-next-step-icon"><AlertTriangle size={19} /></span><div className="insight-modal-section-title">Recommended Next Step</div></div>
-                  <div className="insight-modal-recommendation insight-showcase-recommendation">
-                    <Lightbulb size={16} />
-                    <span>{action.message}</span>
-                  </div>
-                  <ul className="insight-next-step-details">
-                    <li>Review forecast demand of {forecastDemand.toLocaleString()} units over the next {modalHorizon} days against {currentStock.toLocaleString()} units on hand and the reorder point of {reorderLevel.toLocaleString()} units.</li>
-                    <li>{action.kind === 'purchase'
-                      ? `Review the suggested ${action.quantity.toLocaleString()} units and estimated order value of ${formatCurrency(action.quantity * costValue)}. Confirm the supplier, unit cost and expected delivery date before submitting.`
-                      : action.kind === 'adjust'
-                        ? 'Count physical stock and compare it with recorded receipts and sales. Record only a verified difference and include the adjustment reason.'
-                        : 'Check recent receipts, sales and adjustments in Stock Movement before deciding whether replenishment is needed.'}</li>
-                    <li>{action.kind === 'purchase'
-                      ? 'Check outstanding purchase orders to avoid duplicate replenishment. Review order details in Supply & Procurement before submitting.'
-                      : 'Review the forecast again after new sales or stock changes to keep the next action aligned with current inventory.'}</li>
-                  </ul>
-                  {action.kind !== 'purchase' && <button type="button" className="forecast-btn insight-context-action" disabled={!action.productId} onClick={() => runInsightNextStep(navigate, action, catalogSnapshot, selectedInsight)}>{action.label}</button>}</section>
-</div>
-<div className="inventory-insight-support"><InsightStockProjection stock={currentStock} demand={forecastDemand} reorder={reorderLevel} days={modalHorizon} /><div className="insight-modal-meta insight-showcase-meta"><h4>Product Information</h4>
-                    <div><span>SKU</span><strong>{selectedInsight.sku || 'Not recorded'}</strong></div>
-                    <div><span>Category</span><strong>{categoryLabel}</strong></div>
-                    <div><span>Current Stock</span><strong>{currentStock} {unitLabel}</strong></div>
-                    <div><span>Reorder Point</span><strong>{reorderLevel} {unitLabel}</strong></div>
-                    <div><span>Unit Cost</span><strong>{formatCurrency(costValue)}</strong></div>
-                    <div><span>Supplier</span><strong>{supplierLabel}</strong></div>
-                  </div></div>
-
-            </div>
-          </div>
-        );
-      })()}
+      {access.insights && selectedInsight && <ProductInsightDialog
+        insight={selectedInsight} product={getCatalogSnapshot(selectedInsight)} type="inventory"
+        days={forecastData?.forecastDays || insightHorizon} priority={getInsightPriority(selectedInsight)}
+        canExport={access.export} navigate={navigate} onClose={() => setSelectedInsight(null)}
+      />}
 
       {(access.attention || access.highlights) && selectedProduct && (
         <div className="insight-modal-overlay" onClick={() => setSelectedProduct(null)}>
