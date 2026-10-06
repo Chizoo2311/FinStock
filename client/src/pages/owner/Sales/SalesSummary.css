@@ -41,3 +41,30 @@
 @media (max-width: 1100px) { .sales-overview-cards, #root .sales-consolidated-summary .ir-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .sales-consolidated-summary { padding: 14px; } .sales-highlights-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .sales-overview-cards, #root .sales-consolidated-summary .ir-kpi-grid { grid-template-columns: minmax(0, 1fr); } }
+#root .insight-modal.insight-modal-showcase.sales-insight-focused {
+  display: flex !important;
+  flex-direction: column;
+  gap: 16px !important;
+  width: min(1100px, calc(100vw - 32px)) !important;
+  max-width: 1100px !important;
+}
+#root .insight-modal.sales-insight-focused > * { flex-shrink: 0; min-width: 0; }
+.sales-insight-guidance, .sales-insight-support { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+#root .insight-modal.sales-insight-focused :is(.sales-insight-guidance, .sales-insight-support) > * { grid-column: auto !important; grid-row: auto !important; min-width: 0; overflow-wrap: anywhere; }
+#root .insight-modal.sales-insight-focused .insight-summary-block { background: #eef3ff !important; border-left: 4px solid #6b65da !important; padding: 18px !important; }
+#root .insight-modal.sales-insight-focused .insight-summary-heading { font-size: 18px; line-height: 1.4; color: #163457; margin-bottom: 12px; }
+#root .insight-modal.sales-insight-focused .insight-summary-bullets { font-size: 15px; line-height: 1.65; color: #304761; padding-left: 20px; }
+#root .insight-modal.sales-insight-focused .insight-summary-bullets li { margin-bottom: 9px; padding-left: 3px; }
+#root .insight-modal.sales-insight-focused .insight-summary-bullets li:last-child { margin-bottom: 0; }
+#root .insight-modal.sales-insight-focused .insight-summary-bullets li::marker { color: #5269a0; }
+#root .insight-modal.sales-insight-focused .insight-next-step-details { font-size: 14px; line-height: 1.7; color: #435b78; }
+#root .insight-modal.sales-insight-focused .insight-next-step-details li { margin-bottom: 9px; }
+#root .insight-modal.sales-insight-focused .insight-showcase-meta { display: block; align-self: start; height: auto; min-height: 0; }
+#root .insight-modal.sales-insight-focused .insight-stock-projection { display: flex; flex-direction: column; }
+#root .insight-modal.sales-insight-focused .insight-stock-projection > .recharts-responsive-container { flex: 1 0 210px; min-height: 210px; }
+#root .insight-modal.sales-insight-focused .insight-stock-projection > small { margin-top: 10px; }
+#root .insight-modal.sales-insight-focused .insight-showcase-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 700px) {
+  .sales-insight-guidance, .sales-insight-support { grid-template-columns: minmax(0, 1fr); }
+  #root .insight-modal.sales-insight-focused .insight-showcase-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

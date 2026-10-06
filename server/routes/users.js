@@ -1,4 +1,5 @@
 const express = require('express');
+const { validateReportPermissions } = require('../utils/reportPermissions');
 const { body, param } = require('express-validator');
 const router = express.Router();
 const { authenticateToken, requirePermission } = require('../middleware/auth');
@@ -24,7 +25,7 @@ router.post('/', authenticateToken, requirePermission('userManagement'), [
     .isLength({ min: 8, max: 128 })
     .custom(isStrongPassword)
     .withMessage('Use a non-common password with 8+ characters, upper, lower, number and symbol; maximum 72 UTF-8 bytes'),
-  body('permissions').optional().isObject()
+  body('permissions').optional().isObject().custom(validateReportPermissions)
 ], validateExpress, userController.createUser);
 
 // Update user
@@ -34,7 +35,7 @@ router.put('/:id', authenticateToken, requirePermission('userManagement'), [
   body('email').optional().trim().isEmail().normalizeEmail().isLength({ max: 64 }),
   body('role').optional().isIn(['employee', 'staff']),
   body('customRoleName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 64 }),
-  body('permissions').optional().isObject(),
+  body('permissions').optional().isObject().custom(validateReportPermissions),
   body('isActive').optional().isBoolean()
 ], validateExpress, userController.updateUser);
 

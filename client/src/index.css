@@ -136,13 +136,14 @@ button:disabled,
 
 #root .inventory-results-panel {
   min-width: 0;
-  border: 2px solid #e2e8f0;
+  border: 1px solid #e2e8f0;
   border-radius: 14px;
   background: #fff;
 }
 
 #root .inventory-results-panel > .inventory-table-wrapper {
   margin: 0;
+  border: 0;
   border-radius: 12px 12px 0 0;
 }
 

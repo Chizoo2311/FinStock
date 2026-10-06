@@ -1,4 +1,6 @@
 import ScrollRevealHeader from '../../components/ScrollRevealHeader';
+import ReportPermissionsModal from '../../components/ReportPermissionsModal';
+import { reports, reportSections, withReportSections } from '../../utils/reportPermissions';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -54,6 +56,7 @@ import { getErrorMessage } from '../../utils/errorMessages';
 const REQUIRED_ACCOUNT_PERMISSION = 'settingsAccountsSecurity';
 
 const UserManagement = () => {
+  const [reportPermissionEditor, setReportPermissionEditor] = useState(null);
   const companyLogo = useCompanyLogo();
   const NAME_MAX_LENGTH = 64;
   const EMAIL_MAX_LENGTH = 64;
@@ -316,6 +319,7 @@ const UserManagement = () => {
   };
 
   const handlePermissionChange = (permission) => {
+    if (reports[permission]) { setReportPermissionEditor({ report: permission, target: 'add' }); return; }
     if (permission === REQUIRED_ACCOUNT_PERMISSION) return;
     setNewUser(prev => ({
       ...prev,
@@ -347,6 +351,7 @@ const UserManagement = () => {
   };
 
   const handleEditPermissionChange = (permission) => {
+    if (reports[permission]) { setReportPermissionEditor({ report: permission, target: 'edit' }); return; }
     if (permission === REQUIRED_ACCOUNT_PERMISSION) return;
     setEditUser(prev => ({
       ...prev,
@@ -1160,7 +1165,12 @@ const UserManagement = () => {
               <span>{selectedCount} / {group.permissions.length}</span>
             </div>
             <div className="um-permissions-grid">
-              {group.permissions.map((module) => (
+              {group.permissions.map((module) => reports[module.key] ? (
+                <button type="button" key={module.key} className="um-permission-chip" onClick={() => onChange(module.key)} aria-haspopup="dialog">
+                  {permissions[module.key] ? <Check size={15} /> : <BarChart size={15} />}
+                  <span>{module.label}</span><small>{Object.values(reportSections(permissions, module.key)).filter(Boolean).length} selected</small>
+                </button>
+              ) : (
                 <label
                   key={module.key}
                   className={`um-permission-chip ${module.required ? 'um-permission-chip-required' : ''}`}
@@ -1631,6 +1641,16 @@ const UserManagement = () => {
       </main>
 
       {/* Add User Modal */}
+      {reportPermissionEditor && <ReportPermissionsModal
+        report={reportPermissionEditor.report}
+        permissions={(reportPermissionEditor.target === 'add' ? newUser : editUser).permissions}
+        onClose={() => setReportPermissionEditor(null)}
+        onApply={(sections) => {
+          const setter = reportPermissionEditor.target === 'add' ? setNewUser : setEditUser;
+          setter(current => ({ ...current, permissions: withReportSections(current.permissions, reportPermissionEditor.report, sections) }));
+          setReportPermissionEditor(null);
+        }}
+      />}
       {showAddUserModal && (
         <div className="user-mgmt-modal-overlay">
           <div className="user-mgmt-modal user-mgmt-modal-wide add-user-modal" onClick={(e) => e.stopPropagation()}>

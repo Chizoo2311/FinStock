@@ -1,0 +1,33 @@
+{
+  "inventoryReports": {
+    "label": "Inventory Reports",
+    "sections": {
+      "overview": ["Overview cards", "Product counts, stock levels and inventory value", "Summary"],
+      "category": ["Inventory by Category", "Stock quantity chart by category", "Charts"],
+      "health": ["Inventory Health", "Stock status chart and breakdown", "Charts"],
+      "movement": ["Stock Movement", "Stock in, stock out and adjustment trends", "Charts"],
+      "attention": ["Products Requiring Attention", "Priority products and their details", "Tables"],
+      "procurement": ["Procurement overview", "Purchase order totals and delivery details", "Tables"],
+      "highlights": ["Product highlights", "Most stock out and highest inventory value", "Summary"],
+      "insights": ["Generate Insights", "Generate forecasts and open AI insight details", "Tools"],
+      "export": ["Export summary", "Download only the report sections selected here", "Tools"]
+    }
+  },
+  "salesReports": {
+    "label": "Sales Reports",
+    "sections": {
+      "overview": ["Overview cards", "Net sales, transactions, units and discounts", "Summary"],
+      "trend": ["Net Sales Trend", "Daily, weekly and monthly sales chart", "Charts"],
+      "category": ["Sales by Category", "Revenue chart by product category", "Charts"],
+      "transactions": ["Recent Transactions", "Transaction table and receipt details", "Tables"],
+      "replacements": ["Replacement overview", "Case counts, statuses and case rate", "Summary"],
+      "reasons": ["Replacement & Exchange Reasons", "Reasons chart and breakdown", "Charts"],
+      "replacementRecords": ["Replacement records", "Case table and replacement details", "Tables"],
+      "cash": ["Cash overview", "Cash totals and reconciliation breakdown", "Summary"],
+      "cashRecords": ["Cash adjustment records", "Cash in/out table and adjustment details", "Tables"],
+      "highlights": ["Product highlights", "Best sellers and highest product revenue", "Summary"],
+      "insights": ["Generate Insights", "Generate sales forecasts and open AI insight details", "Tools"],
+      "export": ["Export summary", "Download only the report sections selected here", "Tools"]
+    }
+  }
+}

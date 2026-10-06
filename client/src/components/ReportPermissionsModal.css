@@ -1,0 +1,28 @@
+.report-access-overlay { position: fixed; inset: 0; z-index: 10050; background: #0b1f3f80; backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.report-access-dialog { width: min(780px, 100%); max-height: 90dvh; overflow: auto; background: #fff; color: #17365a; border: 1px solid #d7e3f2; border-radius: 20px; box-shadow: 0 24px 70px #0b1f3f40; padding: 24px; outline: none; }
+.report-access-header { display: flex; align-items: center; gap: 14px; }
+.report-access-icon { display: grid; place-items: center; padding: 13px; border-radius: 14px; background: #edf2ff; color: #203caa; }
+.report-access-header span { font-size: 10px; letter-spacing: 1.5px; font-weight: 700; color: #64748b; }
+.report-access-header h2 { margin: 4px 0 0; font-size: 23px; }
+.report-access-header > button { margin-left: auto; }
+.report-access-dialog button { border: 1px solid #dbe4ef; background: #fff; color: #17365a; border-radius: 10px; padding: 9px 13px; font: inherit; cursor: pointer; }
+.report-access-dialog > p { color: #64748b; font-size: 14px; line-height: 1.6; }
+.report-access-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; background: #f4f7fc; border-radius: 12px; font-size: 13px; margin: 18px 0; }
+.report-access-toolbar > div, .report-access-dialog footer > div { display: flex; gap: 8px; }
+.report-access-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.report-access-option { display: flex; align-items: flex-start; gap: 10px; padding: 15px; border: 1px solid #dbe4ef; border-radius: 12px; cursor: pointer; }
+.report-access-option.selected { background: #f1f5ff; border-color: #99afe7; }
+.report-access-option input { margin-top: 5px; accent-color: #203caa; width: 17px; height: 17px; flex-shrink: 0; }
+.report-access-option > span { flex: 1; min-width: 0; }
+.report-access-option small { display: block; color: #697e9a; font-size: 10px; text-transform: uppercase; letter-spacing: .7px; }
+.report-access-option strong { display: block; margin: 5px 0; font-size: 14px; }
+.report-access-option > span > span { display: block; color: #60728b; font-size: 12px; line-height: 1.5; }
+.report-access-option svg { flex-shrink: 0; color: #203caa; }
+.report-access-dialog footer { margin-top: 20px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+.report-access-dialog footer p { display: flex; gap: 8px; font-size: 12px; color: #64748b; line-height: 1.5; }
+.report-access-dialog footer > div { justify-content: flex-end; }
+.report-access-dialog .report-access-apply { background: #193493; color: white; border-color: #193493; }
+.report-access-dialog :is(button,input):focus-visible { outline: 2px solid #5279dc; outline-offset: 3px; }
+button.um-permission-chip { text-align: left; font: inherit; cursor: pointer; }
+button.um-permission-chip small { margin-left: auto; color: #60728b; }
+@media(max-width: 600px) { .report-access-overlay { padding: 12px; } .report-access-dialog { padding: 18px; } .report-access-options { grid-template-columns: 1fr; } .report-access-toolbar { flex-wrap: wrap; } }

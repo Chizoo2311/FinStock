@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const { validateBody } = require('./validation');
-const { requirePermission } = require('./auth');
+const { requireReportSection } = require('../utils/reportPermissions');
 
 const text = z.string().max(500).optional();
 const quantity = z.number().finite().min(0).max(1e12).optional();
@@ -16,8 +16,8 @@ const validateInsightRequest = validateBody(z.object({
   horizon: z.coerce.number().int().min(1).max(365),
   reportData: z.array(item).max(10000)
 }));
-const authorizeInsightRequest = (req, res, next) => requirePermission(
-  req.body.type === 'sales' ? 'salesReports' : 'inventoryReports'
+const authorizeInsightRequest = (req, res, next) => requireReportSection(
+  req.body.type === 'sales' ? 'salesReports' : 'inventoryReports', 'insights'
 )(req, res, next);
 
 module.exports = { validateInsightRequest, authorizeInsightRequest };

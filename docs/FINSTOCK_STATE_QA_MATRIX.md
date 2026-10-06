@@ -1,3 +1,64 @@
+## Inventory Status Results Border (2026-10-05)
+
+- Scope: results panel border only. Replaced stacked outer/inner 2px borders with one 1px outer border; pagination stays in the same frame. No calculations, records, permissions, notifications, audit or workflow changes.
+- Success/Empty/Error/Processing/Recovery unchanged. Edge: desktop/mobile frame and pagination styling retained. Browser visual check remains pending.
+
+## Inventory Status Spotlight Removal (2026-10-05)
+
+- Removed Live Inventory Watch spotlight cards, their Open alert/Create PO shortcuts, and exclusively used helpers/state. Stock status calculations, summary cards, filters, exports, product details and URL-based highlighting remain. No records, permissions, notifications, audit logs or mutation paths changed.
+- Success/Empty/Error/Processing/Recovery: existing inventory load, retry and empty-state flows retained. Edge: existing stock list and mobile card views retain incoming SKU highlighting.
+- Manual checks pending: desktop/mobile layout, notification deep links, filter and empty/error recovery.
+
+## Insight Product Information Card Height (2026-10-05)
+
+- Scope: Inventory and Sales insight Product Information cards use content height instead of stretching to the forecast chart. No calculation, data, permission, notification, audit or write-path changes.
+- Success/Empty/Error/Processing/Recovery: existing behavior retained; CSS-only change. Edge: top alignment and automatic height support wrapped values and stacked mobile panels.
+- Manual visual checks pending: desktop blank-space reduction, long supplier names and mobile stacking.
+
+## Sales Forecast Chart Space (2026-10-05)
+
+- Scope: Sales insight forecast panel CSS only; chart expands into the height available beside Product Information, with a 210px minimum when stacked. No data, calculations, writes, permissions, notifications or audit changes.
+- Success/Empty/Error/Processing/Recovery: existing forecast behavior retained. Edge: flex sizing accommodates wrapped text and narrow layouts.
+- Manual browser checks pending: desktop panel alignment, chart resizing, mobile stacking and long product details.
+
+## Sales Insight Movement Button Removal (2026-10-05)
+
+- Removed View Stock Movement navigation button from Sales insight details; Adjust Stock remains available for adjustment recommendations. No calculations, records, permissions, notifications, audit logs or write paths changed.
+- Success/Empty/Error/Processing/Recovery: existing forecast states retained; no new asynchronous operation.
+- Edge: recommendation text remains available without the movement shortcut. Browser visual verification remains untested.
+
+## Sales Insight Details Layout (2026-10-05)
+
+- Scope: Sales report insight detail presentation and chart-only helpers. Forecast calculations, records, permissions, notifications, audit entries and server write paths are unchanged.
+- Success: four forecast metrics first; highlighted AI Insight Summary beside Recommended Next Step; stock projection beside Product Information. Removed Demand Evolution and Recent Sales History. Purchase CTA hidden to match Inventory; other contextual navigation retained.
+- Empty: existing forecast empty state and missing product metadata labels retained.
+- Error and Recovery: existing forecast failure/retry handling retained; this layout adds no requests or mutations.
+- Processing: existing insight generation loader and duplicate-action guard retained.
+- Edge cases: paired panels stack below 700px; metric grid becomes two columns; long values wrap; modal retains scrolling and close behavior.
+- Validation: SalesReport ESLint and 6 client report tests passed. Build and relevant server checks recorded in task completion.
+- Manual scenarios not tested: browser visual alignment, narrow viewport and large values, 7/14/30-day horizons, empty/error/offline/expired-session generation, and contextual navigation.
+
+## Inventory Insight Purchase Button Removal (2026-10-05)
+
+- Removed purchase-order CTA from inventory insight details; other action types remain. Guidance now refers to Supply & Procurement without promising prefilled fields. Next-step bullets use 14px darker text and 1.7 line height. No changes to purchase creation, records, calculations, permissions or audits. Existing async states retained. Inventory lint/build checked; manual visual and conditional-action checks pending.
+
+## Inventory AI Summary Size Adjustment (2026-10-05)
+
+- Reduced heading/body to 18px/15px, padding to 18px, line height to 1.65 and bullet gaps to 9px; darker contrast retained. Inventory summary modal CSS only; calculations, actions and all async states unchanged. Production build checked; manual browser readability check pending. No server test impact.
+
+## Inventory AI Summary Readability (2026-10-05)
+
+- Inventory insight summary only: heading increased to 20px, body to 16px with 1.8 line height, darker text/markers, 22px padding and spaced bullets. Existing paired/stacked layout and scrollable modal retained. No data, calculations, actions, permissions, notifications or audit changes; all existing async states unchanged. Production build checked; manual desktop/mobile and zoom readability checks pending. Server tests not applicable to CSS-only change.
+
+## Inventory Insight Paired Rows (2026-10-05)
+
+- Layout: after product header, the five stock/cost metrics come first; AI Summary and Recommended Next Step share the second row; Demand vs. Stock Forecast and Product Information share the third. A single summary avoids duplication. Explicit child grid-placement resets prevent legacy modal CSS from creating gaps; paired rows stack below 700px. Data/calculations/actions and success/empty/error/processing/recovery unchanged. Inventory lint passed and production build checked; manual browser layout checks pending. No server impact.
+
+## Inventory Insight Focused Section Order (2026-10-05)
+
+- Supersedes compact modal experiment: restored original detail content, then removed only Demand Risk Trend, Recent Sales History and Stock Movement sections. After product identity, Recommended Next Step and highlighted AI Summary now precede metrics and the product-information/stock-projection pair. DOM reading order matches visual order; scoped flex layout overrides legacy grid placement. Forecast input history, calculations, next-step navigation, permissions and all business writes remain unchanged; Sales insights unaffected.
+- Existing generation loading/empty/error/retry and modal close/scroll behavior retained. Support panels stack on narrow screens. Inventory lint and build checked; manual desktop/mobile layout, keyboard and action navigation remain pending. Server tests not applicable to display-only change.
+
 ## Compact Insight Global Layout Override Fix (2026-10-05)
 
 - Fixed collision with insight-modal-layout.css global grid placement and important width/background rules. Inventory compact dialog now explicitly uses a vertical flex layout and scoped important width/highlight styles; DOM order keeps identity, AI summary, metrics and action together. Other insight dialogs unchanged. Existing data, actions and all async states retained; no server impact. Production build checked; manual browser verification remains pending.

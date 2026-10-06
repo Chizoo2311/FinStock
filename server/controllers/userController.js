@@ -12,7 +12,7 @@ const { normalizeRole } = require('./authController');
 const NAME_REGEX = /^[A-Za-z\s]+$/;
 const REQUIRED_ACCOUNT_PERMISSION = 'settingsAccountsSecurity';
 const withRequiredAccountPermission = (permissions = {}) => ({
-  ...permissions,
+  ...require('../utils/reportPermissions').normalizeReportPermissions(permissions),
   [REQUIRED_ACCOUNT_PERMISSION]: true
 });
 const hasAnyPermissionEnabled = (permissions) => (
