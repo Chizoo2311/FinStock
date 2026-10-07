@@ -1728,3 +1728,88 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 - Report header controls (2026-10-07): Inventory/Sales period and export controls now render in their parent header action slots beside notifications via a shared portal component. Existing callbacks, permissions, date validation and export disabled state retained; inventory error/loading still exposes date controls. Portal cleanup removes actions on navigation, responsive header wraps controls. No calculations, business writes, records or audit changes. Manual desktop/mobile, navigation cleanup, date/custom-date and export checks pending.
 - Summary card geometry (2026-10-07): Sales and Inventory overview cards use dashboard-style 18px corners, 16px padding and top-right icons with labels above values. Existing colors, typography, text, amounts and comparisons retained as requested. CSS-only presentation; existing empty/error/loading/retry and permission paths unchanged. Narrow cards reserve icon space and wrap labels/values. Manual visual checks pending. Removed unused useEffect import from the earlier header relocation.
 - Final verification for header relocation, collapsed replacement records, category scroll removal and card geometry: client lint/build and scoped whitespace checks passed. Existing SweetAlert mixed-import and bundle-size warnings remain. Server tests not rerun for these presentation-only changes; no server code changed. Browser/manual scenarios remain pending.
+
+
+### Five-minute generated insight navigation retention - 2026-10-07
+- Impact: Sales and Inventory generated-result state and horizon, shared memory-only QueryClient scope. Forecast calculations, generation API, export snapshot, permissions and PO draft/stock write paths are unchanged. No business mutations or audit/notification changes.
+- Success: generated results survive client-side navigation for five minutes from successful generation; revisiting does not extend expiry. Restores the generated horizon. Browser reload creates a fresh cache; login/logout and scope changes isolate snapshots.
+- Empty/expiry: original Generate Insights empty state returns when the snapshot expires; a snapshot-backed product dialog is hidden. Processing and duplicate generation controls stay with useInsightAction.
+- Error/recovery: failed Sales refresh retains a valid previous result until its original expiry, matching Inventory; existing errors and retry controls remain. Explicit no-data responses clear the Sales snapshot.
+- Edge: cache is separate from business-read invalidations so PO navigation/mutations cannot erase the generated snapshot; it is historical generated advice, not live stock. Purchase-order validation still uses current server records. Late responses after account/permission changes are ignored.
+- Validation pending: lint/build, existing cache and related insight server tests, browser navigation/expiry/reload scenarios. Manual real-data PO completion, offline/session expiry and concurrent account switching remain pending.
+
+- Five-minute snapshot validation: lint/build passed; 13 existing cache tests and 22 related server tests passed. Mocked browser checks at 1440px/390px passed for both reports: navigation retains data, revisit does not extend TTL, expiry clears data, reload clears data.
+
+### Create PO product list expansion - 2026-10-07
+- Impact: supplier product picker display only. Filter/search/sort run over all linked products before slicing to ten. See More reveals ten more. Filter/supplier/sort changes reset the visible range; selected products and entered quantities persist independently. Select all visible affects only displayed rows. Review, totals, PO submission, receiving, financial records and audit paths use the full selected-products collection unchanged.
+- Success: visible/total/selected counts identify current state; final page hides See More. Empty/error/loading/recovery use existing supplier/product shared states and retry behavior. Edge: hidden matches remain searchable, selections survive filtering, selected quantities remain in review, reopening a new draft resets to ten. No extra fetch or writes for See More.
+- Validation in progress: lint/build, relevant server tests and mocked browser search/selection/paging checks. Manual live-data/mobile supplier changes remain pending.
+
+
+## Live Inventory Watch restoration (2026-10-07)
+
+- Restored Inventory Status spotlight cards from the version before their removal. Uses current products query and existing stock/reorder calculations; displays up to six urgent products. Open alert highlights the matching stock record; Create PO opens the existing supplier/product draft flow. No stock, financial records, reports, notifications or audit writes occur from these shortcuts. Existing route permissions and server purchase validation remain in force.
+- Success: current low/out-of-stock cards and active count. Empty: spotlight hidden when no urgent products; existing inventory empty states remain. Processing: shared page loading skeleton. Error/recovery: existing load error and retry preserve readable data. Edge: existing responsive styles and SKU deep links retained.
+- Validation: InventoryStatus ESLint and production build passed (existing bundle/import warnings). Supplier route validation and PO number Jest suites passed: 6 tests. Manual live-data, mobile and PO handoff checks remain untested.
+
+
+## Report forecast note alignment (2026-10-07)
+
+- Sales and Inventory Reports: supporting forecast explanation now starts 12px from the panel edge, independent of the centered empty-state body padding. Text wraps within the same panel on narrow screens.
+- Presentation only: no data, calculations, permissions, mutations, notifications, audit or downstream workflow changes. Success, Empty, Error, Processing and Recovery behavior unchanged.
+- Validation: production build passed; manual desktop/mobile visual checks remain untested. No server logic changed.
+
+
+## Distinct insight summary and next steps (2026-10-07)
+
+- Shared Sales/Inventory product dialog: summary retains the recommendation; next steps provide checks and follow-through for purchase, count correction, or activity review. Sales review focuses on units sold/returns; inventory review focuses on receipts/adjustments and physical stock. Insufficient history asks for more evidence. No implied replenishment for non-purchase actions. CSV/HTML exports use the same steps.
+- No calculations, records, permissions, action routing, notifications or audit changes. Existing Success/Empty/Error/Processing/Recovery behavior preserved. Edge: missing history uses conditional guidance, long text wraps in existing responsive dialog.
+- Validation: targeted ESLint and 3 existing action tests passed; production build passed with existing bundle/import warnings. Manual dialog/export layout checks remain untested.
+
+
+## Long transaction references and receiving print (2026-10-07)
+
+- Presentation only: full transaction IDs wrap within a bounded column. Receiving references wrap; printing isolates the receiving report, removes modal height/scroll limits and hides controls. No IDs, data, calculations, permissions, writes, audit or notifications changed.
+- Existing Success/Empty/Error/Processing/Recovery behavior retained. Edge: long IDs and multi-page receipts use wrapping and printable flow. CSS production build passed; PO detail ID also wraps in its receipt row. Manual print-preview and desktop/mobile checks remain untested.
+
+
+## Receiving modal and transaction reference follow-up (2026-10-07)
+
+- Removed Receiving Report print control and its dedicated print overrides. Prevented summary/items/history from flex-shrinking inside the scrollable report body, resolving clipped summary content. PO transaction ID row uses two equal columns with a 16px gap and full-value wrapping. No record, calculation, permission, notification, audit or mutation changes.
+- Success/Empty/Error/Processing/Recovery unchanged. Edge: long references and long receiving histories retain natural content height. Targeted ESLint and production build passed (existing bundle/import warnings); manual browser layout checks untested.
+
+
+## Replacement receipt typography (2026-10-07)
+
+- Regular weight for replacement receipt details in preview and its thermal print document; headings and settlement total remain emphasized. Removed artificial print text stroke. No amounts, records, permissions, actions, notifications or audit changes. Existing success/empty/error/processing/recovery unchanged. Long-text wrapping retained. Manual preview/printer checks untested.
+- Validation: targeted ESLint and production build passed (existing bundle/import warnings). Presentation-only change; server behavior unchanged.
+
+
+## Replacement Report close alignment (2026-10-07)
+
+- Scoped close button dimensions/padding and SVG sizing to the report header; prevents inherited button padding from shifting the X. Close handler and accessible label unchanged. Presentation only: no records, calculations, permissions, notifications or audit impact. All asynchronous states unchanged; constrained layout retains fixed-size close target. Manual visual check pending.
+- Validation: production build passed with existing bundle/import warnings. CSS-only change; no applicable JS lint or server test changes.
+
+
+## Purchase watch receiving badge (2026-10-07)
+
+- Scoped badge sizing includes padding and allows Partially Received to wrap at the space within its cell. Other status colors and values unchanged. CSS-only: no records, calculations, permissions, notifications, audits or workflows affected. Existing async states unchanged. Manual desktop/mobile visual check pending.
+- Validation: production build passed with existing bundle/import warnings, including the Replacement Report close-button change. CSS-only; no applicable server tests.
+
+
+## Compact partial receiving status (2026-10-07)
+
+- Watch displays Partial on one line with Partially Received in title/accessible label. Retains shared 30px badge height, colors and status calculation. Supersedes two-line styling. UI-only; records, permissions, async states, notifications and audits unchanged. Manual visual check pending.
+
+
+## Gemini product analysis sections (2026-10-07)
+
+- Sales/Inventory generation requests three analysis cards and three distinct next steps from Gemini; shared product dialog and CSV/HTML exports consume those sections. Existing top-12 priority scope retained; other products or invalid/missing AI sections explicitly show Calculated labels. Existing numerical calculations, action routing, permissions, records, notifications and audit unchanged. Input history and uncertainty guide analysis; unknown causes must not be invented.
+- Success: complete generated sections shown. Empty/partial: validated per product with calculated fallback. Error/recovery: existing retry and snapshot retention retained. Processing: existing generation loader/gate retained. Edge: bounded strings, incomplete arrays, missing history and per-product provenance handled. No additional external calls beyond authorized Generate Insights workflow.
+- Validation: targeted ESLint, production build and 21 mocked Gemini generation tests passed, including both report types, preserved computed quantities and incomplete-analysis fallback. Live Gemini output quality, credentials/quota, browser display and exports require manual verification.
+
+
+## Gemini demand and stockout interpretation (2026-10-07)
+
+- Both reports send actual chart series, stockout probability and history to Gemini. Validated demandAnalysis/stockoutAnalysis appear beside chart/risk and in exports; prompt connects them to summary/actions. Computed graph and percentage remain authoritative. Missing AI fields retain calculated guidance; no invented AI attribution. Same priority-product scope and async/recovery behavior. No records, permissions, notifications or audit mutations. Live Gemini and browser review pending.
+- Validation: targeted ESLint, production build and 21 mocked generation tests passed. Live Gemini response quality remains unverified.

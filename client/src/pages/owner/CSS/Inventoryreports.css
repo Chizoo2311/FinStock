@@ -6186,7 +6186,8 @@
 
 .inventory-reports-container .sales-insights-overview > .system-state .system-state__supporting {
   position: relative;
-  width: 100%;
+  width: calc(100% + 2 * clamp(22px, 5vw, 64px) - 24px);
+  margin-inline: calc(12px - clamp(22px, 5vw, 64px));
   align-self: stretch;
   border-top: 0;
 }

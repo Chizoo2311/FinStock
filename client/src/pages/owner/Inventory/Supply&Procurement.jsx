@@ -39,7 +39,6 @@ import {
   Truck,
   Hash,
   Upload,
-  Printer,
   ChevronRight,
   ArrowLeft,
   Minus,
@@ -184,6 +183,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [pendingPOGroups, setPendingPOGroups] = useState([]);
   const [productSearchQuery, setProductSearchQuery] = useState('');
   const [poCategoryFilter, setPoCategoryFilter] = useState('All categories');
+  const [poProductPage, setPoProductPage] = useState({ key: '', count: 10 });
   const [poProductSort, setPoProductSort] = useState({ key: 'name', direction: 'asc' });
   const [, setShowProductDropdown] = useState(false);
   const productDropdownRef = useRef(null);
@@ -1070,6 +1070,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   };
 
   const resetCreatePOForm = () => {
+    setPoProductPage({ key: '', count: 10 });
     setPoPrefillNotice('');
     setPaymentArrangement('Pay Upon Receiving');
     setPoForm({ supplierId: '', supplier: '', expectedDelivery: '', notes: '', status: 'Pending' });
@@ -1747,7 +1748,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       p.category?.toLowerCase().includes(productSearchQuery.toLowerCase())
     );
   });
-  const displayedPOProducts = [...filteredProducts].sort((a, b) => {
+  const sortedPOProducts = [...filteredProducts].sort((a, b) => {
     const getSortValue = (product) => {
       if (poProductSort.key === 'stock') return Number(product.stock) || 0;
       if (poProductSort.key === 'cost') return getSupplierUnitCost(product, selectedSupplierObj);
@@ -1758,6 +1759,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
     const comparison = typeof left === 'number' ? left - right : left.localeCompare(right);
     return poProductSort.direction === 'asc' ? comparison : -comparison;
   });
+  const poProductPageKey = JSON.stringify([poForm.supplierId, productSearchQuery, poCategoryFilter, poProductSort]);
+  const poProductLimit = poProductPage.key === poProductPageKey ? poProductPage.count : 10;
+  const displayedPOProducts = sortedPOProducts.slice(0, poProductLimit);
   const handlePOProductSort = (key) => {
     setPoProductSort((current) => ({
       key,
@@ -2412,7 +2416,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
             {(ordersRead.refreshing || receivingsRead.refreshing) && <InlineLoader label="Updating purchase order watch" />}
             <div className="live-po-watch-scroll"><table><thead><tr>{['PO Number', 'Supplier', 'Order Date', 'Expected Date', 'Receiving Status', 'Payment Status', 'Amount', 'Progress / Remaining', 'Days', 'Actions'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{watchedOrders.slice(0, watchLimit).map((po) => <tr key={po._id}>
               <td><strong>{po.poNumber}</strong></td><td>{po.supplier}</td><td>{po.createdAt ? new Date(po.createdAt).toLocaleDateString() : 'Not recorded'}</td><td>{po.expectedDelivery ? new Date(po.expectedDelivery).toLocaleDateString() : 'Not set'}</td>
-              <td><span className={`st-status-pill po-status-${po.status.toLowerCase()}`}>{po.status === 'Partial' ? 'Partially Received' : po.status}</span></td><td><span className={`live-po-payment ${po.paymentStatus === 'Paid' ? 'paid' : ''}`}>{po.paymentStatus || 'Unpaid'}</span></td><td>PHP {formatPOMoney(po.total)}</td>
+              <td><span className={`st-status-pill po-status-${po.status.toLowerCase()}`} title={po.status === 'Partial' ? 'Partially Received' : po.status} aria-label={po.status === 'Partial' ? 'Partially Received' : po.status}>{po.status}</span></td><td><span className={`live-po-payment ${po.paymentStatus === 'Paid' ? 'paid' : ''}`}>{po.paymentStatus || 'Unpaid'}</span></td><td>PHP {formatPOMoney(po.total)}</td>
               <td>{po.progress === null ? 'Not recorded' : <><progress max="100" value={po.progress} aria-label={`${po.poNumber} receiving progress`} /><small>{po.progress}% / {po.remaining} units remaining</small></>}</td>
               <td className={po.overdue ? 'live-po-overdue' : ''}>{po.overdue ? `${po.overdue} days overdue` : po.open && po.daysUntil !== null ? po.daysUntil === 0 ? 'Due today' : `Due in ${po.daysUntil} days` : po.open ? `${po.daysPending ?? '-'} days pending` : 'Awaiting payment'}</td>
               <td>
@@ -2817,7 +2821,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                 </div>
                 {selectedReceivingReport.notes && <div className="sv-detail-meta receiving-report-notes"><strong>Notes</strong>{selectedReceivingReport.notes}</div>}
               </div>
-              <div className="sv-detail-footer"><button type="button" className="sv-detail-edit-btn" onClick={() => window.print()}><Printer size={16} />Print Report</button></div>
             </div>
           </div>
         );
@@ -3664,7 +3667,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           </div>
                           {displayedPOProducts.length > 0 && (
                             <div className="po-reference-table-footer">
-                              <span>{selectedProducts.length} product{selectedProducts.length === 1 ? '' : 's'} selected</span>
+                              <span aria-live="polite">Showing {displayedPOProducts.length} of {sortedPOProducts.length} products | {selectedProducts.length} selected</span>
+                              {displayedPOProducts.length < sortedPOProducts.length && <button type="button" onClick={() => setPoProductPage({ key: poProductPageKey, count: poProductLimit + 10 })}>See More</button>}
                               <button type="button" onClick={handleClearPOSelection} disabled={!selectedProducts.length}>Clear selection</button>
                             </div>
                           )}

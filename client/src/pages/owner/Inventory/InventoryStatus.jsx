@@ -25,6 +25,9 @@ import {
   Info,
   Upload,
   Repeat,
+  Siren,
+  ExternalLink,
+  ShoppingCart,
 } from 'lucide-react';
 import '../CSS/InventoryStatus.css';
 import { productAPI, salesAPI } from '../../../services/api';
@@ -66,6 +69,8 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightKey, setHighlightKey] = useState('');
+  const [acknowledgedAlertKeys, setAcknowledgedAlertKeys] = useState(() => new Set());
+  const [selectedAlertKeys, setSelectedAlertKeys] = useState(() => new Set());
   const [visibleRecordCount, setVisibleRecordCount] = useState(10);
 
   const [showViewModal, setShowViewModal] = useState(false);
@@ -177,13 +182,65 @@ const InventoryStatus = ({ setHeaderActions }) => {
     });
   };
 
+  const getAlertKey = (product) => String(product?._id || product?.productId || product?.sku || product?.productName || '').trim();
 
   const isHighlightTarget = (product) => (
-    (
+    selectedAlertKeys.has(getAlertKey(product))
+    || (
       highlightKey
+      && !acknowledgedAlertKeys.has(getAlertKey(product))
       && [product._id, product.productId, product.productName].some((value) => String(value || '') === String(highlightKey))
     )
   );
+
+  const acknowledgeAlert = (product) => {
+    const alertKey = getAlertKey(product);
+    if (!alertKey) return;
+
+    setAcknowledgedAlertKeys((current) => {
+      const next = new Set(current);
+      next.add(alertKey);
+      return next;
+    });
+
+    setHighlightKey((current) => (
+      [product._id, product.productId, product.productName].some((value) => String(value || '') === String(current))
+        ? ''
+        : current
+    ));
+  };
+
+  const toggleAlertHighlight = (product) => {
+    const alertKey = getAlertKey(product);
+    if (!alertKey) return false;
+
+    const highlighted = !selectedAlertKeys.has(alertKey);
+    setSelectedAlertKeys((current) => {
+      const next = new Set(current);
+      if (next.has(alertKey)) {
+        next.delete(alertKey);
+      } else {
+        next.add(alertKey);
+      }
+      return next;
+    });
+    return highlighted;
+  };
+
+  const clearAlertHighlight = (product) => {
+    const alertKey = getAlertKey(product);
+    if (!alertKey) return;
+
+    setSelectedAlertKeys((current) => {
+      if (!current.has(alertKey)) return current;
+      const next = new Set(current);
+      next.delete(alertKey);
+      return next;
+    });
+    acknowledgeAlert(product);
+  };
+
+  const selectedAlertCount = selectedAlertKeys.size;
 
   const getStockStatus = (quantity, reorderPoint = 0) => {
     if (quantity === 0) return 'Out of Stock';
@@ -209,6 +266,17 @@ const InventoryStatus = ({ setHeaderActions }) => {
     outOfStock: products.filter((p) => getStockStatus(p.quantity, p.reorderPoint) === 'Out of Stock').length,
     itemReplacements: readableSales ? replacementHistory.length : 'Unavailable',
   };
+
+  const criticalAlerts = useMemo(() => (
+    products
+      .map((product) => ({
+        ...product,
+        derivedStatus: getStockStatus(product.quantity, product.reorderPoint)
+      }))
+      .filter((product) => product.derivedStatus !== 'In Stock')
+      .sort((a, b) => a.quantity - b.quantity)
+  ), [products]);
+  const spotlightAlerts = criticalAlerts.slice(0, 6);
 
   const getFilteredProducts = () => {
     let filtered = products;
@@ -375,6 +443,30 @@ const InventoryStatus = ({ setHeaderActions }) => {
       default:
         return 'condition-new';
     }
+  };
+
+  const buildAlertLink = (product, tab) => `/owner/inventory/inventory-status?tab=${encodeURIComponent(tab)}&sku=${encodeURIComponent(product.productId || product._id || '')}`;
+
+  const handleAlertNavigate = (product) => {
+    const nextTab = getStockStatus(product.quantity, product.reorderPoint) === 'Out of Stock' ? 'Out of Stock' : 'Low Stock';
+    const isNowHighlighted = toggleAlertHighlight(product);
+    if (!isNowHighlighted) {
+      acknowledgeAlert(product);
+    }
+    navigate(buildAlertLink(product, nextTab));
+  };
+
+  const handleCreatePurchaseOrder = (product, quantity) => {
+    clearAlertHighlight(product);
+    navigate('/owner/inventory/supply-procurement', {
+      state: {
+        createPurchaseOrder: {
+          requestKey: `${product._id || product.productId}-${Date.now()}`,
+          productId: product._id,
+          quantity
+        }
+      }
+    });
   };
 
   // View Product Handler
@@ -568,6 +660,73 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
   return (
     <div className="inventory-status-container">
+      {!isReplacementTab && criticalAlerts.length > 0 && (
+        <section className="inventory-alert-spotlight" aria-labelledby="inventory-alert-spotlight-title">
+          <div className="inventory-alert-spotlight-header">
+            <div>
+              <span className="inventory-alert-kicker">Live inventory watch</span>
+              <h2 id="inventory-alert-spotlight-title">Products needing attention right now</h2>
+              <p>Showing the most urgent items. Open alert toggles item highlights for review.</p>
+            </div>
+            <div className="inventory-alert-header-actions">
+              {selectedAlertCount > 0 && (
+                <button type="button" className="inventory-alert-clear-selection" onClick={() => setSelectedAlertKeys(new Set())}>
+                  Clear {selectedAlertCount} selected
+                </button>
+              )}
+              <div className="inventory-alert-pulse">
+                <Siren size={18} />
+                <span>{criticalAlerts.length} active</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="inventory-alert-grid">
+            {spotlightAlerts.map((product) => {
+              const status = getStockStatus(product.quantity, product.reorderPoint);
+              const isOut = status === 'Out of Stock';
+              const variance = Math.max(0, Number(product.reorderPoint || 0) - Number(product.quantity || 0));
+              const isHighlighted = isHighlightTarget(product);
+
+              return (
+                <article
+                  key={product._id || product.productId}
+                  className={`inventory-alert-card ${isOut ? 'danger' : 'warning'} ${isHighlighted ? 'highlighted selected' : ''}`}
+                >
+                  <div className="inventory-alert-card-top">
+                    <span className={`status-badge ${getStatusBadgeClass(status)}`}>{status}</span>
+                  </div>
+                  <strong>{product.productName}</strong>
+                  <span className="inventory-alert-sku">{product.productId || 'N/A'}</span>
+                  <div className="inventory-alert-metrics">
+                    <div>
+                      <small>On hand</small>
+                      <b>{product.quantity} {product.unit || 'pcs'}</b>
+                    </div>
+                    <div>
+                      <small>Reorder level</small>
+                      <b>{product.reorderPoint} {product.unit || 'pcs'}</b>
+                    </div>
+                    <div>
+                      <small>Need to recover</small>
+                      <b>{variance} {product.unit || 'pcs'}</b>
+                    </div>
+                  </div>
+                  <div className="inventory-alert-actions">
+                    <button type="button" className="inventory-alert-action secondary" onClick={() => handleAlertNavigate(product)}>
+                      Open alert <ExternalLink size={14} />
+                    </button>
+                    <button type="button" className="inventory-alert-action primary" onClick={() => handleCreatePurchaseOrder(product, variance)}>
+                      <ShoppingCart size={14} /> Create PO
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Success Message */}
       {successMessage && (
         <div className="success-message-banner">

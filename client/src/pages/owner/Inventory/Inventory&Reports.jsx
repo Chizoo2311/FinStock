@@ -1,3 +1,4 @@
+import { useInsightSnapshot } from '../../../hooks/useInsightSnapshot';
 import ReportHeaderActions from '../../../components/ReportHeaderActions';
 import { currentReportAccess } from '../../../utils/reportPermissions';
 import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
@@ -81,9 +82,8 @@ const InventoryReports = ({ setHeaderActions }) => {
   const reportPeriodLabel = dateFilter === 'Custom'
     ? (appliedDates.start ? `${appliedDates.start} to ${appliedDates.end}` : 'Last 30 Days (custom dates not applied)')
     : dateFilter;
-  const [insightHorizon, setInsightHorizon] = useState('7');
+  const { data: forecastData, setData: setForecastData, horizon: insightHorizon, setHorizon: setInsightHorizon } = useInsightSnapshot('inventory');
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
-  const [forecastData, setForecastData] = useState(null);
   const { processing: forecastLoading, cooldown: insightCooldown, run: runForecast } = useInsightAction();
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
@@ -938,7 +938,7 @@ const InventoryReports = ({ setHeaderActions }) => {
         )}
       </div>)}
 
-      {access.insights && selectedInsight && <ProductInsightDialog
+      {access.insights && forecastData && selectedInsight && <ProductInsightDialog
         insight={selectedInsight} product={getCatalogSnapshot(selectedInsight)} type="inventory"
         days={forecastData?.forecastDays || insightHorizon} priority={getInsightPriority(selectedInsight)}
         canExport={access.export} navigate={navigate} onClose={() => setSelectedInsight(null)}

@@ -1,3 +1,4 @@
+import { useInsightSnapshot } from '../../../hooks/useInsightSnapshot';
 import ReportHeaderActions from '../../../components/ReportHeaderActions';
 import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
 import { currentReportAccess } from '../../../utils/reportPermissions';
@@ -185,9 +186,8 @@ const SalesReport = ({ setHeaderActions }) => {
   const loadedSourceKeys = useMemo(() => loadedSourcesKey ? loadedSourcesKey.split('|') : [], [loadedSourcesKey]);
   const isLoading = sources.some(([, read]) => read.loading && !read.hasData);
   const loadError = failedSources.length ? `Unavailable: ${failedSources.join(', ')}. Previously loaded values may be out of date.` : '';
-  const [forecastHorizon, setForecastHorizon] = useState('7');
+  const { data: forecastData, setData: setForecastData, horizon: forecastHorizon, setHorizon: setForecastHorizon } = useInsightSnapshot('sales');
   const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
-  const [forecastData, setForecastData] = useState(null);
   const { processing: forecastLoading, cooldown: insightCooldown, run: runForecast } = useInsightAction();
   const [forecastError, setForecastError] = useState('');
   const [selectedInsight, setSelectedInsight] = useState(null);
@@ -269,7 +269,7 @@ const SalesReport = ({ setHeaderActions }) => {
   const customRangeLabel = customDateRange.start && customDateRange.end
     ? `${customDateRange.start} to ${customDateRange.end}`
     : 'Set date range';
-  const formatCurrency = (value) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0));
+  const formatCurrency = useCallback((value) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0)), []);
   const salesInsightItems = Array.isArray(forecastData?.items) ? forecastData.items : [];
   const getSalesInsightPriority = (item) => {
     const expectedTotal = Number(item?.expectedTotal || item?.forecastDemand || 0);
@@ -532,7 +532,6 @@ const SalesReport = ({ setHeaderActions }) => {
       console.error('AI Insight Error:', error);
       const message = error?.response?.data?.error || error?.response?.data?.message || error?.message;
       setForecastError(message || 'Failed to generate insights. Please check your connection and try again.');
-      setForecastData(null);
     }
   });
 
@@ -1012,7 +1011,7 @@ const SalesReport = ({ setHeaderActions }) => {
       recentTransactions,
       recentAdjustments: cashAdjustmentRecords.slice(0, 5)
     };
-  }, [cashAdjustments, cashBalance, cashSummary, dateFilter, products, replacementRequests, resolveRange, sales, caseType, caseStatus]);
+  }, [cashAdjustments, cashBalance, cashSummary, dateFilter, products, replacementRequests, resolveRange, sales, caseType, caseStatus, formatCurrency]);
 
 
   const summaryTrendSeries = reportData.summaryTrendData[summaryTrendView] || [];
@@ -1726,7 +1725,7 @@ const SalesReport = ({ setHeaderActions }) => {
         </div>
       )}
 
-      {access.insights && selectedInsight && <ProductInsightDialog
+      {access.insights && forecastData && selectedInsight && <ProductInsightDialog
         insight={selectedInsight} product={products.find(product => product._id === selectedInsight.productId || (selectedInsight.sku && product.sku === selectedInsight.sku))} type="sales"
         days={forecastData?.forecastDays || forecastHorizon} priority={getSalesInsightPriority(selectedInsight)}
         canExport={access.export} navigate={navigate} onClose={() => setSelectedInsight(null)}

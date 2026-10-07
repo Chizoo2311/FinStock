@@ -768,7 +768,7 @@
 .ir-report-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: #e3edfb; color: #12539f; }
 .ir-report-header h2 { margin: 0; color: #082d62; font-size: 16px; font-weight: 700; }
 .ir-report-header p { margin: 2px 0 0; color: #63799b; font-size: 10.5px; }
-.ir-report-close { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #63799b; cursor: pointer; }
+.ir-report-header .ir-report-close { box-sizing: border-box; width: 32px; min-width: 32px; height: 32px; min-height: 32px; flex: 0 0 32px; padding: 0 !important; margin: 0; line-height: 1; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #63799b; cursor: pointer; }
 .ir-report-close:hover { background: #eaf1f9; color: #082d62; }
 .ir-report-body { min-height: 0; flex: 1; padding: 14px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #b7c8dc #eef3f9; }
 .ir-report-body > .ir-report-title { display: grid; gap: 3px; justify-items: center; text-align: center; }
@@ -962,3 +962,13 @@
 .ir-workflow-modal .ir-workflow-footer { min-height: 0; padding: 10px 16px; justify-content: flex-end; gap: 10px; }
 .ir-workflow-modal .ir-workflow-footer .ir-primary-button { margin-left: auto; }
 .ir-workflow-modal .ir-workflow-footer :is(.ir-primary-button, .ir-secondary-button) { min-height: 40px; }
+
+/* Receipt details use regular weight; headings and final settlement stand out. */
+.ir-receipt-body { font-weight: 400; }
+.ir-receipt-body .ir-receipt-meta strong,
+.ir-receipt-body .ir-receipt-line strong,
+.ir-receipt-body .ir-receipt-row > strong,
+.ir-receipt-body .ir-receipt-footer-note strong { font-weight: 400; }
+.ir-receipt-body .ir-receipt-amount > strong { font-weight: 700; }
+
+.ir-report-header .ir-report-close svg { display: block; width: 20px; height: 20px; margin: 0; flex-shrink: 0; }

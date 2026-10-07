@@ -7762,3 +7762,33 @@
 @media (max-width: 1100px) {
   .live-po-watch table { min-width: 960px; }
 }
+
+/* Receiving references remain readable, including older long identifiers. */
+.supplier-management-page .receiving-report-modal .sv-detail-header-copy,
+.supplier-management-page .receiving-report-modal .sv-detail-header-left,
+.supplier-management-page .receiving-report-modal .sv-detail-record-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+/* Keep report sections at their natural height inside the scrolling body. */
+.supplier-management-page .receiving-report-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.supplier-management-page .receiving-report-body > * {
+  flex-shrink: 0;
+}
+.supplier-management-page .receiving-report-header {
+  flex-shrink: 0;
+}
+
+/* Compact receiving labels; full meaning remains in the accessible label/title. */
+.supplier-management-page .live-po-watch td .st-status-pill {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 10px !important;
+  white-space: nowrap !important;
+  line-height: 1 !important;
+}

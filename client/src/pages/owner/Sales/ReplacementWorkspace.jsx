@@ -893,24 +893,27 @@ export const ReplacementReceipt = ({ replacement, onClose }) => {
       @page{size:58mm auto;margin:0}
       *{margin:0;padding:0;box-sizing:border-box}
       html,body{width:58mm;margin:0;background:#fff}
-      body{font-family:Consolas,'Courier New',monospace;width:46mm;margin:0 auto;padding:2mm 0 10mm;color:#000!important;font-size:10.5px;font-weight:600;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:.08px #000}
+      body{font-family:Consolas,'Courier New',monospace;width:46mm;margin:0 auto;padding:2mm 0 10mm;color:#000!important;font-size:10.5px;font-weight:400;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:0}
       .ir-receipt-body,.ir-receipt-body *{color:#000!important;text-shadow:none!important}
       .ir-receipt-brand,.ir-receipt-meta,.ir-receipt-footer-note{text-align:center}
       .ir-receipt-brand strong{font-size:12.5px;line-height:1.2}
-      .ir-receipt-brand strong,.ir-receipt-brand span,.ir-receipt-meta strong,.ir-receipt-meta span,.ir-receipt-footer-note strong,.ir-receipt-footer-note span{display:block;font-weight:700;overflow-wrap:anywhere}
+      .ir-receipt-brand strong,.ir-receipt-brand span,.ir-receipt-meta strong,.ir-receipt-meta span,.ir-receipt-footer-note strong,.ir-receipt-footer-note span{display:block;font-weight:400;overflow-wrap:anywhere}
       .ir-receipt-divider{border-top:1px dashed #000;margin:7px 0}
       .ir-receipt-section-heading{margin:8px 0 4px;font-size:10.5px;font-weight:900!important;text-transform:uppercase}
       .ir-receipt-lines,.ir-receipt-totals{display:flex;flex-direction:column;gap:5px}
       .ir-receipt-line{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px;border-bottom:1px dashed #777;padding-bottom:5px;break-inside:avoid}
       .ir-receipt-line > div{min-width:0}
-      .ir-receipt-line span{display:block;font-size:10px;font-weight:500!important;overflow-wrap:anywhere}
-      .ir-receipt-line > div strong{display:block;font-size:10.5px;font-weight:700!important;overflow-wrap:anywhere}
-      .ir-receipt-line > strong{font-size:10.5px;font-weight:700!important;text-align:right;white-space:nowrap}
+      .ir-receipt-line span{display:block;font-size:10px;font-weight:400!important;overflow-wrap:anywhere}
+      .ir-receipt-line > div strong{display:block;font-size:10.5px;font-weight:400!important;overflow-wrap:anywhere}
+      .ir-receipt-line > strong{font-size:10.5px;font-weight:400!important;text-align:right;white-space:nowrap}
       .ir-receipt-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px;margin:3px 0}
       .ir-receipt-row > span{min-width:0;overflow-wrap:anywhere}
       .ir-receipt-row > strong{text-align:right;overflow-wrap:anywhere;max-width:22mm}
       .ir-receipt-settlement-heading{margin:8px 0 4px;font-size:10.5px;font-weight:900!important;text-transform:uppercase;overflow-wrap:anywhere}
       .ir-receipt-amount{font-size:11.5px;font-weight:800}
+      .ir-receipt-brand strong{font-weight:700}
+      .ir-receipt-row > strong{font-weight:400}
+      .ir-receipt-amount,.ir-receipt-amount > strong{font-weight:700}
     </style></head><body>${sanitizePrintableHtml(receiptBodyRef.current.innerHTML)}</body></html>`);
     printWindow.document.close();
     printWindow.focus();

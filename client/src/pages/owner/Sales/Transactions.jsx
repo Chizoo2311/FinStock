@@ -120,7 +120,7 @@ const PurchaseTransactionBody = ({ transaction }) => {
       <div className="receipt-row"><span>Supplier</span><span>{transaction.customer || 'Not recorded'}</span></div>
       <div className="receipt-row"><span>Order Payment Status</span><span>{transaction.status || 'Not recorded'}</span></div>
       <div className="receipt-row"><span>Recorded By</span><span>{transaction.recordedBy || 'Not recorded'}</span></div>
-      <div className="receipt-row"><span>Transaction ID</span><span>{transaction.id}</span></div>
+      <div className="receipt-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '16px' }}><span>Transaction ID</span><span style={{ minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{transaction.id}</span></div>
       <div className="receipt-row total"><span>{payment ? 'Amount Paid' : 'Order Total'}</span><span>{money}</span></div>
     </div>
     <div className="receipt-divider dashed" />

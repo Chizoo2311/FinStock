@@ -182,3 +182,29 @@ test('custom models do not receive model-specific thinking settings', async () =
   await generate().done;
   expect(mockGetModel.mock.calls[0][0].generationConfig.thinkingConfig).toBeUndefined();
 });
+
+
+test.each(['sales', 'inventory'])('%s preserves generated sections and labels missing product analysis', async type => {
+  const analysisSummary = ['Demand', 'Stock', 'Decision'].map(title => ({ title, text: 'Evidence-specific interpretation.' }));
+  const nextSteps = ['Check recorded sales.', 'Verify pending receipts.', 'Review quantities before ordering.'];
+  mockGenerateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ items: [
+    { productId: 'product-0', analysisSummary, nextSteps, demandAnalysis: 'Recent demand varies across days.', stockoutAnalysis: 'Verify stock coverage before ordering.', recommendedUnits: 999999 }
+  ] }) } });
+  const { res, done } = generate(type);
+  await done;
+  const items = res.json.mock.calls[0][0].items;
+  expect(items[0]).toMatchObject({ analysisSource: 'gemini', analysisSummary, nextSteps });
+  expect(items[0].recommendedUnits).not.toBe(999999);
+  expect(items[0].demandAnalysis).toBe('Recent demand varies across days.');
+  expect(items[0].stockoutAnalysis).toBe('Verify stock coverage before ordering.');
+  expect(items[1]).toMatchObject({ analysisSource: 'local-fallback', analysisSummary: [], nextSteps: [] });
+});
+
+test('incomplete Gemini sections use explicitly labelled calculated guidance', async () => {
+  mockGenerateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ items: [
+    { productId: 'product-0', analysisSummary: [{ title: 'Incomplete', text: 'Missing cards' }], nextSteps: ['Only one'] }
+  ] }) } });
+  const { res, done } = generate();
+  await done;
+  expect(res.json.mock.calls[0][0].items[0]).toMatchObject({ analysisSource: 'local-fallback', analysisSummary: [], nextSteps: [] });
+});
