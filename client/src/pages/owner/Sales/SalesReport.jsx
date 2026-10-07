@@ -1,3 +1,4 @@
+import ReportHeaderActions from '../../../components/ReportHeaderActions';
 import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
 import { currentReportAccess } from '../../../utils/reportPermissions';
 import ViewIcon from '../../../components/ViewIcon';
@@ -53,6 +54,8 @@ import {
   Check,
   CheckCircle2,
   ShoppingCart,
+  Tags,
+  ArrowLeftRight,
   X
 } from 'lucide-react';
 import '../CSS/SalesReport.css';
@@ -266,7 +269,7 @@ const SalesReport = ({ setHeaderActions }) => {
   const customRangeLabel = customDateRange.start && customDateRange.end
     ? `${customDateRange.start} to ${customDateRange.end}`
     : 'Set date range';
-  const formatCurrency = (value) => `₱${Number(value || 0).toLocaleString('en-PH')}`;
+  const formatCurrency = (value) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0));
   const salesInsightItems = Array.isArray(forecastData?.items) ? forecastData.items : [];
   const getSalesInsightPriority = (item) => {
     const expectedTotal = Number(item?.expectedTotal || item?.forecastDemand || 0);
@@ -962,7 +965,7 @@ const SalesReport = ({ setHeaderActions }) => {
         key: 'transactions',
         label: 'Total Transactions',
         value: formatCount(totalTransactions),
-        helper: `${completionRate}% completed · avg ${formatCurrency(avgTransactionValue)}`,
+        helper: `${completionRate}% completed - avg ${formatCurrency(avgTransactionValue)}`,
         icon: ClipboardList
       }
     ];
@@ -1018,7 +1021,7 @@ const SalesReport = ({ setHeaderActions }) => {
     : reportData.recentTransactions.slice(0, 5);
   const visibleReplacementRecords = showAllReplacementRecords
     ? reportData.replacementRecords
-    : reportData.replacementRecords.slice(0, 10);
+    : reportData.replacementRecords.slice(0, 5);
   const visibleCashAdjustments = showAllCashAdjustments
     ? reportData.reconciliationData.cashAdjustmentRecords
     : reportData.reconciliationData.cashAdjustmentRecords.slice(0, 5);
@@ -1274,21 +1277,17 @@ const SalesReport = ({ setHeaderActions }) => {
     </div>
   );
 
-  useEffect(() => {
-    setHeaderActions?.(null);
-    return () => setHeaderActions?.(null);
-  }, [setHeaderActions]);
 
   const summaryHeading = <header className="sales-overview-heading">
-    <div><h2>Sales Summary</h2><p>{reportData.rangeLabel}. Key sales, replacement and cash activity.</p></div>
-    <div className="sales-overview-actions">
+    <div><h2>Sales Summary</h2><p>Key sales metrics for the selected period. {reportData.rangeLabel}.</p></div>
+    <ReportHeaderActions setHeaderActions={setHeaderActions}><div className="sales-overview-actions">
       <ReportPeriodSelect label="Sales summary period" value={dateFilter} options={DATE_FILTER_OPTIONS}
         onChange={(option) => { if (option === 'Custom Range') { openCustomRangeModal(); return; } setDateFilter(option); }} />
       {access.export && (<button type="button" className="sales-summary-export" onClick={handleExportReport}
         disabled={isLoading || !loadedSourceKeys.includes('Sales') || failedSources.includes('Sales')}>
         <Download size={16} /> Export summary
       </button>)}
-    </div>
+    </div></ReportHeaderActions>
   </header>;
 
   if (isLoading) {
@@ -1302,7 +1301,7 @@ const SalesReport = ({ setHeaderActions }) => {
     <div className="sales-report-container">
       {loadError && <SystemState state="error" compact title="Report is incomplete" message={loadError} actionLabel="Retry unavailable sources" onAction={() => reloadReport()} />}
       {access.insights && !unavailable(['Sales', 'Products']) && renderSalesInsights()}
-      <div className="sales-consolidated-summary">
+      <div className="sales-consolidated-summary sales-reference">
         {summaryHeading}
         {!unavailable(['Sales']) ? <>{access.overview && (<div className="sales-overview-cards">
 {[
@@ -1310,16 +1309,16 @@ const SalesReport = ({ setHeaderActions }) => {
   ['transactions', 'Completed Transactions', false, ShoppingCart],
   ['average', 'Average Net Sale', true, TrendingUp],
   ['items', 'Items Sold', false, Package],
-  ['discounts', 'Discounts', true, Wallet]
-].map(([key, label, money, icon]) => <section className="sales-overview-card" key={key}>
-  <div><span>{label}</span>{React.createElement(icon, { size: 19 })}</div>
+  ['discounts', 'Total Discounts', true, Tags]
+].map(([key, label, money, icon]) => <section className={`sales-overview-card sales-metric-${key}`} key={key}>
+  <div>{React.createElement(icon, { size: 19, "aria-hidden": true })}<span>{label}</span></div>
   <strong>{money ? formatCurrency(reportData.performance[key]) : formatCount(reportData.performance[key])}</strong>
-  <p>{performanceComparison(reportData.performance[key], reportData.previousPerformance[key], reportData.performanceHasHistory)}</p>
+  {reportData.performanceHasHistory && reportData.previousPerformance[key] !== 0 ? <div className="sales-comparison"><span>vs previous period</span><span className={`sales-change ${reportData.performance[key] >= reportData.previousPerformance[key] ? 'up' : 'down'}`} title={performanceComparison(reportData.performance[key], reportData.previousPerformance[key], true)}>{React.createElement(reportData.performance[key] >= reportData.previousPerformance[key] ? ArrowUp : ArrowDown, { size: 12, 'aria-hidden': true })}{Math.abs((reportData.performance[key] - reportData.previousPerformance[key]) / reportData.previousPerformance[key] * 100).toFixed(1)}%</span></div> : <p>{dateFilter === 'All Time' ? 'All-time total; no comparison period' : performanceComparison(reportData.performance[key], reportData.previousPerformance[key], reportData.performanceHasHistory)}</p>}
 </section>)}
 </div>)}          {access.trend && (<section className="ir-summary-panel sales-summary-panel">
             <div className="sr-panel-header">
               <div>
-                <h3>Net Sales Trend</h3>
+                <h3>Sales Performance</h3>
                 <p>Sales after discounts and before VAT across the selected period.</p>
               </div>
               <div className="sales-report-segmented-toggle">
@@ -1330,25 +1329,31 @@ const SalesReport = ({ setHeaderActions }) => {
                 ))}
               </div>
             </div>
+            <div className="sales-performance-totals">{[
+              ['Net Sales', formatCurrency(reportData.performance.net)],
+              ['Transactions', formatCount(reportData.performance.transactions)],
+              ['Items Sold', formatCount(reportData.performance.items)],
+              ['Average Net Sale', formatCurrency(reportData.performance.average)],
+            ].map(([label, value]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div>
             {reportData.recentTransactions.length ? <div className="summary-trend-chart">
               <ResponsiveContainer debounce={50} width="100%" height="100%" minWidth={0}>
                 <AreaChart data={summaryTrendSeries} margin={{ top: 12, right: 18, bottom: 8, left: 8 }}>
                   <defs>
                     <linearGradient id="summaryTrendFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#e8550d" stopOpacity={0.18} />
-                      <stop offset="100%" stopColor="#e8550d" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#efb400" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="#efb400" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="#d7e1ec" strokeDasharray="4 4" vertical={false} />
                   <XAxis dataKey="name" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} minTickGap={36} />
                   <YAxis tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} />
                   <RechartsTooltip cursor={false} formatter={(value) => [formatCurrency(value), 'Revenue']} />
-                  <Area type="monotone" dataKey="revenue" stroke="#e8550d" strokeWidth={3} fill="url(#summaryTrendFill)" />
+                  <Area type="monotone" dataKey="revenue" stroke="#efb400" strokeWidth={2} fill="url(#summaryTrendFill)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div> : <InlineEmptyState title="No sales in this period" message="Choose another period or complete a sale to see the trend." />}
           </section>)}</> : unavailableSection('Sales totals unavailable')}
-        {!unavailable(['Sales', 'Products']) ?           (access.category && (<section className="ir-summary-panel sales-summary-panel">
+        {!unavailable(['Sales', 'Products']) ?           (access.category && (<div className="sales-reference-categories"><section className="ir-summary-panel sales-summary-panel">
             <div className="sr-panel-header">
               <div>
                 <h3>Sales by Category</h3>
@@ -1362,12 +1367,12 @@ const SalesReport = ({ setHeaderActions }) => {
                   <XAxis dataKey="name" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} interval={0} />
                   <YAxis tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} />
                   <RechartsTooltip cursor={false} formatter={(value) => [formatCurrency(value), 'Net Sales']} />
-                  <Bar dataKey="amount" radius={[6, 6, 0, 0]} fill="#00a859" maxBarSize={112} />
+                  <Bar dataKey="amount" radius={[6, 6, 0, 0]} fill="#0754b8" maxBarSize={48} />
                 </BarChart>
               </ResponsiveContainer>
             </div> : <InlineEmptyState title="No category sales in this period" message="Choose another report period to view category totals." />}
-          </section>)) : unavailableSection('Category sales unavailable')}
-        {!unavailable(['Sales']) &&           (access.transactions && (<section className="ir-summary-panel ir-attention-panel sales-summary-panel sales-report-table-panel">
+          </section><section className="ir-summary-panel sales-top-categories"><h3>Top Categories by Net Sales</h3>{reportData.categoryData.length ? <ol className="sales-reference-ranking">{[...reportData.categoryData].sort((a, b) => b.amount - a.amount).slice(0, 5).map(row => <li key={row.name}><div><div className="sales-ranked-label"><span>{row.name}</span><strong>{formatCurrency(row.amount)}</strong></div><div className="sales-rank-track"><span style={{ width: `${Math.max(0, row.amount) / reportData.categoryData.reduce((max, item) => Math.max(max, item.amount), 1) * 100}%` }} /></div></div></li>)}</ol> : <InlineEmptyState title="No category sales in this period" message="Choose another report period to review categories." />}</section></div>)) : unavailableSection('Category sales unavailable')}
+        {!unavailable(['Sales']) &&           (access.transactions && (<section className="ir-summary-panel ir-attention-panel sales-summary-panel sales-report-table-panel sales-reference-transactions">
             <div className="sr-panel-header">
               <div>
                 <h3>Recent Transactions</h3>
@@ -1421,37 +1426,16 @@ const SalesReport = ({ setHeaderActions }) => {
               )}
             </div>
           </section>))}
-        {!unavailable(['Replacements', 'Sales']) ? (access.replacements || access.reasons || access.replacementRecords && (<section className="sales-summary-group">
-          <h3>Replacements &amp; Exchanges</h3>
-          {access.replacements && (<div className="ir-kpi-grid replacement-kpi-grid">
-            <div className="ir-kpi-card ir-kpi-feature">
-              <div className="ir-kpi-head"><span>Pending Cases</span><div className="ir-kpi-icon"><RotateCcw size={20} /></div></div>
-              <strong>{formatCount(reportData.replacementStatusCounts.pending)}</strong>
-              <p>{reportData.replacementTypeBreakdown.Pending}</p>
-            </div>
-            <div className="ir-kpi-card">
-              <div className="ir-kpi-head"><span>Approved</span><div className="ir-kpi-icon"><CheckCircle2 size={20} /></div></div>
-              <strong>{formatCount(reportData.replacementStatusCounts.approved)}</strong>
-              <p>{reportData.replacementTypeBreakdown.Approved}</p>
-            </div>
-            <div className="ir-kpi-card">
-              <div className="ir-kpi-head"><span>Completed</span><div className="ir-kpi-icon"><CheckCircle2 size={20} /></div></div>
-              <strong>{formatCount(reportData.replacementStatusCounts.completed)}</strong>
-              <p>{reportData.replacementTypeBreakdown.Completed}</p>
-            </div>
-            <div className="ir-kpi-card">
-              <div className="ir-kpi-head"><span>Replacement & Exchange Case Rate</span><div className="ir-kpi-icon"><AlertTriangle size={20} /></div></div>
-              <strong>{reportData.replacementMetrics.completedTransactions ? `${reportData.replacementMetrics.rate.toFixed(1)}%` : 'N/A'}</strong>
-              <p>{formatCount(reportData.replacementMetrics.count)} cases / {formatCount(reportData.replacementMetrics.completedTransactions)} completed sales</p>
-            </div>
-            <div className="ir-kpi-card">
-              <div className="ir-kpi-head"><span>Affected Transactions</span><div className="ir-kpi-icon"><ClipboardList size={20} /></div></div>
-              <strong>{formatCount(reportData.replacementMetrics.affectedTransactions)}</strong>
-              <p>Unique original sales with either case type</p>
-            </div>
-          </div>)}
+        {!unavailable(['Replacements', 'Sales']) ? ((access.replacements || access.reasons || access.replacementRecords) && (<section className="sales-summary-group">
+          <div><h3>Replacement &amp; Exchange Analysis</h3><p>Items requested for replacement or exchange during the selected period.</p></div>
+          {access.replacements && <div className="sales-replacement-totals">{[
+            ['Total Requests', reportData.replacementRecords.length, RotateCcw, 'requests'],
+            ['Replacements', reportData.replacementRecords.filter(row => row.caseType === 'Replacement').length, Package, 'replacements'],
+            ['Exchanges', reportData.replacementRecords.filter(row => row.caseType === 'Exchange').length, ArrowLeftRight, 'exchanges'],
+            ['Units Affected', reportData.replacementRecords.reduce((sum, row) => sum + row.requestedItems.reduce((total, item) => total + Number(item.quantity || 0), 0), 0), Package, 'units'],
+          ].map(([label, amount, icon, tone]) => <div key={label} className={tone}>{React.createElement(icon, { size: 21, 'aria-hidden': true })}<div><span>{label}</span><strong>{formatCount(amount)}</strong><small>Selected period and filters</small></div></div>)}</div>}
 
-          <div className="replacement-report-filters"><ReportCatalogFilter label="Type" value={caseType} defaultValue="All" onChange={(value) => { setCaseType(value); setShowAllReplacementRecords(false); }} options={['All', 'Replacement', 'Exchange'].map(value => ({ value, label: value }))} /><ReportCatalogFilter label="Status" value={caseStatus} defaultValue="All" onChange={(value) => { setCaseStatus(value); setShowAllReplacementRecords(false); }} options={['All', 'Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'].map(value => ({ value, label: value }))} /><button type="button" onClick={() => { setCaseType('All'); setCaseStatus('All'); setShowAllReplacementRecords(false); }}>Reset filters</button><span>Mixed cases with any exchanged line are classified as Exchange. Case rate = filtered cases / completed sales in the period.</span></div>
+          <div className="replacement-report-filters"><ReportCatalogFilter label="Type" value={caseType} defaultValue="All" onChange={(value) => { setCaseType(value); setShowAllReplacementRecords(false); }} options={['All', 'Replacement', 'Exchange'].map(value => ({ value, label: value }))} /><ReportCatalogFilter label="Status" value={caseStatus} defaultValue="All" onChange={(value) => { setCaseStatus(value); setShowAllReplacementRecords(false); }} options={['All', 'Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'].map(value => ({ value, label: value }))} /><button type="button" onClick={() => { setCaseType('All'); setCaseStatus('All'); setShowAllReplacementRecords(false); }}>Reset filters</button><span>Mixed cases with any exchanged line are classified as Exchange. Units affected count requested quantities, including pending cases.</span></div>
           {access.reasons && (<section className="ir-summary-panel replacement-reasons-panel">
             <div className="sr-panel-header"><div><h3>Replacement & Exchange Reasons</h3><p>Recorded reason values from replacement and exchange cases.</p></div></div>
             {reportData.replacementsByReason.length ? <div className="replacement-reasons-layout">
@@ -1474,33 +1458,34 @@ const SalesReport = ({ setHeaderActions }) => {
               </div>
             </div> : <SystemState state="empty" compact icon={ClipboardList} title="No replacement reasons in this range" message="Choose another report period or reset the type and status filters to find recorded case reasons." />}
           </section>)}
-          {access.replacementRecords && (<details className="sales-summary-details"><summary>View replacement and exchange records</summary>          <section className="ir-summary-panel ir-attention-panel sales-report-table-panel replacement-records-panel">
+          {access.replacementRecords && (<details className="sales-summary-details sales-reference-records"><summary>Replacement and exchange records</summary>          <section className="ir-summary-panel ir-attention-panel sales-report-table-panel replacement-records-panel">
             <div className="sr-panel-header"><div><h3>Replacement & Exchange Records</h3><p>Cases synchronized with the replacement workflow.</p></div></div>
             <div className="reports-table-wrapper sales-report-table-wrapper">
               <table className="reports-table sales-report-data-table replacement-records-table">
-                <thead><tr><th>REPLACEMENT ID</th><th>ORIGINAL TRANSACTION</th><th>TYPE</th><th>PRODUCT</th><th>ORIGINAL ITEMS</th><th>ISSUED ITEMS</th><th>DATE</th><th>STATUS</th><th>REASON</th><th>ACTION</th></tr></thead>
+                <thead><tr><th>DATE &amp; TIME</th><th>ORIGINAL TXN</th><th>TYPE</th><th>ORIGINAL PRODUCT</th><th>QTY</th><th>REASON</th><th>REPLACEMENT / EXCHANGE PRODUCT</th><th>STATUS</th><th>DETAILS</th></tr></thead>
                 <tbody>
                   {visibleReplacementRecords.length ? visibleReplacementRecords.map((record) => (
                     <tr key={record.id}>
-                      <td><strong>{record.code}</strong></td>
-                      <td>{record.transactionCode}</td><td>{record.caseType}</td>
-                      <td><div className="product-cell"><span className="product-name">{record.productLabel}{record.extraItemCount ? ` +${record.extraItemCount} more` : ''}</span><span className="sku-text">{record.productSku}</span></div></td>
-                      <td><div className="replacement-item-list">{record.requestedItems.map((item, index) => <div key={index}><span>{item.name}</span><strong>×{item.quantity}</strong></div>)}</div></td><td><div className="replacement-item-list">{record.issuedItems.length ? record.issuedItems.map((item, index) => <div key={index}><span>{item.name}</span><strong>×{item.quantity}</strong></div>) : 'Not recorded'}</div></td><td>{record.dateLabel}</td>
-                      <td><span className={`status-badge status-${record.status.toLowerCase()}`}>{record.status}</span></td>
+                      <td>{record.dateLabel}</td><td>{record.transactionCode}</td>
+                      <td><span className={`sales-case-type ${record.caseType.toLowerCase()}`}>{record.caseType}</span></td>
+                      <td><div className="replacement-item-list">{record.requestedItems.map((item, index) => <div key={index}>{item.name}</div>)}</div></td>
+                      <td>{formatCount(record.requestedItems.reduce((total, item) => total + Number(item.quantity || 0), 0))}</td>
                       <td>{record.reason}</td>
+                      <td><div className="replacement-item-list">{record.issuedItems.length ? record.issuedItems.map((item, index) => <div key={index}><span>{item.name}</span><strong>x{item.quantity}</strong></div>) : 'Not recorded'}</div></td>
+                      <td><span className={`status-badge status-${record.status.toLowerCase()}`}>{record.status}</span></td>
                       <td><button data-view-icon-only="true" type="button" className="sr-icon-btn" title="View replacement" aria-label={`View ${record.code}`} onClick={() => setSelectedReplacement(record)}><ViewIcon /></button></td>
                     </tr>
-                  )) : <TableStateRow colSpan={10} state="empty" icon={RotateCcw} title="No cases match this view" message="Choose another period or reset the filters. If no cases exist yet, create one in Item Replacements." />}
+                  )) : <TableStateRow colSpan={9} state="empty" icon={RotateCcw} title="No cases match this view" message="Choose another period or reset the filters. If no cases exist yet, create one in Item Replacements." />}
                 </tbody>
               </table>
             </div>
             <div className="ir-attention-footer recent-transactions-footer">
               <span>Showing {visibleReplacementRecords.length} of {reportData.replacementRecords.length} cases</span>
-              {reportData.replacementRecords.length > 10 && <button type="button" onClick={() => setShowAllReplacementRecords((current) => !current)}>{showAllReplacementRecords ? 'Show Less' : 'See More'}</button>}
+              {reportData.replacementRecords.length > 5 && <button type="button" onClick={() => setShowAllReplacementRecords((current) => !current)}>{showAllReplacementRecords ? 'Show Less' : 'See More'}</button>}
             </div>
           </section></details>)}
         </section>)) : unavailableSection('Replacement overview unavailable')}
-        {access.cash || access.cashRecords && (<section className="sales-summary-group"><h3>Cash overview</h3>
+        {(access.cash || access.cashRecords) && (<section className="sales-summary-group sales-reference-cash"><h3>Cash overview</h3>
           {cashRead.error && cashRead.hasData && <SystemState state="error" compact title="Cash totals may be out of date" message={cashRead.error} actionLabel="Retry" onAction={cashRead.reload} />}
           {cashRead.loading ? <LoadingSkeleton compact label="Loading cash totals" /> :
             unavailable(['Sales', 'Cash balance', 'Cash adjustments']) || !cashRead.hasData
@@ -1527,12 +1512,18 @@ const SalesReport = ({ setHeaderActions }) => {
             <div className="ir-attention-footer recent-transactions-footer"><span>Showing {visibleCashAdjustments.length} of {reportData.reconciliationData.cashAdjustmentRecords.length} cash adjustments</span>{reportData.reconciliationData.cashAdjustmentRecords.length > 5 && <button type="button" onClick={() => setShowAllCashAdjustments((current) => !current)}>{showAllCashAdjustments ? 'Show Less' : 'See More'}</button>}</div>
           </section></details>)}</>}
         </section>)}
-        {!unavailable(['Sales', 'Products']) && (access.highlights && (<details className="ir-summary-panel sales-product-highlights"><summary>Product highlights <span>Top 5 by units sold and net revenue</span></summary>
+        {!unavailable(['Sales', 'Products']) && (access.highlights && (<section className="ir-summary-panel sales-product-highlights"><div className="sales-highlights-heading"><h3>Product Highlights</h3><span>Top 5 by units sold and net revenue</span></div>
 <div className="sales-highlights-grid">{[
   ['Most units sold', [...reportData.productRanking].sort((a,b) => b.unitsSold - a.unitsSold), false],
   ['Highest net revenue', reportData.productRanking, true]
-].map(([title, rows, money]) => <section key={title}><h3>{title}</h3>{rows.length ? <ol>{rows.slice(0,5).map((row) => <li key={row.sku + row.product}><span>{row.product}<small>{row.category}</small></span><strong>{money ? formatCurrency(row.revenue) : formatCount(row.unitsSold)}</strong></li>)}</ol> : <InlineEmptyState title="No product sales in this period" message="Choose another report period to review product performance." />}</section>)}</div>
-</details>))}
+].map(([title, rows, money]) => <section key={title}><h3>{title}</h3>{rows.length ? <ol className="sales-reference-ranking">{rows.slice(0,5).map((row) => <li key={row.sku + row.product}><div><div className="sales-ranked-label"><span>{row.product}<small>{row.category}</small></span><strong>{money ? formatCurrency(row.revenue) : formatCount(row.unitsSold)}</strong></div><div className="sales-rank-track"><span style={{ width: `${Math.max(0, money ? row.revenue : row.unitsSold) / rows.reduce((max, item) => Math.max(max, money ? item.revenue : item.unitsSold), 1) * 100}%` }} /></div></div></li>)}</ol> : <InlineEmptyState title="No product sales in this period" message="Choose another report period to review product performance." />}</section>)}</div>
+</section>))}
+        {!unavailable(['Sales']) && (access.overview || access.category || access.highlights) && <aside className="sales-reference-insights"><Lightbulb size={25} aria-hidden="true" /><div><h3>Sales Insights &amp; Exceptions</h3><ul>
+          {access.overview && <li>Net sales reached <strong>{formatCurrency(reportData.performance.net)}</strong> from <strong>{formatCount(reportData.performance.transactions)}</strong> completed transactions, with an average net sale of <strong>{formatCurrency(reportData.performance.average)}</strong>.</li>}
+          {access.category && !unavailable(['Products']) && reportData.categoryData.length > 0 && <li><strong>{[...reportData.categoryData].sort((a, b) => b.amount - a.amount)[0].name}</strong> generated the highest category net sales.</li>}
+          {access.highlights && !unavailable(['Products']) && reportData.productPerformance.topRevenueProduct && <li><strong>{reportData.productPerformance.topRevenueProduct.product}</strong> was the top product by net revenue.</li>}
+          {access.replacements && !unavailable(['Replacements']) && <li><strong>{formatCount(reportData.replacementRecords.length)}</strong> replacement and exchange requests match the selected period and filters.</li>}
+        </ul></div></aside>}
       </div>
 
       {isCustomRangeModalOpen && (
@@ -1645,7 +1636,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       {selectedReplacement.auditTrail.map((entry, index) => (
                         <div key={`${entry.action}-${entry.createdAt}-${index}`}>
                           <strong>{entry.action || 'Update'}</strong>
-                          <span>{entry.actor || 'System'} · {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : 'Date not recorded'}</span>
+                          <span>{entry.actor || 'System'} - {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : 'Date not recorded'}</span>
                           {entry.remarks && <p>{entry.remarks}</p>}
                         </div>
                       ))}
@@ -1693,7 +1684,7 @@ const SalesReport = ({ setHeaderActions }) => {
                   <div className="sr-receipt-item" key={`${item.sku || item.name}-${index}`}>
                     <div>
                       <strong>{item.name || 'Unnamed item'}</strong>
-                      <span>{quantity} x {formatCurrency(price)}{item.sku ? ` · ${item.sku}` : ''}</span>
+                      <span>{quantity} x {formatCurrency(price)}{item.sku ? ` - ${item.sku}` : ''}</span>
                     </div>
                     <strong>{formatCurrency(lineTotal)}</strong>
                   </div>

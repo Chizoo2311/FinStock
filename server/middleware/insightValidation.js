@@ -14,8 +14,8 @@ const item = z.object({
 });
 const validateInsightRequest = validateBody(z.object({
   type: z.enum(['inventory', 'sales']),
-  horizon: z.coerce.number().int().min(1).max(365),
-  reportData: z.array(item).max(10000)
+  horizon: z.coerce.number().refine(value => [7, 14, 30].includes(value), 'Choose a 7, 14 or 30 day horizon'),
+  reportData: z.array(item).max(10000).optional()
 }));
 const authorizeInsightRequest = (req, res, next) => requireReportSection(
   req.body.type === 'sales' ? 'salesReports' : 'inventoryReports', 'insights'

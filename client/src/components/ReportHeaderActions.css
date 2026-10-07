@@ -1,0 +1,8 @@
+ .report-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; max-width: 100%; }
+.report-header-actions > :is(.sales-overview-actions, .inventory-summary-actions) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.report-header-actions .inventory-report-period { margin: 0; }
+.report-header-actions :is(.sales-summary-export, .inventory-summary-export) { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #dce3eb; border-radius: 8px; padding: 10px 14px; background: #082344; color: white; cursor: pointer; white-space: nowrap; }
+.report-header-actions button:disabled { opacity: .5; cursor: default; }
+.report-header-actions input { max-width: 100%; }
+.header-right:has(.report-header-actions) { flex-wrap: wrap; }
+@media (max-width: 700px) { .header-right:has(.report-header-actions) { max-width: 100%; gap: 8px; } .header-action-slot:has(.report-header-actions) { min-width: 0; max-width: 100%; } }

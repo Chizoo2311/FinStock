@@ -1,3 +1,4 @@
+import ReportHeaderActions from '../../../components/ReportHeaderActions';
 import { currentReportAccess } from '../../../utils/reportPermissions';
 import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
 import InventorySummary from './InventorySummary';
@@ -6,7 +7,7 @@ import PurchaseOrderReportDialog from '../../../components/PurchaseOrderReportDi
 import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
 import ProductInsightDialog from '../../../components/ProductInsightDialog';
 // src/pages/owner/Inventory/InventoryReports.jsx
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -237,10 +238,6 @@ const InventoryReports = ({ setHeaderActions }) => {
   };
 
 
-  useEffect(() => {
-    setHeaderActions?.(null);
-    return () => setHeaderActions?.(null);
-  }, [setHeaderActions]);
 
   const periodControls = <>
     <div className="inventory-report-period">
@@ -1004,7 +1001,7 @@ const InventoryReports = ({ setHeaderActions }) => {
 
       {/* Inventory summary */}
       <div className="tab-content">
-        {(isLoading || (loadError && !reportRead.hasData)) && <div className="inventory-summary-actions">{periodControls}</div>}
+        {(isLoading || (loadError && !reportRead.hasData)) && <ReportHeaderActions setHeaderActions={setHeaderActions}><div className="inventory-summary-actions">{periodControls}</div></ReportHeaderActions>}
         {loadError && reportRead.hasData && <SystemState state="error" compact title="Inventory report may be out of date" message={loadError} actionLabel="Retry report" onAction={reportRead.reload} />}
         {isLoading ? (
           <LoadingSkeleton rows={8} label="Loading inventory report" />
@@ -1012,7 +1009,7 @@ const InventoryReports = ({ setHeaderActions }) => {
           <SystemState state="error" title="Inventory report could not be loaded" message={loadError} actionLabel="Retry report" onAction={() => reportRead.reload()} />
         ) : (
           <>
-        <InventorySummary access={access}
+        <InventorySummary setHeaderActions={setHeaderActions} access={access}
           items={inventoryItems} value={totalInventoryValue} health={stockStatusCounts}
           categories={inventoryValueByCategory} attention={attentionItems}
           movement={movementSummary} trend={movementTrendData} fastest={rankedMovementProducts}

@@ -68,3 +68,101 @@
   .sales-insight-guidance, .sales-insight-support { grid-template-columns: minmax(0, 1fr); }
   #root .insight-modal.sales-insight-focused .insight-showcase-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Sales Summary reference styling; operational pages and dialogs retain their styles. */
+#root .sales-reference { padding: 0; border: 0; border-radius: 0; background: transparent; gap: 16px; }
+#root .sales-reference :is(.ir-summary-panel, .sales-summary-group) { padding: 16px; border: 1px solid #e5eaf1; border-radius: 8px; background: #fff; box-shadow: none; min-width: 0; }
+#root .sales-reference h3 { margin: 0 0 5px; color: #0b1c37; font-size: 19px; letter-spacing: -.35px; }
+#root .sales-reference p { font-size: 12px; color: #687589; line-height: 1.5; }
+#root .sales-reference .sales-overview-heading { padding: 16px 16px 0; }
+#root .sales-reference .sales-overview-heading h2 { font-size: 20px; color: #0b1c37; margin-bottom: 5px; }
+#root .sales-reference .sales-overview-cards { padding: 0 16px 16px; gap: 12px; }
+#root .sales-reference .sales-overview-card { border: 1px solid #e7ebf2; border-radius: 8px; padding: 13px; box-shadow: none; background: linear-gradient(115deg, #f8fbff, #fff); }
+#root .sales-reference .sales-overview-card > div { justify-content: flex-start; align-items: center; gap: 10px; min-height: 38px; }
+#root .sales-reference .sales-overview-card > div > span { text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 500; color: #30405a; }
+#root .sales-reference .sales-overview-card > strong { font-size: clamp(17px, 9cqw, 27px); color: #0b1c37; margin: 14px 0 5px; white-space: normal; overflow-wrap: anywhere; }
+#root .sales-reference .sales-overview-card p { font-size: 11px; margin: 0; }
+#root .sales-reference .sales-metric-discounts svg { color: #ed526b; background: #ffe7ec; }
+#root .sales-reference .sales-performance-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #e7ebf2; border-radius: 7px; margin: 14px 0; }
+#root .sales-reference .sales-performance-totals > div { min-width: 0; padding: 13px 18px; border-right: 1px solid #e7ebf2; }
+#root .sales-reference .sales-performance-totals > div:last-child { border: 0; }
+#root .sales-reference .sales-performance-totals strong { display: block; color: #0b1c37; font-size: 19px; overflow-wrap: anywhere; }
+#root .sales-reference .sales-performance-totals span { font-size: 11px; color: #687589; }
+#root .sales-reference .summary-trend-chart { height: 225px; }
+#root .sales-reference .sales-report-segmented-toggle { border: 1px solid #e7ebf2; border-radius: 7px; padding: 2px; background: #f5f8fc; }
+#root .sales-reference .sales-report-segmented-toggle .tab-btn { border-radius: 5px; padding: 8px 18px; font-size: 11px; }
+#root .sales-reference .sales-report-segmented-toggle .tab-btn.active { color: #fff; background: #073c80; }
+#root .sales-reference .sales-reference-categories { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; }
+#root .sales-reference .summary-category-chart { height: 250px; overflow: visible; }
+#root .sales-reference .summary-category-chart > .recharts-responsive-container { min-width: 0 !important; max-width: 100%; }
+#root .sales-reference .sales-top-categories h3 { font-size: 16px; }
+#root .sales-reference .sales-reference-ranking { list-style: none; padding: 0; margin: 15px 0 0; counter-reset: sales-rank; }
+#root .sales-reference .sales-reference-ranking li { display: flex; align-items: center; gap: 14px; padding: 8px 0; min-height: 0; border: 0; counter-increment: sales-rank; }
+#root .sales-reference .sales-reference-ranking li::before { content: counter(sales-rank); display: grid; place-items: center; width: 29px; height: 29px; flex-shrink: 0; border-radius: 50%; background: #e9eef5; color: #0b1c37; font-weight: 700; }
+#root .sales-reference .sales-reference-ranking li:first-child::before { color: #fff; background: #f5bd00; }
+#root .sales-reference .sales-reference-ranking li > div { flex: 1; min-width: 0; }
+#root .sales-reference .sales-ranked-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: #0b1c37; font-size: 12px; }
+#root .sales-reference .sales-ranked-label > span { overflow-wrap: anywhere; }
+#root .sales-reference .sales-ranked-label strong { white-space: nowrap; font-size: 12px; }
+#root .sales-reference .sales-rank-track { margin-top: 5px; height: 8px; background: #e7edf6; border-radius: 6px; overflow: hidden; }
+#root .sales-reference .sales-rank-track span { display: block; height: 100%; border-radius: inherit; background: #2879d7; }
+#root .sales-reference .sales-reference-ranking li:first-child .sales-rank-track span { background: #f5bd00; }
+#root .sales-reference .sales-replacement-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+#root .sales-reference .sales-replacement-totals > div { display: flex; align-items: center; gap: 13px; padding: 13px; border: 1px solid #e7ebf2; border-radius: 7px; min-width: 0; }
+#root .sales-reference .sales-replacement-totals svg { color: #2174df; background: #eaf2ff; padding: 10px; border-radius: 50%; box-sizing: content-box; flex-shrink: 0; }
+#root .sales-reference .sales-replacement-totals .requests svg { color: #e95a3e; background: #fff0e9; }
+#root .sales-reference .sales-replacement-totals .exchanges svg { color: #a643db; background: #f7eaff; }
+#root .sales-reference .sales-replacement-totals span { font-size: 11px; color: #52617a; }
+#root .sales-reference .sales-replacement-totals strong { display: block; font-size: 21px; color: #0b1c37; overflow-wrap: anywhere; }
+#root .sales-reference .sales-replacement-totals small { font-size: 10px; color: #687589; }
+#root .sales-reference .replacement-report-filters { padding: 10px; gap: 8px 15px; border-color: #e7ebf2; border-radius: 7px; }
+#root .sales-reference .replacement-reasons-panel { order: 1; }
+#root .sales-reference .sales-reference-records { padding: 0; border: 0; }
+#root .sales-reference .sales-reference-records > summary { font-size: 12px; }
+#root .sales-reference .sales-reference-records > section { padding: 0; border: 0; }
+#root .sales-reference .replacement-records-panel > .sr-panel-header { display: none; }
+#root .sales-reference .reports-table-wrapper { border: 1px solid #e7ebf2; border-radius: 7px; }
+#root .sales-reference .reports-table { width: 100%; margin: 0; }
+#root .sales-reference .reports-table th { background: #f4f7fb; color: #52617a; font-size: 10px; font-weight: 500; padding: 10px; }
+#root .sales-reference .reports-table td { font-size: 11px; padding: 10px; color: #34425a; }
+#root .sales-reference .sales-case-type { padding: 4px 7px; border-radius: 5px; color: #1752b9; background: #e9f2ff; font-size: 10px; }
+#root .sales-reference .sales-case-type.exchange { color: #a87600; background: #fff6d6; }
+#root .sales-reference .status-badge { font-size: 10px; }
+#root .sales-reference .sales-highlights-heading { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+#root .sales-reference .sales-highlights-heading > span { font-size: 11px; color: #687589; }
+#root .sales-reference .sales-highlights-grid { gap: 16px; }
+#root .sales-reference .sales-highlights-grid > section { padding: 16px; border-color: #e7ebf2; border-radius: 7px; }
+#root .sales-reference .sales-highlights-grid h3 { font-size: 16px; }
+#root .sales-reference .sales-highlights-grid small { font-size: 10px; margin: 2px 0 0; }
+#root .sales-reference .sales-reference-insights { display: flex; gap: 14px; padding: 18px; border-radius: 8px; background: #fff9e8; }
+#root .sales-reference .sales-reference-insights > svg { flex-shrink: 0; padding: 10px; box-sizing: content-box; background: #fff0b9; color: #efb500; border-radius: 50%; }
+#root .sales-reference .sales-reference-insights h3 { font-size: 15px; }
+#root .sales-reference .sales-reference-insights ul { padding-left: 17px; margin: 5px 0 0; font-size: 12px; color: #34425a; line-height: 1.65; }
+#root .sales-reference .sales-reference-transactions, #root .sales-reference .sales-reference-cash { order: 2; }
+@media (max-width: 1100px) {
+  #root .sales-reference .sales-overview-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #root .sales-reference .sales-replacement-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #root .sales-reference .sales-reference-categories { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  #root .sales-reference .sales-overview-cards, #root .sales-reference .sales-performance-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #root .sales-reference .sales-ranked-label { flex-wrap: wrap; gap: 3px; }
+}
+@media (max-width: 420px) {
+  #root .sales-reference .sales-replacement-totals { grid-template-columns: minmax(0, 1fr); }
+  #root .sales-reference .sales-overview-card > div { flex-wrap: wrap; }
+}
+#root .sales-reference .sales-overview-card > .sales-comparison { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 0; gap: 5px; }
+#root .sales-reference .sales-comparison > span { font-size: 10px; color: #687589; }
+#root .sales-reference .sales-comparison .sales-change { display: inline-flex; align-items: center; gap: 2px; padding: 3px 5px; border-radius: 5px; font-weight: 600; }
+#root .sales-reference .sales-change.up { color: #21966d; background: #e7f8ef; }
+#root .sales-reference .sales-change.down { color: #db415a; background: #ffe9ed; }
+#root .sales-reference .sales-change svg { padding: 0; background: transparent; color: inherit; }
+
+/* Dashboard card geometry only: retain report colors, labels and values. */
+#root .sales-reference .sales-overview-card { position: relative; border-radius: 18px; padding: 16px; text-align: left; }
+#root .sales-reference .sales-overview-card > div:first-child { display: block; min-height: 34px; padding-right: 44px; }
+#root .sales-reference .sales-overview-card > div:first-child > svg { position: absolute; top: 12px; right: 16px; width: 20px; height: 20px; padding: 8px; margin: 0; box-sizing: content-box; }
+#root .sales-reference .sales-overview-card > div:first-child > span { display: block; line-height: 1.4; }
+#root .sales-reference .sales-overview-card > strong { display: block; margin: 8px 0 6px; line-height: 1.2; }
+#root .sales-reference .sales-overview-card > p { margin: 6px 0 0; line-height: 1.4; }

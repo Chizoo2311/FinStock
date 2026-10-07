@@ -66,14 +66,6 @@ const RETURN_HANDLING = [
   'For Supplier Return',
   'Other'
 ];
-const QUICK_FILTERS = [
-  ['', 'All dates'],
-  ['today', 'Today'],
-  ['yesterday', 'Yesterday'],
-  ['last-7', 'Last 7 Days'],
-  ['this-month', 'This Month'],
-  ['last-month', 'Last Month']
-];
 const RESOLUTION_LABELS = {
   same: 'Replace with Same Product',
   exchange: 'Exchange for Different Product',
@@ -83,26 +75,8 @@ const RESOLUTION_LABELS = {
 const businessDate = (value = new Date()) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
 }).format(value);
-const shiftedBusinessDate = (days) => businessDate(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
-const quickFilterFields = (quick) => {
-  const today = businessDate();
-  const [year, month] = today.split('-');
-  if (quick === 'today') return { startDate: today, endDate: today, month, year };
-  if (quick === 'yesterday') {
-    const yesterday = shiftedBusinessDate(-1);
-    return { startDate: yesterday, endDate: yesterday, month: yesterday.slice(5, 7), year: yesterday.slice(0, 4) };
-  }
-  if (quick === 'last-7') return { startDate: shiftedBusinessDate(-7), endDate: today, month, year };
-  if (quick === 'this-month') return { startDate: `${year}-${month}-01`, endDate: today, month, year };
-  if (quick === 'last-month') {
-    const firstThisMonth = new Date(`${year}-${month}-01T12:00:00+08:00`);
-    const lastPreviousMonth = new Date(firstThisMonth.getTime() - 24 * 60 * 60 * 1000);
-    const lastKey = businessDate(lastPreviousMonth);
-    return { startDate: `${lastKey.slice(0, 7)}-01`, endDate: lastKey, month: lastKey.slice(5, 7), year: lastKey.slice(0, 4) };
-  }
-  return { startDate: '', endDate: '', month: '', year: '' };
-};
-const DEFAULT_FILTERS = { search: '', ...quickFilterFields(''), quick: '', sort: 'newest', page: 1 };
+const DEFAULT_FILTERS = { sort: 'newest', page: 1 };
+const TRANSACTION_PAGE_SIZE = 10;
 const currency = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dateLabel = (value, fallback = 'Not available') => {
   const date = value ? new Date(value) : null;
@@ -272,7 +246,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
   const [transactionLoadError, setTransactionLoadError] = useState('');
   const [workflowNotice, setWorkflowNotice] = useState(null);
   const replacementRequestKeyRef = useRef(null);
-  const transactionSearchTimer = useRef(null);
   const transactionSearchVersion = useRef(0);
   const { processing: busy, run: runWorkflowAction } = useAsyncAction();
 
@@ -323,14 +296,13 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
   const clearNotice = () => setWorkflowNotice(null);
 
   const searchTransactions = async (next = filters) => {
-    clearTimeout(transactionSearchTimer.current);
     const version = ++transactionSearchVersion.current;
     try {
       setLoadingTransactions(true);
       setTransactionLoadError('');
       setWorkflowNotice((current) => current?.step === 1 ? null : current);
       const query = { ...next };
-      const params = Object.fromEntries(Object.entries({ ...query, reportedDate: issueReportedDate, limit: 5 }).filter(([, value]) => value !== '' && value != null));
+      const params = Object.fromEntries(Object.entries({ ...query, reportedDate: issueReportedDate, limit: TRANSACTION_PAGE_SIZE }).filter(([, value]) => value !== '' && value != null));
       const response = await replacementAPI.findTransactions(params);
       if (version !== transactionSearchVersion.current) return;
       const rows = response.sales || [];
@@ -349,7 +321,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
 
   useEffect(() => { searchTransactions(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => {
-    clearTimeout(transactionSearchTimer.current);
     transactionSearchVersion.current += 1;
   }, []);
   useEffect(() => {
@@ -388,25 +359,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
     return () => { active = false; clearTimeout(timer); };
   }, [catalogSearch, step]);
 
-  const updateFilters = (updates) => {
-    const next = { ...filters, ...updates, page: 1 };
-    setFilters(next);
-    clearTimeout(transactionSearchTimer.current);
-    transactionSearchVersion.current += 1;
-    setLoadingTransactions(true);
-    transactionSearchTimer.current = setTimeout(() => searchTransactions(next), 250);
-  };
-  const applyFilters = (updates) => {
-    const next = { ...filters, ...updates, page: 1 };
-    setFilters(next);
-    searchTransactions(next);
-  };
-  const chooseQuick = (quick) => applyFilters({ quick, ...quickFilterFields(quick) });
-  const clearFilters = () => {
-    const next = { search: '', startDate: '', endDate: '', month: '', year: '', quick: '', sort: 'newest', page: 1 };
-    setFilters(next);
-    searchTransactions(next);
-  };
   const changePage = (page) => {
     const next = { ...filters, page };
     setFilters(next);
@@ -694,7 +646,7 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
 
   const workingItems = preview?.items || detailedItems;
   const workingPolicy = preview?.policy || selectedSale?.policy;
-  const totalPages = Math.max(1, Math.ceil(transactionTotal / 5));
+  const totalPages = Math.max(1, Math.ceil(transactionTotal / TRANSACTION_PAGE_SIZE));
   const workflowState = currentNotice ? <SystemState
     state={currentNotice.state}
     compact
@@ -717,25 +669,17 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
         <main className="ir-work-area">
           {step === 1 && <>
             <section className="ir-work-card">
-              <SectionHeading icon={Search} title="Find Original Transaction" subtitle={<>Search for the transaction where the item(s) were purchased.<br />Only transactions within 7 days are eligible.</>} trailing={<div className="ir-policy-chip"><Info size={17} /><div><span>Replacement period: 7 calendar days</span><u>Learn more</u></div></div>} />
-              <form className="ir-transaction-filters" onSubmit={(event) => { event.preventDefault(); const next = { ...filters, page: 1 }; setFilters(next); searchTransactions(next); }}>
-                <label className="ir-field wide"><span>Search</span><div className="ir-input-icon"><Search size={17} /><input value={filters.search} onChange={(event) => updateFilters({ search: event.target.value })} placeholder="Transaction ID or customer name..." /></div></label>
-                <label className="ir-field"><span>Date From</span><div className="ir-input-icon ir-date-input"><CalendarDays size={17} /><input type="date" value={filters.startDate} onChange={(event) => applyFilters({ startDate: event.target.value, quick: '', month: '', year: '' })} /></div></label>
-                <label className="ir-field"><span>Date To</span><div className="ir-input-icon ir-date-input"><CalendarDays size={17} /><input type="date" min={filters.startDate || undefined} value={filters.endDate} onChange={(event) => applyFilters({ endDate: event.target.value, quick: '', month: '', year: '' })} /></div></label>
-                <label className="ir-field"><span>Quick Filter</span><StyledSelect value={filters.quick} onChange={(event) => chooseQuick(event.target.value)}>{QUICK_FILTERS.map(([value, label]) => <option value={value} key={label}>{label}</option>)}</StyledSelect></label>
-                <div className="ir-filter-actions"><button type="button" className="ir-clear-filters" onClick={clearFilters}>Clear Filters</button></div>
-              </form>
+              <SectionHeading icon={Search} title="Find Original Transaction" subtitle={<>Select the transaction where the item(s) were purchased.<br />Only transactions within 7 days are eligible.</>} trailing={<div className="ir-policy-chip"><Info size={17} /><div><span>Replacement period: 7 calendar days</span><u>Learn more</u></div></div>} />
             </section>
             {currentNotice && transactions.length ? workflowState : null}
             <section className="ir-work-card ir-results-card">
-              <div className="ir-card-title"><div><h3>Select a Transaction</h3><p>{filters.startDate || filters.endDate ? <>Showing transactions from {dateLabel(`${filters.startDate || filters.endDate}T00:00:00`)} to {dateLabel(`${filters.endDate || filters.startDate}T00:00:00`)} ({filters.quick === 'last-7' ? '7-day period' : 'selected period'})</> : 'Showing all completed transactions.'}</p></div></div>
+              <div className="ir-card-title"><div><h3>Select a Transaction</h3><p>Showing transactions less than 1 month old, newest first. Only transactions within the 7-day replacement period can be selected.</p></div></div>
               <div className="ir-table-scroll"><table className="ir-data-table"><thead><tr><th aria-label="Select" /><th>Date</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Status</th></tr></thead><tbody>
                 {loadingTransactions ? <TableStateRow colSpan={7} state="processing" title="Loading eligible transactions" message="Checking current sale and replacement status…" /> : transactionLoadError && !transactions.length ? <TableStateRow colSpan={7} state="error" title="Transactions could not be loaded" message={transactionLoadError} actionLabel="Try again" onAction={() => searchTransactions(filters)} /> : transactions.length ? transactions.map((sale) => <tr key={sale._id} className={`${selectedSale?._id === sale._id ? 'selected' : ''} ${!isEligible(sale) ? 'disabled' : ''}`} onClick={() => selectTransaction(sale)}>
                   <td><input type="radio" checked={selectedSale?._id === sale._id} disabled={!isEligible(sale)} onChange={() => selectTransaction(sale)} aria-label={`Select ${sale.transactionNumber}`} /></td><td>{dateLabel(sale.createdAt)}</td><td><strong>{sale.transactionNumber}</strong></td><td>{sale.customerLabel || 'N/A'}</td><td>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</td><td>{currency(sale.total)}</td><td><StatusBadge status={sale.status || 'Completed'} /></td>
-                </tr>) : <TableStateRow colSpan={7} state="empty" icon={FileSearch} title="No eligible transactions match these filters" message="Clear the filters or search for another transaction reference or customer." actionLabel="Clear filters" onAction={clearFilters} actionIcon={RefreshCcw} />}
+                </tr>) : <TableStateRow colSpan={7} state="empty" icon={FileSearch} title="No recent completed transactions" message="Only transactions less than 1 month old appear here. Refresh after a sale is completed." actionLabel="Refresh transactions" onAction={() => searchTransactions()} actionIcon={RefreshCcw} />}
               </tbody></table></div>
-              <div className="ir-pagination"><span>Showing {transactions.length ? (filters.page - 1) * 5 + 1 : 0} to {Math.min(filters.page * 5, transactionTotal)} of {transactionTotal} transactions</span><div><button type="button" disabled={filters.page <= 1} onClick={() => changePage(filters.page - 1)}><ChevronLeft size={16} /></button>{Array.from({ length: Math.min(totalPages, 3) }, (_, index) => index + 1).map((pageNumber) => <button type="button" className={filters.page === pageNumber ? 'active' : ''} onClick={() => changePage(pageNumber)} key={pageNumber}>{pageNumber}</button>)}<button type="button" disabled={filters.page >= totalPages} onClick={() => changePage(filters.page + 1)}><ChevronRight size={16} /></button></div></div>
-              {transactions.some((sale) => !isEligible(sale)) && <div className="ir-warning-note"><AlertCircle size={20} /><div><strong>Outside 7-Day Replacement Period</strong><span>Transactions older than 7 days are shown for reference only and cannot be selected for a new replacement request.</span></div></div>}
+              <div className="ir-pagination"><span>Showing {transactions.length ? (filters.page - 1) * TRANSACTION_PAGE_SIZE + 1 : 0} to {Math.min(filters.page * TRANSACTION_PAGE_SIZE, transactionTotal)} of {transactionTotal} transactions</span><div><button type="button" aria-label="Previous transaction page" disabled={loadingTransactions || filters.page <= 1} onClick={() => changePage(filters.page - 1)}><ChevronLeft size={16} /></button>{Array.from({ length: Math.min(totalPages, 3) }, (_, index) => Math.max(1, Math.min(filters.page - 1, totalPages - 2)) + index).map((pageNumber) => <button type="button" disabled={loadingTransactions} aria-current={filters.page === pageNumber ? 'page' : undefined} className={filters.page === pageNumber ? 'active' : ''} onClick={() => changePage(pageNumber)} key={pageNumber}>{pageNumber}</button>)}<button type="button" aria-label="Next transaction page" disabled={loadingTransactions || filters.page >= totalPages} onClick={() => changePage(filters.page + 1)}><ChevronRight size={16} /></button></div></div>
             </section>
           </>}
 

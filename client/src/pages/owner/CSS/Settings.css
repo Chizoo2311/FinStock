@@ -4317,3 +4317,15 @@ input:checked + .slider:before {
 .settings-container .settings-archive-action-pill.delete { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; cursor: pointer; }
 .settings-container .settings-archive-action-pill.delete:hover { background: #fee2e2; }
 .settings-container .settings-archive-row-actions button:disabled { opacity: .55; cursor: wait; }
+
+/* Long contacts wrap inside their record column instead of crossing badges. */
+.settings-container .settings-archive-table td:first-child :is(strong, small) { display: block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.settings-container .settings-archive-table :is(th, td):nth-child(1) { width: 20%; }
+.settings-container .settings-archive-table :is(th, td):nth-child(2) { width: 16%; }
+.settings-container .settings-archive-table :is(th, td):nth-child(3) { width: 15%; }
+.settings-container .settings-archive-table :is(th, td):nth-child(4) { width: 12%; overflow-wrap: anywhere; }
+.settings-container .settings-archive-table :is(th, td):nth-child(5) { width: 16%; }
+.settings-container .settings-archive-table :is(th, td):nth-child(6) { width: 10%; padding-right: 4px !important; }
+.settings-container .settings-archive-table :is(th, td):nth-child(7) { width: 11%; padding-left: 4px !important; }
+.settings-container .settings-archive-table :is(.settings-module-pill, .settings-activity-pill) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; box-sizing: border-box; }
+.settings-container .settings-archive-table .settings-archive-row-actions { justify-content: flex-start; }

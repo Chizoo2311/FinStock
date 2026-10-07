@@ -958,3 +958,7 @@
 .return-refund-container.is-creating-replacement .st-pagination,
 .return-refund-container.is-creating-replacement .return-panel-actions { display: none; }
 .return-refund-container.is-creating-replacement .tab-content { min-height: 0; }
+
+.ir-workflow-modal .ir-workflow-footer { min-height: 0; padding: 10px 16px; justify-content: flex-end; gap: 10px; }
+.ir-workflow-modal .ir-workflow-footer .ir-primary-button { margin-left: auto; }
+.ir-workflow-modal .ir-workflow-footer :is(.ir-primary-button, .ir-secondary-button) { min-height: 40px; }

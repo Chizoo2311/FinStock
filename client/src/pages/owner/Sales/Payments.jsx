@@ -85,11 +85,10 @@ const SectionTitle = ({ icon, title, subtitle }) => (
 const QuickFilters = ({ value, onChange }) => (
   <div className="pc-quick-filters" aria-label="Quick period filters">
     <span>Quick filter:</span>
-    <div className="pc-quick-options">
-      {PRESETS.map(([key, label]) => (
-        <span key={key} className={`pc-quick-option${value === key ? ' active' : ''}`} role="button" tabIndex={0} aria-pressed={value === key} onClick={() => onChange(key)} onKeyDown={(event) => runOnActivationKey(event, () => onChange(key))}>{label}</span>
-      ))}
-    </div>
+    <StyledSelect aria-label="Quick period filter" value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="" disabled>Custom dates</option>
+      {PRESETS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+    </StyledSelect>
   </div>
 );
 

@@ -2576,7 +2576,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           {po.itemDetails && po.itemDetails.length > 0 ? (
                             <div className="po-table-items">
                               {po.itemDetails.slice(0, 2).map((d, i) => (
-                                <span key={i} className="st-category-tag">{d.productName} ×{d.quantity}</span>
+                                <span key={i} className="st-category-tag" title={`${d.productName} ?${d.quantity}`}>{d.productName} ×{d.quantity}</span>
                               ))}
                               {po.itemDetails.length > 2 && (
                                 <span className="st-category-more">+{po.itemDetails.length - 2}</span>

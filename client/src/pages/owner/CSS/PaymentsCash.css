@@ -812,3 +812,9 @@
 
 .pcm-reason-portal { z-index: 10010; box-sizing: border-box; font-family: inherit; overscroll-behavior: contain; }
 .pcm-reason-portal * { box-sizing: border-box; }
+
+.pc-quick-filters > .fs-select { width: 190px; flex-shrink: 0; }
+@media (max-width: 480px) {
+  .pc-quick-filters { flex-wrap: wrap; }
+  .pc-quick-filters > .fs-select { width: 100%; }
+}

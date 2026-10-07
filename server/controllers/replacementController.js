@@ -347,11 +347,25 @@ const quote = async (req, session, lock = false) => {
   };
 };
 
+// Calendar-month visibility is independent of the seven-day replacement policy.
+const transactionPickerRange = (now = new Date()) => {
+  const today = getBusinessDateKey(now);
+  const [year, month, day] = today.split('-').map(Number);
+  const previousMonthEnd = new Date(Date.UTC(year, month - 1, 0));
+  const cutoffDay = Math.min(day, previousMonthEnd.getUTCDate());
+  const cutoff = `${previousMonthEnd.getUTCFullYear()}-${String(previousMonthEnd.getUTCMonth() + 1).padStart(2, '0')}-${String(cutoffDay).padStart(2, '0')}`;
+  return {
+    $gte: getBusinessDayBoundsFromKey(cutoff).end,
+    $lt: getBusinessDayBoundsFromKey(today).end
+  };
+};
+
 exports.findTransactions = handle(async (req, res) => {
   const { page, limit } = pageOptions(req.query);
   const match = {
     userId: new mongoose.Types.ObjectId(req.user.effectiveUserId),
-    status: { $in: ['Completed', 'Returned', 'Partial Return'] }
+    status: { $in: ['Completed', 'Returned', 'Partial Return'] },
+    createdAt: transactionPickerRange()
   };
   const and = [];
   const addRange = (start, end) => {
@@ -874,6 +888,7 @@ exports.retired = (req, res) => res.status(410).json({
 });
 
 exports._test = {
+  transactionPickerRange,
   quote,
   quantities,
   escapeRegex,

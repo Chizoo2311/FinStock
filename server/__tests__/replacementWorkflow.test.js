@@ -4,6 +4,22 @@ const { _test } = require('../controllers/replacementController');
 const { _test: routeTest } = require('../routes/replacements');
 
 describe('replacement workflow invariants', () => {
+  test.each([
+    ['2026-10-07T04:00:00Z', '2026-09-07T16:00:00.000Z', '2026-10-07T16:00:00.000Z'],
+    ['2026-03-31T04:00:00Z', '2026-02-28T16:00:00.000Z', '2026-03-31T16:00:00.000Z'],
+    ['2024-03-31T04:00:00Z', '2024-02-29T16:00:00.000Z', '2024-03-31T16:00:00.000Z'],
+    ['2026-01-07T04:00:00Z', '2025-12-07T16:00:00.000Z', '2026-01-07T16:00:00.000Z']
+  ])('picker excludes the one-month anniversary and older dates at %s', (now, start, end) => {
+    const range = _test.transactionPickerRange(new Date(now));
+    expect(range.$gte.toISOString()).toBe(start);
+    expect(range.$lt.toISOString()).toBe(end);
+    const isVisible = (value) => new Date(value) >= range.$gte && new Date(value) < range.$lt;
+    expect(isVisible(new Date(new Date(start).getTime() - 1))).toBe(false);
+    expect(isVisible(start)).toBe(true);
+    expect(isVisible(now)).toBe(true);
+    expect(isVisible(end)).toBe(false);
+  });
+
   test('completed and pending quantities both reduce what can be requested', () => {
     expect(_test.availableReplacementQuantity(5, 2, 1)).toBe(2);
     expect(_test.availableReplacementQuantity(1, 1, 2)).toBe(0);

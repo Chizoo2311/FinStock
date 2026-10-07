@@ -7732,12 +7732,12 @@
 .live-po-watch button:not(.shared-action-menu-button) { border:1px solid #d9e5f2; border-radius:7px; background:white; color:#194d83; padding:6px 10px; font-size:11px; cursor:pointer; }
 .live-po-watch-header > button { display:flex; align-items:center; gap:7px; flex-shrink:0; }
 .live-po-watch-scroll { overflow-x:auto; border:1px solid #e2e8f0; border-radius:8px; background:white; }
-.live-po-watch table { width:100%; min-width:1180px; border-collapse:collapse; }
+.live-po-watch table { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; }
 .live-po-watch :is(th,td) { padding:10px 12px; text-align:left; vertical-align:middle; font-size:11px; line-height:1.5; border-bottom:1px solid #edf2f7; max-width:200px; overflow-wrap:anywhere; }
 .live-po-watch th { font-size:9px; text-transform:uppercase; color:#70829a; background:#f7f9fc; overflow-wrap:normal; word-break:normal; }
 .live-po-watch th:last-child,
 .live-po-watch td:last-child { min-width:88px; width:88px; text-align:center; white-space:nowrap; }
-.live-po-watch td .st-status-pill { font-size:10px; white-space:nowrap; }
+.live-po-watch td .st-status-pill { font-size:10px; white-space:normal; max-width:100%; }
 .live-po-watch progress { width:100px; height:6px; accent-color:#347df1; display:block; }
 .live-po-watch small { display:block; color:#718096; margin-top:4px; }
 .live-po-watch .live-po-overdue { color:#d6394b; font-weight:600; }
@@ -7752,3 +7752,13 @@
 .live-po-payment-modal header p { color:#64748b; font-size:12px; margin:0; overflow-wrap:anywhere; }
 .live-po-payment-modal header button { border:0; background:#f1f5f9; border-radius:6px; padding:6px; cursor:pointer; }
 @media(max-width:700px) { .live-po-watch-header { flex-direction:column; } .live-po-watch { padding:12px; } }
+
+/* Keep desktop watch columns within the card; retain narrow-screen access. */
+.live-po-watch :is(th, td) { padding: 10px 8px; }
+.live-po-watch progress { max-width: 100%; }
+.live-po-watch :is(th, td):last-child { width: 56px; min-width: 0; }
+.po-table-items { max-width: 280px; }
+.po-table-items .st-category-tag { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .live-po-watch table { min-width: 960px; }
+}
