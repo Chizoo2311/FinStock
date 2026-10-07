@@ -276,7 +276,8 @@ const InventoryStatus = ({ setHeaderActions }) => {
       .filter((product) => product.derivedStatus !== 'In Stock')
       .sort((a, b) => a.quantity - b.quantity)
   ), [products]);
-  const spotlightAlerts = criticalAlerts.slice(0, 6);
+  const [watchLimit, setWatchLimit] = useState(5);
+  const spotlightAlerts = criticalAlerts.slice(0, watchLimit);
 
   const getFilteredProducts = () => {
     let filtered = products;
@@ -661,12 +662,11 @@ const InventoryStatus = ({ setHeaderActions }) => {
   return (
     <div className="inventory-status-container">
       {!isReplacementTab && criticalAlerts.length > 0 && (
-        <section className="inventory-alert-spotlight" aria-labelledby="inventory-alert-spotlight-title">
+        <section className="inventory-alert-spotlight inventory-watch-table-panel" aria-labelledby="inventory-alert-spotlight-title">
           <div className="inventory-alert-spotlight-header">
             <div>
-              <span className="inventory-alert-kicker">Live inventory watch</span>
-              <h2 id="inventory-alert-spotlight-title">Products needing attention right now</h2>
-              <p>Showing the most urgent items. Open alert toggles item highlights for review.</p>
+              <h2 id="inventory-alert-spotlight-title"><Siren size={20} /> Live Inventory Watch</h2>
+              <p>Low-stock and out-of-stock products that need attention.</p>
             </div>
             <div className="inventory-alert-header-actions">
               {selectedAlertCount > 0 && (
@@ -681,48 +681,30 @@ const InventoryStatus = ({ setHeaderActions }) => {
             </div>
           </div>
 
-          <div className="inventory-alert-grid">
-            {spotlightAlerts.map((product) => {
-              const status = getStockStatus(product.quantity, product.reorderPoint);
-              const isOut = status === 'Out of Stock';
-              const variance = Math.max(0, Number(product.reorderPoint || 0) - Number(product.quantity || 0));
-              const isHighlighted = isHighlightTarget(product);
-
-              return (
-                <article
-                  key={product._id || product.productId}
-                  className={`inventory-alert-card ${isOut ? 'danger' : 'warning'} ${isHighlighted ? 'highlighted selected' : ''}`}
-                >
-                  <div className="inventory-alert-card-top">
-                    <span className={`status-badge ${getStatusBadgeClass(status)}`}>{status}</span>
-                  </div>
-                  <strong>{product.productName}</strong>
-                  <span className="inventory-alert-sku">{product.productId || 'N/A'}</span>
-                  <div className="inventory-alert-metrics">
-                    <div>
-                      <small>On hand</small>
-                      <b>{product.quantity} {product.unit || 'pcs'}</b>
-                    </div>
-                    <div>
-                      <small>Reorder level</small>
-                      <b>{product.reorderPoint} {product.unit || 'pcs'}</b>
-                    </div>
-                    <div>
-                      <small>Need to recover</small>
-                      <b>{variance} {product.unit || 'pcs'}</b>
-                    </div>
-                  </div>
-                  <div className="inventory-alert-actions">
-                    <button type="button" className="inventory-alert-action secondary" onClick={() => handleAlertNavigate(product)}>
-                      Open alert <ExternalLink size={14} />
-                    </button>
-                    <button type="button" className="inventory-alert-action primary" onClick={() => handleCreatePurchaseOrder(product, variance)}>
-                      <ShoppingCart size={14} /> Create PO
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+          <div className="inventory-watch-scroll">
+            <table className="inventory-watch-table">
+              <colgroup>{['28%', '17%', '11%', '13%', '11%', '20%'].map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
+              <thead><tr>{['Product / SKU', 'Status', 'On Hand', 'Reorder Level', 'To Reorder', 'Actions'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+              <tbody>{spotlightAlerts.map(product => {
+                const status = getStockStatus(product.quantity, product.reorderPoint);
+                const variance = Math.max(0, Number(product.reorderPoint || 0) - Number(product.quantity || 0));
+                return <tr key={product._id || product.productId} className={isHighlightTarget(product) ? 'inventory-alert-row-highlight' : ''}>
+                  <td><strong>{product.productName}</strong><small className="inventory-watch-sku">{product.productId || 'N/A'}</small></td>
+                  <td><span className={`status-badge ${getStatusBadgeClass(status)}`}>{status}</span></td>
+                  <td>{Number(product.quantity).toLocaleString()} {product.unit || 'pcs'}</td>
+                  <td>{Number(product.reorderPoint).toLocaleString()} {product.unit || 'pcs'}</td>
+                  <td>{variance.toLocaleString()} {product.unit || 'pcs'}</td>
+                  <td><div className="inventory-alert-actions">
+                    <button type="button" className="inventory-alert-action secondary" onClick={() => handleAlertNavigate(product)} aria-label={`Open alert for ${product.productName}`}>Open alert <ExternalLink size={14} /></button>
+                    <button type="button" className="inventory-alert-action inventory-watch-purchase" onClick={() => handleCreatePurchaseOrder(product, variance)} aria-label={`Create purchase order for ${product.productName}`}><ShoppingCart size={14} /> Create PO</button>
+                  </div></td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+          <div className="inventory-watch-footer">
+            <span aria-live="polite">Showing {spotlightAlerts.length} of {criticalAlerts.length} products needing attention</span>
+            {watchLimit < criticalAlerts.length && <button type="button" className="inventory-alert-clear-selection" onClick={() => setWatchLimit(count => count + 5)}>Show more products</button>}
           </div>
         </section>
       )}

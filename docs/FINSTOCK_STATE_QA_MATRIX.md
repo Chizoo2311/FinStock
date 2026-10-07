@@ -1813,3 +1813,21 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 
 - Both reports send actual chart series, stockout probability and history to Gemini. Validated demandAnalysis/stockoutAnalysis appear beside chart/risk and in exports; prompt connects them to summary/actions. Computed graph and percentage remain authoritative. Missing AI fields retain calculated guidance; no invented AI attribution. Same priority-product scope and async/recovery behavior. No records, permissions, notifications or audit mutations. Live Gemini and browser review pending.
 - Validation: targeted ESLint, production build and 21 mocked generation tests passed. Live Gemini response quality remains unverified.
+
+
+## Inventory watch table layout (2026-10-07)
+
+- Replaced spotlight cards with purchase-watch-style table, first five urgent products and Show more increments of five. Same stock calculations, highlight and PO draft handoff; no record/financial writes, permissions, notifications or audit changes.
+- Success: current stock/status and count. Empty: existing watch visibility and page empty state retained. Processing/error/recovery: shared product query and retry unchanged. Edge: all urgent records remain accessible; long names wrap, narrow screens scroll table, existing selections persist. Manual browser and PO handoff checks pending.
+- Validation: targeted ESLint and production build passed with existing bundle/import warnings. Presentation-only update; server write paths unchanged.
+
+
+## Inventory watch proportions (2026-10-07)
+
+- Combined product/SKU into a two-line cell, compact 30px outlined actions, 26px single-line badges, and rebalanced column widths. Scoped overrides prevent global primary-button sizing. Data/actions/permissions and all async states unchanged; no business mutations. Manual visual check pending.
+- Validation: targeted ESLint and production build passed (existing bundle/import warnings); live browser visual verification remains pending.
+
+
+## Inventory watch header/action correction (2026-10-07)
+
+- Removed global primary-button class from inline Create PO; uses dedicated compact style. Explicit colgroup and matched header/cell padding prevent uneven column spacing; headers remain single-line. All handlers, data, permissions and asynchronous states unchanged. No mutation changes. Validation pending.
