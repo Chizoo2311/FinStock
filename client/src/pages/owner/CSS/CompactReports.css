@@ -535,3 +535,20 @@
 .ir-po-report-dialog .reports-table-wrapper { overflow-x: auto; }
 .ir-po-report-dialog .reports-table { min-width: 460px; }
 .ir-po-report-dialog .reports-table td { overflow-wrap: anywhere; }
+
+/* Separate insight results from their pagination in both reports. */
+#root :is(.inventory-reports-container, .sales-report-container) .insight-display-footer {
+  border-top: 1px solid #dbe5f0;
+  margin-top: 0;
+  padding-top: 14px;
+}
+
+/* Reserve enough room for the Action heading and view control. */
+#root :is(.inventory-reports-container, .sales-report-container) .sales-insight-table-panel .sales-insight-table :is(th, td):last-child {
+  width: 76px !important;
+  min-width: 76px;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  text-align: center !important;
+}

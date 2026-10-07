@@ -161,8 +161,7 @@ const InventoryReports = ({ setHeaderActions }) => {
 
   const getInsightRecommendation = (item) => {
     const raw = String(item?.recommendation || 'No recommendation available.').trim();
-    const firstSentence = (raw.match(/.*?[.!?](?:\s|$)/)?.[0] || raw).trim();
-    const base = firstSentence.replace(/[.!?]+$/, '');
+    const base = raw.replace(/[.!?]+$/, '');
 
     if (String(item?.volatilityTag || 'stable') !== 'seasonal_volatile') {
       return `${base}.`;
@@ -306,7 +305,8 @@ const InventoryReports = ({ setHeaderActions }) => {
     const currentStock = Number(item?.currentStock ?? item?.currentQty ?? 0);
     const reorderLevel = Number(item?.reorderLevel ?? 0);
 
-    if (currentStock <= 0 || probability >= 80 || demandLevel === 'high') {
+    if (item.riskLevel === 'Insufficient Data') return { key: 'opportunity', label: 'Review', tone: 'opportunity' };
+    if (currentStock <= 0 || item.riskLevel === 'High' || probability >= 80) {
       return { key: 'critical', label: 'Critical', tone: 'danger' };
     }
     if (probability >= 60 || currentStock <= reorderLevel) {
@@ -322,9 +322,9 @@ const InventoryReports = ({ setHeaderActions }) => {
       const priority = getInsightPriority(item);
       const currentStock = Math.max(0, Number(item?.currentStock ?? item?.currentQty ?? 0));
       const reorderLevel = Math.max(0, Number(item?.reorderLevel ?? 0));
-      const probability = Math.round(Number(item?.probability || 0));
+      const probability = item?.probability == null ? null : Math.round(Number(item.probability));
       const recommendation = getInsightRecommendation(item);
-      const summary = item?.subtitle || `${item?.demandLevel || 'Moderate'} demand with ${probability}% stockout risk`;
+      const summary = item.evidenceReason || item?.subtitle || `${item?.demandLevel || 'Moderate'} demand; risk ${probability == null ? 'unavailable' : `${probability}% estimated`}`;
 
       return {
         ...item,
@@ -881,12 +881,12 @@ const InventoryReports = ({ setHeaderActions }) => {
                           <td className="report-text">{item.category || 'Uncategorized'}</td>
                           <td className="report-text">
                             <span className={`insight-demand-pill ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
-                              {item.demandLevel || 'Moderate'} Demand
+                              {item.demandLevel === 'Insufficient Data' ? 'Insufficient Data' : `${item.demandLevel || 'Moderate'} Demand`}
                             </span>
                           </td>
                           <td className="report-text">
                             <div className="insight-key-metric sales-insight-confidence">
-                              <strong>{item.probability}% risk</strong>
+                              <strong title={item.evidenceReason}>{item.riskLevel ? `${item.riskLevel}${item.riskLevel === 'Insufficient Data' ? '' : ' risk'}` : item.probability == null ? 'Risk unavailable' : `${item.probability}% estimated risk`}</strong>
                               <span>{item.currentStock} on hand / reorder {item.reorderLevel}</span>
                             </div>
                           </td>

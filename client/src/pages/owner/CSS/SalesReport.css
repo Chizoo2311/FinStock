@@ -5388,3 +5388,16 @@
 @media (max-width: 400px) {
   .replacement-detail-body .replacement-detail-summary { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Fit insight columns to desktop space; retain bounded scrolling on small screens. */
+@media (min-width:1100px) {
+  #root .sales-report-container .sales-insight-table-panel .sales-insight-table {
+    width: 100% !important; min-width: 0 !important; max-width: 100%; table-layout: fixed !important;
+  }
+  #root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td) {
+    min-width: 0; white-space: normal; overflow-wrap: anywhere;
+  }
+  #root .sales-report-container .sales-insight-table-panel .sales-insight-table .insight-demand-pill {
+    max-width: 100%; box-sizing: border-box; white-space: normal !important;
+  }
+}

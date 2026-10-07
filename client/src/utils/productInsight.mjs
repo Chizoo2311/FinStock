@@ -6,7 +6,7 @@ export const insightMoney = (value) => numeric(value) === null ? 'Not available'
 export function productInsight(insight, product, type, days) {
   const horizon = Math.min(30, Math.max(1, Number(days) || 7));
   const history = Array.isArray(insight.recentDailySales) ? insight.recentDailySales.map(numeric) : [];
-  const enoughHistory = history.length >= 2 && history.every(value => value !== null && value >= 0);
+  const enoughHistory = !(insight.forecastEvidence === 'insufficient' || (type === 'inventory' && insight.demandLevel === 'Insufficient Data')) && history.length >= 2 && history.every(value => value !== null && value >= 0);
   const demand = enoughHistory ? numeric(type === 'sales' ? insight.expectedTotal : insight.forecastDemand) : null;
   const stock = numeric(insight.currentStock ?? product?.stock ?? product?.currentQty);
   const cost = numeric(insight.cost ?? product?.cost);

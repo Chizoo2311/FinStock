@@ -4,6 +4,7 @@ const { GoogleGenerativeAI, SchemaType } = require('@google/generative-ai'); // 
 const Product = require('../models/Product');
 const { generateSalesTrend, calculateInventoryRisk } = require('../utils/forecasting');
 const router = express.Router();
+const inventoryEvidence = require('../utils/inventoryEvidence');
 const { validateInsightRequest, authorizeInsightRequest } = require('../middleware/insightValidation');
 const insightGate = require('../middleware/insightGate');
 
@@ -417,8 +418,8 @@ const applyTextFallbacks = (type, items, horizonNum) => (
 
     return {
       ...item,
-      narrative,
-      recommendation
+      narrative: item.demandLevel === 'Insufficient Data' ? (item.evidenceReason || item.confidenceReason) : narrative,
+      recommendation: item.demandLevel === 'Insufficient Data' ? 'Verify sales history and stock availability before using a demand forecast to place an order. Review the configured reorder policy separately.' : recommendation
     };
   })
 );
@@ -441,6 +442,7 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
       const rangeLow = statisticalTrend.length ? Math.min(...statisticalTrend) : 0;
       const rangeHigh = statisticalTrend.length ? Math.max(...statisticalTrend) : expectedTotal;
       const salesMetrics = getSalesRecommendationMetrics(sourceItem, horizonNum);
+      const sufficient = inventoryEvidence(sourceItem).demandLevel !== 'Insufficient Data';
 
       return {
         ...sourceItem,
@@ -453,11 +455,14 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
           : null,
         reorderLevel: hasNumericValue(sourceItem.reorderLevel) ? Number(sourceItem.reorderLevel) : null,
         unit: sourceItem.unit || 'unit',
-        expectedTotal,
-        expectedRevenue: hasNumericValue(sourceItem.price) ? expectedTotal * Number(sourceItem.price) : null,
-        probability: buildSalesConfidence(expectedTotal, dynamicSalesThresholds),
-        rangeLow,
-        rangeHigh,
+        expectedTotal: sufficient ? expectedTotal : null,
+        forecastEvidence: sufficient ? 'available' : 'insufficient',
+        confidenceLabel: sufficient ? 'Not validated' : 'Insufficient Data',
+        confidenceReason: sufficient ? 'Forecast accuracy has not been measured against held-out sales. This is not a probability of demand.' : 'At least 7 days of valid history with recorded sales are needed.',
+        expectedRevenue: sufficient && hasNumericValue(sourceItem.price) ? expectedTotal * Number(sourceItem.price) : null,
+        probability: null,
+        rangeLow: sufficient ? rangeLow : null,
+        rangeHigh: sufficient ? rangeHigh : null,
         bufferUnits: salesMetrics.bufferUnits,
         recommendedUnits: salesMetrics.recommendedUnits,
         trend: statisticalTrend,
@@ -467,7 +472,7 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
         stockoutProbability: sourceItem.stockoutProbability,
         volatilityScore: sourceItem.volatilityScore,
         // Uses the predicted total sales amount
-        demandLevel: aiItem.demandLevel || buildDemandLevel(expectedTotal, dynamicSalesThresholds),
+        demandLevel: sufficient ? buildDemandLevel(expectedTotal, dynamicSalesThresholds) : 'Insufficient Data',
         urgencyLabel: aiItem.urgencyLabel || buildSalesUrgency(sourceItem, horizonNum, dynamicSalesThresholds)
       };
     }
@@ -498,9 +503,8 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
       bufferUnits: getInventoryRecommendationMetrics(sourceItem).bufferUnits,
       recommendedUnits: getInventoryRecommendationMetrics(sourceItem).recommendedUnits,
       trend: buildInventoryTrend(sourceItem.statisticalProbability, horizonNum),
-      // Uses the stockout risk percentage
-      demandLevel: aiItem.demandLevel || buildDemandLevel(sourceItem.statisticalProbability, INVENTORY_THRESHOLDS),
-      urgencyLabel: aiItem.urgencyLabel || buildInventoryUrgency(sourceItem.statisticalProbability)
+      ...inventoryEvidence(sourceItem),
+      urgencyLabel: inventoryEvidence(sourceItem).riskLevel === 'Insufficient Data' ? 'Review data' : buildInventoryUrgency(sourceItem.statisticalProbability)
     };
   });
 };
@@ -577,6 +581,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         if (type === 'inventory') {
           return {
             ...item,
+            productCreatedAt: matchedProduct.createdAt,
             productId: item?.productId || String(matchedProduct._id),
             catalogProductId: matchedProduct.productId || String(matchedProduct._id),
             sku: matchedProduct.sku || item?.sku,
@@ -597,6 +602,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         return {
           ...item,
           productId: item?.productId || matchedProduct.productId || String(matchedProduct._id),
+          productCreatedAt: matchedProduct.createdAt,
           productName: item?.productName || matchedProduct.name || item?.name,
           sku: matchedProduct.sku || item?.sku,
           category: matchedProduct.category || item?.category,
@@ -649,6 +655,8 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       .map(item => ({
         productId: item.productId, productName: item.productName || item.name,
         demandLevel: item.demandLevel, urgencyLabel: item.urgencyLabel,
+        riskLevel: item.riskLevel, evidenceReason: item.evidenceReason,
+        confidenceLabel: item.confidenceLabel, confidenceReason: item.confidenceReason,
         currentStock: item.currentStock, reorderLevel: item.reorderLevel,
         statisticalProbability: item.probability, statisticalExpectedTotal: item.expectedTotal,
         statisticalForecastDemand: item.forecastDemand, trajectory: item.trajectory,
@@ -708,6 +716,14 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       CRITICAL INSTRUCTION: I have already calculated the exact mathematical trends and probabilities using Holt-Winters and Standard Deviation formulas. They are included in the raw data as "statisticalTrend", "statisticalProbability", and "trajectory".
       You MUST use these exact mathematical numbers in your JSON output.
 
+      Sales Expected is total units across the horizon; Range is minimum/maximum daily forecast, not a confidence interval. Confidence is Not validated until backtesting exists. Never invent an accuracy percentage.
+      Demand and risk are independent. Never infer demand from stock or reorder level.
+      Preserve supplied demandLevel and riskLevel, including Insufficient Data. Demand bands
+      use average units sold/day: Low below 2, Medium from 2 to below 5, High at least 5.
+      These are operational velocity bands, not universal product popularity benchmarks.
+      Stock equal to reorder level is a review signal, not proof of high demand or 99% risk.
+      For insufficient evidence, explain the limitation and recommend checking history and
+      availability rather than asserting an urgent forecast-based purchase. No invented percentages.
       CHART AND RISK ANALYSIS:
       Return demandAnalysis and stockoutAnalysis, each at most 45 words. Interpret dailyForecast
       against recentDailySales, noting trend and evidence limits. Inventory daily values are an

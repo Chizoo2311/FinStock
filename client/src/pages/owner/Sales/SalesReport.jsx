@@ -275,13 +275,12 @@ const SalesReport = ({ setHeaderActions }) => {
     const expectedTotal = Number(item?.expectedTotal || item?.forecastDemand || 0);
     const highThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 5;
     const mediumThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 2;
-    const probability = Number(item?.probability || (expectedTotal > 0 ? Math.min(99, Math.round((expectedTotal / Math.max(1, highThreshold)) * 100)) : 0));
     const demandLevel = String(item?.demandLevel || '').toLowerCase();
 
-    if (demandLevel === 'high' || expectedTotal >= highThreshold || probability >= 70) {
+    if (demandLevel === 'high' || expectedTotal >= highThreshold) {
       return { key: 'high', label: 'High', tone: 'danger' };
     }
-    if (demandLevel === 'medium' || demandLevel === 'moderate' || expectedTotal >= mediumThreshold || probability >= 35) {
+    if (demandLevel === 'medium' || demandLevel === 'moderate' || expectedTotal >= mediumThreshold) {
       return { key: 'medium', label: 'Moderate', tone: 'warning' };
     }
     return { key: 'low', label: 'Low', tone: 'stable' };
@@ -290,8 +289,7 @@ const SalesReport = ({ setHeaderActions }) => {
     .map((item) => {
       const trend = Array.isArray(item?.trend) ? item.trend.map((value) => Number(value) || 0) : [];
       const expectedTotal = Math.max(0, Math.round(Number(item?.expectedTotal || item?.forecastDemand || 0)));
-      const highThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 5;
-      const probability = Math.round(Number(item?.probability || (expectedTotal > 0 ? Math.min(99, (expectedTotal / Math.max(1, highThreshold)) * 100) : 0)));
+      const probability = item.probability ?? null;
       const rangeLow = Math.max(0, Math.round(Number(item?.rangeLow ?? (trend.length ? Math.min(...trend) : 0))));
       const rangeHigh = Math.max(0, Math.round(Number(item?.rangeHigh ?? (trend.length ? Math.max(...trend) : expectedTotal))));
       const normalizedItem = {
@@ -1221,15 +1219,14 @@ const SalesReport = ({ setHeaderActions }) => {
                         </td>
                         <td>
                           <span className={`insight-demand-pill ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
-                            {item.demandLevel || 'Moderate'} Demand
+                            {item.demandLevel === 'Insufficient Data' ? 'Insufficient Data' : `${item.demandLevel || 'Moderate'} Demand`}
                           </span>
                         </td>
-                        <td>{Number(item.expectedTotal || 0).toLocaleString()} units</td>
-                        <td>{Number(item.rangeLow || 0).toLocaleString()}-{Number(item.rangeHigh || 0).toLocaleString()}</td>
+                        <td>{item.forecastEvidence === 'insufficient' ? 'Insufficient Data' : `${Number(item.expectedTotal || 0).toLocaleString()} units`}<small style={{ display: 'block' }}>Next {forecastData.forecastDays || forecastHorizon} days</small></td>
+                        <td title="Minimum and maximum daily forecast; not a confidence interval">{item.forecastEvidence === 'insufficient' ? 'Unavailable' : `${Number(item.rangeLow || 0).toLocaleString()}–${Number(item.rangeHigh || 0).toLocaleString()} units/day`}</td>
                         <td>
                           <div className="sales-insight-confidence">
-                            <strong>{item.probability || 0}%</strong>
-                            <span>{item.urgencyLabel || item.priority.label}</span>
+                            <strong title={item.confidenceReason}>{item.confidenceLabel || 'Not validated'}</strong><span>Forecast accuracy</span>
                           </div>
                         </td>
                         <td>

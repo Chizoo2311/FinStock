@@ -57,3 +57,25 @@
  .pi-status{position:absolute;bottom:64px;left:24px;background:white;padding:6px;font-size:12px}
 }
 .pi-export .pi-dialog{height:auto;min-height:780px}
+
+.pi-action-recommendation { margin: 12px 0; font-size: 13px; line-height: 1.6; color: #334e73; overflow-wrap: anywhere; }
+
+.pi-dialog .pi-action-recommendation { display: block; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; max-height: none; -webkit-line-clamp: unset; margin: 0; }
+@media(min-width:900px){
+ .pi-dialog { height: auto; min-height: 780px; grid-template-rows:90px minmax(340px,1fr) minmax(224px,auto) 58px; }
+ .pi-dialog .pi-next { min-height: min-content; }
+}
+
+/* Share top-row tracks so details start directly beneath Demand Forecast. */
+@media (min-width:900px), print {
+  .pi-dialog .pi-bottom { grid-template-columns: minmax(0,1.1fr) minmax(0,1.65fr) minmax(210px,.75fr); }
+  .pi-dialog .pi-bottom > .pi-next { grid-column: 1; }
+  .pi-dialog .pi-bottom > .pi-details { grid-column: 2 / 4; }
+}
+
+/* Short recommendations should not stretch to the details panel height. */
+.pi-dialog .pi-bottom > .pi-next {
+  align-self: start;
+  height: auto;
+  min-height: 0;
+}

@@ -1831,3 +1831,71 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 ## Inventory watch header/action correction (2026-10-07)
 
 - Removed global primary-button class from inline Create PO; uses dedicated compact style. Explicit colgroup and matched header/cell padding prevent uneven column spacing; headers remain single-line. All handlers, data, permissions and asynchronous states unchanged. No mutation changes. Validation pending.
+
+
+## Expandable report recommendations (2026-10-07)
+
+- Sales and Inventory Recommended Action cells show a two-line preview for overflowing text with See more/See less. Full inventory recommendation retained instead of first-sentence extraction. Each row expands independently; changed text resets expansion; keyboard buttons expose aria-expanded and aria-controls. Short text needs no toggle; ResizeObserver checks actual line overflow as columns resize. Toggle text is gray. Existing report loading/empty/error/recovery and permissions unchanged. No calculations, records, notifications or audit writes. Validation pending; manual browser checks outstanding.
+
+- Toggle placement: gray See more sits at the end of the second preview line with reserved text space; See less follows expanded text. Manual narrow-column verification pending.
+- Validation: targeted lint and production build passed; visual browser verification remains pending.
+
+
+## Recommendation overflow detection (2026-10-07)
+
+- Toggle eligibility measures unclamped text at the full column width, independent of reserved button space. Text fitting two lines has no control; longer text expands/collapses. ResizeObserver recalculates on width changes and resets expansion when text fits. Both reports share this UI; no business data or async workflow changes. Validation pending.
+- Validation: targeted ESLint and production build passed with existing bundle/import warnings. Manual short/two-line/long-text and resize browser checks remain pending.
+
+
+## Separate inventory demand and risk evidence (2026-10-07)
+
+- Status/Key Metric headers unchanged. Demand uses sales velocity bands (<2, 2-<5, >=5 units/day), never stockout probability. Seven valid daily observations and positive recorded sales required; matched catalog creation date excludes new products. All-zero history is conservatively insufficient because availability/missing observations are not known. Risk uses coverage and variability; constant histories no longer expose synthetic 1/99 percentages. Gemini receives classifications and evidence limits, and cannot override them. Table/dialog/CSV use risk labels and insufficient-data guidance.
+- Existing permission/generation loading/retry/fallback retained; no inventory/financial writes or audit changes. This is an operational evidence gate, not a validated predictive model. Live-data and browser checks pending.
+- Validation: targeted lint/build passed, 24 server tests and 3 product-insight tests passed. Live Gemini and browser behavior remain unverified. Inventory chart suppresses forecasts explicitly marked insufficient evidence.
+
+
+## Sales forecast metric honesty (2026-10-07)
+
+- Headers preserved. Expected identifies horizon total, Range explicitly units/day (not confidence interval), Confidence shows Not validated instead of sales-volume-derived percentage. Insufficient history/new products suppress Expected/Range/chart; Gemini receives confidence limitations. Dialog/export confidence matches table. No financial/stock writes, permissions, notifications or audit changes; existing async recovery retained. Live browser checks pending.
+- Validation: targeted lint/build and 24 server tests passed. Browser and live Gemini verification pending; confidence is intentionally not presented as a validated percentage.
+
+
+## Recommendation display simplification (2026-10-07)
+
+- Removed See more/See less from both report tables; compact preview retained. Shared detail section renamed Recommended Action and now displays full recommendation above supporting action steps. CSV/HTML exports use matching heading and full text. Removed unused expandable component. No calculation, permissions, records, notifications or audit changes; all asynchronous states unchanged. Manual modal/export layout check pending.
+- Validation: targeted lint and build passed with existing bundle/import warnings. Browser layout verification remains pending.
+
+
+## Full recommendation-only detail panel (2026-10-07)
+
+- Both report dialogs show full Recommended Action text only; removed numbered next steps and corresponding CSV rows. Desktop grid allows recommendation content to grow instead of fixed 224px clipping. Existing fit-to-screen and mobile scrolling retained. No calculations, permissions, records, notifications or async workflow changes. Manual browser/export layout verification pending.
+- Validation: targeted lint and production build passed (existing warnings). Browser visual check remains pending.
+
+
+## Align product details with forecast (2026-10-07)
+
+- Shared Sales/Inventory dialog bottom row uses the same desktop grid tracks as the forecast row: Recommended Action under summary; Product & Replenishment Details begins under Demand Forecast and spans the risk column. Print uses matching alignment; mobile stacking unchanged. CSS only; no data, calculations, permissions, actions or async-state changes. Manual visual verification pending.
+- Validation: production build passed with existing bundle/import warnings; no JS/server logic changed.
+
+
+## Recommendation panel content height (2026-10-07)
+
+- Recommended Action aligns to the top and uses content height instead of stretching to adjacent product details in both report dialogs/exports. Long text continues to wrap naturally; mobile layout retained. CSS only; data, calculations, permissions, actions and asynchronous states unchanged. Manual visual check pending.
+- Validation: production build passed with existing bundle/import warnings. CSS-only change; no applicable server tests.
+
+
+## Sales insights desktop table fit (2026-10-07)
+
+- Removed forced 1060px minimum for desktop viewports >=1100px; fixed percentage columns fit their wrapper with long text wrapping. Small-screen horizontal scrolling retained. No data, calculations, permissions, notifications or workflows changed; existing async states unaffected. Manual 100-percent zoom visual check pending.
+- Validation: production build passed with existing bundle/import warnings. CSS-only change; manual desktop/mobile inspection pending.
+
+
+## Insight pagination separator (2026-10-07)
+
+- Added scoped top border to Inventory and Sales insight pagination footers. Existing See More, counts and all success/empty/error/loading/recovery behaviors unchanged. CSS only; no record, calculation, permission or audit changes. Manual visual check pending.
+
+
+## Insight Action column width (2026-10-07)
+
+- Both reports reserve 76px for the final Action column and prevent header word breaking. Keeps view controls accessible after desktop table fitting. CSS only; all business logic, permissions and async states unchanged. Manual visual check pending.
+- Validation: production build passed (existing warnings), including shared pagination separator. Manual visual verification pending.
