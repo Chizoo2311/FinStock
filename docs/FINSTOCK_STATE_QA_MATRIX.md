@@ -1955,3 +1955,24 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 
 ## All-history forecast follow-up
 - See FORECAST_HISTORY_QA.md for the complete data-flow, eligibility, supply, state and verification matrix. Final cleanup rechecked before push; live Vercel/Gemini/browser scenarios remain untested.
+
+
+## Inventory Action Mix summary (2026-10-08)
+- Expanded summary to two data-based sentences: eligible count, priority counts, replenishment/zero-order action, exclusion count and unvalidated-estimate limitation. Uses existing results; no calculation, permission, loading, error or mutation changes. Browser visual check untested.
+
+
+## Inventory detail simplification (2026-10-08)
+- Removed inventory-only demand/history chart; retained shared forecast calculations for risk and recommendations. Desktop layout uses two columns and content-height rows. Sales chart/details unchanged.
+- Inventory detail rows/export details retain SKU/category, stock/reorder, order quantity, cost/value and nonzero pending POs. No mutation, permissions, processing, error/recovery or eligibility changes. Browser responsive/visual scenarios untested.
+
+- Correction: inventory historical bars are retained for the last 7 completed days. Only forecast points, future axis dates, forecast legend and boundary line are removed from the inventory chart. Sales chart and underlying calculations remain unchanged; three-column top layout restored.
+
+
+## Insight coverage layout (2026-10-08)
+- Shared Sales/Inventory eligibility section now has compact count badges, keyboard-native expand/collapse control and a bounded scroll list with separate product/SKU/reason. Responsive stacking, long-text wrapping and focus styling included. Empty/no-products messaging retained. No data, permission or mutation changes. Live visual check untested.
+
+
+## Sales summary/details parity (2026-10-08)
+- Sales Action Focus has two data-based sentences covering eligibility, demand counts, horizon total, evidence exclusions and unvalidated accuracy. Sales detail rows now match compact inventory fields, including pending orders only when nonzero; chart remains unchanged. Shared detail exports use the same compact rows. No calculations, mutations, permissions or async-state changes. Browser visual check remains untested.
+
+- Sales insight table: removed per-row Next N days sublabel and units/day suffix in Range; values, headers and descriptive range tooltip retained. Display-only; no async or business behavior changes.

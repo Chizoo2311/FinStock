@@ -89,3 +89,9 @@
 
 /* ResponsiveContainer needs a definite height even when the top row aligns to start. */
 .pi-dialog .pi-chart-canvas { flex: none; height: 250px; min-height: 250px; }
+
+/* Inventory keeps its historical chart and compact replenishment details. */
+@media (min-width: 900px) {
+  .pi-dialog.pi-inventory-dialog { min-height: 0; grid-template-rows: 90px auto auto 58px; }
+  .pi-dialog.pi-inventory-dialog .pi-details dl { flex: none; grid-auto-rows: auto; }
+}

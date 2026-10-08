@@ -1,0 +1,32 @@
+.insight-coverage {
+  position: relative;
+  border: 1px solid #dce6f3;
+  border-radius: 12px;
+  background: #fff;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  color: #334e73;
+  overflow-wrap: anywhere;
+}
+.insight-coverage-counts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-right: 150px; min-height: 32px; }
+.insight-coverage-counts > span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 7px; font-size: 13px; line-height: 20px; }
+.insight-coverage-ready { background: #edf8f3; color: #21634b; }
+.insight-coverage-excluded { background: #f2f5fa; color: #596b83; }
+.insight-coverage summary { position: absolute; top: 14px; right: 18px; display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; line-height: 20px; color: #315b91; cursor: pointer; border-radius: 6px; list-style: none; }
+.insight-coverage summary::-webkit-details-marker { display: none; }
+.insight-coverage summary:hover { background: #f0f5fc; }
+.insight-coverage summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.insight-coverage .coverage-hide { display: none; }
+.insight-coverage details[open] .coverage-hide { display: inline; }
+.insight-coverage details[open] .coverage-show { display: none; }
+.insight-coverage details[open] summary svg { transform: rotate(180deg); }
+.insight-coverage .insight-coverage-list { list-style: none; margin: 14px 0 0; padding: 0; max-height: 280px; overflow-y: auto; border-top: 1px solid #e5edf7; }
+.insight-coverage-list li { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr); gap: 16px; padding: 12px 4px; border-bottom: 1px solid #eef2f7; }
+.insight-coverage-product { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.insight-coverage-product span { color: #738198; font-size: 12px; }
+.insight-coverage .insight-coverage-list p { margin: 0; font-size: 13px; line-height: 1.5; color: #63738b; }
+@media (max-width: 600px) {
+  .insight-coverage-counts { padding-right: 0; }
+  .insight-coverage summary { position: static; width: fit-content; margin-top: 10px; }
+  .insight-coverage-list li { grid-template-columns: 1fr; gap: 6px; }
+}

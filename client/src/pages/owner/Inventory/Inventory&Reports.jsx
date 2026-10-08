@@ -744,7 +744,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     <strong>{totalSuggestedReorder.toLocaleString()} units</strong>
                   </div>
                 </div>
-                <p>{`${generatedInsightItems.length} products have eligible inventory forecasts. Excluded products remain in regular reports and stock alerts.`}</p>
+                <p>{`${generatedInsightItems.length} products qualify for inventory forecasts, with ${insightCounts.critical} critical and ${insightCounts.warning} warning items; suggested replenishment totals ${totalSuggestedReorder.toLocaleString()} units. Review stock and expected deliveries before ordering, as forecast accuracy is unvalidated; ${allGeneratedInsights.length - generatedInsightItems.length} excluded products remain in regular reports and stock alerts.`}</p>
                 <div className="insight-action-meter sales-insight-action-mix">
                   {insightRiskBuckets.map((bucket) => (
                     <span

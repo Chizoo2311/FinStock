@@ -1031,7 +1031,7 @@ const SalesReport = ({ setHeaderActions }) => {
                   <strong>{totalExpectedUnits.toLocaleString()} units</strong>
                 </div>
               </div>
-              <p>{`${salesInsightItems.length} products have eligible sales forecasts. Excluded products do not receive forecast-based recommendations.`}</p>
+              <p>{`${salesInsightItems.length} products qualify for sales forecasts, with ${salesInsightCounts.high} high-demand, ${salesInsightCounts.medium} moderate-demand, and ${salesInsightCounts.low} low-demand products totaling ${totalExpectedUnits.toLocaleString()} estimated units over the next ${forecastData.forecastDays || forecastHorizon} days. Use these estimates to review sales and stock availability, not as guaranteed sales; ${allGeneratedInsights.length - salesInsightItems.length} excluded products need more evidence, and forecast accuracy remains unvalidated.`}</p>
               <div className="sales-insight-action-mix">
                 {salesDemandBuckets.map((bucket) => (
                   <span
@@ -1099,8 +1099,8 @@ const SalesReport = ({ setHeaderActions }) => {
                             {item.demandLevel === 'Insufficient Data' ? 'Insufficient Data' : `${item.demandLevel || 'Moderate'} Demand`}
                           </span>
                         </td>
-                        <td>{item.forecastEvidence === 'needs-review' ? 'Needs review' : item.forecastEvidence === 'insufficient' ? 'Insufficient Data' : `${Number(item.expectedTotal || 0).toLocaleString()} units`}<small style={{ display: 'block' }}>Next {forecastData.forecastDays || forecastHorizon} days</small></td>
-                        <td title="Minimum and maximum daily forecast; not a confidence interval">{['insufficient', 'needs-review'].includes(item.forecastEvidence) ? 'Unavailable' : `${Number(item.rangeLow || 0).toLocaleString()}–${Number(item.rangeHigh || 0).toLocaleString()} units/day`}</td>
+                        <td>{item.forecastEvidence === 'needs-review' ? 'Needs review' : item.forecastEvidence === 'insufficient' ? 'Insufficient Data' : `${Number(item.expectedTotal || 0).toLocaleString()} units`}</td>
+                        <td title="Minimum and maximum daily forecast; not a confidence interval">{['insufficient', 'needs-review'].includes(item.forecastEvidence) ? 'Unavailable' : `${Number(item.rangeLow || 0).toLocaleString()}–${Number(item.rangeHigh || 0).toLocaleString()}`}</td>
                         <td>
                           <div className="sales-insight-confidence">
                             <strong title={item.confidenceReason}>{item.confidenceLabel || 'Not validated'}</strong><span>Forecast accuracy</span>
