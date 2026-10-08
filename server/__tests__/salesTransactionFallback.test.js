@@ -2,6 +2,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'fallback-test-secret';
 
 jest.mock('../models/Product', () => ({
   find: jest.fn(),
+  bulkWrite: jest.fn(),
   findOne: jest.fn(),
   updateOne: jest.fn()
 }));
@@ -70,6 +71,7 @@ let sessionSpy;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  Product.bulkWrite.mockImplementation(async writes => ({ matchedCount: writes.length }));
   resetTransactionSupport();
   delete process.env.SALE_REQUIRE_TRANSACTIONS;
   // Spied rather than module-mocked: the real mongoose has to stay intact so
@@ -173,8 +175,29 @@ describe('a healthy replica set is unaffected', () => {
 
     expect(withTransaction).toHaveBeenCalledTimes(1);
     expect(sale.total).toBe(336);
-    // Stock moves through the document path, which keeps the status middleware.
+    // Stock and status are written together in one transaction-scoped batch.
+    expect(Product.bulkWrite).toHaveBeenCalledTimes(1);
     expect(Product.updateOne).not.toHaveBeenCalled();
     expect(isTransactionFallbackActive()).toBe(false);
   });
+});
+
+
+test('large cart uses one stock write batch and retains every movement', async () => {
+  const docs = Array.from({ length: 120 }, (_, index) => ({ ...productDoc(30), _id: index.toString(16).padStart(24, '0'), sku: `SKU-${index}` }));
+  Product.find.mockReturnValue({ session: jest.fn().mockResolvedValue(docs) });
+  const session = {};
+  await processSale(request({ items: docs.map(doc => ({ productId: doc._id, quantity: 2 })), amountTendered: 50000 }), session);
+  expect(Product.bulkWrite).toHaveBeenCalledTimes(1);
+  expect(Product.bulkWrite.mock.calls[0][0]).toHaveLength(120);
+  expect(Product.bulkWrite.mock.calls[0][1].session).toBe(session);
+  expect(StockMovement.insertMany.mock.calls[0][0]).toHaveLength(120);
+  expect(docs.every(doc => doc.save.mock.calls.length === 0)).toBe(true);
+});
+
+test('unmatched stock write aborts before sale or movements are saved', async () => {
+  Product.bulkWrite.mockResolvedValue({ matchedCount: 0 });
+  await expect(processSale(request(), {})).rejects.toMatchObject({ code: 'SALE_STOCK_CONFLICT' });
+  expect(saveSpy).not.toHaveBeenCalled();
+  expect(StockMovement.insertMany).not.toHaveBeenCalled();
 });

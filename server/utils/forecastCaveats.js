@@ -1,5 +1,12 @@
 // Operational concentration check, not a statistical outlier or accuracy test.
 module.exports = function forecastCaveats(item) {
+  if (item.historySummary) {
+    const summary = item.historySummary;
+    return { spikeDominated: summary.spikeDominated, requiresVerification: !summary.eligible,
+      evidenceWarning: summary.exclusionReason,
+      verificationAction: !summary.eligible ? `${summary.exclusionReason}. Verify sales and stock availability before forecasting or ordering.` : null,
+      riskCaveat: 'On-hand stock risk estimate; accuracy is not validated. Expected receipts are not guaranteed and historical availability is not reconstructed.' };
+  }
   const history = item.recentDailySales;
   const valid = Array.isArray(history) && history.length > 0 && history.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0);
   const total = valid ? history.reduce((sum, n) => sum + n, 0) : 0;

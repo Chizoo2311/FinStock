@@ -7,6 +7,7 @@ jest.mock('@google/generative-ai', () => ({
   SchemaType: { OBJECT: 'object', ARRAY: 'array', STRING: 'string', INTEGER: 'integer', NUMBER: 'number' }
 }));
 jest.mock('../models/Product', () => ({}));
+jest.mock('../utils/loadDemandInputs', () => jest.fn());
 
 const originalEnv = { ...process.env };
 const products = Array.from({ length: 120 }, (_, i) => ({
@@ -210,16 +211,23 @@ test('incomplete Gemini sections use explicitly labelled calculated guidance', a
 });
 
 
-test.each(['sales', 'inventory'])('%s prompt propagates spike limitations across all analysis sections', async type => {
+test.each(['sales', 'inventory'])('%s excludes unsupported products from Gemini input', async type => {
   mockGenerateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ items: [] }) } });
-  const { done } = generate(type, [{ productId: 'spike', currentStock: 10, recentDailySales: [0, 0, 0, 0, 0, 0, 400] }]);
+  const { done } = generate(type, [
+    { productId: 'unsupported-spike', currentStock: 10, recentDailySales: [0, 0, 0, 0, 0, 0, 400] },
+    { productId: 'eligible-product', currentStock: 10, recentDailySales: [2, 3, 2, 3, 2, 3, 2] }
+  ]);
   await done;
   const prompt = mockGenerateContent.mock.calls[0][0];
-  expect(prompt).toContain('An isolated spike does not');
-  expect(prompt).toContain('stockoutAnalysis and recommendation');
-  expect(prompt).toContain('provisional when evidence is limited');
-  expect(prompt).toContain('0,0,0,0,0,0,400');
-  expect(prompt).not.toContain('Holt-Winters');
+  expect(prompt).toContain('eligible-product');
+  expect(prompt).not.toContain('unsupported-spike');
+});
+
+test.each(['sales', 'inventory'])('%s skips Gemini when all products are excluded', async type => {
+  const { res, done } = generate(type, [{ productId: 'no-sales', recentDailySales: Array(14).fill(0) }]);
+  await done;
+  expect(mockGenerateContent).not.toHaveBeenCalled();
+  expect(res.json.mock.calls[0][0].items[0].requiresVerification).toBe(true);
 });
 
 test.each(['sales', 'inventory'])('%s withholds spike forecast and suggested purchase quantities', async type => {
@@ -230,4 +238,30 @@ test.each(['sales', 'inventory'])('%s withholds spike forecast and suggested pur
  expect(item).toMatchObject({spikeDominated:true,forecastEvidence:'needs-review',expectedTotal:null,forecastDemand:null,rangeLow:null,rangeHigh:null,recommendedUnits:null,suggestedReorderQty:null,expectedRevenue:null,trend:[]});
  expect(item.recentDailySales.at(-1)).toBe(400);
  expect(item.recommendation).not.toMatch(/1672|1,672|1512|1,512/);
+});
+
+
+test('authenticated sales and inventory use identical authoritative demand and ignore client records', async () => {
+  const { summarizeHistory, sharedForecast } = require('../utils/demandHistory');
+  const history = summarizeHistory(['2026-10-01', '2026-10-03', '2026-10-07'].map(day => ({ day, units: 10 })), '2026-09-01', '2026-10-08');
+  const supply = { dueUnits: 5, pendingUnits: 5, leadTimeDays: null, dueThrough: '2026-10-14' };
+  const input = { productId: 'real', sku: 'REAL', productName: 'Real', currentStock: 2, reorderLevel: 25, ...history, supply,
+    sharedDemand: sharedForecast(history.historySummary, 2, 25, 7, supply) };
+  const load = require('../utils/loadDemandInputs');
+  load.mockResolvedValue([input]);
+  mockGenerateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ items: [] }) } });
+  const router = require('../routes/insights');
+  const handler = router.stack.find(layer => layer.route?.path === '/generate').route.stack.at(-1).handle;
+  const results = [];
+  for (const type of ['sales', 'inventory']) {
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+    await handler({ user: { id: 'owner' }, body: { type, horizon: 7, reportData: [{ sku: 'FAKE', recentDailySales: [999] }] } }, res);
+    results.push(res.json.mock.calls[0][0].items[0]);
+  }
+  expect(load).toHaveBeenCalledWith('owner', 7);
+  expect(results[0].sku).toBe('REAL');
+  expect(results[0].expectedTotal).toBe(results[1].forecastDemand);
+  expect(results[0].trend).toEqual(results[1].trend);
+  expect(results[0].recommendedUnits).toBe(results[1].recommendedUnits);
+  expect(results[0].stockoutProbability).toBe(results[1].probability);
 });

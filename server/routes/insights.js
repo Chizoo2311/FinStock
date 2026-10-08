@@ -1,7 +1,7 @@
 // backend/routes/insights.js
 const express = require('express');
 const { GoogleGenerativeAI, SchemaType } = require('@google/generative-ai'); // Added SchemaType
-const Product = require('../models/Product');
+const loadDemandInputs = require('../utils/loadDemandInputs');
 const { generateSalesTrend, calculateInventoryRisk } = require('../utils/forecasting');
 const router = express.Router();
 const inventoryEvidence = require('../utils/inventoryEvidence');
@@ -197,7 +197,6 @@ const buildSalesConfidence = (expectedTotal, thresholds) => {
   return Math.max(1, Math.min(99, Math.round((safeExpected / highThreshold) * 100)));
 };
 
-const normalizeLookup = (value) => String(value || '').trim().toLowerCase();
 
 const buildInventoryTrend = (probability, horizon) => {
   const length = Math.max(1, Number(horizon) || 7);
@@ -291,6 +290,7 @@ const buildSalesRecommendation = (item, horizonNum) => {
 };
 
 const getSalesRecommendationMetrics = (item, horizonNum) => {
+  if (item.sharedDemand) return { currentStock: item.currentStock, bufferUnits: item.sharedDemand.bufferUnits, recommendedUnits: item.sharedDemand.recommendedUnits };
   const expectedTotal = Math.max(0, Number(item?.statisticalExpectedTotal ?? item?.expectedTotal) || 0);
   const demandLevel = buildDemandLevel(expectedTotal, {
     high: horizonNum * 5,
@@ -377,6 +377,7 @@ const buildInventoryRecommendation = (item, horizonNum) => {
 };
 
 const getInventoryRecommendationMetrics = (item) => {
+  if (item.sharedDemand) return { currentStock: item.currentStock, reorderLevel: item.reorderLevel, bufferUnits: item.sharedDemand.bufferUnits, recommendedUnits: item.sharedDemand.recommendedUnits };
   const probability = Math.max(0, Math.round(Number(item?.statisticalProbability) || 0));
   const forecastDemand = Math.max(0, Number(item?.statisticalForecastDemand ?? item?.forecastDemand) || 0);
   const currentStock = Math.max(0, Number(item?.currentStock ?? item?.currentQty) || 0);
@@ -473,7 +474,7 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
         stockoutProbability: sourceItem.stockoutProbability,
         volatilityScore: sourceItem.volatilityScore,
         // Uses the predicted total sales amount
-        demandLevel: sufficient ? buildDemandLevel(expectedTotal, dynamicSalesThresholds) : 'Insufficient Data',
+        demandLevel: sufficient ? (sourceItem.sharedDemand ? inventoryEvidence(sourceItem).demandLevel : buildDemandLevel(expectedTotal, dynamicSalesThresholds)) : 'Insufficient Data',
         urgencyLabel: aiItem.urgencyLabel || buildSalesUrgency(sourceItem, horizonNum, dynamicSalesThresholds)
       };
     }
@@ -503,7 +504,7 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
       volatilityTag: sourceItem.volatilityTag,
       bufferUnits: getInventoryRecommendationMetrics(sourceItem).bufferUnits,
       recommendedUnits: getInventoryRecommendationMetrics(sourceItem).recommendedUnits,
-      trend: buildInventoryTrend(sourceItem.statisticalProbability, horizonNum),
+      trend: sourceItem.sharedDemand ? sourceItem.sharedDemand.dailyForecast : buildInventoryTrend(sourceItem.statisticalProbability, horizonNum),
       ...inventoryEvidence(sourceItem),
       urgencyLabel: inventoryEvidence(sourceItem).riskLevel === 'Insufficient Data' ? 'Review data' : buildInventoryUrgency(sourceItem.statisticalProbability)
     };
@@ -544,83 +545,19 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
 
     let normalizedReportData = Array.isArray(reportData) ? reportData : [];
 
-    if (userId && normalizedReportData.length) {
-      const products = await Product.find({ userId, archived: false }).lean();
-      const productsById = new Map();
-      const productsBySku = new Map();
-      const productsByName = new Map();
-
-      products.forEach((product) => {
-        const dbId = String(product?._id || '').trim();
-        const productId = String(product?.productId || '').trim();
-        const sku = String(product?.sku || '').trim().toUpperCase();
-        const name = normalizeLookup(product?.name);
-
-        if (dbId) productsById.set(dbId, product);
-        if (productId) productsById.set(productId, product);
-        if (sku) productsBySku.set(sku, product);
-        if (name) productsByName.set(name, product);
-      });
-
-      normalizedReportData = normalizedReportData.map((item) => {
-        const lookupId = String(item?.catalogProductId || item?.productId || '').trim();
-        const lookupSku = String(item?.sku || '').trim().toUpperCase();
-        const lookupName = normalizeLookup(item?.productName || item?.name);
-        const matchedProduct =
-          productsById.get(lookupId)
-          || productsBySku.get(lookupSku)
-          || productsByName.get(lookupName);
-
-        if (!matchedProduct) return item;
-
-        const resolvedSupplier =
-          matchedProduct.supplierName
-          || matchedProduct.suppliers?.find((supplier) => normalizeLookup(supplier?.name))?.name
-          || item?.supplier
-          || 'Unknown';
-
-        if (type === 'inventory') {
-          return {
-            ...item,
-            productCreatedAt: matchedProduct.createdAt,
-            productId: item?.productId || String(matchedProduct._id),
-            catalogProductId: matchedProduct.productId || String(matchedProduct._id),
-            sku: matchedProduct.sku || item?.sku,
-            name: matchedProduct.name || item?.name,
-            category: matchedProduct.category || item?.category,
-            currentQty: Number(matchedProduct.stock ?? item?.currentQty ?? item?.currentStock ?? 0),
-            currentStock: Number(matchedProduct.stock ?? item?.currentStock ?? item?.currentQty ?? 0),
-            reorderLevel: Number(matchedProduct.reorderLevel ?? item?.reorderLevel ?? 0),
-            maxStock: Number(matchedProduct.reorderQuantity ?? item?.maxStock ?? 0),
-            supplier: resolvedSupplier,
-            cost: Number(matchedProduct.cost ?? item?.cost ?? 0),
-            price: Number(matchedProduct.price ?? item?.price ?? 0),
-            unit: matchedProduct.unit || item?.unit || 'unit',
-            status: matchedProduct.status || item?.status || 'In Stock'
-          };
-        }
-
-        return {
-          ...item,
-          productId: item?.productId || matchedProduct.productId || String(matchedProduct._id),
-          productCreatedAt: matchedProduct.createdAt,
-          productName: item?.productName || matchedProduct.name || item?.name,
-          sku: matchedProduct.sku || item?.sku,
-          category: matchedProduct.category || item?.category,
-          currentQty: Number(matchedProduct.stock ?? item?.currentQty ?? item?.currentStock ?? 0),
-          currentStock: Number(matchedProduct.stock ?? item?.currentStock ?? item?.currentQty ?? 0),
-          reorderLevel: Number(matchedProduct.reorderLevel ?? item?.reorderLevel ?? 0),
-          unit: matchedProduct.unit || item?.unit || 'unit',
-          price: Number(matchedProduct.price ?? item?.price ?? 0),
-          cost: Number(matchedProduct.cost ?? item?.cost ?? 0),
-          supplier: resolvedSupplier
-        };
-      });
-    }
+    if (userId) normalizedReportData = await loadDemandInputs(userId, horizonNum);
 
     const enrichedData = normalizedReportData.map(item => {
       item = { ...item, forecastGeneratedAt: new Date().toISOString() };
       const historicalArray = Array.isArray(item.recentDailySales) ? item.recentDailySales : [];
+      if (item.sharedDemand) {
+        const model = item.sharedDemand;
+        return { ...item, statisticalTrend: model.dailyForecast, statisticalExpectedTotal: model.expectedTotal,
+          statisticalForecastDemand: model.expectedTotal, statisticalProbability: model.probability,
+          stockoutProbability: model.probability, volatilityScore: model.volatilityScore,
+          volatilityTag: model.volatilityScore > 75 ? 'seasonal_volatile' : 'stable', trajectory: 'stable' };
+      }
+
 
       if (type === 'sales') {
         const stats = generateSalesTrend(historicalArray, horizonNum);
@@ -649,7 +586,8 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
     const isSalesReport = type === 'sales';
     // Keep calculations for the whole catalog; ask AI only for concise priority narratives.
     const computedItems = mergeForecastItems(type, enrichedData, [], horizonNum, SALES_THRESHOLDS);
-    const priorityData = [...computedItems]
+    const eligibleItems = computedItems.filter(item => !forecastCaveats(item).requiresVerification);
+    const priorityData = [...eligibleItems]
       .sort((a, b) => Number(isSalesReport ? b.expectedTotal : b.probability)
         - Number(isSalesReport ? a.expectedTotal : a.probability))
       .slice(0, 12)
@@ -666,31 +604,28 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         stockoutRisk: isSalesReport ? item.stockoutProbability : item.probability,
         forecastDays: horizonNum,
         recentDailySales: item.recentDailySales, historyDates: item.historyDates,
+        historySummary: item.historySummary, supply: item.supply, forecastMethod: item.forecastMethod,
         supplier: item.supplier, cost: item.cost, volatilityScore: item.volatilityScore
       }));
     const catalogSummary = {
-      products: computedItems.length,
-      high: computedItems.filter(item => item.demandLevel === 'High').length,
-      medium: computedItems.filter(item => item.demandLevel === 'Medium').length,
-      low: computedItems.filter(item => item.demandLevel === 'Low').length,
-      recommendedUnits: computedItems.reduce((sum, item) => sum + item.recommendedUnits, 0)
+      products: eligibleItems.length,
+      high: eligibleItems.filter(item => item.demandLevel === 'High').length,
+      medium: eligibleItems.filter(item => item.demandLevel === 'Medium').length,
+      low: eligibleItems.filter(item => item.demandLevel === 'Low').length,
+      recommendedUnits: eligibleItems.reduce((sum, item) => sum + item.recommendedUnits, 0)
     };
     const thresholdRules = isSalesReport
       ? `
       CRITICAL CATEGORIZATION RULES FOR SALES REPORTS:
       You MUST strictly follow these rules to determine the "demandLevel":
-      - Use "statisticalExpectedTotal" (Predicted items sold) as the threshold metric.
-      - If "statisticalExpectedTotal" is ${SALES_THRESHOLDS.high} or higher, "demandLevel" MUST be "High".
-      - If "statisticalExpectedTotal" is between ${SALES_THRESHOLDS.medium} and ${SALES_THRESHOLDS.high - 1}, "demandLevel" MUST be "Medium".
-      - If "statisticalExpectedTotal" is less than ${SALES_THRESHOLDS.medium}, "demandLevel" MUST be "Low".
+      - Preserve supplied demandLevel exactly; it uses the same weighted daily sales bands as inventory.
+      - Expected is the rounded forecast total, not a confidence score.
       `
       : `
       CRITICAL CATEGORIZATION RULES FOR INVENTORY REPORTS:
       You MUST strictly follow these rules to determine the "demandLevel":
-      - Use "statisticalProbability" (Stockout risk percentage) as the threshold metric.
-      - If "statisticalProbability" is ${INVENTORY_THRESHOLDS.high} or higher, "demandLevel" MUST be "High".
-      - If "statisticalProbability" is between ${INVENTORY_THRESHOLDS.medium} and ${INVENTORY_THRESHOLDS.high - 1}, "demandLevel" MUST be "Medium".
-      - If "statisticalProbability" is less than ${INVENTORY_THRESHOLDS.medium}, "demandLevel" MUST be "Low".
+      - Preserve supplied demandLevel; it is based on weighted daily sales, not stockout probability.
+      - Preserve supplied riskLevel separately. Risk never determines demand classification.
       - In the narrative, dynamically and naturally weave the forecast demand, current stock, and reorder levels into your explanation. Avoid robotic, repetitive phrasing. Explain the "why" behind the risk.
       `;
 
@@ -712,11 +647,19 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
     // --- RESTORED PROFESSIONAL ANALYTICAL PROMPT ---
     const prompt = `
       You are an expert retail data analyst and an Agentic AI forecasting engine.
+      Source: all available completed-day sales per SKU, weighted with a 30-day half-life.
+      Only the last 7 completed days are provided as chart points; historySummary describes ALL history.
+      Both reports use the same weighted-average demand model. Do not claim a rising future slope or seasonality.
+      Sales with zero units may reflect stockouts; availability is not reconstructed.
+      supply.dueUnits is outstanding PO quantity due within coverage; it is deducted from suggested orders, not counted as on-hand stock.
+      Risk is based on on-hand stock only and is not a validated probability. Check receipt timing before acting.
+      Lead time is a historical median estimate only when available; otherwise ask to confirm delivery timing.
+      Never invent pending orders, lead times, accuracy, or override computed quantities.
       Analyze the provided ${type} data and generate a comprehensive ${horizon}-day forecast insight report.
 
-      Computed forecasts are estimates, not validated predictions. Sales uses Holt double
-      exponential smoothing; inventory uses average daily sales and a variability-based risk
-      approximation. Interpret the supplied metrics without changing them or asserting accuracy.
+      Computed forecasts are estimates, not validated predictions. Both reports use the same
+      all-history weighted daily average and a variability-based risk approximation.
+      Interpret the supplied metrics without changing them or asserting accuracy.
 
       Sales Expected is total units across the horizon; Range is minimum/maximum daily forecast, not a confidence interval. Confidence is Not validated until backtesting exists. Never invent an accuracy percentage.
       Demand and risk are independent. Never infer demand from stock or reorder level.
@@ -793,14 +736,15 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
     let usedFallback = false;
 
     try {
-      if (!genAI) {
+      if (!genAI && priorityData.length) {
         const error = new Error('GEMINI_API_KEY is not configured.');
         error.code = 'GEMINI_API_KEY_MISSING';
         throw error;
       }
 
-      parsedData = await generateContentWithRetry(prompt);
-      parsedData.summary = `${parsedData.summary || 'Inventory and sales forecasts computed.'} AI narratives cover up to ${priorityData.length} priority products; all ${enrichedData.length} products retain computed forecasts and recommendations.`;
+      parsedData = priorityData.length ? await generateContentWithRetry(prompt) : { items: [], summary: 'No products eligible for forecasting.' };
+      if (!priorityData.length) usedFallback = true;
+      parsedData.summary = `${parsedData.summary || 'Inventory and sales forecasts computed.'} AI narratives cover up to ${priorityData.length} priority products; ${eligibleItems.length} products are eligible for forecasts; ${enrichedData.length - eligibleItems.length} are excluded pending sufficient evidence.`;
     } catch (geminiError) {
       usedFallback = true;
       console.warn("Gemini insight generation unavailable, using local forecast fallback:", {
@@ -817,6 +761,11 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
 
     // Only complete, bounded sections from this Gemini response earn the AI label.
     for (const item of mergedItems) {
+      const source = enrichedData.find(row => String(row.productId) === String(item.productId));
+      if (source?.sharedDemand) {
+        for (const field of ['historySummary', 'supply', 'sharedDemand', 'forecastMethod', 'forecastStartDate']) item[field] = source[field];
+      }
+
       const generated = !usedFallback && (parsedData?.items || []).find(ai => String(ai.productId || ai.sku) === String(item.productId || item.sku));
       const cards = generated?.analysisSummary;
       const steps = generated?.nextSteps;
@@ -828,6 +777,13 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       item.analysisSource = valid ? 'gemini' : 'local-fallback';
       item.analysisSummary = valid ? cards.map(card => ({ title: card.title.trim(), text: card.text.trim() })) : [];
       item.nextSteps = valid ? steps.map(step => step.trim()) : [];
+      if (source?.sharedDemand && item.analysisSource !== 'gemini') {
+        const model = source.sharedDemand;
+        item.recommendation = source.historySummary.eligible
+          ? `Review a suggested order of ${model.recommendedUnits} units: ${source.currentStock} on hand and ${source.supply.dueUnits} outstanding units due by ${source.supply.dueThrough} are accounted for. ${source.supply.leadTimeDays === null ? 'Confirm supplier lead time before ordering.' : `Historical lead-time estimate: ${source.supply.leadTimeDays} days.`} Verify expected receipts and current availability before submitting.`
+          : source.historySummary.exclusionReason;
+        item.demandAnalysis = `Forecast uses all ${source.historySummary.observedDays} observed completed days with greater weight on recent sales. The chart displays only the last 7 completed days. Accuracy has not been validated.`;
+      }
       Object.assign(item, forecastCaveats(item));
       if (item.spikeDominated) {
         item.forecastEvidence = 'needs-review';

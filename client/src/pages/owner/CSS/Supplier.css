@@ -4037,6 +4037,32 @@
   min-width: 0;
 }
 
+/* Keep supplier actions visible while only the fields scroll. */
+.supplier-management-page .sa-modal.supplier-form-modal > .sa-modal-header {
+  flex-shrink: 0;
+}
+.supplier-management-page .sa-modal.supplier-form-modal > form.sa-modal-body {
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.supplier-management-page .supplier-form-modal .supplier-form-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+}
+.supplier-management-page .supplier-form-modal .supplier-form-fields {
+  min-width: 0;
+}
+.supplier-management-page .sa-modal.supplier-form-modal > form > .sa-modal-footer {
+  flex: 0 0 auto;
+  margin: 0;
+  background: #fff;
+}
+
 .supplier-management-page .supplier-form-modal .sa-modal-column + .sa-modal-column {
   padding-left: 22px;
   border-left: 1px solid #e6edf6;

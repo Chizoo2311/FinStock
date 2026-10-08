@@ -2986,6 +2986,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
             </div>
 
             <form onSubmit={handleEditSubmit} className="sa-modal-body">
+              <div className="supplier-form-scroll">
               <div className="sa-modal-columns">
                 <div className="sa-modal-column">
               {/* Company Section */}
@@ -3230,6 +3231,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
               </div>
 
               {/* Footer */}
+              </div>
               <div className="sa-modal-footer">
                 <button type="button" className="sa-btn-cancel" onClick={handleCloseEditModal}>
                   Cancel

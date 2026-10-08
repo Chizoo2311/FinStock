@@ -19,6 +19,8 @@ const API_URL = isViteDev
   : '/api';
 const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS) || 30000;
 const INSIGHTS_TIMEOUT_MS = Number(import.meta.env.VITE_INSIGHTS_TIMEOUT_MS) || 160000;
+// Checkout can include many stock lines and an atomic commit on the API function.
+const SALE_TIMEOUT_MS = 160000;
 
 // Create axios instance
 const api = axios.create({
@@ -312,13 +314,13 @@ export const salesAPI = {
     return response.data.forecast || null;
   },
   complete: async (salePayload) => {
-    const response = await api.post('/sales/complete', salePayload);
+    const response = await api.post('/sales/complete', salePayload, { timeout: SALE_TIMEOUT_MS });
     return response.data.sale;
   },
   // Offline sync needs the whole envelope: `duplicate` marks a sale the server
   // already holds for this request id, which is a success, not a failure.
   completeForSync: async (salePayload) => {
-    const response = await api.post('/sales/complete', salePayload);
+    const response = await api.post('/sales/complete', salePayload, { timeout: SALE_TIMEOUT_MS });
     return { sale: response.data.sale, duplicate: Boolean(response.data.duplicate) };
   },
   emailReceipt: async (saleId, payload = {}) => {

@@ -1,5 +1,15 @@
 // Conservative evidence gate; thresholds describe sales velocity, never stock levels.
 module.exports = function inventoryEvidence(item) {
+  if (item.historySummary) {
+    const summary = item.historySummary;
+    if (!summary.eligible) return { demandLevel: 'Insufficient Data', riskLevel: 'Insufficient Data', probability: null,
+      evidenceReason: summary.exclusionReason, forecastEvidence: summary.spikeDominated ? 'needs-review' : 'insufficient' };
+    const daily = summary.weightedDailyDemand;
+    const probability = item.statisticalProbability;
+    return { demandLevel: daily >= 5 ? 'High' : daily >= 2 ? 'Medium' : 'Low',
+      riskLevel: item.currentStock < item.statisticalForecastDemand ? 'High' : probability >= 40 ? 'Moderate' : 'Low',
+      probability, forecastEvidence: 'available', evidenceReason: `All ${summary.observedDays} completed days; recent sales carry greater weight. Risk excludes expected receipts and is unvalidated.` };
+  }
   const history = item.recentDailySales;
   const ageDays = item.productCreatedAt ? (Date.now() - new Date(item.productCreatedAt).getTime()) / 86400000 : null;
   const valid = Array.isArray(history) && history.length >= 7

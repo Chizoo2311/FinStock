@@ -1929,3 +1929,29 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 
 - Inventory generation aggregates POS sale movements only when product SKU matches movement code (trimmed, case-insensitive). Removed product-name fallback; missing SKU cannot borrow another product history. Corrected history feeds demand/risk/Gemini/order suggestions and exports; no stock/financial writes, permissions, notifications or audit changes. Existing insufficient-data, generation, error/retry states retained. Same-name/different-SKU regression tests added. Regenerate old insight snapshots to use corrected history. Manual live-data checks pending.
 - Validation: targeted ESLint, 2 SKU regression tests and production build passed (existing warnings). No server write changes; manual live product comparison pending.
+
+
+## Insight eligibility coverage (2026-10-08)
+- Sales and Inventory generated tables, counts and recommendation summaries exclude unsupported forecasts; regular reports and stock alerts are unchanged.
+- Excluded products remain reviewable with SKU and reason. All-excluded is an empty eligibility state, distinct from filter misses. No-data, invalid/short history, and spike-review cases are excluded.
+- Gemini priority input excludes unsupported products; retained response records preserve existing snapshot compatibility. No inventory, financial, notification, audit or permission writes.
+- Existing processing lock, retries, retained results on errors, and session/permission handling are preserved. Exclusion list scrolls for large catalogs and wraps long names.
+- Manual browser, offline/session recovery and live Gemini scenarios: not tested for this change. History-window expansion is outside this change.
+- Verification: targeted client lint, client production build, eligibility regression test, and 30 server insight/caveat tests passed. Existing bundle-size/import and Mongoose test-timer warnings remain.
+
+
+## Supplier form viewport recovery (2026-10-08)
+- Add/Edit supplier use a constrained flex form with one scrollable field region and a non-shrinking footer/header. Errors remain in the scroll region; inputs, processing locks, validation and save handlers unchanged. No business mutations or permissions changed.
+- Empty categories, validation recovery, processing and success behavior preserved. Short/mobile viewports can scroll fields while retaining Cancel/Save. Manual live browser scenarios remain untested.
+
+- Backdrop correction: Add Supplier now uses the existing native dialog/top-layer path by default, so ancestor transforms/scroll containers cannot clip the viewport backdrop. Body scroll locks while open and restores on close; Escape retains the processing guard and native focus containment. Live visual verification remains untested.
+
+
+## Large-cart POS completion (2026-10-08)
+- One transaction-scoped bulk stock/status write replaces sequential per-product saves. Shared stock status function preserves Product save rules. Sale, movements and audits remain atomic; cash reporting continues to derive from committed sale records. Notifications remain awaited after commit. Idempotency/recovery unchanged.
+- Checkout and offline-sync timeout is 160 seconds, matching existing API duration budget; contextual processing and retained cart/retry paths remain. Insufficient stock aborts before sale/movements; no standalone fallback.
+- Added 120-line batch and partial-match abort regressions. Vercel production reproduction, actual timeout logs, concurrent live cashiers and offline recovery are not manually tested.
+- Verification: 18 relevant server tests passed, including 120 distinct product lines and aborted stock-match failure; targeted API lint and client production build passed. Live Vercel cause remains unconfirmed without request logs.
+
+## All-history forecast follow-up
+- See FORECAST_HISTORY_QA.md for the complete data-flow, eligibility, supply, state and verification matrix. Final cleanup rechecked before push; live Vercel/Gemini/browser scenarios remain untested.

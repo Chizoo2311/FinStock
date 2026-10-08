@@ -1,3 +1,5 @@
+import InsightCoverage from '../../../components/InsightCoverage';
+import { insightExclusionReason } from '../../../utils/insightEligibility.mjs';
 import { useInsightSnapshot } from '../../../hooks/useInsightSnapshot';
 import ReportHeaderActions from '../../../components/ReportHeaderActions';
 import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
@@ -270,7 +272,8 @@ const SalesReport = ({ setHeaderActions }) => {
     ? `${customDateRange.start} to ${customDateRange.end}`
     : 'Set date range';
   const formatCurrency = useCallback((value) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0)), []);
-  const salesInsightItems = Array.isArray(forecastData?.items) ? forecastData.items : [];
+  const allGeneratedInsights = Array.isArray(forecastData?.items) ? forecastData.items : [];
+  const salesInsightItems = allGeneratedInsights.filter(item => !insightExclusionReason(item));
   const getSalesInsightPriority = (item) => {
     const expectedTotal = Number(item?.expectedTotal || item?.forecastDemand || 0);
     const highThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 5;
@@ -388,141 +391,14 @@ const SalesReport = ({ setHeaderActions }) => {
     setForecastError('');
 
     try {
-      const { start, end } = resolveRange(dateFilter);
-      const historyDays = 14;
-      const historyStart = new Date(end);
-      historyStart.setDate(end.getDate() - historyDays + 1);
-      historyStart.setHours(0, 0, 0, 0);
-      const getSaleDate = (sale) => {
-        const date = sale?.createdAt ? new Date(sale.createdAt) : null;
-        return date && !Number.isNaN(date.getTime()) ? date : null;
-      };
-      const getItemQuantity = (item) => Number(item?.quantity ?? item?.qty ?? item?.count ?? 0) || 0;
-      const getItemTotal = (item) => {
-        const total = Number(item?.total ?? item?.lineTotal ?? item?.subtotal ?? item?.amount);
-        if (Number.isFinite(total) && total > 0) return total;
-        const price = Number(item?.price ?? item?.unitPrice ?? item?.sellingPrice ?? 0) || 0;
-        return price * getItemQuantity(item);
-      };
-      const getItemIdentity = (item) => {
-        const productName = item?.name || item?.productName || item?.product?.name || 'Unnamed';
-        const sku = item?.sku || item?.product?.sku || item?.productId || productName;
-        return {
-          key: String(sku || productName).trim() || productName,
-          productId: item?.productId || item?.product?._id || item?.product?.productId || sku || productName,
-          productName,
-          sku: sku || '-',
-          category: item?.category || item?.product?.category || 'Uncategorized',
-          currentQty: Number(item?.currentQty ?? item?.currentStock ?? item?.product?.stock ?? 0) || 0,
-          reorderLevel: Number(item?.reorderLevel ?? item?.product?.reorderLevel ?? 0) || 0,
-          unit: item?.unit || item?.product?.unit || 'unit'
-        };
-      };
-      const buildProductInsightRows = (sourceSales, historySales, historyWindowStart) => {
-        const productMap = new Map();
-
-        sourceSales.forEach((sale) => {
-          const saleSubtotal = Number(sale.subtotal) || (sale.items || []).reduce((sum, item) => sum + getItemTotal(item), 0);
-          const saleNetAmount = Number(sale.taxableAmount ?? Math.max(0, saleSubtotal - Number(sale.discountAmount || 0)));
-          const revenueFactor = saleSubtotal > 0 ? saleNetAmount / saleSubtotal : 1;
-          (sale.items || []).forEach((item) => {
-            const identity = getItemIdentity(item);
-            const key = identity.key;
-            if (!productMap.has(key)) {
-              productMap.set(key, {
-                productId: identity.productId,
-                productName: identity.productName,
-                sku: identity.sku,
-                category: identity.category,
-                currentQty: identity.currentQty,
-                currentStock: identity.currentQty,
-                reorderLevel: identity.reorderLevel,
-                unit: identity.unit,
-                unitsSold: 0,
-                revenue: 0,
-                historyDates: Array.from({ length: historyDays }, (_, index) => { const day = new Date(historyWindowStart); day.setDate(day.getDate() + index); return toBusinessDateValue(day); }),
-                recentDailySales: Array(historyDays).fill(0)
-              });
-            }
-            const entry = productMap.get(key);
-            entry.unitsSold += getItemQuantity(item);
-            entry.revenue += getItemTotal(item) * revenueFactor;
-          });
-        });
-
-        historySales.forEach((sale) => {
-          const saleDate = getSaleDate(sale);
-          if (!saleDate) return;
-          const dayIndex = Math.floor((saleDate - historyWindowStart) / 86400000);
-          (sale.items || []).forEach((item) => {
-            const key = getItemIdentity(item).key;
-            if (productMap.has(key) && dayIndex >= 0 && dayIndex < historyDays) {
-              productMap.get(key).recentDailySales[dayIndex] += getItemQuantity(item);
-            }
-          });
-        });
-
-        return Array.from(productMap.values())
-          .sort((a, b) => b.revenue - a.revenue)
-          .slice(0, 20);
-      };
-
-      const inRange = sales.filter((sale) => {
-        const createdAt = getSaleDate(sale);
-        return createdAt && createdAt >= start && createdAt <= end && isCompletedSale(sale);
-      });
-
-      const historyRange = sales.filter((sale) => {
-        const createdAt = getSaleDate(sale);
-        return createdAt && createdAt >= historyStart && createdAt <= end && isCompletedSale(sale);
-      });
-
-      let insightRows = buildProductInsightRows(inRange, historyRange, historyStart);
-
-      if (!insightRows.length) {
-        const completedSales = sales
-          .filter((sale) => {
-            const createdAt = getSaleDate(sale);
-            return createdAt && isCompletedSale(sale);
-          })
-          .sort((a, b) => getSaleDate(b) - getSaleDate(a));
-
-        if (!completedSales.length) {
-          setForecastError('No completed sales are available yet, so insights cannot be generated.');
-          setForecastData(null);
-          return;
-        }
-
-        const latestSaleDate = new Date(completedSales[0].createdAt);
-        latestSaleDate.setHours(23, 59, 59, 999);
-        const fallbackHistoryStart = new Date(latestSaleDate);
-        fallbackHistoryStart.setDate(latestSaleDate.getDate() - historyDays + 1);
-        fallbackHistoryStart.setHours(0, 0, 0, 0);
-        const fallbackHistory = completedSales.filter((sale) => {
-          const createdAt = getSaleDate(sale);
-          return createdAt >= fallbackHistoryStart && createdAt <= latestSaleDate;
-        });
-        insightRows = buildProductInsightRows(completedSales, fallbackHistory, fallbackHistoryStart);
-      }
-
-      if (!insightRows.length) {
-        setForecastError('No product line items were found in completed sales.');
-        setForecastData(null);
-        return;
-      }
-
       const rawData = await insightsAPI.generate({
         horizon: forecastHorizon,
         type: 'sales',
-        reportData: insightRows
+        reportData: []
       });
 
       const processedForecast = normalizeForecast(rawData);
-      if (!processedForecast?.items?.length) {
-        setForecastError('No insight items were returned. Please check if completed sales have product line items.');
-        setForecastData(null);
-        return;
-      }
+      if (!Array.isArray(processedForecast?.items)) throw new Error('Incomplete insights response. Please retry.');
       setForecastData(processedForecast);
       setInsightVisibleCount(10);
       setSalesInsightFilter('all');
@@ -1098,8 +974,9 @@ const SalesReport = ({ setHeaderActions }) => {
       {forecastError && <div className="insights-error">{forecastError}</div>}
       {forecastLoading ? (
         <InsightLoader subject="sales" />
-      ) : forecastData?.items?.length ? (
+      ) : forecastData ? (
         <div className="sales-insight-dashboard">
+            <InsightCoverage items={allGeneratedInsights} />
           <div className="sales-insight-kpis">
             <div className="sales-insight-kpi">
               <span>Products Analyzed</span>
@@ -1154,7 +1031,7 @@ const SalesReport = ({ setHeaderActions }) => {
                   <strong>{totalExpectedUnits.toLocaleString()} units</strong>
                 </div>
               </div>
-              <p>{forecastData.summary || 'Sales demand has been analyzed for the selected horizon.'}</p>
+              <p>{`${salesInsightItems.length} products have eligible sales forecasts. Excluded products do not receive forecast-based recommendations.`}</p>
               <div className="sales-insight-action-mix">
                 {salesDemandBuckets.map((bucket) => (
                   <span
@@ -1248,7 +1125,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       </tr>
                     ))
                   ) : (
-                    <TableStateRow colSpan={7} state="empty" icon={Lightbulb} title="No insights match this demand filter" message="View all demand levels to return to the complete insight list." actionLabel="View all demand" onAction={() => setSalesInsightFilter('all')} actionIcon={X} />
+                    <TableStateRow colSpan={7} state="empty" icon={Lightbulb} title={salesInsightItems.length ? "No insights match this demand filter" : "No eligible forecasts"} message={salesInsightItems.length ? "View all demand levels to return to the complete insight list." : "Review the excluded products and their reasons above, then regenerate after updating sales history."} actionLabel="View all demand" onAction={() => setSalesInsightFilter('all')} actionIcon={X} />
                   )}
                 </tbody>
               </table>

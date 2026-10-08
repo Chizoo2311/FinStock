@@ -1,4 +1,5 @@
-import { matchesForecastSku } from '../../../utils/forecastSku.mjs';
+import InsightCoverage from '../../../components/InsightCoverage';
+import { insightExclusionReason } from '../../../utils/insightEligibility.mjs';
 import { useInsightSnapshot } from '../../../hooks/useInsightSnapshot';
 import ReportHeaderActions from '../../../components/ReportHeaderActions';
 import { currentReportAccess } from '../../../utils/reportPermissions';
@@ -175,51 +176,6 @@ const InventoryReports = ({ setHeaderActions }) => {
     return `${base}, and review more frequently with smaller, staggered purchase orders.`;
   };
 
-  const getRecentSalesHistory = (item, days = 14) => {
-    const horizon = Math.max(7, Number(days) || 14);
-    const points = [];
-    const movementHistory = Array.isArray(reportData?.movementHistory) ? reportData.movementHistory : [];
-    const sku = item?.sku;
-    const daily = new Map();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    for (let i = horizon - 1; i >= 0; i -= 1) {
-      const date = new Date(today);
-      date.setDate(today.getDate() - i);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      daily.set(key, 0);
-    }
-
-    movementHistory.forEach((movement) => {
-      const movementDate = movement?.date ? new Date(movement.date) : null;
-      if (!movementDate || Number.isNaN(movementDate.getTime())) return;
-      movementDate.setHours(0, 0, 0, 0);
-      const key = `${movementDate.getFullYear()}-${String(movementDate.getMonth() + 1).padStart(2, '0')}-${String(movementDate.getDate()).padStart(2, '0')}`;
-      if (!daily.has(key)) return;
-
-      if (!matchesForecastSku(sku, movement?.code)) return;
-
-      const type = String(movement?.type || '').toLowerCase();
-      if (type === 'stock in' || !(movement.source === 'POS Sale' || movement.reason === 'Sale')) return;
-
-      const quantity = Math.abs(parseNumericQuantity(movement?.quantity));
-      daily.set(key, Number(daily.get(key) || 0) + quantity);
-    });
-
-    daily.forEach((value, key) => {
-      const date = new Date(key);
-      points.push({
-        key,
-        label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        value: Math.round(value)
-      });
-    });
-
-    return points;
-  };
-
-
   const downloadTextFile = (filename, content, mimeType) => {
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -294,7 +250,8 @@ const InventoryReports = ({ setHeaderActions }) => {
   const hasSelectedForecast = Boolean(insightHorizon);
   const inventoryItems = Array.isArray(reportData?.insightItems) ? reportData.insightItems : [];
   const reportMovementHistory = Array.isArray(reportData?.movementHistory) ? reportData.movementHistory : [];
-  const generatedInsightItems = Array.isArray(forecastData?.items) ? forecastData.items : [];
+  const allGeneratedInsights = Array.isArray(forecastData?.items) ? forecastData.items : [];
+  const generatedInsightItems = allGeneratedInsights.filter(item => !insightExclusionReason(item));
   const getInsightPriority = (item) => {
     const probability = Number(item?.probability || 0);
     const demandLevel = String(item?.demandLevel || '').toLowerCase();
@@ -640,39 +597,14 @@ const InventoryReports = ({ setHeaderActions }) => {
     setForecastError('');
 
     try {
-      const sourceItems = Array.isArray(reportData?.insightItems) && reportData.insightItems.length
-        ? reportData.insightItems
-        : (Array.isArray(reportData.lowStockItems) ? reportData.lowStockItems : []);
-      if (!sourceItems.length) {
-        setForecastError('No inventory products are available to analyze. Add products or reload the report, then try again.');
-        return;
-      }
-
-      // 1. Loop through inventory items and attach their 14-day history array
-      const historyDays = 14;
-      const enrichedInventoryItems = sourceItems.map(item => {
-        // Use your existing helper function to get the data points
-        const salesHistory = getRecentSalesHistory(item, historyDays);
-
-        // Map it into a flat array of numbers (e.g., [2, 0, 5, 1, 0...])
-        const recentDailySales = salesHistory.map(point => point.value);
-
-        return {
-          ...item,
-          recentDailySales,
-          historyDates: salesHistory.map(point => point.key)
-        };
-      });
-
-      // 2. Pass the enriched payload to Agentic AI
       const rawData = await insightsAPI.generate({
         horizon: insightHorizon,
         type: 'inventory',
-        reportData: enrichedInventoryItems
+        reportData: []
       });
 
       const processedForecast = normalizeForecast(rawData);
-      if (!Array.isArray(processedForecast?.items) || !processedForecast.items.length) {
+      if (!Array.isArray(processedForecast?.items)) {
         throw new Error('The insights response was empty. Please try generating again.');
       }
       setForecastData(processedForecast);
@@ -755,8 +687,9 @@ const InventoryReports = ({ setHeaderActions }) => {
           <SystemState state="error" title="Inventory insights could not be generated" message={forecastError} actionLabel={insightCooldown > 0 ? undefined : 'Retry insights'} onAction={insightCooldown > 0 ? undefined : handleGenerateForecast} />
         ) : forecastLoading ? (
           <InsightLoader subject="inventory" />
-        ) : forecastData?.items?.length ? (
+        ) : forecastData ? (
           <div className="insight-dashboard sales-insight-dashboard">
+            <InsightCoverage items={allGeneratedInsights} />
             <div className="insight-executive-grid sales-insight-kpis">
               <div className="insight-kpi sales-insight-kpi">
                 <span>Products Analyzed</span>
@@ -811,7 +744,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     <strong>{totalSuggestedReorder.toLocaleString()} units</strong>
                   </div>
                 </div>
-                <p>{forecastData.summary || 'Inventory risk has been analyzed for the selected horizon.'}</p>
+                <p>{`${generatedInsightItems.length} products have eligible inventory forecasts. Excluded products remain in regular reports and stock alerts.`}</p>
                 <div className="insight-action-meter sales-insight-action-mix">
                   {insightRiskBuckets.map((bucket) => (
                     <span
@@ -910,7 +843,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                         </tr>
                       ))
                     ) : (
-                      <TableStateRow colSpan={7} state="empty" icon={Lightbulb} title="No insights match this priority" message="View all priorities to return to the complete insight list." actionLabel="View all priorities" onAction={() => setInsightPriorityFilter('all')} actionIcon={X} />
+                      <TableStateRow colSpan={7} state="empty" icon={Lightbulb} title={generatedInsightItems.length ? "No insights match this priority" : "No eligible forecasts"} message={generatedInsightItems.length ? "View all priorities to return to the complete insight list." : "Review the excluded products and their reasons above, then regenerate after updating sales history."} actionLabel="View all priorities" onAction={() => setInsightPriorityFilter('all')} actionIcon={X} />
                     )}
                   </tbody>
                 </table>

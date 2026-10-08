@@ -4,13 +4,18 @@ import SystemState, { ProcessingButton } from './SystemState';
 import '../pages/owner/CSS/Supplier.css';
 import './SupplierCreateModal.css';
 
-export default function SupplierFormModal({ formData, setFormData, handleInputChange, handleCategoryChange, handleAddCustomCategory, handleDeleteCustomCategory, handleCloseModal, handleSubmit, categoryOptions, categoryPickerOptions, defaultCategoryOptions, OTHER_CATEGORY_OPTION, SUPPLIER_FIELD_LIMITS, processing = false, error = '', nativeDialog = false }) {
+export default function SupplierFormModal({ formData, setFormData, handleInputChange, handleCategoryChange, handleAddCustomCategory, handleDeleteCustomCategory, handleCloseModal, handleSubmit, categoryOptions, categoryPickerOptions, defaultCategoryOptions, OTHER_CATEGORY_OPTION, SUPPLIER_FIELD_LIMITS, processing = false, error = '', nativeDialog = true }) {
   const dialogRef = useRef(null);
   useEffect(() => {
     if (!nativeDialog) return;
     const dialog = dialogRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+    };
   }, [nativeDialog]);
   const Container = nativeDialog ? 'dialog' : 'div';
   return (
@@ -39,6 +44,7 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
             </div>
 
             <form onSubmit={handleSubmit} className="sa-modal-body">
+              <div className="supplier-form-scroll">
               {error && <SystemState state="error" compact title="Supplier not saved" message={error} />}
               <fieldset disabled={processing} className="supplier-form-fields">
              <div className="sa-modal-columns">
@@ -285,6 +291,7 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
              </div>
 
               </fieldset>
+              </div>
               {/* Footer */}
               <div className="sa-modal-footer">
                 <button type="button" className="sa-btn-cancel" disabled={processing} onClick={handleCloseModal}>

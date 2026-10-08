@@ -1,3 +1,4 @@
+const productStockStatus = require('../utils/productStockStatus');
 const mongoose = require('mongoose');
 const Sale = require('../models/Sale');
 const Product = require('../models/Product');
@@ -847,7 +848,7 @@ const processSale = async (req, session) => {
           throw new SaleError(`Insufficient stock for ${product.name}`, 400);
         }
         product.stock = (product.stock || 0) - item.quantity;
-        await product.save({ session });
+        product.status = productStockStatus(product.stock, product.reorderLevel);
         updatedProducts.push(product);
         inventoryStateChanges.push({ product, previousStatus });
         continue;
@@ -886,6 +887,16 @@ const processSale = async (req, session) => {
       const refreshed = await refreshProductStatus(product._id, req.user.effectiveUserId);
       updatedProducts.push(refreshed || product);
       inventoryStateChanges.push({ product: refreshed || product, previousStatus });
+    }
+
+    const stockWrites = updatedProducts.map(product => ({ updateOne: {
+      filter: { _id: product._id, userId: req.user.effectiveUserId, archived: false,
+        stock: { $gte: items.find(item => String(item.productId) === String(product._id)).quantity } },
+      update: { $set: { stock: product.stock, status: product.status, updatedAt: new Date() } }
+    } }));
+    const stockResult = await Product.bulkWrite(stockWrites, { session, ordered: true });
+    if (stockResult.matchedCount !== stockWrites.length) {
+      throw new SaleError('Stock changed while completing this sale. Refresh stock and retry.', 409, 'SALE_STOCK_CONFLICT');
     }
 
     const sale = buildSale(

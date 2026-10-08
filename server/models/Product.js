@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
+const productStockStatus = require('../utils/productStockStatus');
 const LOW_STOCK_THRESHOLD = 26;
-const OVERSTOCK_THRESHOLD = 1000;
 
 const variantSchema = new mongoose.Schema({
   name: {
@@ -231,19 +231,7 @@ const productSchema = new mongoose.Schema({
 
 // Update status based on stock level before saving
 productSchema.pre('save', function(next) {
-  const reorderLevel = Math.max(
-    typeof this.reorderLevel === 'number' ? this.reorderLevel : LOW_STOCK_THRESHOLD,
-    LOW_STOCK_THRESHOLD
-  );
-  if (this.stock === 0) {
-    this.status = 'Out of Stock';
-  } else if (this.stock >= OVERSTOCK_THRESHOLD) {
-    this.status = 'Overstocked';
-  } else if (this.stock <= reorderLevel) {
-    this.status = 'Low Stock';
-  } else {
-    this.status = 'In Stock';
-  }
+  this.status = productStockStatus(this.stock, this.reorderLevel);
   this.updatedAt = new Date();
   next();
 });
