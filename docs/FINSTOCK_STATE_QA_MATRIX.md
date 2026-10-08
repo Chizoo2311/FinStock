@@ -1923,3 +1923,9 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 
 - Spike-dominated responses clear expected/range/forecast revenue and recommended quantities; table shows Needs review/Unavailable. Historical chart remains visible without forecast points. Generated narratives that could repeat withheld numbers replaced with explicit calculated review guidance. Dialog/CSV/HTML show unavailable quantities and history only; stock movement review action retained. No stock/financial write or permissions changes. Existing retries/cache intact; regenerate existing snapshots. Manual browser and live Gemini checks pending.
 - Validation: targeted ESLint/build and 25 generation tests passed, including both report types with 400-unit spike and withheld purchase quantities. Live/browser checks remain pending.
+
+
+## SKU-only inventory forecast history (2026-10-08)
+
+- Inventory generation aggregates POS sale movements only when product SKU matches movement code (trimmed, case-insensitive). Removed product-name fallback; missing SKU cannot borrow another product history. Corrected history feeds demand/risk/Gemini/order suggestions and exports; no stock/financial writes, permissions, notifications or audit changes. Existing insufficient-data, generation, error/retry states retained. Same-name/different-SKU regression tests added. Regenerate old insight snapshots to use corrected history. Manual live-data checks pending.
+- Validation: targeted ESLint, 2 SKU regression tests and production build passed (existing warnings). No server write changes; manual live product comparison pending.

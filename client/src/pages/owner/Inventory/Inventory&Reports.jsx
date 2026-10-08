@@ -1,3 +1,4 @@
+import { matchesForecastSku } from '../../../utils/forecastSku.mjs';
 import { useInsightSnapshot } from '../../../hooks/useInsightSnapshot';
 import ReportHeaderActions from '../../../components/ReportHeaderActions';
 import { currentReportAccess } from '../../../utils/reportPermissions';
@@ -178,8 +179,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     const horizon = Math.max(7, Number(days) || 14);
     const points = [];
     const movementHistory = Array.isArray(reportData?.movementHistory) ? reportData.movementHistory : [];
-    const sku = String(item?.sku || '').toLowerCase();
-    const productName = String(item?.productName || item?.name || '').toLowerCase();
+    const sku = item?.sku;
     const daily = new Map();
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -198,11 +198,7 @@ const InventoryReports = ({ setHeaderActions }) => {
       const key = `${movementDate.getFullYear()}-${String(movementDate.getMonth() + 1).padStart(2, '0')}-${String(movementDate.getDate()).padStart(2, '0')}`;
       if (!daily.has(key)) return;
 
-      const movementSku = String(movement?.code || '').toLowerCase();
-      const movementProduct = String(movement?.product || '').toLowerCase();
-      const skuMatches = sku && movementSku === sku;
-      const productMatches = productName && movementProduct === productName;
-      if (!skuMatches && !productMatches) return;
+      if (!matchesForecastSku(sku, movement?.code)) return;
 
       const type = String(movement?.type || '').toLowerCase();
       if (type === 'stock in' || !(movement.source === 'POS Sale' || movement.reason === 'Sale')) return;
