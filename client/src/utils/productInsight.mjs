@@ -6,11 +6,11 @@ export const insightMoney = (value) => numeric(value) === null ? 'Not available'
 export function productInsight(insight, product, type, days) {
   const horizon = Math.min(30, Math.max(1, Number(days) || 7));
   const history = Array.isArray(insight.recentDailySales) ? insight.recentDailySales.map(numeric) : [];
-  const enoughHistory = !(insight.forecastEvidence === 'insufficient' || (type === 'inventory' && insight.demandLevel === 'Insufficient Data')) && history.length >= 2 && history.every(value => value !== null && value >= 0);
+  const enoughHistory = !(['insufficient', 'needs-review'].includes(insight.forecastEvidence) || (type === 'inventory' && insight.demandLevel === 'Insufficient Data')) && history.length >= 2 && history.every(value => value !== null && value >= 0);
   const demand = enoughHistory ? numeric(type === 'sales' ? insight.expectedTotal : insight.forecastDemand) : null;
   const stock = numeric(insight.currentStock ?? product?.stock ?? product?.currentQty);
   const cost = numeric(insight.cost ?? product?.cost);
-  const quantity = numeric(insight.recommendedUnits ?? insight.suggestedReorderQty);
+  const quantity = insight.spikeDominated ? null : numeric(insight.recommendedUnits ?? insight.suggestedReorderQty);
   const daily = demand === null ? null : demand / horizon;
   const trend = type === 'sales' && Array.isArray(insight.trend) && insight.trend.length === horizon ? insight.trend.map(numeric) : Array(horizon).fill(daily);
   const generated = insight.forecastGeneratedAt ? new Date(insight.forecastGeneratedAt) : null;
@@ -22,6 +22,7 @@ export function productInsight(insight, product, type, days) {
     return date.toISOString().slice(0, 10);
   });
   const points = [...history.map((value, index) => ({ day: insight.historyDates?.[index] || `H${index + 1}`, historical: value, forecast: null })), ...trend.map((value, index) => ({ day: forecastDates[index], historical: null, forecast: enoughHistory ? value : null }))];
+  if (insight.spikeDominated) points.splice(history.length);
   const average = enoughHistory ? history.reduce((sum, value) => sum + value, 0) / history.length : null;
   return { horizon, history, enoughHistory, demand, stock, cost, quantity, daily, points, forecastDates,
     risk: enoughHistory ? numeric(type === 'inventory' ? insight.probability : insight.stockoutProbability) : null,

@@ -1222,8 +1222,8 @@ const SalesReport = ({ setHeaderActions }) => {
                             {item.demandLevel === 'Insufficient Data' ? 'Insufficient Data' : `${item.demandLevel || 'Moderate'} Demand`}
                           </span>
                         </td>
-                        <td>{item.forecastEvidence === 'insufficient' ? 'Insufficient Data' : `${Number(item.expectedTotal || 0).toLocaleString()} units`}<small style={{ display: 'block' }}>Next {forecastData.forecastDays || forecastHorizon} days</small></td>
-                        <td title="Minimum and maximum daily forecast; not a confidence interval">{item.forecastEvidence === 'insufficient' ? 'Unavailable' : `${Number(item.rangeLow || 0).toLocaleString()}–${Number(item.rangeHigh || 0).toLocaleString()} units/day`}</td>
+                        <td>{item.forecastEvidence === 'needs-review' ? 'Needs review' : item.forecastEvidence === 'insufficient' ? 'Insufficient Data' : `${Number(item.expectedTotal || 0).toLocaleString()} units`}<small style={{ display: 'block' }}>Next {forecastData.forecastDays || forecastHorizon} days</small></td>
+                        <td title="Minimum and maximum daily forecast; not a confidence interval">{['insufficient', 'needs-review'].includes(item.forecastEvidence) ? 'Unavailable' : `${Number(item.rangeLow || 0).toLocaleString()}–${Number(item.rangeHigh || 0).toLocaleString()} units/day`}</td>
                         <td>
                           <div className="sales-insight-confidence">
                             <strong title={item.confidenceReason}>{item.confidenceLabel || 'Not validated'}</strong><span>Forecast accuracy</span>

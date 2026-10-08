@@ -45,7 +45,7 @@ const generateSalesTrend = (historicalSales, forecastHorizon) => {
  * Probabilistic Inventory Risk (HMM-Lite)
  * Calculates the exact percentage risk of a stockout based on demand volatility.
  */
-const calculateInventoryRisk = (historicalSales, currentStock, forecastHorizon) => {
+const calculateInventoryRisk = (historicalSales, currentStock, forecastHorizon, forecastTotal) => {
   if (!historicalSales || historicalSales.length === 0) {
     return { probability: 0, forecastDemand: 0, volatilityScore: 0 };
   }
@@ -60,7 +60,7 @@ const calculateInventoryRisk = (historicalSales, currentStock, forecastHorizon) 
   const standardDeviation = Math.sqrt(variance);
 
   // Expected demand over the horizon
-  const forecastDemand = Math.round(mean * forecastHorizon);
+  const forecastDemand = Number.isFinite(forecastTotal) && forecastTotal >= 0 ? forecastTotal : Math.round(mean * forecastHorizon);
 
   // Calculate Stockout Risk Probability (using Z-score approximation)
   // If current stock is greater than expected demand + buffer, risk is low.

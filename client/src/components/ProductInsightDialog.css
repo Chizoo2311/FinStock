@@ -79,3 +79,13 @@
   height: auto;
   min-height: 0;
 }
+
+.pi-dialog .pi-evidence-warning { margin: 0; padding: 8px 10px; background: #fff8e8; color: #755312; border-radius: 8px; font-size: 12px; line-height: 1.45; }
+.pi-dialog .pi-risk-caveat { font-size: 12px; line-height: 1.45; color: #697183; }
+@media(min-width:900px){
+ .pi-summary:has(.pi-evidence-warning) { grid-template-rows: auto auto repeat(3,auto); }
+ .pi-dialog:has(.pi-evidence-warning) .pi-top { align-items: start; }
+}
+
+/* ResponsiveContainer needs a definite height even when the top row aligns to start. */
+.pi-dialog .pi-chart-canvas { flex: none; height: 250px; min-height: 250px; }

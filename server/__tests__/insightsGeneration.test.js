@@ -208,3 +208,26 @@ test('incomplete Gemini sections use explicitly labelled calculated guidance', a
   await done;
   expect(res.json.mock.calls[0][0].items[0]).toMatchObject({ analysisSource: 'local-fallback', analysisSummary: [], nextSteps: [] });
 });
+
+
+test.each(['sales', 'inventory'])('%s prompt propagates spike limitations across all analysis sections', async type => {
+  mockGenerateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ items: [] }) } });
+  const { done } = generate(type, [{ productId: 'spike', currentStock: 10, recentDailySales: [0, 0, 0, 0, 0, 0, 400] }]);
+  await done;
+  const prompt = mockGenerateContent.mock.calls[0][0];
+  expect(prompt).toContain('An isolated spike does not');
+  expect(prompt).toContain('stockoutAnalysis and recommendation');
+  expect(prompt).toContain('provisional when evidence is limited');
+  expect(prompt).toContain('0,0,0,0,0,0,400');
+  expect(prompt).not.toContain('Holt-Winters');
+});
+
+test.each(['sales', 'inventory'])('%s withholds spike forecast and suggested purchase quantities', async type => {
+ mockGenerateContent.mockResolvedValue({response:{text:()=>JSON.stringify({items:[]})}});
+ const {res,done}=generate(type,[{productId:'spike',currentStock:294,recentDailySales:[0,0,0,0,0,0,400]}]);
+ await done;
+ const item=res.json.mock.calls[0][0].items[0];
+ expect(item).toMatchObject({spikeDominated:true,forecastEvidence:'needs-review',expectedTotal:null,forecastDemand:null,rangeLow:null,rangeHigh:null,recommendedUnits:null,suggestedReorderQty:null,expectedRevenue:null,trend:[]});
+ expect(item.recentDailySales.at(-1)).toBe(400);
+ expect(item.recommendation).not.toMatch(/1672|1,672|1512|1,512/);
+});

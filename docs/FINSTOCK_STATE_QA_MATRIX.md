@@ -1899,3 +1899,27 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 
 - Both reports reserve 76px for the final Action column and prevent header word breaking. Keeps view controls accessible after desktop table fitting. CSS only; all business logic, permissions and async states unchanged. Manual visual check pending.
 - Validation: production build passed (existing warnings), including shared pagination separator. Manual visual verification pending.
+
+
+## Spike-aware Gemini interpretation (2026-10-08)
+
+- Sales/Inventory prompt reviews sales concentration, observed days and availability gaps without inventing bulk-order causes or discarding spikes. Requires limitations across demand analysis, summary, recommendation and stockout interpretation; provisional order quantities may be reviewed before purchase. Corrected method description to Holt smoothing/average-demand approximation. No forecast formula, records, permissions, notifications, audit or mutation changes. Existing generation/fallback/loading/retry behavior retained. Mock prompt tests added; live Gemini quality and forecast validation remain outstanding.
+- Validation: server syntax and 23 mocked generation tests passed. No frontend code changed; live Gemini response quality not verified.
+
+
+## Explicit forecast evidence safeguards (2026-10-08)
+
+- Both report responses flag a single day contributing >=50% of units across >=7 observations as concentration, not a proven bulk sale/outlier. Missing/short/zero histories require verification. Recommendations prioritize verification and mark positive suggested quantities provisional. Summary shows a separate data-check notice; risk explicitly discloses unvalidated accuracy and spike sensitivity; CSV/HTML retain caveats. Existing numeric forecasts/PO draft quantities, permissions and write paths unchanged. Generated AI text remains distinct from deterministic data check. Existing loading/retry/fallback retained. Live Gemini and browser layout checks pending.
+- Validation: targeted ESLint/build and 26 mocked/server tests passed with existing warnings. Summary action card also uses verification guidance when evidence is weak. Manual live output/layout review pending.
+
+
+## Forecast chart and review-mode consistency (2026-10-08)
+
+- Fixed chart container at 250px to prevent collapse when top panels align to start. Sales stockout calculation now uses the same horizon total as sales forecast, while inventory retains its mean-demand total. Weak/spike evidence suppresses risk rating and routes the dialog action to stock movement review instead of prefilled purchasing. One summary evidence notice retained; risk and summary decision copy shortened. Numeric forecast retained as provisional for inspection, not recalibrated. Existing product permissions/offline guard and exports retained; no stock/financial writes changed. Manual browser, live Gemini and backtesting pending.
+- Validation: targeted lint/build and 27 server tests passed with existing warnings. Risk regression verifies the supplied sales forecast total drives the risk calculation. Visual/live-response checks remain pending.
+
+
+## Withhold spike-driven purchasing forecast (2026-10-08)
+
+- Spike-dominated responses clear expected/range/forecast revenue and recommended quantities; table shows Needs review/Unavailable. Historical chart remains visible without forecast points. Generated narratives that could repeat withheld numbers replaced with explicit calculated review guidance. Dialog/CSV/HTML show unavailable quantities and history only; stock movement review action retained. No stock/financial write or permissions changes. Existing retries/cache intact; regenerate existing snapshots. Manual browser and live Gemini checks pending.
+- Validation: targeted ESLint/build and 25 generation tests passed, including both report types with 400-unit spike and withheld purchase quantities. Live/browser checks remain pending.
