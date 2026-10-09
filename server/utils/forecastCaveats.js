@@ -4,9 +4,9 @@ module.exports = function forecastCaveats(item) {
     const summary = item.historySummary;
     return { spikeDominated: summary.spikeDominated && !summary.eligible, requiresVerification: !summary.eligible,
       provisionalForecast: Boolean(summary.spikeDominated && summary.eligible),
-      evidenceWarning: summary.exclusionReason || (summary.spikeDominated ? `One day accounts for ${Math.round(summary.recentPeak / summary.last30Units * 100)}% of recent sales. This provisional forecast includes that spike; verify whether it will recur before ordering.` : null),
-      verificationAction: !summary.eligible ? `${summary.exclusionReason}. Verify sales and stock availability before forecasting or ordering.` : null,
-      riskCaveat: 'On-hand stock risk estimate; accuracy is not validated. Expected receipts are not guaranteed and historical availability is not reconstructed.' };
+      evidenceWarning: summary.exclusionReason || (summary.spikeDominated ? `One day makes up ${Math.round(summary.recentPeak / summary.last30Units * 100)}% of recent sales. This estimate includes that big sales day, so check if it will happen again before ordering.` : null),
+      verificationAction: !summary.eligible ? `${summary.exclusionReason}. Check your sales records and stock before estimating or ordering.` : null,
+      riskCaveat: 'This risk is an estimate based on stock on hand, not a guarantee. Incoming deliveries may arrive late, and past out-of-stock days are not counted.' };
   }
   const history = item.recentDailySales;
   const valid = Array.isArray(history) && history.length > 0 && history.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0);

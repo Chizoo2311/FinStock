@@ -18,7 +18,7 @@ This is read-only: no stock, movements, sales, cash, receiving, audit, notificat
 - Empty: no active products, excluded products and filter misses have distinct messages. Exclusions require more evidence: at least seven observed completed days, three selling days in the last 30 days, and no dominant recent sales day accounting for half or more of recent units.
 - Error/recovery: source read failure rejects generation rather than silently substituting zero stock/receipts or browser data. Existing results remain on recoverable errors; retry is available. Gemini failures retain calculated fallback.
 - Processing: existing asynchronous locks/loaders and cooldown handling remain.
-- Edge: strict SKU isolation, product age, offline sale occurrence dates, incomplete/future dates, sparse/stale records, partial receiving, unknown lead time and duplicate clicks are accounted for. Memory snapshot version invalidates old-model results while retaining the five-minute navigation cache.
+- Edge: strict SKU isolation, product age, offline sale occurrence dates, incomplete/future dates, sparse/stale records, partial receiving, unknown lead time and duplicate clicks are accounted for. Memory snapshot version invalidates old-model results while retaining the thirty-minute navigation cache.
 
 ## Verification
 

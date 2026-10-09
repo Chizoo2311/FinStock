@@ -31,8 +31,13 @@ function decideInventoryAction(item, horizon) {
   const recent = summary.eligible ? Math.max(0, num(summary.last7Units) / 7) : null;
   // A long-run average hides a sudden jump. Timing uses the faster of the two rates;
   // order size uses the usual rate so one bulk day does not inflate purchases.
-  const surge = usual !== null && recent >= usual * RECENT_SURGE_RATIO && recent - usual >= RECENT_SURGE_MIN_GAP;
-  const daily = surge ? recent : usual;
+  // When one day made up at least half of the week, that day is left out of the pace:
+  // a single bulk sale should not decide when to order.
+  const peak = Math.max(0, num(summary.last7Peak));
+  const onePeak = summary.eligible && peak > 0 && peak / Math.max(1, num(summary.last7Units)) >= 0.5;
+  const pace = onePeak ? Math.max(0, num(summary.last7Units) - peak) / 6 : recent;
+  const surge = usual !== null && pace >= usual * RECENT_SURGE_RATIO && pace - usual >= RECENT_SURGE_MIN_GAP;
+  const daily = surge ? pace : usual;
   const reasons = [];
   if (lead === null) reasons.push('LEAD_TIME_UNKNOWN');
   if (num(supply.uncertainUnits) > 0) reasons.push('PO_DATE_UNCERTAIN');
@@ -52,6 +57,11 @@ function decideInventoryAction(item, horizon) {
     actionCode = lead !== null && daily && due > 0 && cover(due) >= lead ? 'WAIT_FOR_PO' : 'ORDER_NOW';
     reasons.push('ZERO_STOCK');
     if (actionCode === 'WAIT_FOR_PO') reasons.push('PO_DUE_COVERS');
+  } else if (daily === null && reorderLevel > 0 && stock <= reorderLevel) {
+    // Too little history to estimate sales, but the reorder point alone says stock is low.
+    reasons.push('INSUFFICIENT_HISTORY');
+    if (due > 0 && stock + due > reorderLevel) { actionCode = 'WAIT_FOR_PO'; reasons.push('PO_DUE_COVERS'); }
+    else { actionCode = 'ORDER_SOON'; reasons.push('BELOW_REORDER'); }
   } else if (daily === null) {
     actionCode = 'REVIEW_DATA';
     reasons.push('INSUFFICIENT_HISTORY');
@@ -85,12 +95,17 @@ function decideInventoryAction(item, horizon) {
     reasons.push('COVER_SUFFICIENT');
   }
 
+  // An order action with nothing to order is not an order: wait for the delivery or hold.
+  if (['ORDER_NOW', 'ORDER_SOON'].includes(actionCode) && stock > 0 && orderQuantity === 0) {
+    actionCode = due > 0 ? 'WAIT_FOR_PO' : 'HOLD';
+    reasons.push('NO_ORDER_NEEDED');
+  }
   const holdLike = ['HOLD', 'OVERSTOCK', 'REVIEW_DATA'].includes(actionCode);
   const quantity = holdLike || actionCode === 'WAIT_FOR_PO' && orderQuantity === 0 ? 0 : orderQuantity;
   const unitCost = Math.max(0, num(item.cost));
   return {
     actionCode, priority: ACTIONS[actionCode].priority, priorityRank: ACTIONS[actionCode].rank,
-    dailyDemand: usual, recentDailyDemand: recent, recentSurge: surge,
+    dailyDemand: usual, recentDailyDemand: recent, paceDemand: daily, recentSurge: surge,
     daysOfCoverUsual: usual ? Math.round(stock / usual * 10) / 10 : null, daysOfCover: daysOfCover === null ? null : Math.round(daysOfCover * 10) / 10, stockoutDate,
     leadTimeDays: lead, leadTimeSource: lead === null ? 'unknown' : supply.leadTimeSource || 'history',
     orderQuantity: quantity, orderValue: quantity * unitCost, reasonCodes: [...new Set(reasons)]

@@ -939,7 +939,7 @@
 
 .insight-priority-table th:nth-child(1),
 .insight-priority-table td:nth-child(1) {
-  width: 23%;
+  width: 25%;
 }
 
 .insight-priority-table th:nth-child(2),
@@ -949,26 +949,21 @@
 
 .insight-priority-table th:nth-child(3),
 .insight-priority-table td:nth-child(3) {
-  width: 13%;
+  width: 17%;
 }
 
 .insight-priority-table th:nth-child(4),
 .insight-priority-table td:nth-child(4) {
-  width: 15%;
+  width: 30%;
 }
 
 .insight-priority-table th:nth-child(5),
 .insight-priority-table td:nth-child(5) {
-  width: 22%;
+  width: 9%;
 }
 
 .insight-priority-table th:nth-child(6),
 .insight-priority-table td:nth-child(6) {
-  width: 8%;
-}
-
-.insight-priority-table th:nth-child(7),
-.insight-priority-table td:nth-child(7) {
   width: 5%;
 }
 
@@ -1405,37 +1400,36 @@
 
 .inventory-reports-container .sales-insight-table th:nth-child(1),
 .inventory-reports-container .sales-insight-table td:nth-child(1) {
-  width: 23%;
+  width: 24%;
 }
 
 .inventory-reports-container .sales-insight-table th:nth-child(2),
 .inventory-reports-container .sales-insight-table td:nth-child(2) {
-  width: 14%;
+  width: 13%;
 }
 
 .inventory-reports-container .sales-insight-table th:nth-child(3),
 .inventory-reports-container .sales-insight-table td:nth-child(3) {
-  width: 13%;
+  width: 19%;
 }
 
 .inventory-reports-container .sales-insight-table th:nth-child(4),
 .inventory-reports-container .sales-insight-table td:nth-child(4) {
-  width: 15%;
+  width: 30%;
 }
 
 .inventory-reports-container .sales-insight-table th:nth-child(5),
 .inventory-reports-container .sales-insight-table td:nth-child(5) {
-  width: 22%;
+  width: 9%;
 }
 
 .inventory-reports-container .sales-insight-table th:nth-child(6),
 .inventory-reports-container .sales-insight-table td:nth-child(6) {
-  width: 8%;
+  width: 5%;
 }
 
-.inventory-reports-container .sales-insight-table th:nth-child(7),
-.inventory-reports-container .sales-insight-table td:nth-child(7) {
-  width: 5%;
+.inventory-reports-container .sales-insight-table th:nth-child(6),
+.inventory-reports-container .sales-insight-table td:nth-child(6) {
   text-align: center;
 }
 
@@ -1482,9 +1476,9 @@
   font-size: 13px;
   font-weight: 400;
   line-height: 1.35;
-  text-align: center;
+  text-align: left;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
 }
 
 .inventory-reports-container .sales-insight-confidence {
@@ -6685,3 +6679,10 @@
 .inventory-reports-container .ia-mix-row.stable .ia-mix-track i{background:#1f9d55}
 .inventory-reports-container .ia-mix-row.overstock .ia-mix-track i{background:#3b6fd8}
 @media(max-width:900px){.inventory-reports-container .ia-overview{grid-template-columns:1fr}.inventory-reports-container .ia-mix-row{grid-template-columns:110px minmax(40px,1fr) 24px}}
+
+/* Insight overview panels are only as tall as their content. */
+.inventory-reports-container .sales-insight-visual-row { align-items: start; }
+.inventory-reports-container .sales-insight-visual-row > .sales-insight-panel { min-height: 0; height: auto; }
+/* Panel title on the left, its figure on the right of the same line. */
+.inventory-reports-container .sales-insight-panel-head > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
+.inventory-reports-container .sales-insight-panel-head strong { text-align: right; }

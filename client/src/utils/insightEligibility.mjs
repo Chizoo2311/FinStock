@@ -1,5 +1,6 @@
 export function insightExclusionReason(item) {
-  if (item.historySummary) return item.historySummary.eligible ? null : item.historySummary.exclusionReason || 'Insufficient sales history';
+  // Inventory items with a clear server action (out of stock, at the reorder point) are listed even with thin history.
+  if (item.historySummary) return item.historySummary.eligible || (item.actionCode && item.actionCode !== 'REVIEW_DATA') ? null : item.historySummary.exclusionReason || 'Insufficient sales history';
   const history = item.recentDailySales;
   if (!Array.isArray(history) || !history.length) return 'No sales history';
   if (history.every(value => value === 0)) return 'No recorded sales in the analyzed period';

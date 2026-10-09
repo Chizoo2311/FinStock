@@ -103,7 +103,7 @@ const invalidate = (page, resource) => page.evaluate(async (name) => {
         await navigate(page, url);
         await page.getByText(heading, { exact: true }).waitFor();
         assert.equal(await remaining(), expires, 'navigation must not extend the TTL');
-        for (let minute = 0; minute < 5; minute++) {
+        for (let minute = 0; minute < 30; minute++) {
           await page.clock.fastForward(60001);
           await page.mouse.move(50 + minute, 100 + minute);
         }
@@ -115,7 +115,7 @@ const invalidate = (page, resource) => page.evaluate(async (name) => {
         assert.equal(await page.getByText(heading, { exact: true }).count(), 0, 'reload must discard insights');
       }
       assert.deepEqual(errors, []);
-      console.log(`${viewport.width}px: both reports retain snapshots across navigation, expire after five minutes and clear on reload`);
+      console.log(`${viewport.width}px: both reports retain snapshots across navigation, expire after thirty minutes and clear on reload`);
       await context.close();
     }
   } finally { await browser.close(); }

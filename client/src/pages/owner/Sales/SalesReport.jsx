@@ -1,7 +1,7 @@
 import InsightCoverage from '../../../components/InsightCoverage';
 import { insightExclusionReason } from '../../../utils/insightEligibility.mjs';
 import { useInsightSnapshot } from '../../../hooks/useInsightSnapshot';
-import ReportHeaderActions from '../../../components/ReportHeaderActions';
+import '../../../components/ReportHeaderActions.css';
 import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
 import { currentReportAccess } from '../../../utils/reportPermissions';
 import ViewIcon from '../../../components/ViewIcon';
@@ -132,7 +132,7 @@ const isCompletedSale = (sale) => {
     || (isReplacementSale(sale) && ['approved', 'returned', 'partial return', 'partial-return', 'pending', 'rejected', 'cancelled'].includes(status));
 };
 
-const SalesReport = ({ setHeaderActions }) => {
+const SalesReport = () => {
   const access = useMemo(() => currentReportAccess('salesReports'), []);
   const navigate = useNavigate();
   const [summaryTrendView, setSummaryTrendView] = useUrlTab('day', ['day', 'week', 'month'], 'trendTab');
@@ -276,15 +276,17 @@ const SalesReport = ({ setHeaderActions }) => {
   const salesInsightItems = allGeneratedInsights.filter(item => !insightExclusionReason(item));
   const getSalesInsightPriority = (item) => {
     const expectedTotal = Number(item?.expectedTotal || item?.forecastDemand || 0);
-    const highThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 5;
-    const mediumThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 2;
+    const highThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 10;
+    const mediumThreshold = (Number(forecastData?.forecastDays || forecastHorizon || 7) || 7) * 5;
     const demandLevel = String(item?.demandLevel || '').toLowerCase();
 
+    // The server's demand level decides; the unit thresholds only cover snapshots without one.
+    if (demandLevel === 'low') return { key: 'low', label: 'Low', tone: 'stable' };
     if (demandLevel === 'high' || expectedTotal >= highThreshold) {
       return { key: 'high', label: 'High', tone: 'danger' };
     }
     if (demandLevel === 'medium' || demandLevel === 'moderate' || expectedTotal >= mediumThreshold) {
-      return { key: 'medium', label: 'Moderate', tone: 'warning' };
+      return { key: 'medium', label: 'Medium', tone: 'warning' };
     }
     return { key: 'low', label: 'Low', tone: 'stable' };
   };
@@ -299,6 +301,8 @@ const SalesReport = ({ setHeaderActions }) => {
         ...item,
         probability,
         expectedTotal,
+        // One standard deviation over the period, from this product's recorded daily variation.
+        expectedSpread: Math.sqrt((Number(item?.historySummary?.dailyVariance) || 0) * (Number(forecastData?.forecastDays || forecastHorizon) || 7)),
         rangeLow,
         rangeHigh
       };
@@ -320,7 +324,7 @@ const SalesReport = ({ setHeaderActions }) => {
     .sort((a, b) => {
       const order = { high: 0, medium: 1, low: 2 };
       if (order[a.priority.key] !== order[b.priority.key]) return order[a.priority.key] - order[b.priority.key];
-      return Number(b.probability || 0) - Number(a.probability || 0);
+      return Number(b.expectedTotal || 0) - Number(a.expectedTotal || 0);
     });
   const filteredSalesInsightRows = salesInsightFilter === 'all'
     ? salesInsightRows
@@ -330,18 +334,28 @@ const SalesReport = ({ setHeaderActions }) => {
     counts.all += 1;
     return counts;
   }, { all: 0, high: 0, medium: 0, low: 0 });
-  const topSalesInsight = salesInsightRows[0] || null;
+  const topSalesInsight = salesInsightRows.reduce((top, item) => (!top || Number(item.expectedTotal || 0) > Number(top.expectedTotal || 0) ? item : top), null);
+  const insightDays = Number(forecastData?.forecastDays || forecastHorizon) || 7;
+  // Week-over-week direction from the server; older snapshots only have the 7-day shape.
+  const salesTrendOf = (item) => item.salesTrend || (item.trajectory === 'upward' ? 'rising' : item.trajectory === 'downward' ? 'falling' : 'steady');
+  const totalExpectedRevenue = salesInsightRows.reduce((sum, item) => sum + (Number(item.expectedRevenue) || 0), 0);
+  // One standard deviation around the total, from each product's recorded daily variation.
+  const expectedSpread = Math.sqrt(salesInsightRows.reduce((sum, item) => sum + (Number(item.historySummary?.dailyVariance) || 0) * insightDays, 0));
+  const salesTrendCounts = salesInsightRows.reduce((counts, item) => {
+    counts[salesTrendOf(item)] += 1;
+    return counts;
+  }, { rising: 0, steady: 0, falling: 0 });
   const totalExpectedUnits = salesInsightRows.reduce((sum, item) => sum + Number(item.expectedTotal || 0), 0);
   const maxDemandBucketCount = Math.max(1, salesInsightCounts.high, salesInsightCounts.medium, salesInsightCounts.low);
   const salesDemandBuckets = [
     { key: 'high', label: 'High Demand', count: salesInsightCounts.high, tone: 'danger' },
-    { key: 'medium', label: 'Moderate Demand', count: salesInsightCounts.medium, tone: 'warning' },
+    { key: 'medium', label: 'Medium Demand', count: salesInsightCounts.medium, tone: 'warning' },
     { key: 'low', label: 'Low Demand', count: salesInsightCounts.low, tone: 'stable' }
   ];
   const salesInsightFilterOptions = [
     { key: 'all', label: 'All', count: salesInsightCounts.all },
     { key: 'high', label: 'High', count: salesInsightCounts.high },
-    { key: 'medium', label: 'Moderate', count: salesInsightCounts.medium },
+    { key: 'medium', label: 'Medium', count: salesInsightCounts.medium },
     { key: 'low', label: 'Low', count: salesInsightCounts.low }
   ];
 
@@ -980,20 +994,20 @@ const SalesReport = ({ setHeaderActions }) => {
             <InsightCoverage items={allGeneratedInsights} />
           <div className="sales-insight-kpis">
             <div className="sales-insight-kpi">
-              <span>Products Analyzed</span>
+              <span>Products Forecast</span>
               <strong>{salesInsightCounts.all.toLocaleString()}</strong>
             </div>
-            <div className="sales-insight-kpi danger">
-              <span>High Demand</span>
-              <strong>{salesInsightCounts.high.toLocaleString()}</strong>
+            <div className="sales-insight-kpi">
+              <span>Expected Units, next {insightDays} days</span>
+              <strong>{totalExpectedUnits.toLocaleString()}{expectedSpread >= 1 && <small title="Based on how much daily sales vary in your records. Not a guarantee."> likely {Math.max(0, Math.round(totalExpectedUnits - expectedSpread)).toLocaleString()} to {Math.round(totalExpectedUnits + expectedSpread).toLocaleString()}</small>}</strong>
             </div>
             <div className="sales-insight-kpi">
-              <span>Top Product</span>
+              <span>Expected Revenue, next {insightDays} days</span>
+              <strong>{formatCurrency(totalExpectedRevenue)}</strong>
+            </div>
+            <div className="sales-insight-kpi">
+              <span>Top Product by expected units</span>
               <strong>{topSalesInsight?.productName || 'N/A'}</strong>
-            </div>
-            <div className="sales-insight-kpi">
-              <span>Expected Units</span>
-              <strong>{totalExpectedUnits.toLocaleString()}</strong>
             </div>
           </div>
 
@@ -1005,12 +1019,12 @@ const SalesReport = ({ setHeaderActions }) => {
                   <strong>{selectedForecastLabel}</strong>
                 </div>
               </div>
-              <div className="sales-demand-bars">
+              <div className="sales-demand-bars by-demand">
                 {salesDemandBuckets.map((bucket) => (
                   <button
                     key={bucket.key}
                     type="button"
-                    className={`sales-demand-bar ${bucket.tone} ${salesInsightFilter === bucket.key ? 'active' : ''}`}
+                    className={`sales-demand-bar ${bucket.tone} demand-${bucket.key} ${salesInsightFilter === bucket.key ? 'active' : ''}`}
                     onClick={() => setSalesInsightFilter(bucket.key)}
                   >
                     <div>
@@ -1028,25 +1042,15 @@ const SalesReport = ({ setHeaderActions }) => {
             <section className="sales-insight-panel highlight">
               <div className="sales-insight-panel-head">
                 <div>
-                  <span>Action Focus</span>
-                  <strong>{totalExpectedUnits.toLocaleString()} units</strong>
+                  <span>Forecast Summary</span>
+                  <strong>{totalExpectedUnits.toLocaleString()} units · {formatCurrency(totalExpectedRevenue)}</strong>
                 </div>
               </div>
-              <p>{`${salesInsightItems.length} products qualify for sales forecasts, with ${salesInsightCounts.high} high-demand, ${salesInsightCounts.medium} moderate-demand, and ${salesInsightCounts.low} low-demand products totaling ${totalExpectedUnits.toLocaleString()} estimated units over the next ${forecastData.forecastDays || forecastHorizon} days. Use these estimates to review sales and stock availability, not as guaranteed sales; ${allGeneratedInsights.length - salesInsightItems.length} excluded products need more evidence, and forecast accuracy remains unvalidated.`}</p>
-              <div className="sales-insight-action-mix">
-                {salesDemandBuckets.map((bucket) => (
-                  <span
-                    key={bucket.key}
-                    className={bucket.tone}
-                    style={{ flexGrow: Math.max(bucket.count, 0.35) }}
-                    title={`${bucket.label}: ${bucket.count}`}
-                  />
-                ))}
-              </div>
-              <div className="sales-insight-action-legend">
-                {salesDemandBuckets.map((bucket) => (
-                  <span key={bucket.key}><i className={bucket.tone} />{bucket.label}</span>
-                ))}
+              <p>{forecastData.aiSummary || `${salesInsightItems.length} ${salesInsightItems.length === 1 ? 'product is' : 'products are'} included in the ${forecastData.forecastDays || forecastHorizon}-day sales forecast. Estimated demand is divided into ${salesInsightCounts.high} high-demand, ${salesInsightCounts.medium} moderate-demand, and ${salesInsightCounts.low} low-demand products, with a total of ${totalExpectedUnits.toLocaleString()} units. Use this forecast to plan stock and sales actions, but do not treat it as guaranteed sales.${allGeneratedInsights.length > salesInsightItems.length ? ` ${allGeneratedInsights.length - salesInsightItems.length} ${allGeneratedInsights.length - salesInsightItems.length === 1 ? 'product was' : 'products were'} excluded because they still need more sales data.` : ''}`}</p>
+              <div className="sales-insight-trend-counts">
+                <span className="rising">Rising <b>{salesTrendCounts.rising}</b></span>
+                <span>Steady <b>{salesTrendCounts.steady}</b></span>
+                <span className="falling">Falling <b>{salesTrendCounts.falling}</b></span>
               </div>
             </section>
           </div>
@@ -1077,10 +1081,10 @@ const SalesReport = ({ setHeaderActions }) => {
                 <thead>
                   <tr>
                     <th>Product</th>
-                    <th>Status</th>
-                    <th>Expected</th>
-                    <th>Range</th>
-                    <th>Confidence</th>
+                    <th>Demand</th>
+                    <th>Expected, {insightDays} days</th>
+                    <th>Trend</th>
+                    <th className="text-center">Confidence</th>
                     <th>Recommended Action</th>
                     <th className="text-center">Action</th>
                   </tr>
@@ -1097,14 +1101,29 @@ const SalesReport = ({ setHeaderActions }) => {
                         </td>
                         <td>
                           <span className={`insight-demand-pill ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
-                            {item.demandLevel === 'Insufficient Data' ? 'Insufficient Data' : `${item.demandLevel || 'Moderate'} Demand`}
+                            {item.demandLevel === 'Insufficient Data' ? 'Insufficient Data' : `${item.demandLevel || 'Medium'} Demand`}
                           </span>
                         </td>
-                        <td>{item.forecastEvidence === 'needs-review' ? 'Needs review' : item.forecastEvidence === 'insufficient' ? 'Insufficient Data' : `${Number(item.expectedTotal || 0).toLocaleString()} units`}</td>
-                        <td title="Estimated daily variation from recorded sales; not a confidence interval or guaranteed minimum/maximum">{['insufficient', 'needs-review'].includes(item.forecastEvidence) ? 'Unavailable' : item.rangeLow === item.rangeHigh ? `${Number(item.rangeLow || 0).toLocaleString()}` : `${Number(item.rangeLow || 0).toLocaleString()}–${Number(item.rangeHigh || 0).toLocaleString()}`}</td>
                         <td>
-                          <div className="sales-insight-confidence">
-                            <strong title={item.confidenceReason}>{item.confidenceLabel || 'Not validated'}</strong><span>Sales history</span>
+                          {item.forecastEvidence === 'needs-review' ? 'Needs review' : item.forecastEvidence === 'insufficient' ? 'Insufficient Data' : (
+                            <div className="sales-insight-expected">
+                              <strong>{Number(item.expectedTotal || 0).toLocaleString()} {Number(item.expectedTotal) === 1 ? 'unit' : 'units'}</strong>
+                              <span>{item.expectedSpread >= 1 ? `likely ${Math.max(0, Math.round(item.expectedTotal - item.expectedSpread)).toLocaleString()} to ${Math.round(item.expectedTotal + item.expectedSpread).toLocaleString()} · ` : ''}{Number.isFinite(Number(item.expectedRevenue)) && item.expectedRevenue !== null ? formatCurrency(item.expectedRevenue) : 'Price not set'}</span>
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {['insufficient', 'needs-review'].includes(item.forecastEvidence) ? 'Unavailable' : (
+                            <span className={`sales-insight-trend ${salesTrendOf(item)}`} title="Last week's sales compared with the week before.">
+                              {salesTrendOf(item) === 'rising' ? '▲ Rising' : salesTrendOf(item) === 'falling' ? '▼ Falling' : '▬ Steady'}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <div className="sales-insight-confidence sales-insight-confidence-center">
+                            {Number.isFinite(item.confidencePercent)
+                              ? <strong title={`Tested on ${item.confidencePeriods} past ${item.confidencePeriods === 1 ? 'period' : 'periods'} of ${forecastData.forecastDays || forecastHorizon} days: this is how close the estimate was to actual sales. It is not a guarantee.`}>{item.confidencePercent}%</strong>
+                              : <strong title="There is not enough past sales data to test this estimate yet.">Not enough data</strong>}
                           </div>
                         </td>
                         <td>
@@ -1154,14 +1173,14 @@ const SalesReport = ({ setHeaderActions }) => {
 
   const summaryHeading = <header className="sales-overview-heading">
     <div><h2>Sales Summary</h2><p>Key sales metrics for the selected period. {reportData.rangeLabel}.</p></div>
-    <ReportHeaderActions setHeaderActions={setHeaderActions}><div className="sales-overview-actions">
+    <div className="report-header-actions report-heading-actions"><div className="sales-overview-actions">
       <ReportPeriodSelect label="Sales summary period" value={dateFilter} options={DATE_FILTER_OPTIONS}
         onChange={(option) => { if (option === 'Custom Range') { openCustomRangeModal(); return; } setDateFilter(option); }} />
       {access.export && (<button type="button" className="sales-summary-export" onClick={handleExportReport}
         disabled={isLoading || !loadedSourceKeys.includes('Sales') || failedSources.includes('Sales')}>
         <Download size={16} /> Export summary
       </button>)}
-    </div></ReportHeaderActions>
+    </div></div>
   </header>;
 
   if (isLoading) {

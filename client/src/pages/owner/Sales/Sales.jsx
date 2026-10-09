@@ -395,7 +395,7 @@ const OwnerSales = () => {
           <Route path="transactions" element={<Transactions setHeaderActions={setHeaderActions} />} />
           <Route path="payments-cash" element={<Payments setHeaderActions={setHeaderActions} />} />
           <Route path="returns-refunds" element={<ItemReplacement setHeaderActions={setHeaderActions} />} />
-          <Route path="sales-reports" element={<SalesReport setHeaderActions={setHeaderActions} />} />
+          <Route path="sales-reports" element={<SalesReport />} />
           <Route path="audit-log" element={<AuditLog />} />
         </Routes>
       </main>

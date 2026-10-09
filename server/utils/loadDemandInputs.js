@@ -4,7 +4,7 @@ const Sale = require('../models/Sale');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const Receiving = require('../models/Receiving');
 const Supplier = require('../models/Supplier');
-const { skuKey, businessDay, shiftDay, summarizeHistory, sharedForecast } = require('./demandHistory');
+const { skuKey, businessDay, shiftDay, summarizeHistory, sharedForecast, backtestConfidence } = require('./demandHistory');
 
 async function loadDemandInputs(userId, horizon, now = new Date()) {
   const owner = new mongoose.Types.ObjectId(String(userId));
@@ -64,7 +64,7 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
     const leadTimeSource = configured !== null ? 'supplier' : historical !== null ? 'history' : 'unknown';
     const coverageDays = Math.max(horizon, leadTimeDays || 0);
     const dueThrough = shiftDay(asOf, coverageDays - 1);
-    let pendingUnits = 0, dueUnits = 0, uncertainUnits = 0;
+    let pendingUnits = 0, dueUnits = 0, uncertainUnits = 0, nextExpectedDate = null;
     for (const order of openOrders) {
       const ordered = (order.itemDetails || []).filter(item => skuKey(item.sku) === sku
         || (!item.sku && [String(product._id), String(product.productId)].includes(String(item.productId))))
@@ -73,10 +73,12 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
       if (!remaining) continue;
       pendingUnits += remaining;
       const expected = order.expectedDelivery && Number.isFinite(new Date(order.expectedDelivery).getTime()) ? businessDay(order.expectedDelivery) : null;
+      // Earliest upcoming delivery date entered on an open purchase order for this product.
+      if (expected && expected >= asOf && (!nextExpectedDate || expected < nextExpectedDate)) nextExpectedDate = expected;
       if (expected && expected >= asOf && expected <= dueThrough) dueUnits += remaining;
       else if (!expected || expected < asOf) uncertainUnits += remaining;
     }
-    const supply = { pendingUnits, dueUnits, uncertainUnits, leadTimeDays, leadTimeSource, leadTimeSamples: leadSamples.length,
+    const supply = { pendingUnits, dueUnits, uncertainUnits, nextExpectedDate, leadTimeDays, leadTimeSource, leadTimeSamples: leadSamples.length,
       leadTimeBasis: leadTimeSource === 'supplier' ? 'Lead time set on the supplier record'
         : leadTimeSource === 'history' ? 'Median order-to-receipt time for this SKU/supplier'
         : 'Not available: no supplier lead time and fewer than 3 completed orders for this SKU/supplier', dueThrough };
@@ -84,6 +86,7 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
     return { productId: String(product._id), catalogProductId: product.productId, sku, name: product.name, productName: product.name,
       category: product.category, productCreatedAt: product.createdAt, currentStock: stock, currentQty: stock, reorderLevel: reorder,
       cost: product.cost, price: product.price, supplier: supplier || 'Unknown', unit: product.unit, ...history, supply,
+      backtest: history.historySummary.eligible ? backtestConfidence(historyBySku.get(sku) || [], product.createdAt, asOf, horizon) : null,
       sharedDemand: sharedForecast(history.historySummary, stock, reorder, horizon, supply),
       forecastStartDate: asOf, forecastGeneratedAt: now.toISOString(), forecastMethod: 'All-history weighted daily demand (30-day half-life); recent evidence shapes sales daily points when supported' };
   });

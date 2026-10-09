@@ -1,4 +1,5 @@
 const { resolveArchiveNames } = require('../utils/archiveNames');
+const purchaseUnitCost = require('../utils/purchaseUnitCost');
 const mongoose = require('mongoose');
 const { generatePoNumber } = require('../utils/purchaseOrderNumber');
 const Receiving = require('../models/Receiving');
@@ -108,8 +109,8 @@ const createPurchaseOrder = async (req, res, next) => {
         || String(association.name || '').trim().toLowerCase() === selectedSupplier.company.trim().toLowerCase()
       ));
       const quantity = item.quantity;
-      const catalogUnitCost = Number(supplierAssociation ? supplierAssociation.cost : product.cost);
-      const unitCost = Number.isFinite(catalogUnitCost) ? roundCurrency(catalogUnitCost) : 0;
+      // A supplier link without its own cost uses the product's catalog cost, as the order form shows.
+      const unitCost = roundCurrency(purchaseUnitCost(product, supplierAssociation));
       return {
         productId: String(product._id),
         productName: product.name,

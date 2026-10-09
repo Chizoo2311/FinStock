@@ -6,3 +6,7 @@
 .report-header-actions input { max-width: 100%; }
 .header-right:has(.report-header-actions) { flex-wrap: wrap; }
 @media (max-width: 700px) { .header-right:has(.report-header-actions) { max-width: 100%; gap: 8px; } .header-action-slot:has(.report-header-actions) { min-width: 0; max-width: 100%; } }
+
+/* The same controls placed on the right side of a report summary heading. */
+.report-heading-actions { margin-left: auto; justify-content: flex-end; }
+.report-heading-actions-alone { margin-bottom: 12px; }

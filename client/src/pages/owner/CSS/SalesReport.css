@@ -5002,6 +5002,7 @@
 .sales-report-container .sales-insight-table-panel .sales-insight-row-action {
   max-width: 100%;
   text-align: left;
+  -webkit-line-clamp: 4;
 }
 
 /* Final compact table pass for every Summary Report table. */
@@ -5401,3 +5402,58 @@
     max-width: 100%; box-sizing: border-box; white-space: normal !important;
   }
 }
+
+/* Confidence percentages sit in the middle of their column. */
+.sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(5) {
+  text-align: center !important;
+}
+.sales-report-container .sales-insight-table-panel .sales-insight-confidence-center {
+  justify-items: center;
+  text-align: center;
+}
+
+/* Sales insight overview: KPI range note, single-color distribution bars, forecast summary. */
+.sales-report-container .sales-insight-kpi strong small {
+  margin-left: 6px;
+  color: #66758c;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* Distribution bars use the same colors as the Demand pills in the table. */
+.sales-report-container .sales-demand-bars.by-demand .sales-demand-bar.demand-high .sales-demand-track i { background: #16a34a !important; }
+.sales-report-container .sales-demand-bars.by-demand .sales-demand-bar.demand-medium .sales-demand-track i { background: #f59e0b !important; }
+.sales-report-container .sales-demand-bars.by-demand .sales-demand-bar.demand-low .sales-demand-track i { background: #ef4444 !important; }
+.sales-report-container .sales-insight-footnote {
+  display: block;
+  margin-top: 12px;
+  color: #66758c;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.sales-report-container .sales-insight-trend-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 12px;
+  color: #536783;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sales-report-container .sales-insight-trend-counts .rising { color: #15803d; }
+.sales-report-container .sales-insight-trend-counts .falling { color: #c2410c; }
+
+/* Sales insights table: expected units with range and revenue, and the trend label. */
+.sales-report-container .sales-insight-expected { display: grid; gap: 3px; }
+.sales-report-container .sales-insight-expected strong { color: #071a38; font-size: 13px; font-weight: 700; }
+.sales-report-container .sales-insight-expected span { color: #66758c; font-size: 12px; line-height: 1.35; }
+.sales-report-container .sales-insight-trend { font-size: 13px; font-weight: 700; white-space: nowrap; color: #536783; }
+.sales-report-container .sales-insight-trend.rising { color: #15803d; }
+.sales-report-container .sales-insight-trend.falling { color: #c2410c; }
+
+/* Insight overview panels are only as tall as their content. */
+.sales-report-container .sales-insight-visual-row { align-items: start; }
+.sales-report-container .sales-insight-visual-row > .sales-insight-panel { min-height: 0; height: auto; }
+/* Panel title on the left, its figure on the right of the same line. */
+.sales-report-container .sales-insight-panel-head > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
+.sales-report-container .sales-insight-panel-head strong { text-align: right; }

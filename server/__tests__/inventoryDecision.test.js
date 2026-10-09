@@ -71,3 +71,31 @@ test('FLOOR DRAIN: a recent surge is not hidden by the long-run average', () => 
 test('a small rise is not a surge', () => {
   expect(decide({ stock: 200, daily: 5, last7: 49 }).recentSurge).toBe(false);
 });
+
+test('one dominant sales day is left out of the pace used for timing', () => {
+  const base = item({ stock: 206, reorder: 25, daily: 7, lead: null, last7: 262, spike: true });
+  // 161 of 262 units came from one day; the other six days averaged 16.8 a day.
+  base.historySummary.last7Peak = 161;
+  const d = decideInventoryAction(base, 7);
+  expect(d.paceDemand).toBeCloseTo(16.8, 1);
+  expect(d.daysOfCover).toBeCloseTo(12.2, 1);
+  expect(d).toMatchObject({ recentSurge: true, actionCode: 'HOLD', orderQuantity: 0 });
+  const single = item({ stock: 510, reorder: 30, daily: 3.3, lead: null, last7: 130, spike: true });
+  single.historySummary.last7Peak = 130;
+  expect(decideInventoryAction(single, 7)).toMatchObject({ recentSurge: false, actionCode: 'OVERSTOCK' });
+});
+
+test('an order action never comes with nothing to order', () => {
+  // Surge timing says order, but the usual-pace target is already covered by stock.
+  const d = decide({ stock: 206, reorder: 25, daily: 7, lead: null, last7: 262 }, 7);
+  expect(d.recentSurge).toBe(true);
+  expect(d).toMatchObject({ actionCode: 'HOLD', priority: 'Stable', orderQuantity: 0 });
+  expect(d.reasonCodes).toContain('NO_ORDER_NEEDED');
+});
+
+test('thin history still orders when stock is at the reorder point or gone', () => {
+  expect(decide({ eligible: false, stock: 5, reorder: 20, lead: null })).toMatchObject({ actionCode: 'ORDER_SOON', priority: 'Warning', orderQuantity: 15, dailyDemand: null });
+  expect(decide({ eligible: false, stock: 0, reorder: 20, lead: null })).toMatchObject({ actionCode: 'ORDER_NOW', orderQuantity: 20 });
+  expect(decide({ eligible: false, stock: 5, reorder: 20, due: 30 }).actionCode).toBe('WAIT_FOR_PO');
+  expect(decide({ eligible: false, stock: 50, reorder: 20 }).actionCode).toBe('REVIEW_DATA');
+});

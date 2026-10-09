@@ -33,6 +33,8 @@ const units = (n) => `${Number(n).toLocaleString('en-US')} ${Number(n) === 1 ? '
 const rate = (n) => (n < 10 ? round(n, 1) : round(n));
 const days = (n) => `${round(n)} ${round(n) === 1 ? 'day' : 'days'}`;
 
+const wholeDays = (value) => (value === null || value === undefined ? null : value > 365 ? null : value < 1 ? value : Math.round(value));
+
 // Only facts the explanation is allowed to quote.
 function factsFor(item) {
   const summary = item.historySummary || {};
@@ -43,8 +45,10 @@ function factsFor(item) {
     usualPerDay: item.dailyDemand === null ? null : round(item.dailyDemand, 1),
     last7DaysPerDay: item.recentDailyDemand === null ? null : round(item.recentDailyDemand, 1),
     biggestRecentDay: summary.recentPeak || null,
-    daysStockLasts: item.daysOfCover, daysStockLastsAtUsualPace: item.daysOfCoverUsual,
-    runsOutOn: item.stockoutDate, supplierDeliveryDays: item.leadTimeDays,
+    // Whole days read naturally; beyond a year the exact figure is noise.
+    daysStockLasts: wholeDays(item.daysOfCover), daysStockLastsAtUsualPace: wholeDays(item.daysOfCoverUsual),
+    lastsMoreThanAYear: item.daysOfCover !== null && item.daysOfCover > 365,
+    runsOutOn: item.daysOfCover !== null && item.daysOfCover > 365 ? null : item.stockoutDate, supplierDeliveryDays: item.leadTimeDays,
     alreadyOnOrder: item.supply?.dueUnits || 0, orderQuantity: item.orderQuantity, orderValuePHP: round(item.orderValue || 0, 2)
   };
 }
@@ -69,39 +73,52 @@ function numbersAreAllowed(text, allowed) {
 }
 
 const validText = (value) => typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_TEXT;
+// A recommendation must explain itself: enough words and at least one figure from the facts.
+const specificText = (value) => validText(value) && value.trim().split(/\s+/).length >= 10 && /\d/.test(value);
 
 function calculatedExplanation(item) {
   const stock = units(item.currentStock);
-  const cover = item.daysOfCover === null ? 'a long time' : days(item.daysOfCover);
+  const cover = item.daysOfCover === null ? 'a long time' : item.daysOfCover > 365 ? 'more than a year' : `about ${days(item.daysOfCover)}`;
   const lead = item.leadTimeDays ? `, and delivery takes about ${days(item.leadTimeDays)}` : '';
   const qty = item.orderQuantity > 0 ? units(item.orderQuantity) : null;
   const due = item.supply?.dueUnits || 0;
   const reasons = item.reasonCodes || [];
   let reason, recommendation;
+  // No sales estimate: the action comes from the stock level and the reorder point alone.
+  if (item.dailyDemand === null && item.currentStock > 0 && ['ORDER_SOON', 'WAIT_FOR_PO'].includes(item.actionCode)) {
+    const basis = `${stock} in stock, at or below the reorder point of ${Number(item.reorderLevel).toLocaleString('en-US')}.`;
+    return {
+      reason: basis,
+      recommendation: item.actionCode === 'WAIT_FOR_PO'
+        ? `Wait for the ${units(due)} already on order. ${basis}`
+        : `Order ${qty || 'more'} soon. ${basis}`,
+      watchOut: 'There are too few recent sales to estimate how long this stock will last.'
+    };
+  }
   switch (item.actionCode) {
     case 'ORDER_NOW':
-      reason = item.currentStock <= 0 ? 'Out of stock.' : `Only ${stock} left, enough for about ${cover}${lead}.`;
-      recommendation = qty ? `Order ${qty} now.` : 'Order now.';
+      reason = item.currentStock <= 0 ? 'Out of stock.' : `Only ${stock} left, enough for ${cover}${lead}.`;
+      recommendation = `Order ${qty || 'more'} now. ${item.currentStock <= 0 ? 'This product is out of stock.' : `Only ${stock} are left, which will last ${cover}.`}`;
       break;
     case 'ORDER_SOON':
-      reason = `${stock} in stock, enough for about ${cover}${lead}.`;
-      recommendation = qty ? `Order ${qty} soon.` : 'Order soon.';
+      reason = `${stock} in stock, enough for ${cover}${lead}.`;
+      recommendation = `Order ${qty || 'more'} soon. The ${stock} in stock will last only ${cover}.`;
       break;
     case 'WAIT_FOR_PO':
       reason = `${stock} in stock, and ${units(due)} already on order.`;
-      recommendation = qty ? `Wait for the delivery, then order ${qty} more if sales continue.` : 'Wait for the delivery. No new order is needed.';
+      recommendation = qty ? `Wait for the ${units(due)} already on order. After it arrives, order ${qty} more if sales continue.` : `Wait for the ${units(due)} already on order. No new order is needed for now.`;
       break;
     case 'OVERSTOCK':
-      reason = reasons.includes('SLOW_MOVING') ? `${stock} in stock, and it sells very slowly.` : `${stock} in stock, enough for about ${cover}.`;
-      recommendation = 'Too much stock. Do not order more.';
+      reason = reasons.includes('SLOW_MOVING') ? `${stock} in stock, and it sells very slowly.` : `${stock} in stock, enough for ${cover}.`;
+      recommendation = reasons.includes('SLOW_MOVING') ? `Do not order more for now. You have ${stock} in stock and it sells very slowly.` : `Do not order more for now. The ${stock} in stock will last ${cover}.`;
       break;
     default:
-      reason = `${stock} in stock, enough for about ${cover} at the usual pace.`;
-      recommendation = 'No need to order yet.';
+      reason = `${stock} in stock, enough for ${cover} at the ${item.recentSurge ? 'recent' : 'usual'} pace.`;
+      recommendation = `No need to order yet. The ${stock} in stock will last ${cover}.`;
   }
   let watchOut = null;
   if (item.recentSurge) {
-    watchOut = `Sales jumped lately: about ${rate(item.recentDailyDemand)} a day, usually ${rate(item.dailyDemand)}. At that pace stock lasts about ${cover}. Check if it was a one-time bulk order.`;
+    watchOut = `Sales jumped lately: about ${rate(item.paceDemand ?? item.recentDailyDemand)} a day, usually ${rate(item.dailyDemand)}. At that pace stock lasts ${cover}. Check if it was a one-time bulk order.`;
   } else if (reasons.includes('SALES_SPIKE')) {
     watchOut = `One big sales day (${units(item.historySummary?.recentPeak)}) is pulling the numbers up. Check if it was a one-time bulk order.`;
   } else if (['ORDER_NOW', 'ORDER_SOON', 'WAIT_FOR_PO'].includes(item.actionCode) && reasons.includes('LEAD_TIME_UNKNOWN')) {
@@ -124,12 +141,14 @@ function calculatedSummary(actionMix, productCount) {
 function buildPrompt(factsList, mixFacts) {
   return `You explain inventory decisions to a small store owner in plain, everyday English.
 The system has already decided each product's action. Do not change it or add numbers.
-For each product write three short fields, each one sentence of at most 20 words:
-- reason: why this action, using the stock and how many days it lasts.
-- recommendation: what to do now. If orderQuantity is above 0 and the action is an order, say "Order N units".
-- watchOut: only if something needs attention (a recent jump in sales, a single big sales day, an unknown supplier delivery time, a late delivery). Otherwise an empty string.
+For each product write three short fields:
+- reason: one sentence on why this action, using the stock and how many days it lasts. At most 20 words.
+- recommendation: exactly two short sentences, 16 to 34 words in total. Sentence 1 says what to do. Sentence 2 says why, quoting the units in stock and how many days they last (or the units already on order). It must make sense on its own without the reason field. Shape: "No need to order yet. The <inStock> units in stock will last about <daysStockLasts> days." If orderQuantity is above 0 and the action is an order, say "Order N units". A recommendation without a number from the facts, or a vague line such as "Keep an eye on this item" or "No action is needed right now", will be rejected.
+- watchOut: one sentence of at most 20 words, only if something needs attention (a recent jump in sales, a single big sales day, an unknown supplier delivery time, a late delivery). Otherwise an empty string.
 Rules:
 - Only use numbers that appear in the product facts. Never invent or recalculate numbers, dates, prices or delivery times.
+- Never state a cause or condition that is not in the facts, such as storage being full, a promotion, a season or a supplier problem.
+- Days are whole numbers. If lastsMoreThanAYear is true, say the stock will last more than a year and do not quote a number of days.
 - Avoid jargon such as weighted, baseline, threshold, provisional, intermittent, forecast, accuracy or probability.
 - Do not repeat the same sentence across fields or products. Do not talk about forecast accuracy.
 - actionCode must be copied exactly from the facts.
@@ -140,7 +159,7 @@ ${JSON.stringify(factsList)}`;
 }
 
 // Returns { summary, summarySource, byProduct: Map(productId -> {reason, recommendation, watchOut, explanationSource}) }.
-function resolveExplanations(items, aiResponse, actionMix) {
+function resolveExplanations(items, aiResponse, actionMix, productCount = items.length) {
   const byProduct = new Map();
   const aiById = new Map((Array.isArray(aiResponse?.items) ? aiResponse.items : []).map(entry => [String(entry?.productId), entry]));
   for (const item of items) {
@@ -148,19 +167,19 @@ function resolveExplanations(items, aiResponse, actionMix) {
     const ai = aiById.get(facts.productId);
     const allowed = allowedNumbers(facts);
     const watchOut = typeof ai?.watchOut === 'string' ? ai.watchOut.trim() : '';
-    const ok = ai && ai.actionCode === item.actionCode && validText(ai.reason) && validText(ai.recommendation)
+    const ok = ai && ai.actionCode === item.actionCode && validText(ai.reason) && specificText(ai.recommendation)
       && (watchOut === '' || validText(watchOut))
       && [ai.reason, ai.recommendation, watchOut].every(text => numbersAreAllowed(text, allowed));
     byProduct.set(facts.productId, ok
       ? { reason: ai.reason.trim(), recommendation: ai.recommendation.trim(), watchOut: watchOut || null, explanationSource: 'gemini' }
       : { ...calculatedExplanation(item), explanationSource: 'calculated' });
   }
-  const summaryAllowed = new Set([7, 30, items.length]);
+  const summaryAllowed = new Set([7, 30, productCount]);
   for (const entry of Object.values(actionMix)) { summaryAllowed.add(entry.count); summaryAllowed.add(entry.units); summaryAllowed.add(Math.round(entry.value)); }
   const aiSummary = aiResponse?.summary;
   const summaryOk = validText(aiSummary) && numbersAreAllowed(aiSummary, summaryAllowed);
   return {
-    summary: summaryOk ? aiSummary.trim() : calculatedSummary(actionMix, items.length),
+    summary: summaryOk ? aiSummary.trim() : calculatedSummary(actionMix, productCount),
     summarySource: summaryOk ? 'gemini' : 'calculated', byProduct
   };
 }

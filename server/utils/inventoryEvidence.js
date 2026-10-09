@@ -1,12 +1,13 @@
 // Conservative evidence gate; thresholds describe sales velocity, never stock levels.
+// Demand bands set by the owner: High 10 or more units a day, Medium 5 to under 10, Low under 5.
 module.exports = function inventoryEvidence(item) {
   if (item.historySummary) {
     const summary = item.historySummary;
     if (!summary.eligible) return { demandLevel: 'Insufficient Data', riskLevel: 'Insufficient Data', probability: null,
       evidenceReason: summary.exclusionReason, forecastEvidence: summary.spikeDominated ? 'needs-review' : 'insufficient' };
-    const daily = summary.weightedDailyDemand;
+    const daily = summary.forecastDailyDemand ?? summary.weightedDailyDemand;
     const probability = item.statisticalProbability;
-    return { demandLevel: daily >= 5 ? 'High' : daily >= 2 ? 'Medium' : 'Low',
+    return { demandLevel: daily >= 10 ? 'High' : daily >= 5 ? 'Medium' : 'Low',
       riskLevel: item.currentStock < item.statisticalForecastDemand ? 'High' : probability >= 40 ? 'Moderate' : 'Low',
       probability, forecastEvidence: 'available', evidenceReason: `All ${summary.observedDays} completed days; recent sales carry greater weight. Risk excludes expected receipts and is unvalidated.` };
   }
@@ -20,7 +21,7 @@ module.exports = function inventoryEvidence(item) {
   if (!valid || total === 0) return { demandLevel: 'Insufficient Data', riskLevel: 'Insufficient Data', probability: null,
     evidenceReason: 'At least 7 days of valid history with recorded sales are needed; zero sales alone do not establish demand.' };
   const daily = total / history.length;
-  const demandLevel = daily >= 5 ? 'High' : daily >= 2 ? 'Medium' : 'Low';
+  const demandLevel = daily >= 10 ? 'High' : daily >= 5 ? 'Medium' : 'Low';
   const stock = Number(item.currentStock ?? item.currentQty);
   const demand = Number(item.statisticalForecastDemand);
   const varies = history.some(n => n !== history[0]);
@@ -28,5 +29,5 @@ module.exports = function inventoryEvidence(item) {
   const riskLevel = !Number.isFinite(stock) || !Number.isFinite(demand) ? 'Insufficient Data'
     : stock < demand ? 'High' : probability >= 40 ? 'Moderate' : 'Low';
   return { demandLevel, riskLevel, probability,
-    evidenceReason: `${daily.toFixed(2)} units/day across ${history.length} days. Demand bands: Low <2, Medium 2–<5, High ≥5 units/day. Risk compares stock with forecast demand; estimates exclude unconfirmed receipts.` };
+    evidenceReason: `${daily.toFixed(2)} units/day across ${history.length} days. Demand bands: Low <5, Medium 5–<10, High ≥10 units/day. Risk compares stock with forecast demand; estimates exclude unconfirmed receipts.` };
 };

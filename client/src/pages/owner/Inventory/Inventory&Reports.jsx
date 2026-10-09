@@ -1,7 +1,7 @@
 import InsightCoverage from '../../../components/InsightCoverage';
 import { insightExclusionReason } from '../../../utils/insightEligibility.mjs';
 import { useInsightSnapshot } from '../../../hooks/useInsightSnapshot';
-import ReportHeaderActions from '../../../components/ReportHeaderActions';
+import '../../../components/ReportHeaderActions.css';
 import { currentReportAccess } from '../../../utils/reportPermissions';
 import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
 import InventorySummary from './InventorySummary';
@@ -69,7 +69,17 @@ const INSIGHT_PRIORITIES = {
   Warning: { key: 'warning', label: 'Warning', tone: 'warning', rank: 1 },
   Review: { key: 'review', label: 'Review', tone: 'opportunity', rank: 2 },
   Stable: { key: 'stable', label: 'Stable', tone: 'stable', rank: 3 },
-  Overstock: { key: 'overstock', label: 'Overstock / Slow-moving', tone: 'opportunity', rank: 4 }
+  Overstock: { key: 'overstock', label: 'Slow-moving', tone: 'opportunity', rank: 4 }
+};
+
+// How long the stock on hand lasts, from the server decision; older snapshots have no days of cover.
+const stockLastsLabel = (item) => {
+  if (Number(item.currentStock) <= 0) return 'Out of stock';
+  const cover = item.daysOfCover === null || item.daysOfCover === undefined ? null : Number(item.daysOfCover);
+  if (cover === null || !Number.isFinite(cover)) return item.dailyDemand === undefined ? 'Not available' : item.dailyDemand === null ? 'Not enough sales data' : 'Lasts a long time';
+  if (cover > 365) return 'Lasts over a year';
+  if (cover < 1) return 'Lasts less than a day';
+  return `Lasts about ${Math.round(cover).toLocaleString()} ${Math.round(cover) === 1 ? 'day' : 'days'}`;
 };
 
 const InventoryInsightTooltip = ({ active, payload, label, valueFormatter }) => {
@@ -83,7 +93,7 @@ const InventoryInsightTooltip = ({ active, payload, label, valueFormatter }) => 
   );
 };
 
-const InventoryReports = ({ setHeaderActions }) => {
+const InventoryReports = () => {
   const [access] = useState(() => currentReportAccess('inventoryReports'));
   const navigate = useNavigate();
   const [dateFilter, setDateFilter] = useState('All Time');
@@ -238,19 +248,19 @@ const InventoryReports = ({ setHeaderActions }) => {
   const filteredMovementHistory = Array.isArray(reportData.movementHistory) ? reportData.movementHistory : [];
 
   const forecastOptions = [
-    { value: '7', label: '7 Day Horizon' },
-    { value: '14', label: '14 Day Horizon' },
-    { value: '30', label: '30 Day Horizon' }
+    { value: '7', label: 'Stock up for 7 days' },
+    { value: '14', label: 'Stock up for 14 days' },
+    { value: '30', label: 'Stock up for 30 days' }
   ];
   const selectedForecastLabel =
-    forecastOptions.find((option) => option.value === insightHorizon)?.label || '7-day horizon';
+    forecastOptions.find((option) => option.value === insightHorizon)?.label || 'Stock up for 7 days';
   const hasSelectedForecast = Boolean(insightHorizon);
   const inventoryItems = Array.isArray(reportData?.insightItems) ? reportData.insightItems : [];
   const reportMovementHistory = Array.isArray(reportData?.movementHistory) ? reportData.movementHistory : [];
   const allGeneratedInsights = Array.isArray(forecastData?.items) ? forecastData.items : [];
   const generatedInsightItems = allGeneratedInsights.filter(item => !insightExclusionReason(item));
   // Priority is decided by the server; this only maps it to a badge. Snapshots
-  // saved before the decision engine have no priority and are shown as Review.
+  // saved before the decision engine have no priority and get a Review badge; Review has no bucket or filter of its own.
   const getInsightPriority = (item) => (item?.priority && typeof item.priority === 'object' ? item.priority : INSIGHT_PRIORITIES[item?.priority]) || INSIGHT_PRIORITIES.Review;
   const insightDashboardRows = generatedInsightItems
     .map((item) => {
@@ -286,7 +296,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   const totalSuggestedReorder = insightDashboardRows.reduce((sum, item) => (
     sum + Math.max(0, Number(item.suggestedReorderQty ?? item.orderQuantity ?? 0))
   ), 0);
-  const insightRiskBuckets = ['Critical', 'Warning', 'Review', 'Overstock', 'Stable'].map((name) => ({
+  const insightRiskBuckets = ['Critical', 'Warning', 'Overstock', 'Stable'].map((name) => ({
     ...INSIGHT_PRIORITIES[name], count: insightCounts[INSIGHT_PRIORITIES[name].key]
   }));
   const maxRiskBucketCount = Math.max(1, ...insightRiskBuckets.map((bucket) => bucket.count));
@@ -566,7 +576,7 @@ const InventoryReports = ({ setHeaderActions }) => {
     if (!access.insights) return;
     if (isLoading || loadError) return;
     if (!insightHorizon) {
-      setForecastError('Select an insights horizon to continue.');
+      setForecastError('Choose how many days of stock an order should cover.');
       return;
     }
 
@@ -613,6 +623,7 @@ const InventoryReports = ({ setHeaderActions }) => {
               <button
                 type="button"
                 className="insights-dropdown-trigger"
+                title="How many days of sales a suggested order should cover after it is delivered. It does not change the priority."
                 onClick={() => setIsForecastMenuOpen((prev) => !prev)}
               >
                 <span>{selectedForecastLabel}</span>
@@ -672,7 +683,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                 <strong>{insightCounts.all.toLocaleString()}</strong>
               </div>
               <div className="insight-kpi sales-insight-kpi danger">
-                <span>Critical Risks</span>
+                <span>Need Urgent Action</span>
                 <strong>{insightCounts.critical.toLocaleString()}</strong>
               </div>
               <div className="insight-kpi sales-insight-kpi">
@@ -689,8 +700,8 @@ const InventoryReports = ({ setHeaderActions }) => {
               <section className="insight-visual-panel sales-insight-panel">
                 <div className="insight-panel-head sales-insight-panel-head">
                   <div>
-                    <span>Risk Distribution</span>
-                    <strong>{selectedForecastLabel}</strong>
+                    <span>Priority Breakdown</span>
+                    <strong>{insightCounts.all.toLocaleString()} {insightCounts.all === 1 ? 'product' : 'products'}</strong>
                   </div>
                 </div>
                 <div className="insight-risk-bars sales-demand-bars">
@@ -720,7 +731,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     <strong>{totalSuggestedReorder.toLocaleString()} units</strong>
                   </div>
                 </div>
-                <p>{`${generatedInsightItems.length} products qualify for inventory forecasts, with ${insightCounts.critical} critical and ${insightCounts.warning} warning items; suggested replenishment totals ${totalSuggestedReorder.toLocaleString()} units. Review stock and expected deliveries before ordering, as forecast accuracy is unvalidated; ${allGeneratedInsights.length - generatedInsightItems.length} excluded products remain in regular reports and stock alerts.`}</p>
+                <p>{`${generatedInsightItems.length} ${generatedInsightItems.length === 1 ? 'product is' : 'products are'} included in the inventory insights. ${insightCounts.critical} need urgent attention and ${insightCounts.warning} should be watched, with a suggested reorder total of ${totalSuggestedReorder.toLocaleString()} units. Check your current stock and incoming deliveries before ordering; these are suggestions based on your sales records.${allGeneratedInsights.length > generatedInsightItems.length ? ` ${allGeneratedInsights.length - generatedInsightItems.length} ${allGeneratedInsights.length - generatedInsightItems.length === 1 ? 'product was' : 'products were'} excluded because they still need more sales data; they still appear in regular reports and stock alerts.` : ''}`}</p>
                 <div className="insight-action-meter sales-insight-action-mix">
                   {insightRiskBuckets.map((bucket) => (
                     <span
@@ -766,8 +777,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                     <tr>
                       <th className="report-text">Product</th>
                       <th className="report-text">Category</th>
-                      <th className="report-text">Status</th>
-                      <th className="report-text">Key Metric</th>
+                      <th className="report-text">Stock</th>
                       <th className="report-text">Recommended Action</th>
                       <th className="report-text text-center">Priority</th>
                       <th className="report-action text-center">Action</th>
@@ -785,14 +795,9 @@ const InventoryReports = ({ setHeaderActions }) => {
                           </td>
                           <td className="report-text">{item.category || 'Uncategorized'}</td>
                           <td className="report-text">
-                            <span className={`insight-demand-pill ${String(item.demandLevel || 'moderate').toLowerCase()}`}>
-                              {item.demandLevel === 'Insufficient Data' ? 'Insufficient Data' : `${item.demandLevel || 'Moderate'} Demand`}
-                            </span>
-                          </td>
-                          <td className="report-text">
                             <div className="insight-key-metric sales-insight-confidence">
-                              <strong title={item.evidenceReason}>{item.riskLevel ? `${item.riskLevel}${item.riskLevel === 'Insufficient Data' ? '' : ' risk'}` : item.probability == null ? 'Risk unavailable' : `${item.probability}% estimated risk`}</strong>
-                              <span>{item.currentStock} on hand / reorder {item.reorderLevel}</span>
+                              <strong>{stockLastsLabel(item)}</strong>
+                              <span>{Number(item.currentStock).toLocaleString()} in stock · reorder at {Number(item.reorderLevel).toLocaleString()}</span>
                             </div>
                           </td>
                           <td className="report-text">
@@ -819,7 +824,7 @@ const InventoryReports = ({ setHeaderActions }) => {
                         </tr>
                       ))
                     ) : (
-                      <TableStateRow colSpan={7} state="empty" icon={Lightbulb} title={generatedInsightItems.length ? "No insights match this priority" : "No eligible forecasts"} message={generatedInsightItems.length ? "View all priorities to return to the complete insight list." : "Review the excluded products and their reasons above, then regenerate after updating sales history."} actionLabel="View all priorities" onAction={() => setInsightPriorityFilter('all')} actionIcon={X} />
+                      <TableStateRow colSpan={6} state="empty" icon={Lightbulb} title={generatedInsightItems.length ? "No insights match this priority" : "No eligible products"} message={generatedInsightItems.length ? "View all priorities to return to the complete insight list." : "Review the excluded products and their reasons above, then regenerate after updating sales history."} actionLabel="View all priorities" onAction={() => setInsightPriorityFilter('all')} actionIcon={X} />
                     )}
                   </tbody>
                 </table>
@@ -835,8 +840,8 @@ const InventoryReports = ({ setHeaderActions }) => {
             state="empty"
             icon={Lightbulb}
             title="Generate inventory insights for each product"
-            message="Choose a forecast horizon and select Generate Insights to estimate each product's demand, stockout risk and recommended reorder quantity."
-            supportingTitle="Product forecasts vs. the reports below"
+            message="Choose how many days to plan for and select Generate Insights to see each product's stock status, stockout risk and recommended reorder quantity."
+            supportingTitle="Product insights vs. the reports below"
             supportingMessage="Insights help you plan what to stock next for each product using current stock and sales history. The reports below summarize recorded inventory, movements and purchases for your selected period. Products with insufficient history are identified."
             supportingIcon={Package}
           />
@@ -906,7 +911,7 @@ const InventoryReports = ({ setHeaderActions }) => {
 
       {/* Inventory summary */}
       <div className="tab-content">
-        {(isLoading || (loadError && !reportRead.hasData)) && <ReportHeaderActions setHeaderActions={setHeaderActions}><div className="inventory-summary-actions">{periodControls}</div></ReportHeaderActions>}
+        {(isLoading || (loadError && !reportRead.hasData)) && <div className="report-header-actions report-heading-actions report-heading-actions-alone"><div className="inventory-summary-actions">{periodControls}</div></div>}
         {loadError && reportRead.hasData && <SystemState state="error" compact title="Inventory report may be out of date" message={loadError} actionLabel="Retry report" onAction={reportRead.reload} />}
         {isLoading ? (
           <LoadingSkeleton rows={8} label="Loading inventory report" />
@@ -914,7 +919,7 @@ const InventoryReports = ({ setHeaderActions }) => {
           <SystemState state="error" title="Inventory report could not be loaded" message={loadError} actionLabel="Retry report" onAction={() => reportRead.reload()} />
         ) : (
           <>
-        <InventorySummary setHeaderActions={setHeaderActions} access={access}
+        <InventorySummary access={access}
           items={inventoryItems} value={totalInventoryValue} health={stockStatusCounts}
           categories={inventoryValueByCategory} attention={attentionItems}
           movement={movementSummary} trend={movementTrendData} fastest={rankedMovementProducts}

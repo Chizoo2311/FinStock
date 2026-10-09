@@ -73,3 +73,80 @@ test('concentrated sales qualify only with recurring selling days and retain the
   expect(summarizeHistory(rows.slice(0, 2), '2026-09-01', '2026-10-08').historySummary.eligible).toBe(false);
   expect(summarizeHistory(rows, '2026-10-01', '2026-10-04').historySummary.eligible).toBe(false);
 });
+
+test('confidence is measured by replaying the estimate on past periods', () => {
+  const { backtestConfidence } = require('../utils/demandHistory');
+  const day = offset => new Date(Date.parse('2026-10-08T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
+  const steady = Array.from({ length: 60 }, (_, index) => ({ day: day(index - 60), units: 4 }));
+  expect(backtestConfidence(steady, day(-60), '2026-10-08', 7)).toEqual({ confidence: 99, periods: 4, periodDays: 7, lastPeriod: { estimate: 28, actual: 28 } });
+  const erratic = steady.map((row, index) => ({ ...row, units: index % 20 === 0 ? 80 : 0 }));
+  expect(backtestConfidence(erratic, day(-60), '2026-10-08', 7).confidence).toBeLessThan(60);
+  // 10 days of history cannot test a 7-day estimate that itself needs 7 days of records.
+  expect(backtestConfidence(steady.slice(-10), day(-10), '2026-10-08', 7)).toBeNull();
+  expect(backtestConfidence(steady, day(-60), '2026-10-08', 30).periods).toBe(1);
+});
+
+test('sales summary facts report the weekly change and a standout weekday only when clear', () => {
+  const { salesFacts, calculatedCards, resolveCards } = require('../utils/salesSummaryCards');
+  const day = offset => new Date(Date.parse('2026-10-08T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
+  // 2026-10-03 is a Saturday: Saturdays sell 10, other days 3; the latest week adds one unit a day.
+  const rows = Array.from({ length: 35 }, (_, index) => {
+    const date = day(index - 35);
+    const saturday = new Date(`${date}T00:00:00Z`).getUTCDay() === 6;
+    return { day: date, units: (saturday ? 10 : 3) + (index >= 28 ? 1 : 0) };
+  });
+  const { historySummary } = summarizeHistory(rows, day(-35), '2026-10-08');
+  expect(historySummary).toMatchObject({ last7Units: 35, prior7Units: 28, weekdayPattern: { day: 'Saturday', lastTwo: [10, 11] } });
+  const facts = salesFacts({ historySummary, trend: Array(14).fill(5), expectedTotal: 70, expectedRevenue: 7000, currentStock: 20 }, 14);
+  expect(facts).toMatchObject({ trend: 'rising', weekBeforeUnits: 28, lastWeekUnits: 35, nextWeeksExpected: [35, 35] });
+  const cards = calculatedCards(facts);
+  expect(cards.map(card => card.title)).toEqual(['Demand is rising', 'Best selling day', 'What this means']);
+  expect(cards[1].text).toMatch(/^Saturday is usually the best day, with about \d+(\.\d)? units\./);
+  expect(cards[1].text).toMatch(/Last week's biggest day was Saturday, with 11 units\.$/);
+  expect(cards[2].text).toContain('₱7,000.00');
+  const withAction = resolveCards('Feature the product near the entrance. You have 20 units in stock.', facts);
+  expect(withAction.source).toBe('gemini');
+  expect(withAction.cards[2].text).toBe('Expect about 70 units and ₱7,000.00 in the next 14 days. Feature the product near the entrance.');
+  expect(withAction.cards.slice(0, 2)).toEqual(cards.slice(0, 2));
+  expect(resolveCards(null, facts)).toEqual({ cards, source: 'calculated' });
+  const even = summarizeHistory(rows.map(row => ({ ...row, units: 3 })), day(-35), '2026-10-08').historySummary;
+  expect(even.weekdayPattern).toBeNull();
+});
+
+test('a sustained rise lifts the estimate, a single big day does not', () => {
+  const day = offset => new Date(Date.parse('2026-10-08T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
+  const steady = Array.from({ length: 60 }, (_, index) => ({ day: day(index - 60), units: 5 }));
+  const flat = summarizeHistory(steady, day(-60), '2026-10-08').historySummary;
+  expect(flat).toMatchObject({ forecastBasis: 'average' });
+  expect(flat.forecastDailyDemand).toBeCloseTo(flat.weightedDailyDemand, 6);
+  // Every day of the last week sold 20 instead of 5.
+  const rising = summarizeHistory(steady.map((row, index) => (index >= 53 ? { ...row, units: 20 } : row)), day(-60), '2026-10-08').historySummary;
+  expect(rising.forecastBasis).toBe('recent-rise');
+  expect(rising.forecastDailyDemand).toBeGreaterThan(rising.weightedDailyDemand + 5);
+  expect(rising.forecastDailyDemand).toBeLessThan(20);
+  expect(sharedForecast(rising, 100, 10, 7).expectedTotal).toBe(Math.round(rising.forecastDailyDemand * 7));
+  // One 200-unit day in an otherwise normal week changes nothing.
+  const bulk = summarizeHistory(steady.map((row, index) => (index === 59 ? { ...row, units: 200 } : row)), day(-60), '2026-10-08').historySummary;
+  expect(bulk.forecastBasis).toBe('average');
+});
+
+test('daily estimates follow the usual weekday pattern and still add up to the total', () => {
+  const day = offset => new Date(Date.parse('2026-10-08T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
+  // Saturdays sell 12, other days 3, for 8 weeks.
+  const rows = Array.from({ length: 56 }, (_, index) => {
+    const date = day(index - 56);
+    return { day: date, units: new Date(`${date}T00:00:00Z`).getUTCDay() === 6 ? 12 : 3 };
+  });
+  const { historySummary } = summarizeHistory(rows, day(-56), '2026-10-08');
+  expect(historySummary.weekdayFactors).toHaveLength(7);
+  expect(historySummary.dailyShapeReason).toMatch(/each day of the week/);
+  const forecast = sharedForecast(historySummary, 100, 10, 7);
+  // 2026-10-08 is a Thursday, so the third forecast day (index 2) is Saturday.
+  expect(forecast.dailyForecast.indexOf(Math.max(...forecast.dailyForecast))).toBe(2);
+  expect(forecast.dailyForecast[2]).toBeGreaterThan(forecast.dailyForecast[0] * 1.5);
+  expect(forecast.dailyForecast.reduce((sum, units) => sum + units, 0)).toBeCloseTo(forecast.expectedTotal, 6);
+  // Even sales every day stay level, and thin history gets no weekday shape at all.
+  const even = summarizeHistory(rows.map(row => ({ ...row, units: 4 })), day(-56), '2026-10-08').historySummary;
+  expect(new Set(sharedForecast(even, 100, 10, 7).dailyForecast.map(units => units.toFixed(3))).size).toBe(1);
+  expect(summarizeHistory(rows.slice(-10), day(-10), '2026-10-08').historySummary.weekdayFactors).toBeNull();
+});

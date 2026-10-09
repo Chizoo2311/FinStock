@@ -393,7 +393,7 @@ const OwnerInventory = () => {
           <Route path="stock-management" element={<StockManagement setHeaderActions={setInventoryHeaderActions} />} />
           <Route path="inventory-status" element={<InventoryStatus setHeaderActions={setInventoryHeaderActions} />} />
           <Route path="supply-procurement" element={<Suppliers setHeaderActions={setInventoryHeaderActions} />} />
-          <Route path="inventory-reports" element={<InventoryReports setHeaderActions={setInventoryHeaderActions} />} />
+          <Route path="inventory-reports" element={<InventoryReports />} />
         </Routes>
       </main>
     </div>

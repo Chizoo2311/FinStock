@@ -83,7 +83,9 @@ const getProductSupplierAssociation = (product, supplier) => {
 };
 const getSupplierUnitCost = (product, supplier) => {
   const association = getProductSupplierAssociation(product, supplier);
-  const associatedCost = Number(association?.cost ?? product?.cost);
+  // Same rule as the server: a supplier link without a positive cost uses the product's catalog cost.
+  const linkedCost = Number(association?.cost);
+  const associatedCost = association?.cost != null && Number.isFinite(linkedCost) && linkedCost > 0 ? linkedCost : Number(product?.cost);
   return Math.max(0, Number.isFinite(associatedCost) ? associatedCost : 0);
 };
 const getPOUnitCost = (product, supplier, unitCosts) => {
@@ -185,6 +187,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [poCategoryFilter, setPoCategoryFilter] = useState('All categories');
   const [poProductPage, setPoProductPage] = useState({ key: '', count: 10 });
   const [poProductSort, setPoProductSort] = useState({ key: 'name', direction: 'asc' });
+  // Products a draft was opened with (from an insight, Inventory Watch or a notification) stay at the top of the list.
+  const [poPinnedProductIds, setPoPinnedProductIds] = useState([]);
   const [, setShowProductDropdown] = useState(false);
   const productDropdownRef = useRef(null);
   const [showSupplierDropdown, setShowSupplierDropdown] = useState(false);
@@ -681,6 +685,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         ? Object.fromEntries(firstGroup.entries.map((entry) => [entry.product._id, getSupplierUnitCost(entry.product, firstGroup.supplier)]))
         : {});
       setPendingPOGroups(remainingGroups);
+      setPoPinnedProductIds(firstGroup.entries.map((entry) => entry.product._id));
       setPoStep(1);
       setShowProductDropdown(false);
       setShowCreatePOModal(true);
@@ -723,6 +728,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setProductUnitCosts({});
     setPoStep(1);
     setPendingPOGroups([]);
+    setPoPinnedProductIds([product._id]);
     setShowCreatePOModal(true);
     handledNotificationRouteRef.current = routeKey;
   }, [location.search, products, purchaseOrders, linkedArchivedPO, setActiveTab]);
@@ -1085,6 +1091,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setProductUnitCosts({});
     setPoStep(1);
     setPendingPOGroups([]);
+    setPoPinnedProductIds([]);
     setProductSearchQuery('');
     setPoCategoryFilter('All categories');
     setPoProductSort({ key: 'name', direction: 'asc' });
@@ -1766,6 +1773,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
     );
   });
   const sortedPOProducts = [...filteredProducts].sort((a, b) => {
+    // Preselected products come first; the chosen sort applies within each group.
+    const pinned = Number(poPinnedProductIds.includes(b._id)) - Number(poPinnedProductIds.includes(a._id));
+    if (pinned) return pinned;
     const getSortValue = (product) => {
       if (poProductSort.key === 'stock') return Number(product.stock) || 0;
       if (poProductSort.key === 'cost') return getSupplierUnitCost(product, selectedSupplierObj);
@@ -1959,6 +1969,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
           ? Object.fromEntries(nextGroup.entries.map((entry) => [entry.product._id, getSupplierUnitCost(entry.product, nextGroup.supplier)]))
           : {});
         setPendingPOGroups(remainingGroups);
+        setPoPinnedProductIds(nextGroup.entries.map((entry) => entry.product._id));
         setProductSearchQuery('');
         setPoStep(1);
         setShowProductDropdown(false);
@@ -3737,8 +3748,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       <section className="po-reference-order-info">
                         <h3>Order Information</h3>
                         <div className="po-reference-date-grid">
+                          <label><span>PO Date <b>*</b></span><div className="is-readonly"><Calendar size={18} /><span className="po-date-display">{formatPODate(todayDateString)}</span></div></label>
                           <label><span>Expected Delivery Date <b>*</b></span><input className="po-date-field" type="date" value={poForm.expectedDelivery} min={todayDateString} onChange={(event) => setPoForm((prev) => ({ ...prev, expectedDelivery: event.target.value }))} aria-label="Expected delivery date" /></label>
-                          <label><span>PO Date <b>*</b></span><div className="is-readonly"><Calendar size={18} /><span className="po-date-display">{formatPODate(todayDateString)}</span><ChevronDown size={17} className="po-date-caret" /></div><small>(Auto-generated based on today&apos;s date)</small></label>
                         </div>
                       </section>
                       <section className="po-reference-items-section">

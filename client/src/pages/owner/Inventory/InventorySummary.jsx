@@ -1,4 +1,4 @@
-import ReportHeaderActions from '../../../components/ReportHeaderActions';
+import '../../../components/ReportHeaderActions.css';
 import { createElement, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { Package, Wallet, AlertTriangle, ArrowDown, ArrowUpRight, Layers, Download, CircleAlert, Truck, List, ShoppingBag, Clock, ArrowLeftRight, ChartNoAxesColumnIncreasing, Lightbulb } from 'lucide-react';
@@ -9,7 +9,7 @@ import './InventorySummary.css';
 const money = (value) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 2 }).format(Number(value) || 0);
 const number = (value) => Number(value || 0).toLocaleString();
 
-export default function InventorySummary({ setHeaderActions, access, items, value, health, categories, attention, movement, trend, fastest, valueProducts, procurement, period, periodControls, onProduct, onOrder, onExport }) {
+export default function InventorySummary({ access, items, value, health, categories, attention, movement, trend, fastest, valueProducts, procurement, period, periodControls, onProduct, onOrder, onExport }) {
   const [attentionLimit, setAttentionLimit] = useState(5);
   const { pieEvents, tooltipProps: pieTooltipProps } = useOutsidePieTooltip();
   const activeTrend = trend.filter((day) => day.stockIn || day.stockOut || day.adjustment);
@@ -34,7 +34,7 @@ export default function InventorySummary({ setHeaderActions, access, items, valu
     { label: 'Stock Out (Issued)', value: number(movement.stockOutUnits), note: 'units', icon: ArrowUpRight, tone: 'danger' }] : []),
   ];
   return <div className="inventory-summary-dashboard inventory-overview inventory-reference">
-    <section className="ir-summary-panel inventory-reference-snapshot"><header className="inventory-overview-heading"><div><h2>Inventory Summary</h2><p>Overview of current inventory position and movement for the selected period.</p></div><ReportHeaderActions setHeaderActions={setHeaderActions}><div className="inventory-summary-actions">{periodControls}{access.export && (<button type="button" className="inventory-summary-export" onClick={onExport}><Download size={16} /> Export summary</button>)}</div></ReportHeaderActions></header>
+    <section className="ir-summary-panel inventory-reference-snapshot"><header className="inventory-overview-heading"><div><h2>Inventory Summary</h2><p>Overview of current inventory position and movement for the selected period.</p></div><div className="report-header-actions report-heading-actions"><div className="inventory-summary-actions">{periodControls}{access.export && (<button type="button" className="inventory-summary-export" onClick={onExport}><Download size={16} /> Export summary</button>)}</div></div></header>
     {!items.length && <InlineEmptyState icon={Package} title="No active inventory products" message="Add products in Product Catalog to build your inventory overview." />}
     {access.overview && (<div className="inventory-overview-cards">{cards.map(({ label, value: displayValue, note, icon, tone }) => <section className={`inventory-overview-card ${tone || ''}`} key={label}><div>{createElement(icon, { size: 19, "aria-hidden": true })}<span>{label}</span></div><strong>{displayValue}</strong><p>{note}</p></section>)}</div>)}
     </section>

@@ -6,7 +6,8 @@ const { generateSalesTrend, calculateInventoryRisk } = require('../utils/forecas
 const router = express.Router();
 const inventoryEvidence = require('../utils/inventoryEvidence');
 const { decideInventoryAction, compareUrgency, summarizeActionMix } = require('../utils/inventoryDecision');
-const { explanationSchema, factsFor, buildPrompt, resolveExplanations, calculatedExplanation } = require('../utils/inventoryExplanation');
+const { explanationSchema, factsFor, buildPrompt, resolveExplanations, calculatedExplanation, numbersAreAllowed } = require('../utils/inventoryExplanation');
+const { weeklyTrend, salesFacts, resolveCards } = require('../utils/salesSummaryCards');
 const forecastCaveats = require('../utils/forecastCaveats');
 const forecastEvidenceLabel = require('../utils/forecastEvidenceLabel');
 const applyLocalInsightDemo = require('../utils/localInsightDemo');
@@ -238,8 +239,8 @@ const buildSalesNarrative = (item, horizonNum) => {
   const expectedTotal = Math.max(0, Number(item?.statisticalExpectedTotal) || 0);
   const trajectory = buildTrajectoryLabel(item?.trajectory);
   const demandLevel = buildDemandLevel(item?.statisticalExpectedTotal, {
-    high: horizonNum * 5,
-    medium: horizonNum * 2
+    high: horizonNum * 10,
+    medium: horizonNum * 5
   }).toLowerCase();
 
   if (trajectory === 'upward') {
@@ -256,8 +257,8 @@ const buildSalesNarrative = (item, horizonNum) => {
 const buildSalesRecommendation = (item, horizonNum) => {
   const expectedTotal = Math.max(0, Number(item?.statisticalExpectedTotal ?? item?.expectedTotal) || 0);
   const demandLevel = buildDemandLevel(expectedTotal, {
-    high: horizonNum * 5,
-    medium: horizonNum * 2
+    high: horizonNum * 10,
+    medium: horizonNum * 5
   });
   const trajectory = buildTrajectoryLabel(item?.trajectory);
   const currentStock = hasNumericValue(item?.currentStock ?? item?.currentQty)
@@ -308,8 +309,8 @@ const getSalesRecommendationMetrics = (item, horizonNum) => {
   if (item.sharedDemand) return { currentStock: item.currentStock, bufferUnits: item.sharedDemand.bufferUnits, recommendedUnits: item.sharedDemand.recommendedUnits };
   const expectedTotal = Math.max(0, Number(item?.statisticalExpectedTotal ?? item?.expectedTotal) || 0);
   const demandLevel = buildDemandLevel(expectedTotal, {
-    high: horizonNum * 5,
-    medium: horizonNum * 2
+    high: horizonNum * 10,
+    medium: horizonNum * 5
   });
   const currentStock = hasNumericValue(item?.currentStock ?? item?.currentQty)
     ? Math.max(0, Number(item?.currentStock ?? item?.currentQty) || 0)
@@ -436,7 +437,7 @@ const applyTextFallbacks = (type, items, horizonNum) => (
     return {
       ...item,
       narrative: item.demandLevel === 'Insufficient Data' ? (item.evidenceReason || item.confidenceReason) : narrative,
-      recommendation: item.demandLevel === 'Insufficient Data' ? 'Verify sales history and stock availability before using a demand forecast to place an order. Review the configured reorder policy separately.' : recommendation
+      recommendation: item.demandLevel === 'Insufficient Data' ? 'Check your sales records and stock first before ordering based on this estimate. Review the reorder point separately.' : recommendation
     };
   })
 );
@@ -482,6 +483,10 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
         forecastEvidence: sufficient ? 'available' : 'insufficient',
         confidenceLabel: sourceItem.historySummary ? forecastEvidenceLabel(sourceItem.historySummary).label : sufficient ? 'Not validated' : 'Insufficient Data',
         confidenceReason: sourceItem.historySummary ? forecastEvidenceLabel(sourceItem.historySummary).reason : sufficient ? 'Forecast accuracy has not been measured against held-out sales. This is not a probability of demand.' : 'At least 7 days of valid history with recorded sales are needed.',
+        // Measured on past periods; null when history is too short to test.
+        confidencePercent: sufficient && sourceItem.backtest ? sourceItem.backtest.confidence : null,
+        confidencePeriods: sufficient && sourceItem.backtest ? sourceItem.backtest.periods : 0,
+        confidenceLastPeriod: sufficient && sourceItem.backtest ? sourceItem.backtest.lastPeriod : null,
         expectedRevenue: sufficient && hasNumericValue(sourceItem.price) ? expectedTotal * Number(sourceItem.price) : null,
         probability: null,
         rangeLow: sufficient ? rangeLow : null,
@@ -489,6 +494,8 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
         bufferUnits: salesMetrics.bufferUnits,
         recommendedUnits: salesMetrics.recommendedUnits,
         trend: statisticalTrend,
+        // Week-over-week direction shown in the table and summary.
+        salesTrend: sourceItem.historySummary ? weeklyTrend(sourceItem.historySummary) : sourceItem.trajectory === 'upward' ? 'rising' : sourceItem.trajectory === 'downward' ? 'falling' : 'steady',
         recentDailySales: sourceItem.recentDailySales || [],
         historyDates: sourceItem.historyDates || [],
         forecastGeneratedAt: sourceItem.forecastGeneratedAt,
@@ -549,7 +556,7 @@ const buildFallbackForecast = (type, enrichedData, horizonNum, dynamicSalesThres
 
   return {
     forecastDays: horizonNum,
-    summary: `Generated from local ${reportLabel} calculations. Gemini enrichment was unavailable, so AI recommendations need a retry. High: ${highCount}, Medium: ${mediumCount}, Low: ${lowCount}.`,
+    summary: `AI explanations are unavailable right now, so these ${reportLabel} results use calculated numbers only. Generate insights again to retry. High: ${highCount}, Medium: ${mediumCount}, Low: ${lowCount}.`,
     items,
     source: 'local-fallback'
   };
@@ -563,8 +570,8 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
 
     // --- DYNAMIC SALES THRESHOLDS ---
     const SALES_THRESHOLDS = {
-      high: horizonNum * 5,
-      medium: horizonNum * 2
+      high: horizonNum * 10,
+      medium: horizonNum * 5
     };
 
     let normalizedReportData = Array.isArray(reportData) ? reportData : [];
@@ -620,7 +627,10 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         Object.assign(item, forecastCaveats(item));
       }
       const eligible = computed.filter(item => item.historySummary?.eligible).sort(compareUrgency);
-      const actionMix = summarizeActionMix(eligible);
+      // Out of stock or at the reorder point is actionable even without enough sales history.
+      const actionableOnly = computed.filter(item => !item.historySummary?.eligible && item.actionCode !== 'REVIEW_DATA');
+      for (const item of actionableOnly) item.requiresVerification = false;
+      const actionMix = summarizeActionMix([...eligible, ...actionableOnly]);
       const explained = eligible.slice(0, GEMINI_EXPLAIN_LIMIT);
       let aiResponse = null;
       let usedFallback = false;
@@ -628,13 +638,13 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         const mixFacts = Object.fromEntries(Object.entries(actionMix).map(([code, entry]) => [code, { products: entry.count, unitsToOrder: entry.units, orderValuePHP: Math.round(entry.value) }]));
         try {
           if (!genAI) throw Object.assign(new Error('GEMINI_API_KEY is not configured.'), { code: 'GEMINI_API_KEY_MISSING' });
-          aiResponse = await generateContentWithRetry(buildPrompt(explained.map(factsFor), { products: eligible.length, ...mixFacts }), explanationSchema);
+          aiResponse = await generateContentWithRetry(buildPrompt(explained.map(factsFor), { products: eligible.length + actionableOnly.length, ...mixFacts }), explanationSchema);
         } catch (geminiError) {
           usedFallback = true;
           console.warn('Gemini inventory explanation unavailable, using calculated text:', geminiFailureDetails(geminiError));
         }
       }
-      const resolved = resolveExplanations(eligible, usedFallback ? null : aiResponse, actionMix);
+      const resolved = resolveExplanations(eligible, usedFallback ? null : aiResponse, actionMix, eligible.length + actionableOnly.length);
       // Products beyond the Gemini limit always use calculated text.
       for (const item of eligible.slice(GEMINI_EXPLAIN_LIMIT)) {
         resolved.byProduct.set(String(item.productId), { ...calculatedExplanation(item), explanationSource: 'calculated' });
@@ -643,6 +653,8 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         const text = resolved.byProduct.get(String(item.productId));
         if (text) {
           Object.assign(item, text, { recommendationSource: text.explanationSource });
+        } else if (actionableOnly.includes(item)) {
+          Object.assign(item, calculatedExplanation(item), { explanationSource: 'calculated', recommendationSource: 'calculated' });
         } else {
           item.recommendation = item.verificationAction;
           item.recommendationSource = 'evidence-review';
@@ -697,8 +709,18 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       high: eligibleItems.filter(item => item.demandLevel === 'High').length,
       medium: eligibleItems.filter(item => item.demandLevel === 'Medium').length,
       low: eligibleItems.filter(item => item.demandLevel === 'Low').length,
-      recommendedUnits: eligibleItems.reduce((sum, item) => sum + item.recommendedUnits, 0)
+      recommendedUnits: eligibleItems.reduce((sum, item) => sum + item.recommendedUnits, 0),
+      forecastDays: horizonNum,
+      expectedUnits: eligibleItems.reduce((sum, item) => sum + (Number(item.expectedTotal) || 0), 0),
+      expectedRevenuePHP: Math.round(eligibleItems.reduce((sum, item) => sum + (Number(item.expectedRevenue) || 0), 0)),
+      topProductsByExpectedUnits: [...eligibleItems].sort((a, b) => (Number(b.expectedTotal) || 0) - (Number(a.expectedTotal) || 0))
+        .slice(0, 3).map(item => ({ name: item.productName || item.name, expectedUnits: Number(item.expectedTotal) || 0 })),
+      rising: eligibleItems.filter(item => item.salesTrend === 'rising').length,
+      falling: eligibleItems.filter(item => item.salesTrend === 'falling').length
     };
+    catalogSummary.steady = catalogSummary.products - catalogSummary.rising - catalogSummary.falling;
+    catalogSummary.topProductSharePercent = catalogSummary.expectedUnits > 0 && catalogSummary.topProductsByExpectedUnits.length
+      ? Math.round(catalogSummary.topProductsByExpectedUnits[0].expectedUnits / catalogSummary.expectedUnits * 100) : 0;
     const thresholdRules = isSalesReport
       ? `
       CRITICAL CATEGORIZATION RULES FOR SALES REPORTS:
@@ -732,6 +754,8 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
     // --- RESTORED PROFESSIONAL ANALYTICAL PROMPT ---
     const prompt = `
       You are an expert retail data analyst and an Agentic AI forecasting engine.
+      Your reader is a small store owner, not an analyst. The rules below tell you how to reason;
+      the WRITING STYLE section near the end tells you how to word every text you return.
       Source: all available completed-day sales per SKU, weighted with a 30-day half-life.
       Only the last 7 completed days are provided as chart points; historySummary describes ALL history.
       Both reports use the same weighted-average demand total. Sales daily points may have a
@@ -753,7 +777,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       Sales Expected is total units across the horizon; Range describes observed daily variation, not a confidence interval or guaranteed forecast bounds. Accuracy remains unvalidated until backtesting exists. Never invent an accuracy percentage.
       Demand and risk are independent. Never infer demand from stock or reorder level.
       Preserve supplied demandLevel and riskLevel, including Insufficient Data. Demand bands
-      use average units sold/day: Low below 2, Medium from 2 to below 5, High at least 5.
+      use average units sold/day: Low below 5, Medium from 5 to below 10, High at least 10.
       These are operational velocity bands, not universal product popularity benchmarks.
       Stock equal to reorder level is a review signal, not proof of high demand or 99% risk.
       For insufficient evidence, explain the limitation and recommend checking history and
@@ -765,13 +789,13 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       or data error without supporting transaction evidence. Do not remove unusual sales or
       replace missing observations with zero. Zero recorded sales do not prove zero demand;
       stock availability may be unknown. If history is short or dominated by isolated spikes,
-      explicitly describe limited support for the forecast in demandAnalysis, analysisSummary,
+      say in simple words that there is not much sales data yet in demandAnalysis, analysisSummary,
       stockoutAnalysis and recommendation. Forecast-derived stockout risk is subject to the
       same limitation, even when its computed rating is High or Low. Recommend reviewing the
       underlying transactions and checking whether demand repeats before placing an order
       based on the spike. An evenly distributed inventory series is an average-demand scenario,
-      not a prediction of identical daily sales. State that accuracy is unvalidated when no
-      backtesting evidence is supplied. Include concise supporting facts from actual input.
+      not a prediction of identical daily sales. When the estimate is uncertain, say once that it
+      is only an estimate and not guaranteed sales. Include concise supporting facts from actual input.
 
       CHART AND RISK ANALYSIS:
       Return demandAnalysis and stockoutAnalysis, each at most 45 words. Interpret dailyForecast
@@ -806,10 +830,20 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       - If recommending an order quantity, preserve the exact "recommendedUnits" value. When evidence is limited, prioritize verification and identify any mentioned quantity as provisional.
       - You may rewrite the wording naturally, but the exact computed unit number must stay unchanged.
 
-      Keep each narrative and recommendation to one short sentence, at most 25 words each.
+      Keep each narrative to one short sentence, at most 25 words.
+      Every recommendation (in items and in actionRecommendations) is exactly two short sentences, 16 to 34 words in total:
+      sentence 1 says what to do; sentence 2 says why, quoting numbers from that product's data such as the expected
+      units for the next ${horizonNum} days and the units in stock. It must make sense on its own. Never return a vague
+      one-liner such as "Monitor sales" or "No action needed".
       Return only the required item fields; do not return numerical metrics or trend arrays.
       Preserve the supplied demandLevel and urgencyLabel exactly.
-      Write a brief summary using these whole-catalog totals: ${JSON.stringify(catalogSummary)}.
+      Write the summary as three or four short sentences for the store owner, using these whole-catalog totals: ${JSON.stringify(catalogSummary)}.
+      Sentence 1: the total expected units and the expected revenue (a peso amount with the ₱ sign) for the next ${horizonNum} days.
+      Sentence 2: which product or products carry most of the units, with their expected units; for the first one also say it is topProductSharePercent% of all expected units (write it like "70% of all expected units").
+      Sentence 3: how many products are rising, steady and falling, and how many are high, medium and low demand.
+      Sentence 4: one practical thing the owner should focus on this period. No purchasing instructions.
+      Use only the numbers in those totals and write every count as digits ("5 products are rising", never "five").
+      Do not mention days of the week, seasons, causes or anything not in the totals.
       Product details below cover only the highest-priority subset, not the whole catalog.
       You MUST return exactly ${priorityData.length} item(s) in the "items" array.
       Include every product from the raw data exactly once.
@@ -823,6 +857,37 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       ${JSON.stringify(actionData)}
 
       ${thresholdRules}
+
+      WRITING STYLE (applies to summary, narrative, recommendation, demandAnalysis, stockoutAnalysis,
+      analysisSummary, nextSteps and actionRecommendations; it overrides any wording used above):
+      Write the way you would explain it to the store owner in person.
+      - Use short, complete sentences and everyday words. One idea per sentence, at most 20 words per sentence.
+      - Say what the numbers mean and what to do: how many units may sell, how many are in stock,
+        whether that is enough, and the next step.
+      - Never use these words: unvalidated, validated, accuracy, backtesting, provisional, evidence,
+        weighted, baseline, threshold, volatility, variability, trajectory, momentum, velocity,
+        concentration, intermittent, probability, confidence, horizon, SKU, replenishment, statistical,
+        sell-through. Say instead: "estimate", "not guaranteed", "not enough sales data yet",
+        "sales records", "one unusually big sales day", "restock", "the next ${horizonNum} days".
+      - If the estimate is uncertain, say so once and simply, for example "This is only an estimate,
+        not guaranteed sales." Do not repeat the same warning in every field.
+      - analysisSummary titles are 2 to 4 simple words, such as "Expected Sales", "Stock on Hand", "What To Do".
+      - Start each recommendation and next step with the action (Order, Check, Keep, Wait, Review).
+      - Write each recommendation for that one product, in your own words. Sentence 1 names the product or what it is and
+        gives an action that fits its numbers. Sentence 2 gives the numbers behind it.
+      - Decide the action from the situation below. These are descriptions of situations, not sentences to copy:
+        (a) fewer units in stock than expected to sell: say it may run short, roughly by how many units, and to check
+            Inventory Insights for the order;
+        (b) sales are rising and stock is enough: advise how to make the most of the demand;
+        (c) sales are falling: suggest one way to bring sales back;
+        (d) stock is many times larger than expected sales: name one concrete way to sell what is there, for example
+            a bundle, a discount, a better display spot or offering it to contractors;
+        (e) steady sales and enough stock: advise keeping the current routine.
+      - Sales recommendations are about selling. Do not tell the owner to buy, order, pause or stop purchases, and do
+        not give order quantities; ordering is decided in Inventory Insights.
+      - No two products may share the same first sentence. Use a different verb and a different suggestion for each product.
+      - Write "1 unit", never "1 units".
+      - Use only numbers found in the data for that product. Do not copy wording between products.
 
       Return ONLY a valid JSON object matching the defined schema.
 
@@ -842,7 +907,20 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
 
       parsedData = priorityData.length ? await generateContentWithRetry(prompt) : { items: [], summary: 'No products eligible for forecasting.' };
       if (!priorityData.length) usedFallback = true;
-      parsedData.summary = `${parsedData.summary || 'Inventory and sales forecasts computed.'} AI narratives cover up to ${priorityData.length} priority products; ${eligibleItems.length} products are eligible for forecasts; ${enrichedData.length - eligibleItems.length} are excluded pending sufficient evidence.`;
+      // The Forecast Summary panel shows Gemini's own words only when every number in them is one of the totals.
+      const summaryNumbers = new Set([catalogSummary.products, catalogSummary.high, catalogSummary.medium, catalogSummary.low,
+        catalogSummary.recommendedUnits, horizonNum, catalogSummary.expectedUnits, catalogSummary.expectedRevenuePHP,
+        catalogSummary.rising, catalogSummary.falling, catalogSummary.steady, catalogSummary.topProductSharePercent, ...catalogSummary.topProductsByExpectedUnits.map(item => item.expectedUnits)]);
+      const rawSummary = typeof parsedData.summary === 'string' ? parsedData.summary.trim() : '';
+      // Digits inside product names (sizes, model numbers) are not figures to verify.
+      const summaryFigures = catalogSummary.topProductsByExpectedUnits.reduce((text, item) => text.replace(new RegExp(String(item.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), ''), rawSummary);
+      // Counts must be digits and must match the calculated rising/steady/falling totals.
+      const spelledCount = /\b(?:zero|no|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty)\b[^.]*\b(?:rising|steady|falling)\b/i.test(summaryFigures);
+      const trendCountsMatch = [...summaryFigures.matchAll(/(\d+)\s+(?:\w+\s+){0,3}?(rising|steady|falling)\b/gi)]
+        .every(match => Number(match[1]) === catalogSummary[match[2].toLowerCase()]);
+      parsedData.aiSummary = !usedFallback && rawSummary && rawSummary.length <= 700 && !spelledCount && trendCountsMatch
+        && numbersAreAllowed(summaryFigures, summaryNumbers) ? rawSummary : null;
+      parsedData.summary = `${parsedData.summary || 'Sales and stock estimates are ready.'} AI explanations cover the top ${priorityData.length} priority products. ${eligibleItems.length} products are included; ${enrichedData.length - eligibleItems.length} were excluded because they still need more sales data.`;
       if (normalizedReportData.some(item => item.demoForecast)) parsedData.summary += ' LOCAL DEMO: FLOOR DRAIN uses synthetic sales history; no transactions or stock changed.';
     } catch (geminiError) {
       usedFallback = true;
@@ -878,7 +956,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       item.analysisSummary = valid ? cards.map(card => ({ title: card.title.trim(), text: card.text.trim() })) : [];
       item.nextSteps = valid ? steps.map(step => step.trim()) : [];
       if (source?.sharedDemand && item.analysisSource !== 'gemini') {
-        item.demandAnalysis = `Forecast uses all ${source.historySummary.observedDays} observed completed days with greater weight on recent sales. The chart displays only the last 7 completed days. Accuracy has not been validated.`;
+        item.demandAnalysis = `This estimate uses all ${source.historySummary.observedDays} days of sales records and gives more weight to recent sales. The chart shows only the last 7 days. It is an estimate, not guaranteed sales.`;
       }
       Object.assign(item, forecastCaveats(item));
       if (item.provisionalForecast) {
@@ -890,13 +968,14 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         item.trend = [];
         item.statisticalTrend = [];
         item.confidenceLabel = 'Needs review';
-        item.verificationAction = 'Review the transactions behind the sales spike and confirm recurring demand before estimating purchase quantities. Check current stock and pending receipts separately.';
-        item.demandAnalysis = 'Forecast withheld because one sales day dominates the recorded history. The chart shows actual recorded sales only.';
+        item.confidencePercent = null;
+        item.verificationAction = 'Check the sales records behind the big sales day and confirm if it will happen again before deciding how much to order. Also check your current stock and incoming deliveries.';
+        item.demandAnalysis = 'No estimate is shown because one big sales day makes up most of the recorded sales. The chart shows actual sales only.';
         item.narrative = item.demandAnalysis;
         item.analysisSummary = [];
         item.nextSteps = [];
         item.analysisSource = 'local-fallback';
-        item.stockoutAnalysis = 'Stockout risk cannot be rated reliably until recurring demand is established.';
+        item.stockoutAnalysis = 'The risk of running out cannot be rated until regular sales are seen.';
       }
       if (item.requiresVerification) {
         item.recommendation = item.verificationAction;
@@ -915,6 +994,12 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
           ? aiRecommendation
           : 'AI recommendation unavailable. Generate insights again to retry.';
         item.recommendationSource = aiRecommendation && quantityMatches ? 'gemini' : 'unavailable';
+      }
+      // Sales summary cards: calculated figures, plus the action sentence of the checked recommendation.
+      if (type === 'sales' && source?.sharedDemand && item.historySummary?.eligible && !item.spikeDominated) {
+        const resolved = resolveCards(item.recommendationSource === 'gemini' ? item.recommendation : null, salesFacts(item, horizonNum));
+        item.insightCards = resolved.cards;
+        item.insightCardsSource = resolved.source;
       }
     }
     if (req.releaseInsightGate) await req.releaseInsightGate();

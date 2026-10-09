@@ -46,8 +46,8 @@ test('number check accepts quoted facts and rejects invented figures', () => {
 
 test('valid Gemini text is used, with the action decided by the server', async () => {
   const body = await run([source({ id: 'a', stock: 0 })], { summary: 'Checked 1 product.', items: [
-    { productId: 'a', actionCode: 'ORDER_NOW', reason: 'Out of stock.', recommendation: 'Order 21 units now.', watchOut: '' }] });
-  expect(body.items[0]).toMatchObject({ actionCode: 'ORDER_NOW', priority: 'Critical', orderQuantity: 21, explanationSource: 'gemini', recommendation: 'Order 21 units now.', watchOut: null });
+    { productId: 'a', actionCode: 'ORDER_NOW', reason: 'Out of stock.', recommendation: 'Order 21 units now. There are 0 units left in stock today.', watchOut: '' }] });
+  expect(body.items[0]).toMatchObject({ actionCode: 'ORDER_NOW', priority: 'Critical', orderQuantity: 21, explanationSource: 'gemini', recommendation: 'Order 21 units now. There are 0 units left in stock today.', watchOut: null });
   expect(body).toMatchObject({ source: 'gemini', summarySource: 'gemini', actionMix: { ORDER_NOW: { count: 1, units: 21 } } });
 });
 
@@ -58,7 +58,7 @@ test('a wrong action code or an invented number falls back to calculated text pe
   const byId = Object.fromEntries(body.items.map(i => [i.productId, i]));
   for (const item of Object.values(byId)) expect(item.explanationSource).toBe('calculated');
   expect(byId.a.actionCode).toBe('ORDER_NOW');
-  expect(byId.a.recommendation).toBe('Order 21 units now.');
+  expect(byId.a.recommendation).toBe('Order 21 units now. This product is out of stock.');
   expect(byId.b.recommendation).not.toMatch(/999/);
 });
 
