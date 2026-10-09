@@ -34,8 +34,7 @@ function summarizeHistory(rows, createdAt, asOf) {
   const spikeDominated = recentUnits > 0 && recentPeak / recentUnits >= 0.5;
   const exclusionReason = !total ? 'No sales history in completed days'
     : days < 7 ? 'Insufficient history: fewer than 7 completed days'
-    : recentSellingDays < 3 ? 'Insufficient recurring sales: fewer than 3 selling days in the last 30 days'
-    : spikeDominated ? 'Needs review: one day accounts for at least half of recent sales' : null;
+    : recentSellingDays < 3 ? 'Insufficient recurring sales: fewer than 3 selling days in the last 30 days' : null;
   const historyDates = Array.from({ length: Math.min(7, days) }, (_, i) => shiftDay(end, i - Math.min(7, days) + 1));
   return {
     historyDates, recentDailySales: historyDates.map(day => daily.get(day) || 0),

@@ -1100,14 +1100,14 @@ const SalesReport = ({ setHeaderActions }) => {
                           </span>
                         </td>
                         <td>{item.forecastEvidence === 'needs-review' ? 'Needs review' : item.forecastEvidence === 'insufficient' ? 'Insufficient Data' : `${Number(item.expectedTotal || 0).toLocaleString()} units`}</td>
-                        <td title="Minimum and maximum daily forecast; not a confidence interval">{['insufficient', 'needs-review'].includes(item.forecastEvidence) ? 'Unavailable' : `${Number(item.rangeLow || 0).toLocaleString()}–${Number(item.rangeHigh || 0).toLocaleString()}`}</td>
+                        <td title="Estimated daily variation from recorded sales; not a confidence interval or guaranteed minimum/maximum">{['insufficient', 'needs-review'].includes(item.forecastEvidence) ? 'Unavailable' : item.rangeLow === item.rangeHigh ? `${Number(item.rangeLow || 0).toLocaleString()}` : `${Number(item.rangeLow || 0).toLocaleString()}–${Number(item.rangeHigh || 0).toLocaleString()}`}</td>
                         <td>
                           <div className="sales-insight-confidence">
-                            <strong title={item.confidenceReason}>{item.confidenceLabel || 'Not validated'}</strong><span>Forecast accuracy</span>
+                            <strong title={item.confidenceReason}>{item.confidenceLabel || 'Not validated'}</strong><span>Sales history</span>
                           </div>
                         </td>
                         <td>
-                          <span className="sales-insight-row-action">{item.recommendation || 'Monitor demand trend.'}</span>
+                          <span className="sales-insight-row-action">{item.recommendation || 'AI recommendation unavailable. Generate insights again to retry.'}</span>
                         </td>
                         <td className="text-center">
                           <div className="sales-insight-row-actions">

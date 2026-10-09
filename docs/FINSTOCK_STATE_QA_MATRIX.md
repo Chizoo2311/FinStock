@@ -1976,3 +1976,39 @@ server/app.js exports an Express handler for a separate Vercel project rooted at
 - Sales Action Focus has two data-based sentences covering eligibility, demand counts, horizon total, evidence exclusions and unvalidated accuracy. Sales detail rows now match compact inventory fields, including pending orders only when nonzero; chart remains unchanged. Shared detail exports use the same compact rows. No calculations, mutations, permissions or async-state changes. Browser visual check remains untested.
 
 - Sales insight table: removed per-row Next N days sublabel and units/day suffix in Range; values, headers and descriptive range tooltip retained. Display-only; no async or business behavior changes.
+
+
+## Provisional spike eligibility (2026-10-09)
+- Both reports allow concentrated sales when at least 7 completed observation days and 3 distinct selling days in the last 30 days exist. Spike remains in calculation and warning; no fabricated data or implied validation. One/two selling days and missing history remain excluded.
+- Eligible spikes receive provisional forecast/order labeling and verification-first recommendation; numerical forecast/risk remain unvalidated. Existing async states, permissions and write validation unchanged. Memory snapshot version invalidates prior eligibility. Manual live/browser tests untested.
+
+
+## Risk circle and summary display (2026-10-09)
+- Inventory risk circle displays existing calculated percentage rather than High/Moderate/Low; missing/withheld risk remains N/A. Removed yellow evidence banner from shared insight summary; evidence calculations, exported warnings and provisional recommendations remain. No mutation/permission/state logic changed. Live browser check untested.
+
+- Chart clarity: replaced H/D technical caption with plain-language bar/line explanation; inventory history card aligns to content height instead of stretching to adjacent panels. No calculation changes. Browser visual verification untested.
+
+- History card alignment correction: inventory chart stretches with the AI Summary row; chart canvas grows into available height instead of leaving blank space. Mobile retains fixed chart height. Visual verification pending.
+
+- Demand Forecast readability (2026-10-09): enlarged analysis paragraph, legend, chart axes, tooltip, and caption; spacing uses available card area. Both Sales and Inventory chart text remains readable without changing calculations or async behavior. Browser visual check pending.
+
+
+## Sales evidence labels (2026-10-09)
+- Confidence column displays observable sales-history support: Limited evidence, Moderate evidence, Strong sales history, or Insufficient data. At least 60 observed days and 15 selling days in the last 30 are Strong; 30/8 are Moderate; concentrated spikes remain Limited. Hover explanation states accuracy has not been measured. No accuracy percentages or backtesting claims.
+- Snapshot version invalidates prior labels. Eligibility, demand/stock calculations, Gemini output, permissions and mutations unchanged. Missing data remains excluded. Manual browser verification untested.
+
+
+## Sales daily range interpretation (2026-10-09)
+- Replaced min/max of flat daily forecast with weighted daily mean plus/minus one observed standard deviation, rounded outward to whole units and floored at zero. A truly constant series renders one value. Tooltip identifies this as historical daily variation, not validated confidence or guaranteed bounds. Forecast totals, chart, risk, recommendations and writes unchanged. Browser visual check untested.
+
+
+## Report-specific recommendations (2026-10-09)
+- Removed shared hardcoded spike verification prefix. Sales fallback/provisional guidance centers on completed-sales pattern and sales target; Inventory guidance uses on-hand stock, reorder point, due PO units and computed order quantity. Gemini narrative remains when complete except concentrated sales where evidence-safe typed guidance takes precedence.
+- Same SKU may have a shared numeric demand estimate but report-specific action. Existing eligibility, risk, orders, permissions, processing and error/recovery unaffected; no business writes. Snapshot version invalidates old repetitive text. Live Gemini/browser verification untested.
+
+- Spike recommendation source (2026-10-09): valid Gemini recommendation is retained when it names the concentrated demand, calls for verification, fits Sales/Inventory purpose and does not contradict computed order quantity. Calculated report-specific fallback applies to missing/invalid AI content. Recommendation source is included in response; cache version invalidates stale generated text. Gemini quota cannot be inferred from table wording. Live provider/account verification untested.
+
+## Gemini-only generated recommendations (2026-10-09)
+- Eligible Sales and Inventory Recommended Action text comes only from the matching Gemini response, including concentrated but eligible sales spikes. Priority items retain full narratives; additional eligible SKUs are sent as compact action inputs in the same request. Server-calculated forecasts, quantities, risk, and stock/PO writes remain unchanged.
+- Missing, malformed, contradictory-order-quantity, quota, timeout, or incomplete Gemini recommendations show "AI recommendation unavailable. Generate insights again to retry." in table, detail, and CSV instead of a calculated action. Excluded products keep an evidence-review instruction and are not treated as generated recommendations. Snapshot key changed to avoid cached old text.
+- Processing and duplicate generation remain under the existing insight gate; no inventory or financial mutations occur. Manual browser check and live Gemini quota/response check remain untested.

@@ -35,3 +35,15 @@ test('shared forecast accounts for due receipts and estimated lead-time coverage
   expect(sharedForecast(summary, 20, 25, 7).recommendedUnits).toBe(50);
   expect(sharedForecast({ ...summary, eligible: false }, 0, 25, 7).recommendedUnits).toBeNull();
 });
+
+
+test('concentrated sales qualify only with recurring selling days and retain the warning evidence', () => {
+  const rows = [{ day: '2026-10-01', units: 400 }, { day: '2026-10-03', units: 10 }, { day: '2026-10-07', units: 10 }];
+  const { historySummary } = summarizeHistory(rows, '2026-09-01', '2026-10-08');
+  expect(historySummary).toMatchObject({ eligible: true, spikeDominated: true, totalUnits: 420 });
+  const caveats = require('../utils/forecastCaveats')({ historySummary });
+  expect(caveats).toMatchObject({ provisionalForecast: true, requiresVerification: false, spikeDominated: false });
+  expect(caveats.evidenceWarning).toContain('95%');
+  expect(summarizeHistory(rows.slice(0, 2), '2026-09-01', '2026-10-08').historySummary.eligible).toBe(false);
+  expect(summarizeHistory(rows, '2026-10-01', '2026-10-04').historySummary.eligible).toBe(false);
+});

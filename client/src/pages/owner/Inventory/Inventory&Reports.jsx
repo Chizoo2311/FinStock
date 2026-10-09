@@ -162,18 +162,7 @@ const InventoryReports = ({ setHeaderActions }) => {
   };
 
   const getInsightRecommendation = (item) => {
-    const raw = String(item?.recommendation || 'No recommendation available.').trim();
-    const base = raw.replace(/[.!?]+$/, '');
-
-    if (String(item?.volatilityTag || 'stable') !== 'seasonal_volatile') {
-      return `${base}.`;
-    }
-
-    if (base.toLowerCase().includes('volatile')) {
-      return `${base}.`;
-    }
-
-    return `${base}, and review more frequently with smaller, staggered purchase orders.`;
+    return item?.recommendation || 'AI recommendation unavailable. Generate insights again to retry.';
   };
 
   const downloadTextFile = (filename, content, mimeType) => {

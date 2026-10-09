@@ -6,6 +6,7 @@ const { generateSalesTrend, calculateInventoryRisk } = require('../utils/forecas
 const router = express.Router();
 const inventoryEvidence = require('../utils/inventoryEvidence');
 const forecastCaveats = require('../utils/forecastCaveats');
+const forecastEvidenceLabel = require('../utils/forecastEvidenceLabel');
 const { validateInsightRequest, authorizeInsightRequest } = require('../middleware/insightValidation');
 const insightGate = require('../middleware/insightGate');
 
@@ -60,6 +61,12 @@ const forecastSchema = {
         },
         required: ["productId", "productName", "demandLevel", "urgencyLabel", "narrative", "recommendation", "analysisSummary", "nextSteps", "demandAnalysis", "stockoutAnalysis"]
       }
+    },
+    actionRecommendations: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.OBJECT, properties: {
+        productId: { type: SchemaType.STRING }, recommendation: { type: SchemaType.STRING }
+      }, required: ['productId', 'recommendation'] }
     }
   },
   required: ["forecastDays", "summary", "items"]
@@ -441,8 +448,14 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
     if (type === 'sales') {
       const statisticalTrend = Array.isArray(sourceItem.statisticalTrend) ? sourceItem.statisticalTrend : [];
       const expectedTotal = Math.max(0, Number(sourceItem.statisticalExpectedTotal) || 0);
-      const rangeLow = statisticalTrend.length ? Math.min(...statisticalTrend) : 0;
-      const rangeHigh = statisticalTrend.length ? Math.max(...statisticalTrend) : expectedTotal;
+      // The shared forecast is flat by design. Describe observed daily
+      // variability around its mean rather than min/max of identical points.
+      const dailyMean = sourceItem.sharedDemand ? sourceItem.historySummary.weightedDailyDemand : null;
+      const dailySpread = sourceItem.sharedDemand ? Math.sqrt(sourceItem.historySummary.dailyVariance) : null;
+      const rangeLow = dailyMean !== null ? Math.max(0, Math.floor(dailyMean - dailySpread))
+        : statisticalTrend.length ? Math.min(...statisticalTrend) : 0;
+      const rangeHigh = dailyMean !== null ? Math.max(rangeLow, Math.ceil(dailyMean + dailySpread))
+        : statisticalTrend.length ? Math.max(...statisticalTrend) : expectedTotal;
       const salesMetrics = getSalesRecommendationMetrics(sourceItem, horizonNum);
       const sufficient = inventoryEvidence(sourceItem).demandLevel !== 'Insufficient Data';
 
@@ -459,8 +472,8 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
         unit: sourceItem.unit || 'unit',
         expectedTotal: sufficient ? expectedTotal : null,
         forecastEvidence: sufficient ? 'available' : 'insufficient',
-        confidenceLabel: sufficient ? 'Not validated' : 'Insufficient Data',
-        confidenceReason: sufficient ? 'Forecast accuracy has not been measured against held-out sales. This is not a probability of demand.' : 'At least 7 days of valid history with recorded sales are needed.',
+        confidenceLabel: sourceItem.historySummary ? forecastEvidenceLabel(sourceItem.historySummary).label : sufficient ? 'Not validated' : 'Insufficient Data',
+        confidenceReason: sourceItem.historySummary ? forecastEvidenceLabel(sourceItem.historySummary).reason : sufficient ? 'Forecast accuracy has not been measured against held-out sales. This is not a probability of demand.' : 'At least 7 days of valid history with recorded sales are needed.',
         expectedRevenue: sufficient && hasNumericValue(sourceItem.price) ? expectedTotal * Number(sourceItem.price) : null,
         probability: null,
         rangeLow: sufficient ? rangeLow : null,
@@ -607,6 +620,14 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         historySummary: item.historySummary, supply: item.supply, forecastMethod: item.forecastMethod,
         supplier: item.supplier, cost: item.cost, volatilityScore: item.volatilityScore
       }));
+    const priorityIds = new Set(priorityData.map(item => String(item.productId)));
+    const actionData = eligibleItems.filter(item => !priorityIds.has(String(item.productId))).map(item => ({
+      productId: item.productId, sku: item.sku, productName: item.productName || item.name,
+      demandLevel: item.demandLevel, currentStock: item.currentStock,
+      reorderLevel: item.reorderLevel, forecastDemand: isSalesReport ? item.expectedTotal : item.forecastDemand,
+      recommendedUnits: item.recommendedUnits, historySummary: item.historySummary,
+      supply: item.supply, evidenceReason: item.evidenceReason
+    }));
     const catalogSummary = {
       products: eligibleItems.length,
       high: eligibleItems.filter(item => item.demandLevel === 'High').length,
@@ -651,6 +672,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       Only the last 7 completed days are provided as chart points; historySummary describes ALL history.
       Both reports use the same weighted-average demand model. Do not claim a rising future slope or seasonality.
       Sales with zero units may reflect stockouts; availability is not reconstructed.
+      For eligible products with a concentrated sales spike, recommendation must acknowledge the peak and verify repeat demand. Sales recommendations should discuss sales planning and targets; inventory recommendations should discuss current stock, due receipts, reorder point and a provisional order when applicable. Avoid the same wording across products.
       supply.dueUnits is outstanding PO quantity due within coverage; it is deducted from suggested orders, not counted as on-hand stock.
       Risk is based on on-hand stock only and is not a validated probability. Check receipt timing before acting.
       Lead time is a historical median estimate only when available; otherwise ask to confirm delivery timing.
@@ -723,6 +745,13 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       You MUST return exactly ${priorityData.length} item(s) in the "items" array.
       Include every product from the raw data exactly once.
       Preserve the input order in the output order.
+      Also return exactly ${actionData.length} entries in "actionRecommendations", one for each
+      additional eligible product listed below. These are Gemini-authored actions only; do not
+      add these products to "items". Use the same spike, evidence, report-specific, quantity,
+      and uncertainty rules. Preserve productId exactly and do not invent facts.
+
+      Additional eligible products for actionRecommendations:
+      ${JSON.stringify(actionData)}
 
       ${thresholdRules}
 
@@ -767,6 +796,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       }
 
       const generated = !usedFallback && (parsedData?.items || []).find(ai => String(ai.productId || ai.sku) === String(item.productId || item.sku));
+      const generatedAction = !usedFallback && (parsedData?.actionRecommendations || []).find(ai => String(ai.productId) === String(item.productId));
       const cards = generated?.analysisSummary;
       const steps = generated?.nextSteps;
       const validText = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 600;
@@ -778,13 +808,12 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       item.analysisSummary = valid ? cards.map(card => ({ title: card.title.trim(), text: card.text.trim() })) : [];
       item.nextSteps = valid ? steps.map(step => step.trim()) : [];
       if (source?.sharedDemand && item.analysisSource !== 'gemini') {
-        const model = source.sharedDemand;
-        item.recommendation = source.historySummary.eligible
-          ? `Review a suggested order of ${model.recommendedUnits} units: ${source.currentStock} on hand and ${source.supply.dueUnits} outstanding units due by ${source.supply.dueThrough} are accounted for. ${source.supply.leadTimeDays === null ? 'Confirm supplier lead time before ordering.' : `Historical lead-time estimate: ${source.supply.leadTimeDays} days.`} Verify expected receipts and current availability before submitting.`
-          : source.historySummary.exclusionReason;
         item.demandAnalysis = `Forecast uses all ${source.historySummary.observedDays} observed completed days with greater weight on recent sales. The chart displays only the last 7 completed days. Accuracy has not been validated.`;
       }
       Object.assign(item, forecastCaveats(item));
+      if (item.provisionalForecast) {
+        item.confidenceLabel = 'Limited evidence';
+      }
       if (item.spikeDominated) {
         item.forecastEvidence = 'needs-review';
         for (const field of ['expectedTotal', 'forecastDemand', 'rangeLow', 'rangeHigh', 'expectedRevenue', 'recommendedUnits', 'suggestedReorderQty', 'bufferUnits', 'statisticalExpectedTotal', 'statisticalForecastDemand']) item[field] = null;
@@ -801,9 +830,21 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       }
       if (item.requiresVerification) {
         item.recommendation = item.verificationAction;
+        item.recommendationSource = 'evidence-review';
         item.riskLevel = 'Needs review';
         item.stockoutProbability = null;
         if (type === 'inventory') item.probability = null;
+      } else {
+        // A recommendation is AI-authored only when this response contains one for this SKU.
+        // Never present a calculated fallback as Gemini advice, including for sales spikes.
+        const rawRecommendation = generated?.recommendation || generatedAction?.recommendation;
+        const aiRecommendation = validText(rawRecommendation) ? rawRecommendation.trim() : null;
+        const mentionedOrders = [...(aiRecommendation || '').matchAll(/(?:order|replenish|purchase)\s+(?:of\s+)?([\d,]+)\s*(?:units?|pcs)/gi)];
+        const quantityMatches = mentionedOrders.every(match => Number(match[1].replace(/,/g, '')) === Number(item.recommendedUnits));
+        item.recommendation = aiRecommendation && quantityMatches
+          ? aiRecommendation
+          : 'AI recommendation unavailable. Generate insights again to retry.';
+        item.recommendationSource = aiRecommendation && quantityMatches ? 'gemini' : 'unavailable';
       }
     }
     if (req.releaseInsightGate) await req.releaseInsightGate();

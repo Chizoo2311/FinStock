@@ -2,8 +2,9 @@
 module.exports = function forecastCaveats(item) {
   if (item.historySummary) {
     const summary = item.historySummary;
-    return { spikeDominated: summary.spikeDominated, requiresVerification: !summary.eligible,
-      evidenceWarning: summary.exclusionReason,
+    return { spikeDominated: summary.spikeDominated && !summary.eligible, requiresVerification: !summary.eligible,
+      provisionalForecast: Boolean(summary.spikeDominated && summary.eligible),
+      evidenceWarning: summary.exclusionReason || (summary.spikeDominated ? `One day accounts for ${Math.round(summary.recentPeak / summary.last30Units * 100)}% of recent sales. This provisional forecast includes that spike; verify whether it will recur before ordering.` : null),
       verificationAction: !summary.eligible ? `${summary.exclusionReason}. Verify sales and stock availability before forecasting or ordering.` : null,
       riskCaveat: 'On-hand stock risk estimate; accuracy is not validated. Expected receipts are not guaranteed and historical availability is not reconstructed.' };
   }

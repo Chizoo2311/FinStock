@@ -95,3 +95,22 @@
   .pi-dialog.pi-inventory-dialog { min-height: 0; grid-template-rows: 90px auto auto 58px; }
   .pi-dialog.pi-inventory-dialog .pi-details dl { flex: none; grid-auto-rows: auto; }
 }
+
+/* Keep the history card only as tall as its contents. */
+.pi-dialog.pi-inventory-dialog .pi-chart { align-self: stretch; height: auto; min-height: 0; }
+@media (min-width: 900px) {
+  .pi-dialog.pi-inventory-dialog .pi-chart-canvas { flex: 1 1 250px; height: auto; min-height: 250px; }
+}
+.pi-dialog .pi-chart > p {
+  color: #425575;
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 4px 0 12px;
+}
+.pi-dialog .pi-chart > small {
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 12px;
+}
+.pi-dialog .pi-chart-heading .pi-legend { font-size: 12px; }

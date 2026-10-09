@@ -133,7 +133,12 @@ test('missing key returns a labeled fallback without requesting Gemini', async (
 });
 
 test('large catalogs send only 12 priority products and keep 120 report rows', async () => {
-  mockGenerateContent.mockResolvedValue({ response: { text: () => '{"items":[]}' } });
+  mockGenerateContent.mockImplementation(async prompt => {
+    const additional = JSON.parse(prompt.split('Additional eligible products for actionRecommendations:')[1].split('Raw inventory data (with pre-calculated statistics):')[0].trim().split('\n')[0]);
+    return { response: { text: () => JSON.stringify({ items: [], actionRecommendations: additional.map(item => ({
+      productId: item.productId, recommendation: `Review stock for ${item.sku || item.productId}.`
+    })) }) } };
+  });
   const { res, done } = generate();
   await done;
   const prompt = mockGenerateContent.mock.calls[0][0];
@@ -142,6 +147,8 @@ test('large catalogs send only 12 priority products and keep 120 report rows', a
   expect(payload.every(item => Number.isFinite(item.recommendedUnits))).toBe(true);
   expect(res.json.mock.calls[0][0].items).toHaveLength(120);
   expect(res.json.mock.calls[0][0].summary).toContain('12 priority products');
+  const additionalAction = res.json.mock.calls[0][0].items.find(item => item.recommendationSource === 'gemini');
+  expect(additionalAction?.recommendation).toMatch(/Review stock for/);
 });
 
 test('SDK request abort switches to fallback before the total budget expires', async () => {
@@ -264,4 +271,47 @@ test('authenticated sales and inventory use identical authoritative demand and i
   expect(results[0].trend).toEqual(results[1].trend);
   expect(results[0].recommendedUnits).toBe(results[1].recommendedUnits);
   expect(results[0].stockoutProbability).toBe(results[1].probability);
+  for (const item of results) {
+    expect(item.recommendationSource).toBe('unavailable');
+    expect(item.recommendation).toMatch(/AI recommendation unavailable/);
+  }
+});
+
+
+test('sales range reflects historical variation despite a flat daily forecast', async () => {
+  const { summarizeHistory, sharedForecast } = require('../utils/demandHistory');
+  const history = summarizeHistory(['2026-10-01', '2026-10-03', '2026-10-07'].map((day, index) => ({ day, units: [2, 5, 9][index] })), '2026-09-01', '2026-10-08');
+  const source = { productId: 'varying', sku: 'VARY', productName: 'Varying', currentStock: 20, reorderLevel: 5, supply: { dueUnits: 0, dueThrough: '2026-10-14', leadTimeDays: null }, ...history,
+    sharedDemand: sharedForecast(history.historySummary, 20, 5, 7) };
+  require('../utils/loadDemandInputs').mockResolvedValue([source]);
+  mockGenerateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ items: [] }) } });
+  const router = require('../routes/insights');
+  const handler = router.stack.find(layer => layer.route?.path === '/generate').route.stack.at(-1).handle;
+  const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+  await handler({ user: { id: 'owner' }, body: { type: 'sales', horizon: 7, reportData: [] } }, res);
+  const item = res.json.mock.calls[0][0].items[0];
+  expect(new Set(item.trend).size).toBe(1);
+  expect(item.rangeHigh).toBeGreaterThan(item.rangeLow);
+});
+
+
+test.each([
+  ['sales', 'Review the unusual sales peak and confirm repeat demand before using this estimate as a sales target.'],
+  ['inventory', 'Review the sales spike and verify repeat demand before confirming a provisional stock order.'],
+  ['inventory', 'Check these transactions and pending receipts before deciding whether to replenish stock.']
+])('%s uses a valid Gemini spike recommendation', async (type, recommendation) => {
+  const { summarizeHistory, sharedForecast } = require('../utils/demandHistory');
+  const history = summarizeHistory(['2026-10-01', '2026-10-03', '2026-10-07'].map((day, index) => ({ day, units: index ? 10 : 160 })), '2026-09-01', '2026-10-08');
+  const supply = { dueUnits: 0, dueThrough: '2026-10-14', leadTimeDays: null };
+  const source = { productId: 'spiky', sku: 'SPIKE', productName: 'Spiky', currentStock: 20, reorderLevel: 10,
+    supply, ...history, sharedDemand: sharedForecast(history.historySummary, 20, 10, 7, supply) };
+  require('../utils/loadDemandInputs').mockResolvedValue([source]);
+  const analysisSummary = ['Demand', 'Stock', 'Action'].map(title => ({ title, text: 'Evidence-specific interpretation.' }));
+  mockGenerateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ items: [{ productId: 'spiky',
+    analysisSummary, nextSteps: ['Review sales.', 'Check stock.', 'Confirm action.'], recommendation }] }) } });
+  const router = require('../routes/insights');
+  const handler = router.stack.find(layer => layer.route?.path === '/generate').route.stack.at(-1).handle;
+  const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+  await handler({ user: { id: 'owner' }, body: { type, horizon: 7, reportData: [] } }, res);
+  expect(res.json.mock.calls[0][0].items[0]).toMatchObject({ recommendation, recommendationSource: 'gemini' });
 });
