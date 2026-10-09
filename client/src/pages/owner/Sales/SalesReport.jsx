@@ -976,6 +976,7 @@ const SalesReport = ({ setHeaderActions }) => {
         <InsightLoader subject="sales" />
       ) : forecastData ? (
         <div className="sales-insight-dashboard">
+            {allGeneratedInsights.some(item => item.demoForecast) && <p role="status">LOCAL DEMO: FLOOR DRAIN uses sample sales for this preview. No POS sale, stock, or cash record was changed.</p>}
             <InsightCoverage items={allGeneratedInsights} />
           <div className="sales-insight-kpis">
             <div className="sales-insight-kpi">
@@ -1090,7 +1091,7 @@ const SalesReport = ({ setHeaderActions }) => {
                       <tr key={item.productId || item.sku || item.productName}>
                         <td>
                           <div className="product-cell">
-                            <span className="product-name">{item.productName}</span>
+                            <span className="product-name">{item.productName}{item.demoForecast ? ' (LOCAL DEMO)' : ''}</span>
                             <span className="sku-text">{item.sku || 'N/A'}</span>
                           </div>
                         </td>

@@ -71,7 +71,7 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
       category: product.category, productCreatedAt: product.createdAt, currentStock: stock, currentQty: stock, reorderLevel: reorder,
       cost: product.cost, price: product.price, supplier: supplier || 'Unknown', unit: product.unit, ...history, supply,
       sharedDemand: sharedForecast(history.historySummary, stock, reorder, horizon, supply),
-      forecastStartDate: asOf, forecastGeneratedAt: now.toISOString(), forecastMethod: 'All-history exponentially weighted daily average (30-day half-life)' };
+      forecastStartDate: asOf, forecastGeneratedAt: now.toISOString(), forecastMethod: 'All-history weighted daily demand (30-day half-life); recent evidence shapes sales daily points when supported' };
   });
 }
 module.exports = loadDemandInputs;

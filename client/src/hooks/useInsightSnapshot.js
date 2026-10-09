@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getCacheScope, queryClient } from '../services/queryCache';
 
 export const INSIGHT_TTL = 5 * 60_000;
-const keyFor = (type, scope) => ['insight-snapshot', scope, type, 'all-history-v6'];
+const keyFor = (type, scope) => ['insight-snapshot', scope, type, 'all-history-v7'];
 
 // Memory-only snapshots share the application's login/logout cache lifecycle.
 export function useInsightSnapshot(type) {

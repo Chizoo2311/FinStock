@@ -36,6 +36,26 @@ test('shared forecast accounts for due receipts and estimated lead-time coverage
   expect(sharedForecast({ ...summary, eligible: false }, 0, 25, 7).recommendedUnits).toBeNull();
 });
 
+test('sales daily points follow supported SKU direction without changing the shared total', () => {
+  const start = '2026-10-01';
+  const rows = [2, 2, 3, 3, 4, 4, 5].map((units, index) => ({
+    day: new Date(Date.parse(`${start}T00:00:00Z`) + index * 86400000).toISOString().slice(0, 10), units
+  }));
+  const { historySummary } = summarizeHistory(rows, '2026-09-01', '2026-10-08');
+  const forecast = sharedForecast(historySummary, 10, 5, 7);
+  expect(historySummary.trendFactor).toBeGreaterThan(0);
+  expect(forecast.dailyForecast[0]).toBeLessThan(forecast.dailyForecast.at(-1));
+  expect(forecast.dailyForecast.reduce((sum, units) => sum + units, 0)).toBeCloseTo(forecast.expectedTotal, 6);
+
+  const level = summarizeHistory(rows.map(row => ({ ...row, units: 3 })), '2026-09-01', '2026-10-08');
+  expect(new Set(sharedForecast(level.historySummary, 10, 5, 7).dailyForecast).size).toBe(1);
+  const spike = summarizeHistory(rows.map((row, index) => ({ ...row, units: index === 6 ? 100 : 1 })), '2026-09-01', '2026-10-08');
+  expect(spike.historySummary.trendFactor).toBe(0);
+  expect(spike.historySummary.dailyShapeReason).toMatch(/one sales day dominates/);
+  const sparse = summarizeHistory(rows.slice(0, 2), '2026-09-01', '2026-10-08');
+  expect(sparse.historySummary.dailyShapeReason).toMatch(/fewer than four/);
+});
+
 
 test('concentrated sales qualify only with recurring selling days and retain the warning evidence', () => {
   const rows = [{ day: '2026-10-01', units: 400 }, { day: '2026-10-03', units: 10 }, { day: '2026-10-07', units: 10 }];

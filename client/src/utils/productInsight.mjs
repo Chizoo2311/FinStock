@@ -1,6 +1,12 @@
 const numeric = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
 export const insightNumber = (value) => numeric(value) === null ? 'Not available' : Number(value).toLocaleString('en-PH', { maximumFractionDigits: 2 });
 export const insightMoney = (value) => numeric(value) === null ? 'Not available' : Number(value).toLocaleString('en-PH', { style: 'currency', currency: 'PHP' });
+export const insightDailyUnits = (value) => {
+  const estimate = numeric(value);
+  if (estimate === null) return 'Not available';
+  if (estimate > 0 && estimate < 0.5) return 'Less than 1 unit (estimate)';
+  return `About ${Math.round(estimate).toLocaleString('en-PH')} ${Math.round(estimate) === 1 ? 'unit' : 'units'} (estimate)`;
+};
 
 // One snapshot supplies the chart, detail rows and both export formats.
 export function productInsight(insight, product, type, days) {

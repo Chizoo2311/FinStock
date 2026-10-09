@@ -294,6 +294,24 @@ test('sales range reflects historical variation despite a flat daily forecast', 
   expect(item.rangeHigh).toBeGreaterThan(item.rangeLow);
 });
 
+test('authenticated sales returns the SKU-shaped daily line without changing its forecast total', async () => {
+  const { summarizeHistory, sharedForecast } = require('../utils/demandHistory');
+  const rows = [2, 2, 3, 3, 4, 4, 5].map((units, index) => ({ day: `2026-10-0${index + 1}`, units }));
+  const history = summarizeHistory(rows, '2026-09-01', '2026-10-08');
+  const source = { productId: 'rising', sku: 'RISING', productName: 'Rising', currentStock: 20, reorderLevel: 5,
+    ...history, sharedDemand: sharedForecast(history.historySummary, 20, 5, 7) };
+  require('../utils/loadDemandInputs').mockResolvedValue([source]);
+  mockGenerateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ items: [] }) } });
+  const router = require('../routes/insights');
+  const handler = router.stack.find(layer => layer.route?.path === '/generate').route.stack.at(-1).handle;
+  const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+  await handler({ user: { id: 'owner' }, body: { type: 'sales', horizon: 7, reportData: [] } }, res);
+  const item = res.json.mock.calls[0][0].items[0];
+  expect(item.trend[0]).toBeLessThan(item.trend.at(-1));
+  expect(item.trend.reduce((sum, units) => sum + units, 0)).toBeCloseTo(item.expectedTotal, 6);
+  expect(item.trajectory).toBe('upward');
+});
+
 
 test.each([
   ['sales', 'Review the unusual sales peak and confirm repeat demand before using this estimate as a sales target.'],
