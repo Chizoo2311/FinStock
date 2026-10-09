@@ -48,8 +48,12 @@ function decideInventoryAction(item, horizon) {
   const stockoutDate = daily && stock > 0 && item.forecastStartDate ? shiftDay(item.forecastStartDate, Math.floor(daysOfCover)) : null;
   const cover = (units) => (daily ? units / daily : null);
 
-  // Order enough to last `horizon` days after the delivery arrives, net of due POs.
-  const targetUnits = usual !== null ? Math.max(reorderLevel, Math.ceil(usual * ((lead || 0) + horizon))) : reorderLevel;
+  // Order up to the reorder point (or the sales expected while waiting for delivery, if larger)
+  // plus `horizon` days of usual sales, net of due POs. The "Stock up for" days therefore always
+  // add to the order instead of disappearing under the reorder point.
+  const targetUnits = usual !== null
+    ? Math.ceil(Math.max(reorderLevel, usual * (lead || 0)) + usual * horizon)
+    : reorderLevel;
   const orderQuantity = Math.max(0, Math.ceil(targetUnits - stock - due));
 
   let actionCode;

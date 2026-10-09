@@ -99,3 +99,14 @@ test('thin history still orders when stock is at the reorder point or gone', () 
   expect(decide({ eligible: false, stock: 5, reorder: 20, due: 30 }).actionCode).toBe('WAIT_FOR_PO');
   expect(decide({ eligible: false, stock: 50, reorder: 20 }).actionCode).toBe('REVIEW_DATA');
 });
+
+test('stock-up days add to the order on top of the reorder point', () => {
+  // Mariwasa: 1 in stock, reorder point 29, sells 0.8 a day, no delivery time.
+  const order = horizon => decide({ stock: 1, reorder: 29, daily: 0.8, lead: null }, horizon).orderQuantity;
+  expect(order(7)).toBe(34);   // 29 + 0.8 x 7 = 34.6 -> 35, minus 1 in stock
+  expect(order(14)).toBe(40);  // 29 + 11.2 = 40.2 -> 41, minus 1
+  expect(order(30)).toBe(52);  // 29 + 24 = 53, minus 1
+  expect(order(30)).toBeGreaterThan(order(14));
+  // Without a reorder point the delivery time plays that role.
+  expect(decide({ stock: 0, reorder: 0, daily: 5, lead: 3 }, 7).orderQuantity).toBe(50);
+});

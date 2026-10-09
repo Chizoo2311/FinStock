@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FinStock Insights Explained</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1c2740; font-size: 11pt; line-height: 1.55; margin: 0; }
+  h1 { font-size: 24pt; margin: 0 0 4pt; color: #0b1f4b; }
+  h2 { font-size: 16pt; margin: 22pt 0 6pt; color: #0b1f4b; border-bottom: 2px solid #dbe4f3; padding-bottom: 4pt; break-after: avoid; }
+  h3 { font-size: 12.5pt; margin: 14pt 0 4pt; color: #173a7a; break-after: avoid; }
+  p { margin: 0 0 7pt; }
+  ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+  li { margin-bottom: 3pt; }
+  .lead { font-size: 12pt; color: #44506b; margin-bottom: 10pt; }
+  .meta { color: #6b7690; font-size: 9.5pt; margin-bottom: 14pt; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 10pt; break-inside: avoid; }
+  th, td { border: 1px solid #d5ddec; padding: 6pt 8pt; text-align: left; vertical-align: top; }
+  th { background: #eef3fb; color: #0b1f4b; }
+  .box { background: #f4f7fd; border: 1px solid #d5ddec; border-left: 4px solid #2563eb; border-radius: 4px; padding: 8pt 11pt; margin: 8pt 0 10pt; break-inside: avoid; }
+  .box.warn { border-left-color: #f59e0b; background: #fffaf0; }
+  .formula { font-family: Consolas, "Courier New", monospace; background: #f1f4fa; border: 1px solid #d5ddec; border-radius: 4px; padding: 6pt 9pt; margin: 5pt 0 8pt; font-size: 10pt; break-inside: avoid; }
+  .tag { display: inline-block; padding: 1pt 7pt; border-radius: 9pt; font-size: 9.5pt; font-weight: 600; }
+  .critical { background: #fee2e2; color: #991b1b; }
+  .warning { background: #fef3c7; color: #92400e; }
+  .slow { background: #dbeafe; color: #1e40af; }
+  .stable { background: #dcfce7; color: #166534; }
+  .page-break { break-before: page; }
+  .toc li { margin-bottom: 2pt; }
+  small { color: #6b7690; }
+</style>
+</head>
+<body>
+
+<h1>FinStock Insights Explained</h1>
+<p class="lead">How the Inventory and Sales insight pages get their numbers, in plain language.</p>
+<p class="meta">David Home Finishing Center &middot; FinStock &middot; Prepared 9 October 2026 &middot; Describes the system as it works on this date.</p>
+
+<div class="box">
+  <strong>The short version.</strong> Every number on the insight pages is calculated by the system from your own records: sales, stock, purchase orders and suppliers. The AI (Gemini) only writes some of the sentences. It never decides a number, a priority or an order quantity, and the system checks the numbers in its sentences before showing them.
+</div>
+
+<h3>What is in this report</h3>
+<ol class="toc">
+  <li>Where the data comes from</li>
+  <li>Which products are included</li>
+  <li>Inventory Insights: priorities, the Stock column, suggested orders and the product window</li>
+  <li>Sales Insights: expected units, demand, trend, confidence and the product window</li>
+  <li>What the AI does and does not do</li>
+  <li>Limits you should know about</li>
+</ol>
+
+<h2>1. Where the data comes from</h2>
+<table>
+  <tr><th style="width:28%">Record</th><th>What the insights use from it</th></tr>
+  <tr><td>Sales (Point of Sale)</td><td>Units sold per product per day. Only completed sales are counted. A sale made offline is counted on the day it actually happened.</td></tr>
+  <tr><td>Product Catalog</td><td>Current stock, reorder point, cost, selling price, category and supplier.</td></tr>
+  <tr><td>Purchase orders and receiving</td><td>Units still on the way (ordered minus already received), the expected delivery date, and how long past orders took to arrive.</td></tr>
+  <tr><td>Suppliers</td><td>The delivery time you entered for the supplier, if any.</td></tr>
+</table>
+<p><strong>Today is never counted.</strong> The day is not finished yet, so the system only uses sales up to yesterday. Days with no sales count as zero, which lowers the average for products that sell only now and then.</p>
+
+<h2>2. Which products are included</h2>
+<p>A product needs enough sales history before the system will estimate anything for it:</p>
+<ul>
+  <li>at least 7 days of history, and</li>
+  <li>sales on at least 3 different days in the last 30 days.</li>
+</ul>
+<p>Products that do not meet this are listed under <strong>excluded</strong> with the reason. They move to the main list by themselves once they sell on enough days.</p>
+<div class="box">
+  <strong>One exception for Inventory.</strong> A product that is out of stock, or at or below its reorder point, is still shown in Inventory Insights even with little sales history, because the stock level alone is enough to say that it needs an order. Sales Insights does not make this exception, because it cannot estimate sales without sales history.
+</div>
+
+<h2 class="page-break">3. Inventory Insights</h2>
+<p>Inventory Insights answers one question for each product: <strong>do I need to order, and how much?</strong></p>
+
+<h3>3.1 The two selling speeds</h3>
+<table>
+  <tr><th style="width:28%">Name</th><th>How it is calculated</th></tr>
+  <tr><td>Usual sales per day</td><td>The average units sold per day over the product's whole history. Recent days count more than old ones: a sale from 30 days ago counts half as much as a sale from yesterday.</td></tr>
+  <tr><td>Recent sales per day</td><td>Units sold in the last 7 days, divided by 7. If one single day made up half or more of that week, that day is left out and the other six days are averaged, so one bulk order does not look like a new trend.</td></tr>
+</table>
+<p>The system normally uses the usual speed. It switches to the recent speed only when the recent speed is at least double the usual one and at least 1 unit a day higher. This protects you from running out when a product really starts selling faster.</p>
+
+<h3>3.2 The Stock column: "Lasts about N days"</h3>
+<div class="formula">days of stock left = units in stock &divide; sales per day</div>
+<p>Example: 206 units in stock and about 17 units sold per day gives about 12 days. The line under it shows the units in stock and the reorder point you set for the product.</p>
+<ul>
+  <li><strong>Lasts a long time / Lasts over a year</strong>: the product sells so slowly that no useful date can be given.</li>
+  <li><strong>Not enough sales data</strong>: the product is listed because of its stock level, but there are too few sales to estimate days.</li>
+  <li><strong>Out of stock</strong>: there are zero units.</li>
+</ul>
+
+<h3>3.3 Priority: Critical, Warning, Slow-moving, Stable</h3>
+<p>The system decides the priority. The rules below are checked from top to bottom, and the first one that matches is used.</p>
+<table>
+  <tr><th style="width:21%">Priority</th><th style="width:24%">Shown as</th><th>When it applies</th></tr>
+  <tr><td><span class="tag critical">Critical</span></td><td>Order now</td><td>The product is out of stock. Or: even with the units already on order, the stock will run out before a new delivery could arrive.</td></tr>
+  <tr><td><span class="tag warning">Warning</span></td><td>Order soon, or Wait for the delivery</td><td>The stock will last, but only a little longer than the supplier's delivery time (less than 7 extra days). If the supplier has no delivery time set: the stock is at or below the reorder point, or it will last less than 7 days. It shows "Wait for the delivery" when units already on order are enough to cover it.</td></tr>
+  <tr><td><span class="tag slow">Slow-moving</span></td><td>More stock than needed</td><td>The stock is above the reorder point and either it sells less than about 1 unit every 20 days, or the stock on hand would last more than 90 days.</td></tr>
+  <tr><td><span class="tag stable">Stable</span></td><td>Enough stock for now</td><td>None of the above. There is enough stock and no order is needed yet.</td></tr>
+</table>
+<p>Two extra safety rules:</p>
+<ul>
+  <li>If the rules say "order" but the calculated quantity is zero, the product is shown as Stable (or Wait for the delivery) instead, so you never see "order" with nothing to order.</li>
+  <li>A product with too little sales history is Critical when it is out of stock, and Warning when it is at or below its reorder point.</li>
+</ul>
+
+<h3>3.4 Suggested order quantity</h3>
+<div class="formula">suggested order = reorder point + (usual sales per day &times; "Stock up for" days) &minus; units in stock &minus; units already on order</div>
+<p>In words: bring the stock back up to the reorder point, then add enough for the number of days you chose.</p>
+<ul>
+  <li><strong>"Stock up for 7 / 14 / 30 days"</strong> is the dropdown at the top. A longer period always means a bigger order. It does not change the priority.</li>
+  <li>If the sales expected while waiting for the delivery are higher than the reorder point, that figure is used in place of the reorder point.</li>
+  <li>The result is never negative. If nothing needs to be ordered, it shows "None needed".</li>
+  <li>For a product with too little sales history there is no sales speed to multiply, so the system simply orders up to the reorder point, whatever period is chosen.</li>
+</ul>
+<p>Example: a product sells 5 a day, has 10 in stock, and its reorder point is 20.</p>
+<table>
+  <tr><th>Stock up for</th><th>Calculation</th><th>Suggested order</th></tr>
+  <tr><td>7 days</td><td>20 + (5 &times; 7) &minus; 10</td><td>45 units</td></tr>
+  <tr><td>14 days</td><td>20 + (5 &times; 14) &minus; 10</td><td>80 units</td></tr>
+  <tr><td>30 days</td><td>20 + (5 &times; 30) &minus; 10</td><td>160 units</td></tr>
+</table>
+
+<h3>3.5 Supplier delivery time and units on order</h3>
+<ul>
+  <li><strong>Supplier delivery time</strong> comes from the supplier's record. If it is empty, the system uses the typical time of the last received orders for that product and supplier, but only when there are at least 3 of them. Otherwise it shows "Not set".</li>
+  <li><strong>Already on order</strong> is the quantity on open purchase orders minus what has already been received. If the order has an expected delivery date, the product window shows it.</li>
+</ul>
+
+<h3>3.6 The numbers at the top of the page</h3>
+<table>
+  <tr><th style="width:28%">Item</th><th>Meaning</th></tr>
+  <tr><td>Products Analyzed</td><td>How many products are in the list.</td></tr>
+  <tr><td>Need Urgent Action</td><td>How many products are Critical.</td></tr>
+  <tr><td>Most Urgent</td><td>The first product in the list: highest priority, and among those the fewest days of stock left.</td></tr>
+  <tr><td>Suggested Reorder / Action Mix units</td><td>All suggested order quantities added together.</td></tr>
+  <tr><td>Priority Breakdown</td><td>How many products are in each priority.</td></tr>
+</table>
+
+<h3>3.7 The product window (Inventory)</h3>
+<table>
+  <tr><th style="width:28%">Part</th><th>What it shows</th></tr>
+  <tr><td>Insight Summary</td><td>Card 1 explains how fast the product is selling. Card 2 explains how long the stock will last and what that means against the delivery time or reorder point. Card 3 is the recommended action.</td></tr>
+  <tr><td>Historical Sales</td><td>Actual units sold on each of the last 7 completed days.</td></tr>
+  <tr><td>Days of Stock Left</td><td>The same days figure as the Stock column, the date it is expected to run out, and delivery information. The ring is fuller and redder the sooner it runs out.</td></tr>
+  <tr><td>Why This Action</td><td>The reason for the priority, and a "watch out" note when something unusual was seen, such as one very large sale.</td></tr>
+  <tr><td>Stock Details</td><td>In stock, stock lasts, runs out on, sells per day, reorder point, supplier delivery time, already on order and suggested order.</td></tr>
+</table>
+
+<h2 class="page-break">4. Sales Insights</h2>
+<p>Sales Insights answers a different question: <strong>how much is each product likely to sell in the next 7, 14 or 30 days?</strong></p>
+
+<h3>4.1 Expected units</h3>
+<div class="formula">expected units = estimated sales per day &times; number of days</div>
+<p>The estimated sales per day starts from the usual speed described in section 3.1. If the product sold on at least 4 of the last 7 days and clearly faster than usual, the estimate is moved part of the way toward the recent speed, so the forecast follows a real rise. A single very large day is ignored here as well.</p>
+
+<h3>4.2 "likely X to Y"</h3>
+<p>Sales are never exactly the estimate. The system measures how much the product's daily sales normally go up and down, and shows the range the total will most likely fall in. A product that sells evenly has a narrow range. A product that sells in bursts has a wide one.</p>
+
+<h3>4.3 Expected revenue</h3>
+<div class="formula">expected revenue = expected units &times; selling price</div>
+
+<h3>4.4 Demand: High, Medium, Low</h3>
+<p>Based on the estimated sales per day:</p>
+<table>
+  <tr><th style="width:28%">Demand</th><th>Estimated sales per day</th></tr>
+  <tr><td>High</td><td>10 or more</td></tr>
+  <tr><td>Medium</td><td>5 to under 10</td></tr>
+  <tr><td>Low</td><td>under 5</td></tr>
+</table>
+<p>It is the average that counts, not single days. Sales of 14, 5, 7, 13, 12, 2 and 4 in a week add up to 57, which is about 8 a day, so that product is Medium.</p>
+
+<h3>4.5 Trend: Rising, Steady, Falling</h3>
+<p>The system compares the last 7 days with the 7 days before them. The biggest day of each week is left out first, so one bulk sale cannot set the trend.</p>
+<ul>
+  <li><strong>Rising</strong>: last week is higher by at least 10% and at least 2 units.</li>
+  <li><strong>Falling</strong>: last week is lower by at least 10% and at least 2 units.</li>
+  <li><strong>Steady</strong>: anything in between, or when there are fewer than 14 days of history.</li>
+</ul>
+
+<h3>4.6 Confidence</h3>
+<p>Confidence shows how close the forecast was in the past. It is a test, not a promise.</p>
+<ol>
+  <li>The system goes back to up to 4 earlier periods of the same length (for example the last 4 weeks for a 7-day forecast).</li>
+  <li>For each one it makes a forecast using only the sales that happened before that period.</li>
+  <li>It compares that forecast with what was actually sold. The closer they are, the higher the score.</li>
+  <li>The percentage shown is the average of those scores.</li>
+</ol>
+<p>Example: a forecast of 9 units when 262 were actually sold scores very low for that week. A low confidence means the product's sales are hard to predict, usually because it sells in occasional large amounts. "Not enough data" means there is not enough history to run even one test.</p>
+
+<h3>4.7 The daily forecast line in the chart</h3>
+<p>The total for the period is split across the days. Each day gets a share based on how that day of the week usually sells over the last 8 weeks, so a product that sells more on Thursdays shows a higher point on Thursday. The points always add up to the expected units.</p>
+<p>If the product sold on fewer than 16 of the last 56 days, there is not enough to see a weekly pattern, so the line stays level. The system does not add random ups and downs.</p>
+
+<h3>4.8 The numbers at the top of the page</h3>
+<table>
+  <tr><th style="width:32%">Item</th><th>Meaning</th></tr>
+  <tr><td>Products Forecast</td><td>How many products have a forecast.</td></tr>
+  <tr><td>Expected Units</td><td>The expected units of all products added together, with the likely range.</td></tr>
+  <tr><td>Expected Revenue</td><td>The expected revenue of all products added together.</td></tr>
+  <tr><td>Top Product by expected units</td><td>The product with the highest expected units.</td></tr>
+  <tr><td>Demand Distribution</td><td>How many products are High, Medium and Low.</td></tr>
+  <tr><td>Forecast Summary</td><td>A short paragraph about the whole catalog, with the count of Rising, Steady and Falling products.</td></tr>
+</table>
+
+<h3>4.9 The product window (Sales)</h3>
+<table>
+  <tr><th style="width:28%">Part</th><th>What it shows</th></tr>
+  <tr><td>AI Insight Summary</td><td><strong>Demand is rising / steady / falling</strong>: last week compared with the week before, and what is expected next week. <strong>Best selling day</strong>: the day of the week that usually sells most and least, and last week's biggest day. <strong>What this means</strong>: expected units and revenue, plus one suggested selling action.</td></tr>
+  <tr><td>Demand Forecast</td><td>Bars are actual sales for the last 7 days. The dotted line is the estimate for each coming day.</td></tr>
+  <tr><td>Forecast Confidence</td><td>The confidence percentage, how many past periods were tested, and the most recent test (estimated against sold).</td></tr>
+  <tr><td>Stock Check</td><td>How many of the forecast days the current stock covers. Ordering itself is handled in Inventory Insights.</td></tr>
+  <tr><td>Forecast Details</td><td>Expected units, likely range, expected revenue, selling price, average per day, best selling day, units sold in the last 14 days and trend.</td></tr>
+</table>
+
+<h2 class="page-break">5. What the AI does and does not do</h2>
+<table>
+  <tr><th style="width:50%">Written by the AI (Gemini)</th><th>Calculated by the system</th></tr>
+  <tr>
+    <td>
+      <ul>
+        <li>The Recommended Action sentences in both tables</li>
+        <li>The Forecast Summary paragraph on the Sales page</li>
+        <li>The action sentence in "What this means"</li>
+      </ul>
+    </td>
+    <td>
+      <ul>
+        <li>Priority, days of stock left, suggested order</li>
+        <li>Expected units, range, revenue, demand, trend, confidence</li>
+        <li>All figures in the cards, charts, rings and detail tiles</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+<p>The system protects the numbers in three ways:</p>
+<ul>
+  <li>The AI is given the calculated facts and told to use only those.</li>
+  <li>Before showing an AI sentence, the system checks that every number in it matches a calculated fact. If one does not, the sentence is thrown away and a calculated sentence is shown instead.</li>
+  <li>If the AI is busy or unavailable, the page still works. Only the wording changes, and the Sales table shows "AI recommendation unavailable" until you generate again.</li>
+</ul>
+
+<h2>6. Limits you should know about</h2>
+<div class="box warn">
+  <ul>
+    <li><strong>These are estimates.</strong> They are based only on past sales. They do not know about promotions, holidays, new competitors or a customer who plans a large order.</li>
+    <li><strong>Products that sell in bursts are hard to predict.</strong> Expect a wide "likely" range and low confidence for them.</li>
+    <li><strong>Days with zero sales may be days you had no stock.</strong> The system cannot tell the difference, so demand for a product that was often out of stock may be underestimated.</li>
+    <li><strong>A recent drop is not followed.</strong> The forecast is raised for a sustained rise but is not lowered quickly for a fall, for the reason above.</li>
+    <li><strong>Delivery times matter.</strong> When a supplier has no delivery time, order timing falls back to the reorder point, which is less exact. Entering the delivery time on each supplier improves the Inventory priorities.</li>
+    <li><strong>Generated results are a snapshot.</strong> They stay on the page for 30 minutes or until you refresh. Generate again after stock or sales change.</li>
+  </ul>
+</div>
+<p><small>Sales and Inventory use the same sales records, but Inventory makes its own ordering decision. That is why the Sales product window no longer offers a purchase order button: ordering is done from Inventory Insights.</small></p>
+
+</body>
+</html>
