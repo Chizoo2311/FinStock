@@ -5,6 +5,8 @@ const loadDemandInputs = require('../utils/loadDemandInputs');
 const { generateSalesTrend, calculateInventoryRisk } = require('../utils/forecasting');
 const router = express.Router();
 const inventoryEvidence = require('../utils/inventoryEvidence');
+const { decideInventoryAction, compareUrgency, summarizeActionMix } = require('../utils/inventoryDecision');
+const { explanationSchema, factsFor, buildPrompt, resolveExplanations, calculatedExplanation } = require('../utils/inventoryExplanation');
 const forecastCaveats = require('../utils/forecastCaveats');
 const forecastEvidenceLabel = require('../utils/forecastEvidenceLabel');
 const applyLocalInsightDemo = require('../utils/localInsightDemo');
@@ -14,6 +16,8 @@ const insightGate = require('../middleware/insightGate');
 const GEMINI_API_KEY = String(process.env.GEMINI_API_KEY || '').trim();
 const genAI = GEMINI_API_KEY ? new GoogleGenerativeAI(GEMINI_API_KEY) : null;
 
+// One call explains this many products; the rest use calculated text.
+const GEMINI_EXPLAIN_LIMIT = 25;
 const GEMINI_RETRY_DELAYS_MS = [500, 1000];
 const GEMINI_MODEL = String(process.env.GEMINI_MODEL || '').trim() || 'gemini-3.5-flash';
 const GEMINI_FALLBACK_MODEL = String(process.env.GEMINI_FALLBACK_MODEL || '').trim() || 'gemini-3.5-flash-lite';
@@ -87,6 +91,9 @@ const buildDemandLevel = (value, thresholds) => {
   return 'Low';
 };
 
+const LEGACY_RISK = { Critical: 'High', Warning: 'Moderate', Stable: 'Low', Overstock: 'Low', Review: 'Insufficient Data' };
+const DECISION_URGENCY = { ORDER_NOW: 'Urgent', ORDER_SOON: 'Soon', WAIT_FOR_PO: 'Monitor', HOLD: 'Stable', OVERSTOCK: 'Stable', REVIEW_DATA: 'Review data' };
+
 const hasNumericValue = (value) => Number.isFinite(Number(value));
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -116,7 +123,7 @@ const geminiFailureDetails = error => ({
   status: error?.status || error?.response?.status || null
 });
 
-const generateContentWithRetry = async (prompt) => {
+const generateContentWithRetry = async (prompt, schema = forecastSchema) => {
   const deadline = Date.now() + GEMINI_REQUEST_TIMEOUT_MS;
   let useFallbackModel = false;
   for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
@@ -129,7 +136,7 @@ const generateContentWithRetry = async (prompt) => {
     const model = genAI.getGenerativeModel({
       model: modelName,
       generationConfig: {
-        responseMimeType: 'application/json', responseSchema: forecastSchema,
+        responseMimeType: 'application/json', responseSchema: schema,
         temperature: 0, topK: 1, topP: 0.1,
         ...(['gemini-3.5-flash', 'gemini-3.5-flash-lite'].includes(modelName.replace(/^models\//, ''))
           ? { thinkingConfig: { thinkingLevel: 'minimal' } } : {})
@@ -503,7 +510,7 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
       currentStock: Number(sourceItem.currentStock ?? sourceItem.currentQty ?? 0),
       reorderLevel: Number(sourceItem.reorderLevel ?? 0),
       maxStock: Number(sourceItem.maxStock ?? 0),
-      suggestedReorderQty: getInventoryRecommendationMetrics(sourceItem).recommendedUnits,
+      suggestedReorderQty: sourceItem.decision ? sourceItem.decision.orderQuantity : getInventoryRecommendationMetrics(sourceItem).recommendedUnits,
       recentDailySales: sourceItem.recentDailySales || [],
       historyDates: sourceItem.historyDates || [],
       forecastGeneratedAt: sourceItem.forecastGeneratedAt,
@@ -517,10 +524,13 @@ const mergeForecastItems = (type, enrichedData, aiItems, horizonNum, dynamicSale
       volatilityScore: Number(sourceItem.volatilityScore ?? 0),
       volatilityTag: sourceItem.volatilityTag,
       bufferUnits: getInventoryRecommendationMetrics(sourceItem).bufferUnits,
-      recommendedUnits: getInventoryRecommendationMetrics(sourceItem).recommendedUnits,
+      recommendedUnits: sourceItem.decision ? sourceItem.decision.orderQuantity : getInventoryRecommendationMetrics(sourceItem).recommendedUnits,
       trend: sourceItem.sharedDemand ? sourceItem.sharedDemand.dailyForecast : buildInventoryTrend(sourceItem.statisticalProbability, horizonNum),
       ...inventoryEvidence(sourceItem),
-      urgencyLabel: inventoryEvidence(sourceItem).riskLevel === 'Insufficient Data' ? 'Review data' : buildInventoryUrgency(sourceItem.statisticalProbability)
+      // The server decision is authoritative; legacy fields stay for saved snapshots.
+      ...(sourceItem.decision ? { ...sourceItem.decision, riskLevel: LEGACY_RISK[sourceItem.decision.priority],
+        urgencyLabel: DECISION_URGENCY[sourceItem.decision.actionCode] } : {
+        urgencyLabel: inventoryEvidence(sourceItem).riskLevel === 'Insufficient Data' ? 'Review data' : buildInventoryUrgency(sourceItem.statisticalProbability) })
     };
   });
 };
@@ -571,6 +581,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
           statisticalForecastDemand: model.expectedTotal, statisticalProbability: model.probability,
           stockoutProbability: model.probability, volatilityScore: model.volatilityScore,
           volatilityTag: model.volatilityScore > 75 ? 'seasonal_volatile' : 'stable',
+          ...(type === 'inventory' ? { decision: decideInventoryAction(item, horizonNum) } : {}),
           trajectory: item.historySummary?.trendFactor > 0 ? 'upward'
             : item.historySummary?.trendFactor < 0 ? 'downward' : 'stable' };
       }
@@ -599,6 +610,54 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         };
       }
     });
+
+    // Inventory decisions come from the server; Gemini only explains them in plain words.
+    if (type === 'inventory' && enrichedData.some(item => item.decision)) {
+      const computed = mergeForecastItems(type, enrichedData, [], horizonNum, SALES_THRESHOLDS);
+      for (const item of computed) {
+        const source = enrichedData.find(row => String(row.productId) === String(item.productId));
+        for (const field of ['historySummary', 'supply', 'sharedDemand', 'forecastMethod', 'forecastStartDate']) item[field] = source[field];
+        Object.assign(item, forecastCaveats(item));
+      }
+      const eligible = computed.filter(item => item.historySummary?.eligible).sort(compareUrgency);
+      const actionMix = summarizeActionMix(eligible);
+      const explained = eligible.slice(0, GEMINI_EXPLAIN_LIMIT);
+      let aiResponse = null;
+      let usedFallback = false;
+      if (explained.length) {
+        const mixFacts = Object.fromEntries(Object.entries(actionMix).map(([code, entry]) => [code, { products: entry.count, unitsToOrder: entry.units, orderValuePHP: Math.round(entry.value) }]));
+        try {
+          if (!genAI) throw Object.assign(new Error('GEMINI_API_KEY is not configured.'), { code: 'GEMINI_API_KEY_MISSING' });
+          aiResponse = await generateContentWithRetry(buildPrompt(explained.map(factsFor), { products: eligible.length, ...mixFacts }), explanationSchema);
+        } catch (geminiError) {
+          usedFallback = true;
+          console.warn('Gemini inventory explanation unavailable, using calculated text:', geminiFailureDetails(geminiError));
+        }
+      }
+      const resolved = resolveExplanations(eligible, usedFallback ? null : aiResponse, actionMix);
+      // Products beyond the Gemini limit always use calculated text.
+      for (const item of eligible.slice(GEMINI_EXPLAIN_LIMIT)) {
+        resolved.byProduct.set(String(item.productId), { ...calculatedExplanation(item), explanationSource: 'calculated' });
+      }
+      for (const item of computed) {
+        const text = resolved.byProduct.get(String(item.productId));
+        if (text) {
+          Object.assign(item, text, { recommendationSource: text.explanationSource });
+        } else {
+          item.recommendation = item.verificationAction;
+          item.recommendationSource = 'evidence-review';
+          item.reason = item.evidenceWarning || item.evidenceReason; item.watchOut = null; item.explanationSource = 'calculated';
+        }
+        item.analysisSummary = []; item.nextSteps = []; item.analysisSource = 'calculated';
+      }
+      computed.sort(compareUrgency);
+      if (req.releaseInsightGate) await req.releaseInsightGate();
+      return res.json({
+        forecastDays: horizonNum, items: computed, actionMix,
+        summary: resolved.summary, summarySource: resolved.summarySource,
+        source: usedFallback || !explained.length ? 'local-fallback' : 'gemini'
+      });
+    }
 
     const isSalesReport = type === 'sales';
     // Keep calculations for the whole catalog; ask AI only for concise priority narratives.
@@ -859,10 +918,12 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       }
     }
     if (req.releaseInsightGate) await req.releaseInsightGate();
+    if (type === 'inventory') mergedItems.sort(compareUrgency);
     res.json({
       ...parsedData,
       forecastDays: horizonNum,
       items: mergedItems,
+      ...(type === 'inventory' ? { actionMix: summarizeActionMix(mergedItems.filter(item => item.actionCode)) } : {}),
       source: usedFallback ? 'local-fallback' : (parsedData?.source || 'gemini')
     });
 

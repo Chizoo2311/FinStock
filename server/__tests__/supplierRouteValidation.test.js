@@ -40,6 +40,24 @@ describe('supplier route validation', () => {
     permissions: { supplyProcurement: true }
   }, process.env.JWT_SECRET, { expiresIn: '1h' });
 
+  it('accepts an optional whole-day lead time from 1 to 365 and null to clear it', async () => {
+    const base = { company: 'Metro Tiles Supply', contactPerson: 'Juan Dela Cruz', phone: '+639171234567', email: 'supplier@example.com' };
+    for (const leadTimeDays of [1, 365, null, undefined]) {
+      const res = await request(app).post('/api/suppliers').set('Authorization', `Bearer ${token()}`).send({ ...base, leadTimeDays });
+      expect(res.status).toBe(201);
+    }
+    const update = await request(app).put('/api/suppliers/507f1f77bcf86cd799439011').set('Authorization', `Bearer ${token()}`).send({ leadTimeDays: null });
+    expect(update.status).toBe(200);
+  });
+
+  it('rejects lead times that are zero, negative, fractional, over a year or not numbers', async () => {
+    const base = { company: 'Metro Tiles Supply', contactPerson: 'Juan Dela Cruz', phone: '+639171234567', email: 'supplier@example.com' };
+    for (const leadTimeDays of [0, -3, 2.5, 366, '7']) {
+      const res = await request(app).post('/api/suppliers').set('Authorization', `Bearer ${token()}`).send({ ...base, leadTimeDays });
+      expect(res.status).toBe(400);
+    }
+  });
+
   it('accepts the Philippine mobile format sent by the supplier form', async () => {
     const res = await request(app)
       .post('/api/suppliers')

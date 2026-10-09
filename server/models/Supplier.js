@@ -43,6 +43,13 @@ const supplierSchema = new mongoose.Schema({
     default: '',
     maxlength: 500
   },
+  leadTimeDays: {
+    type: Number,
+    default: null,
+    min: [1, 'Lead time must be at least 1 day'],
+    max: [365, 'Lead time must be 365 days or less'],
+    validate: { validator: v => v === null || v === undefined || Number.isInteger(v), message: 'Lead time must be a whole number of days' }
+  },
   supplierId: {
     type: String,
     unique: true,

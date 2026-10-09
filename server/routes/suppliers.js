@@ -17,6 +17,8 @@ const listQuerySchema = z.object({
 
 const supplierCategorySchema = z.string().trim().min(1).max(64);
 
+const leadTimeSchema = z.number().int().min(1).max(365).nullable().optional();
+
 const supplierCreateSchema = z.object({
   company: z.string().trim().min(1).max(64),
   contactPerson: z.string().trim().min(1).max(64).regex(/^[A-Za-z\s]+$/, 'Contact person must contain letters and spaces only'),
@@ -25,6 +27,7 @@ const supplierCreateSchema = z.object({
   address: z.string().trim().max(200).optional(),
   categories: z.array(supplierCategorySchema).max(50).optional(),
   notes: z.string().trim().max(500).optional(),
+  leadTimeDays: leadTimeSchema,
   status: z.enum(['Active', 'Inactive']).optional()
 });
 
@@ -36,6 +39,7 @@ const supplierUpdateSchema = z.object({
   address: z.string().trim().max(200).optional(),
   categories: z.array(supplierCategorySchema).max(50).optional(),
   notes: z.string().trim().max(500).optional(),
+  leadTimeDays: leadTimeSchema,
   status: z.enum(['Active', 'Inactive']).optional()
 });
 

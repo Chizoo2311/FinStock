@@ -269,12 +269,11 @@ test('authenticated sales and inventory use identical authoritative demand and i
   expect(results[0].sku).toBe('REAL');
   expect(results[0].expectedTotal).toBe(results[1].forecastDemand);
   expect(results[0].trend).toEqual(results[1].trend);
-  expect(results[0].recommendedUnits).toBe(results[1].recommendedUnits);
   expect(results[0].stockoutProbability).toBe(results[1].probability);
-  for (const item of results) {
-    expect(item.recommendationSource).toBe('unavailable');
-    expect(item.recommendation).toMatch(/AI recommendation unavailable/);
-  }
+  // Sales keeps the Gemini-or-unavailable label; inventory falls back to the server's calculated words.
+  expect(results[0].recommendationSource).toBe('unavailable');
+  expect(results[1]).toMatchObject({ recommendationSource: 'calculated', explanationSource: 'calculated', actionCode: expect.any(String) });
+  expect(results[1].recommendation).not.toMatch(/unavailable/i);
 });
 
 
@@ -314,9 +313,7 @@ test('authenticated sales returns the SKU-shaped daily line without changing its
 
 
 test.each([
-  ['sales', 'Review the unusual sales peak and confirm repeat demand before using this estimate as a sales target.'],
-  ['inventory', 'Review the sales spike and verify repeat demand before confirming a provisional stock order.'],
-  ['inventory', 'Check these transactions and pending receipts before deciding whether to replenish stock.']
+  ['sales', 'Review the unusual sales peak and confirm repeat demand before using this estimate as a sales target.']
 ])('%s uses a valid Gemini spike recommendation', async (type, recommendation) => {
   const { summarizeHistory, sharedForecast } = require('../utils/demandHistory');
   const history = summarizeHistory(['2026-10-01', '2026-10-03', '2026-10-07'].map((day, index) => ({ day, units: index ? 10 : 160 })), '2026-09-01', '2026-10-08');

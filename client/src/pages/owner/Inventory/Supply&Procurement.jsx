@@ -294,6 +294,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     categories: [],
     customCategory: '',
     notes: '',
+    leadTimeDays: '',
   });
   const [hiddenCustomCategories, setHiddenCustomCategories] = useState([]);
 
@@ -303,9 +304,13 @@ const SupplierManagement = ({ setHeaderActions }) => {
     phone: 10,
     address: 200,
     notes: 500,
+    leadTimeDays: 3,
     email: 254,
     customCategory: 64,
   };
+
+  // Blank means "unknown" (null clears a saved value on update).
+  const parseLeadTime = (value) => (String(value ?? '').trim() === '' ? null : Number(value));
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const supplierContactPersonRegex = /^[A-Za-z\s]+$/;
@@ -820,6 +825,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         categories: savedCategories,
         customCategory: '',
         notes: supplier.notes || '',
+        leadTimeDays: supplier.leadTimeDays ? String(supplier.leadTimeDays) : '',
       });
       setShowEditModal(true);
       closeFloatingActionMenu();
@@ -1151,6 +1157,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
       nextValue = normalizePhilippineMobile(value);
     }
 
+    if (name === 'leadTimeDays') {
+      nextValue = value.replace(/\D/g, '');
+    }
+
     const limitedValue = SUPPLIER_FIELD_LIMITS[name]
       ? nextValue.slice(0, SUPPLIER_FIELD_LIMITS[name])
       : nextValue;
@@ -1167,6 +1177,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
     const trimmedEmail = formData.email.trim();
     const trimmedAddress = formData.address.trim();
     const trimmedNotes = formData.notes.trim();
+    const leadTime = parseLeadTime(formData.leadTimeDays);
     const trimmedCustomCategory = formData.customCategory.trim();
     const categoriesForSave = getSupplierCategoriesForSave();
 
@@ -1213,6 +1224,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
     if (trimmedAddress.length > SUPPLIER_FIELD_LIMITS.address) {
       notify.warning('Address must be 200 characters or less.');
+      return false;
+    }
+
+    if (leadTime !== null && (leadTime < 1 || leadTime > 365)) {
+      notify.warning('Lead time must be from 1 to 365 days, or left blank.');
       return false;
     }
 
@@ -1382,6 +1398,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
         address: formData.address.trim(),
         categories: getSupplierCategoriesForSave(),
         notes: formData.notes.trim(),
+        leadTimeDays: parseLeadTime(formData.leadTimeDays),
         status: 'Active',
       });
       setSuppliers([created, ...suppliers]);
@@ -2114,6 +2131,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
             address: formData.address.trim(),
             categories: getSupplierCategoriesForSave(),
             notes: formData.notes.trim(),
+            leadTimeDays: parseLeadTime(formData.leadTimeDays),
           });
 
           setSuppliers(suppliers.map(s =>
@@ -3096,6 +3114,25 @@ const SupplierManagement = ({ setHeaderActions }) => {
                       maxLength={SUPPLIER_FIELD_LIMITS.address}
                     />
                   </div>
+                </div>
+
+                <div className="sa-form-group">
+                  <label className="sa-form-label" htmlFor="supplier-lead-time">Lead time (days)</label>
+                  <div className="sa-input-wrap">
+                    <input
+                      id="supplier-lead-time"
+                      type="text"
+                      inputMode="numeric"
+                      name="leadTimeDays"
+                      className="sa-form-input"
+                      placeholder="e.g. 7 (optional)"
+                      value={formData.leadTimeDays ?? ''}
+                      onChange={handleInputChange}
+                      maxLength={3}
+                      aria-describedby="supplier-lead-time-hint"
+                    />
+                  </div>
+                  <small id="supplier-lead-time-hint" className="sa-notes-count">Days from order to delivery (1–365). Used to time reorders; leave blank to use receiving history.</small>
                 </div>
               </div>
                 </div>

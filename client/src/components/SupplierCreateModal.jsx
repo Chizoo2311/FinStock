@@ -4,12 +4,12 @@ import { useAsyncAction } from '../hooks/useAsyncAction';
 import { supplierAPI } from '../services/api';
 import { getErrorMessage } from '../utils/errorMessages';
 
-const SUPPLIER_FIELD_LIMITS = { companyName: 64, contactPerson: 64, phone: 10, email: 254, address: 200, notes: 500, customCategory: 64 };
+const SUPPLIER_FIELD_LIMITS = { companyName: 64, contactPerson: 64, phone: 10, email: 254, address: 200, notes: 500, leadTimeDays: 3, customCategory: 64 };
 const OTHER_CATEGORY_OPTION = 'Other';
 
 export default function SupplierCreateModal({ category, availableCategories, onCreated, onClose }) {
   const action = useAsyncAction();
-  const [formData, setFormData] = useState({ companyName: '', contactPerson: '', phone: '', email: '', address: '', notes: '', categories: category ? [category] : [], customCategory: '' });
+  const [formData, setFormData] = useState({ companyName: '', contactPerson: '', phone: '', email: '', address: '', notes: '', leadTimeDays: '', categories: category ? [category] : [], customCategory: '' });
   const [error, setError] = useState('');
   const [hiddenCategories, setHiddenCategories] = useState([]);
   const defaultCategoryOptions = availableCategories;
@@ -18,6 +18,7 @@ export default function SupplierCreateModal({ category, availableCategories, onC
   const handleInputChange = (event) => {
     const { name, value } = event.target;
     let nextValue = value;
+    if (name === 'leadTimeDays') nextValue = value.replace(/\D/g, '');
     if (name === 'contactPerson') nextValue = value.replace(/[^A-Za-z\s]/g, '');
     if (name === 'phone') {
       const digits = value.replace(/\D/g, '');
@@ -49,6 +50,11 @@ export default function SupplierCreateModal({ category, availableCategories, onC
       setError('Company name and contact person are required.');
       return;
     }
+    const leadTimeDays = formData.leadTimeDays === '' ? null : Number(formData.leadTimeDays);
+    if (leadTimeDays !== null && (leadTimeDays < 1 || leadTimeDays > 365)) {
+      setError('Lead time must be from 1 to 365 days, or left blank.');
+      return;
+    }
     if (!categories.length || (formData.categories.includes(OTHER_CATEGORY_OPTION) && formData.customCategory.trim())) {
       setError('Select at least one supplied category and add any custom category before saving.');
       return;
@@ -59,7 +65,7 @@ export default function SupplierCreateModal({ category, availableCategories, onC
         const supplier = await supplierAPI.create({
           company: formData.companyName.trim(), contactPerson: formData.contactPerson.trim(),
           phone: `+63${formData.phone}`, email: formData.email.trim(), address: formData.address.trim(),
-          notes: formData.notes.trim(), status: 'Active', categories
+          notes: formData.notes.trim(), leadTimeDays, status: 'Active', categories
         });
         if (!supplier?._id || !supplier?.company) {
           setError('The supplier response was incomplete. Check the supplier list before trying again.');

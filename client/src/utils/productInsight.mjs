@@ -4,6 +4,7 @@ export const insightMoney = (value) => numeric(value) === null ? 'Not available'
 export const insightDailyUnits = (value) => {
   const estimate = numeric(value);
   if (estimate === null) return 'Not available';
+  if (estimate === 0) return '0 units (estimate)';
   if (estimate > 0 && estimate < 0.5) return 'Less than 1 unit (estimate)';
   return `About ${Math.round(estimate).toLocaleString('en-PH')} ${Math.round(estimate) === 1 ? 'unit' : 'units'} (estimate)`;
 };

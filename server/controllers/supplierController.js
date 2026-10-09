@@ -154,6 +154,11 @@ const getSupplier = async (req, res, next) => {
   }
 };
 
+const LEAD_TIME_MESSAGE = 'Lead time must be a whole number of days from 1 to 365';
+// Optional; null clears the value so the system falls back to receiving history.
+const isValidLeadTime = value => value === undefined || value === null
+  || (Number.isInteger(value) && value >= 1 && value <= 365);
+
 // Create supplier
 const createSupplier = async (req, res, next) => {
   try {
@@ -165,6 +170,7 @@ const createSupplier = async (req, res, next) => {
       address,
       categories,
       notes,
+      leadTimeDays,
       status
     } = req.body;
 
@@ -201,6 +207,9 @@ const createSupplier = async (req, res, next) => {
     if (hasInvalidSupplierCategory(categories)) {
       return res.status(400).json({ message: 'Supplied categories must be 64 characters or less' });
     }
+    if (!isValidLeadTime(leadTimeDays)) {
+      return res.status(400).json({ message: LEAD_TIME_MESSAGE });
+    }
     if (!EMAIL_REGEX.test(email.trim())) {
       return res.status(400).json({ message: 'Please enter a valid email address' });
     }
@@ -229,6 +238,7 @@ const createSupplier = async (req, res, next) => {
       address: address?.trim() || '',
       categories: normalizeSupplierCategories(categories),
       notes: notes?.trim() || '',
+      leadTimeDays: leadTimeDays ?? null,
       status: status === 'Inactive' ? 'Inactive' : 'Active',
       userId: req.user.effectiveUserId
     });
@@ -282,6 +292,7 @@ const updateSupplier = async (req, res, next) => {
       address,
       categories,
       notes,
+      leadTimeDays,
       status
     } = req.body;
 
@@ -340,6 +351,10 @@ const updateSupplier = async (req, res, next) => {
       return res.status(400).json({ message: 'Supplied categories must be 64 characters or less' });
     }
 
+    if (!isValidLeadTime(leadTimeDays)) {
+      return res.status(400).json({ message: LEAD_TIME_MESSAGE });
+    }
+
     const normalizedEmail = email !== undefined ? email.trim().toLowerCase() : supplier.email;
     const normalizedPhone = phone !== undefined ? phone.trim() : supplier.phone;
     const duplicateSupplier = await findDuplicateSupplier({
@@ -364,6 +379,7 @@ const updateSupplier = async (req, res, next) => {
     if (address !== undefined) supplier.address = address.trim();
     if (categories !== undefined) supplier.categories = normalizeSupplierCategories(categories);
     if (notes !== undefined) supplier.notes = notes.trim();
+    if (leadTimeDays !== undefined) supplier.leadTimeDays = leadTimeDays;
     if (status !== undefined) supplier.status = status === 'Inactive' ? 'Inactive' : 'Active';
 
     const updatedSupplier = await supplier.save();

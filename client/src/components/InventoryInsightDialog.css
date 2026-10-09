@@ -1,0 +1,32 @@
+.ii-overlay{position:fixed;inset:0;z-index:3000;background:#08182ebd;display:flex;align-items:center;justify-content:center;padding:16px;overscroll-behavior:contain}
+.ii-dialog{position:relative;background:#fff;color:#111b3a;width:min(640px,100%);max-height:94dvh;overflow:auto;border-radius:14px;padding:24px;font-family:Inter,Arial,sans-serif;box-shadow:0 20px 80px #07142d40;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
+.ii-dialog *{box-sizing:border-box}.ii-dialog button,.ii-dialog summary{font:inherit}
+.ii-close{position:absolute;right:12px;top:10px;border:0;background:none;color:#68768b;cursor:pointer}
+.ii-header{padding-right:28px}.ii-header h2{margin:8px 0 0;font-size:24px;line-height:1.2;font-weight:800;overflow-wrap:anywhere}
+.ii-badge{display:inline-block;padding:4px 14px;border-radius:30px;font-size:12px;font-weight:700;background:#edf2ff;color:#244eab}
+.ii-badge.danger{background:#ffe5ea;color:#b4152f}.ii-badge.warning{background:#fff1d2;color:#7a4b00}.ii-badge.stable{background:#e0f5e8;color:#14693a}.ii-badge.overstock,.ii-badge.review{background:#e5edff;color:#244eab}
+.ii-verdict{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;border:1px solid}
+.ii-verdict p{margin:0;font-size:18px;font-weight:700;line-height:1.35}.ii-verdict small{display:block;margin-top:4px;font-size:12px;opacity:.75}
+.ii-verdict svg{flex-shrink:0;margin-top:2px}
+.ii-verdict.stable{background:#eaf8f0;border-color:#b6e3c8;color:#0f5a31}.ii-verdict.danger{background:#fff0f2;border-color:#f6c0ca;color:#9e1229}
+.ii-verdict.warning{background:#fff7e3;border-color:#f1d9a0;color:#6e4300}.ii-verdict.overstock,.ii-verdict.review{background:#eef3ff;border-color:#c7d6f6;color:#1f3f8f}
+.ii-dialog h3{margin:0 0 6px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px}
+.ii-why p,.ii-watch p{margin:0;font-size:14px;line-height:1.5;color:#33415c}
+.ii-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:12px 0 0}
+.ii-facts div,.ii-order div{background:#f5f7fb;border-radius:10px;padding:8px 12px}.ii-facts dt,.ii-order span{font-size:12px;color:#66718a}.ii-facts dd{margin:2px 0 0;font-weight:700;font-size:15px}
+.ii-facts .alert{background:#fff1d2}.ii-facts .alert dd{color:#7a4b00}
+.ii-chart{height:170px;margin-top:12px;display:flex;flex-direction:column}.ii-chart>div{flex:1;min-height:0}.ii-chart small{color:#66718a;font-size:12px;margin-top:2px}
+.ii-watch{background:#fff7e3;border:1px solid #f1d9a0;border-radius:12px;padding:12px 14px}.ii-watch h3{color:#6e4300}
+.ii-order{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ii-order strong{display:block;font-size:17px;margin-top:2px}
+.ii-more{border-top:1px solid #e8edf6;padding-top:10px}.ii-more summary{cursor:pointer;font-weight:600;font-size:14px;color:#33415c}
+.ii-more dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 18px;margin:10px 0 0}.ii-more dl div{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:4px 0;border-bottom:1px solid #f0f3f9}
+.ii-more dt{color:#66718a}.ii-more dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.ii-footer{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.ii-footer button{display:inline-flex;align-items:center;gap:8px;border:1px solid #cfd8e6;background:#fff;color:#22304a;border-radius:10px;padding:10px 16px;cursor:pointer;font-weight:600;font-size:14px}
+.ii-footer button:disabled{opacity:.6;cursor:not-allowed}.ii-footer .ii-primary{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.ii-export{position:relative}.ii-menu{position:absolute;bottom:calc(100% + 6px);left:0;background:#fff;border:1px solid #d8e0ec;border-radius:10px;box-shadow:0 8px 24px #07142d26;display:flex;flex-direction:column;min-width:170px;z-index:2}
+.ii-menu button{border:0;border-radius:0;justify-content:flex-start}
+.ii-status{margin:0;font-size:13px;color:#14693a}
+body.ii-export-page{margin:20px;background:#f2f5fa}body.ii-export-page .ii-dialog{margin:auto;max-height:none;overflow:visible;box-shadow:none}
+@media(max-width:560px){.ii-overlay{padding:8px}.ii-dialog{padding:16px}.ii-header h2{font-size:20px}.ii-verdict p{font-size:16px}.ii-order{grid-template-columns:1fr}.ii-footer>*{flex:1}.ii-footer button{width:100%;justify-content:center}}
+@media print{.ii-dialog{box-shadow:none;max-height:none;overflow:visible;-webkit-print-color-adjust:exact;print-color-adjust:exact}}

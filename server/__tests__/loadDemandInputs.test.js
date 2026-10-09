@@ -2,6 +2,8 @@ jest.mock('../models/Product', () => ({ find: jest.fn() }));
 jest.mock('../models/Sale', () => ({ aggregate: jest.fn() }));
 jest.mock('../models/PurchaseOrder', () => ({ find: jest.fn() }));
 jest.mock('../models/Receiving', () => ({ find: jest.fn() }));
+jest.mock('../models/Supplier', () => ({ find: jest.fn() }));
+const Supplier = require('../models/Supplier');
 const Product = require('../models/Product');
 const Sale = require('../models/Sale');
 const PurchaseOrder = require('../models/PurchaseOrder');
@@ -9,6 +11,8 @@ const Receiving = require('../models/Receiving');
 const loadDemandInputs = require('../utils/loadDemandInputs');
 const owner = '507f1f77bcf86cd799439011';
 const query = rows => ({ select: () => ({ lean: async () => rows }), lean: async () => rows });
+
+beforeEach(() => Supplier.find.mockReturnValue(query([])));
 
 test('server loads all products, isolates same-name SKUs and deducts only outstanding due receipts', async () => {
   Product.find.mockReturnValue(query(['A', 'B', 'C'].map(sku => ({ _id: sku, sku, name: 'Same tiles', createdAt: '2026-09-01', stock: 0, reorderLevel: 25 }))));
@@ -38,4 +42,20 @@ test('server loads all products, isolates same-name SKUs and deducts only outsta
 test('failed source read rejects instead of silently using client history or zero receipts', async () => {
   Product.find.mockImplementation(() => { throw new Error('database offline'); });
   await expect(loadDemandInputs(owner, 7)).rejects.toThrow('database offline');
+});
+
+test('supplier lead time beats receiving history, which beats unknown', async () => {
+  const supplierId = '507f1f77bcf86cd799439022';
+  Product.find.mockReturnValue(query([
+    { _id: 'p1', sku: 'A', name: 'A', stock: 5, suppliers: [{ supplierId, name: 'Acme' }], supplierName: 'Acme' },
+    { _id: 'p2', sku: 'B', name: 'B', stock: 5, supplierName: 'Hist Co' },
+    { _id: 'p3', sku: 'C', name: 'C', stock: 5, supplierName: 'Nobody' }
+  ]));
+  Sale.aggregate.mockReturnValue({ allowDiskUse: async () => [] });
+  const received = day => ({ _id: day, status: 'Received', supplier: 'Hist Co', itemDetails: [{ sku: 'B' }], createdAt: '2026-09-01', actualReceivedDate: `2026-09-0${day}` });
+  PurchaseOrder.find.mockReturnValue(query(['3', '5', '7'].map(received)));
+  Receiving.find.mockReturnValue(query([]));
+  Supplier.find.mockReturnValue(query([{ _id: supplierId, company: 'Acme', leadTimeDays: 9 }]));
+  const rows = await loadDemandInputs(owner, 7, new Date('2026-10-08T04:00:00Z'));
+  expect(rows.map(r => [r.supply.leadTimeDays, r.supply.leadTimeSource])).toEqual([[9, 'supplier'], [4, 'history'], [null, 'unknown']]);
 });

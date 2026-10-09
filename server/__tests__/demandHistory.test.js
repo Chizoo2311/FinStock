@@ -36,6 +36,12 @@ test('shared forecast accounts for due receipts and estimated lead-time coverage
   expect(sharedForecast({ ...summary, eligible: false }, 0, 25, 7).recommendedUnits).toBeNull();
 });
 
+test('a calculated zero horizon total produces zero daily points', () => {
+  const forecast = sharedForecast({ eligible: true, weightedDailyDemand: 0.03, dailyVariance: 0 }, 20, 5, 7);
+  expect(forecast.expectedTotal).toBe(0);
+  expect(forecast.dailyForecast).toEqual([0, 0, 0, 0, 0, 0, 0]);
+});
+
 test('sales daily points follow supported SKU direction without changing the shared total', () => {
   const start = '2026-10-01';
   const rows = [2, 2, 3, 3, 4, 4, 5].map((units, index) => ({

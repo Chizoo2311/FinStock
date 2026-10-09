@@ -29,6 +29,7 @@ test('daily chart estimates display whole units while preserving the raw forecas
   assert.equal(insightDailyUnits(6.21), 'About 6 units (estimate)');
   assert.equal(insightDailyUnits(10.36), 'About 10 units (estimate)');
   assert.equal(insightDailyUnits(0.3), 'Less than 1 unit (estimate)');
+  assert.equal(insightDailyUnits(0), '0 units (estimate)');
   const model = productInsight({ recentDailySales: [2, 3], trend: [6.21, 10.36], expectedTotal: 17 }, {}, 'sales', 2);
   assert.deepEqual(model.points.slice(-2).map(point => point.forecast), [6.21, 10.36]);
 });

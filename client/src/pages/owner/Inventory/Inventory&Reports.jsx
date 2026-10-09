@@ -64,6 +64,14 @@ import { useInsightAction } from '../../../hooks/useInsightAction';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { csvRows } from '../../../utils/csvExport';
 
+const INSIGHT_PRIORITIES = {
+  Critical: { key: 'critical', label: 'Critical', tone: 'danger', rank: 0 },
+  Warning: { key: 'warning', label: 'Warning', tone: 'warning', rank: 1 },
+  Review: { key: 'review', label: 'Review', tone: 'opportunity', rank: 2 },
+  Stable: { key: 'stable', label: 'Stable', tone: 'stable', rank: 3 },
+  Overstock: { key: 'overstock', label: 'Overstock / Slow-moving', tone: 'opportunity', rank: 4 }
+};
+
 const InventoryInsightTooltip = ({ active, payload, label, valueFormatter }) => {
   if (!active || !payload || !payload.length) return null;
   const value = Number(payload[0].value || 0);
@@ -241,24 +249,9 @@ const InventoryReports = ({ setHeaderActions }) => {
   const reportMovementHistory = Array.isArray(reportData?.movementHistory) ? reportData.movementHistory : [];
   const allGeneratedInsights = Array.isArray(forecastData?.items) ? forecastData.items : [];
   const generatedInsightItems = allGeneratedInsights.filter(item => !insightExclusionReason(item));
-  const getInsightPriority = (item) => {
-    const probability = Number(item?.probability || 0);
-    const demandLevel = String(item?.demandLevel || '').toLowerCase();
-    const currentStock = Number(item?.currentStock ?? item?.currentQty ?? 0);
-    const reorderLevel = Number(item?.reorderLevel ?? 0);
-
-    if (item.riskLevel === 'Insufficient Data') return { key: 'opportunity', label: 'Review', tone: 'opportunity' };
-    if (currentStock <= 0 || item.riskLevel === 'High' || probability >= 80) {
-      return { key: 'critical', label: 'Critical', tone: 'danger' };
-    }
-    if (probability >= 60 || currentStock <= reorderLevel) {
-      return { key: 'warning', label: 'Warning', tone: 'warning' };
-    }
-    if (demandLevel === 'low' || probability <= 35) {
-      return { key: 'stable', label: 'Stable', tone: 'stable' };
-    }
-    return { key: 'opportunity', label: 'Opportunity', tone: 'opportunity' };
-  };
+  // Priority is decided by the server; this only maps it to a badge. Snapshots
+  // saved before the decision engine have no priority and are shown as Review.
+  const getInsightPriority = (item) => (item?.priority && typeof item.priority === 'object' ? item.priority : INSIGHT_PRIORITIES[item?.priority]) || INSIGHT_PRIORITIES.Review;
   const insightDashboardRows = generatedInsightItems
     .map((item) => {
       const priority = getInsightPriority(item);
@@ -279,9 +272,8 @@ const InventoryReports = ({ setHeaderActions }) => {
       };
     })
     .sort((a, b) => {
-      const order = { critical: 0, warning: 1, opportunity: 2, stable: 3 };
-      if (order[a.priority.key] !== order[b.priority.key]) return order[a.priority.key] - order[b.priority.key];
-      return Number(b.probability || 0) - Number(a.probability || 0);
+      if (a.priority.rank !== b.priority.rank) return a.priority.rank - b.priority.rank;
+      return (a.daysOfCover ?? Infinity) - (b.daysOfCover ?? Infinity);
     });
   const filteredInsightRows = insightPriorityFilter === 'all'
     ? insightDashboardRows
@@ -289,20 +281,15 @@ const InventoryReports = ({ setHeaderActions }) => {
   const insightCounts = insightDashboardRows.reduce((counts, item) => {
     counts[item.priority.key] = (counts[item.priority.key] || 0) + 1;
     return counts;
-  }, { all: insightDashboardRows.length, critical: 0, warning: 0, opportunity: 0, stable: 0 });
-  const topInsightOpportunity = insightDashboardRows.find((item) => item.priority.key === 'opportunity')
-    || insightDashboardRows[0]
-    || null;
+  }, { all: insightDashboardRows.length, critical: 0, warning: 0, overstock: 0, review: 0, stable: 0 });
+  const mostUrgentInsight = insightDashboardRows[0] || null;
   const totalSuggestedReorder = insightDashboardRows.reduce((sum, item) => (
-    sum + Math.max(0, Number(item.suggestedReorderQty || item.forecastDemand || 0))
+    sum + Math.max(0, Number(item.suggestedReorderQty ?? item.orderQuantity ?? 0))
   ), 0);
-  const maxRiskBucketCount = Math.max(1, insightCounts.critical, insightCounts.warning, insightCounts.opportunity, insightCounts.stable);
-  const insightRiskBuckets = [
-    { key: 'critical', label: 'Critical', count: insightCounts.critical, tone: 'danger' },
-    { key: 'warning', label: 'Warning', count: insightCounts.warning, tone: 'warning' },
-    { key: 'opportunity', label: 'Opportunity', count: insightCounts.opportunity, tone: 'opportunity' },
-    { key: 'stable', label: 'Stable', count: insightCounts.stable, tone: 'stable' }
-  ];
+  const insightRiskBuckets = ['Critical', 'Warning', 'Review', 'Overstock', 'Stable'].map((name) => ({
+    ...INSIGHT_PRIORITIES[name], count: insightCounts[INSIGHT_PRIORITIES[name].key]
+  }));
+  const maxRiskBucketCount = Math.max(1, ...insightRiskBuckets.map((bucket) => bucket.count));
   const insightFilterOptions = [
     { key: 'all', label: 'All', count: insightCounts.all },
     ...insightRiskBuckets
@@ -689,8 +676,8 @@ const InventoryReports = ({ setHeaderActions }) => {
                 <strong>{insightCounts.critical.toLocaleString()}</strong>
               </div>
               <div className="insight-kpi sales-insight-kpi">
-                <span>Top Opportunity</span>
-                <strong>{topInsightOpportunity?.productName || 'N/A'}</strong>
+                <span>Most Urgent</span>
+                <strong>{mostUrgentInsight?.productName || 'N/A'}</strong>
               </div>
               <div className="insight-kpi sales-insight-kpi">
                 <span>Suggested Reorder</span>
