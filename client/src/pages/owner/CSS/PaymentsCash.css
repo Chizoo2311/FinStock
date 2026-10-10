@@ -818,3 +818,25 @@
   .pc-quick-filters { flex-wrap: wrap; }
   .pc-quick-filters > .fs-select { width: 100%; }
 }
+
+/* Tablet filter form (768px to 1100px): dates and type on the first row, search with its two buttons on the second,
+   so no field is left alone beside an empty half row. */
+@media (min-width: 768px) and (max-width: 1100px) {
+  #root .pc-page .pc-filter-form { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; align-items: end !important; }
+  #root .pc-page .pc-filter-form :is(.pc-date-field, .pc-select-field) { grid-column: span 2 !important; width: 100% !important; }
+  #root .pc-page .pc-filter-form.sales .pc-date-field { grid-column: span 3 !important; }
+  #root .pc-page .pc-filter-form .pc-search-field { grid-column: span 4 !important; }
+  #root .pc-page .pc-filter-form > :is(.pc-search-button, .pc-clear-button) { grid-column: span 1 !important; padding: 0 8px !important; white-space: nowrap; }
+}
+/* Tablet header: the action buttons stay on the title row instead of dropping to a second row. */
+@media (min-width: 820px) and (max-width: 1100px) {
+  #root .dashboard-container .main-content:has(.pc-page) > .header { grid-template-columns: minmax(0, 1fr) auto 42px auto !important; grid-template-areas: "title actions bell profile" !important; align-items: center !important; }
+  #root .dashboard-container .main-content:has(.pc-page) > .header .pc-header-actions { width: auto !important; justify-content: flex-end !important; }
+}
+
+/* Five drawer cards on a tablet: three on the first row and two wider ones on the second, with no empty slot. */
+@media (min-width: 641px) and (max-width: 1100px) {
+  #root .pc-page .pc-stat-grid:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  #root .pc-page .pc-stat-grid:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+  #root .pc-page .pc-stat-grid:has(> :nth-child(5):last-child) > :nth-child(n+4) { grid-column: span 3; }
+}

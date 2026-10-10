@@ -372,6 +372,11 @@ const PointOfSale = () => {
       notify.warning(`${product.name} is out of stock and cannot be added.`);
       return;
     }
+    // The server refuses a sale line without a price; stop it here so the cashier is told why.
+    if (!(Number(product.price) > 0)) {
+      notify.warning(`${product.name} has no selling price. Set its price in Product Catalog before selling it.`);
+      return;
+    }
     const existingItem = cart.find((item) => item._id === product._id);
     if (existingItem?.quantity >= availableStock) {
       setQuantityFeedback((current) => ({

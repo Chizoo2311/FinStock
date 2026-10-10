@@ -1,7 +1,8 @@
 const { resolveArchiveNames } = require('../utils/archiveNames');
 const mongoose = require('mongoose');
 const Supplier = require('../models/Supplier');
-const { safeAuditLog } = require('../utils/auditLog');
+const Product = require('../models/Product');
+const { logAudit, safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { containsRegex } = require('../utils/querySafety');
 
@@ -267,6 +268,7 @@ const createSupplier = async (req, res, next) => {
 
 // Update supplier
 const updateSupplier = async (req, res, next) => {
+  let session;
   try {
     const { id } = req.params;
 
@@ -283,6 +285,7 @@ const updateSupplier = async (req, res, next) => {
     if (!supplier) {
       return res.status(404).json({ message: 'Supplier not found' });
     }
+    const previousCompany = supplier.company;
 
     const {
       company,
@@ -382,12 +385,33 @@ const updateSupplier = async (req, res, next) => {
     if (leadTimeDays !== undefined) supplier.leadTimeDays = leadTimeDays;
     if (status !== undefined) supplier.status = status === 'Inactive' ? 'Inactive' : 'Active';
 
-    const updatedSupplier = await supplier.save();
-    await safeAuditLog({
-      req,
-      entity: 'Supplier',
-      action: 'Update',
-      details: { supplier: updatedSupplier }
+    // Products keep a copy of the supplier's name and contact details, so an edit must reach them in the same commit.
+    // Purchase orders keep the name they were issued with.
+    let updatedSupplier;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      updatedSupplier = await supplier.save({ session });
+      const userId = req.user.effectiveUserId;
+      await Product.updateMany(
+        { userId, 'suppliers.supplierId': supplier._id },
+        { $set: { 'suppliers.$[link].name': supplier.company, 'suppliers.$[link].contact': supplier.contactPerson || '', 'suppliers.$[link].phone': supplier.phone || '' } },
+        { session, arrayFilters: [{ 'link.supplierId': supplier._id }] }
+      );
+      if (previousCompany !== supplier.company) {
+        await Product.updateMany(
+          { userId, suppliers: { $elemMatch: { supplierId: null, name: previousCompany } } },
+          { $set: { 'suppliers.$[link].name': supplier.company } },
+          { session, arrayFilters: [{ 'link.supplierId': null, 'link.name': previousCompany }] }
+        );
+        await Product.updateMany({ userId, supplierName: previousCompany }, { $set: { supplierName: supplier.company } }, { session });
+      }
+      await logAudit({
+        req,
+        session,
+        entity: 'Supplier',
+        action: 'Update',
+        details: { supplier: updatedSupplier, previousCompany }
+      });
     });
     logSuspicious(req, 'sensitive_action', 'supplier_update', {
       entityId: updatedSupplier._id?.toString?.() || null,
@@ -400,7 +424,12 @@ const updateSupplier = async (req, res, next) => {
       supplier: updatedSupplier
     });
   } catch (error) {
+    if (/Transaction numbers are only allowed|replica set/i.test(error?.message || '')) {
+      return res.status(503).json({ message: 'Safe transaction processing is unavailable. The supplier was not changed. Try again later.' });
+    }
     next(error);
+  } finally {
+    if (session) await session.endSession();
   }
 };
 
@@ -550,43 +579,6 @@ const restoreSupplier = async (req, res, next) => {
   }
 };
 
-// Delete supplier
-const deleteSupplier = async (req, res, next) => {
-  try {
-    const { id } = req.params;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ message: 'Invalid supplier ID' });
-    }
-
-    const supplier = await Supplier.findOneAndDelete({
-      _id: id,
-      userId: req.user.effectiveUserId
-    });
-
-    if (!supplier) {
-      return res.status(404).json({ message: 'Supplier not found' });
-    }
-    
-    await safeAuditLog({
-      req,
-      entity: 'Supplier',
-      action: 'Delete',
-      details: { supplier }
-    });
-    logSuspicious(req, 'sensitive_action', 'supplier_delete', {
-      entityId: supplier._id?.toString?.() || null,
-      company: supplier.company
-    });
-
-    res.json({
-      success: true,
-      message: 'Supplier deleted successfully'
-    });
-  } catch (error) {
-    next(error);
-  }
-};
 
 module.exports = {
   getAllSuppliers,
@@ -597,5 +589,4 @@ module.exports = {
   updateSupplierStatus,
   archiveSupplier,
   restoreSupplier,
-  deleteSupplier
 };

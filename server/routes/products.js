@@ -69,8 +69,8 @@ const productCreateSchema = z.object({
   color: z.string().trim().max(64).optional(),
   sku: z.string().trim().min(1).max(80),
   barcode: z.string().trim().max(80).optional(),
-  cost: z.number().finite().nonnegative().max(100000000),
-  price: z.number().finite().nonnegative().max(100000000),
+  cost: z.number().finite().positive('Cost must be greater than 0.').max(100000000),
+  price: z.number().finite().positive('Selling price must be greater than 0.').max(100000000),
   stock: z.number().finite().int().min(0).max(100000000).optional(),
   reorderLevel: z.number().finite().int().nonnegative().max(100000000).optional(),
   reorderQuantity: z.number().finite().int().nonnegative().max(100000000).optional(),
@@ -98,8 +98,8 @@ const productUpdateSchema = z.object({
   color: z.string().trim().max(64).optional(),
   sku: z.string().trim().min(1).max(80).optional(),
   barcode: z.string().trim().max(80).optional(),
-  cost: z.number().finite().nonnegative().max(100000000).optional(),
-  price: z.number().finite().nonnegative().max(100000000).optional(),
+  cost: z.number().finite().positive('Cost must be greater than 0.').max(100000000).optional(),
+  price: z.number().finite().positive('Selling price must be greater than 0.').max(100000000).optional(),
   stock: z.number().finite().int().min(0).max(100000000).optional(),
   reorderLevel: z.number().finite().int().nonnegative().max(100000000).optional(),
   reorderQuantity: z.number().finite().int().nonnegative().max(100000000).optional(),
@@ -149,8 +149,6 @@ router.patch('/:id/archive', requirePermission('productCatalog'), validateParams
 // RESTORE archived product
 router.patch('/:id/restore', requirePermission('productCatalog'), validateParams(objectIdParam), productController.restoreProduct);
 
-// DELETE product
-router.delete('/:id', requirePermission('productCatalog'), validateParams(objectIdParam), productController.deleteProduct);
 
 // GET products by category
 router.get('/category/:category', requireProductReadAccess, validateParams(categoryParam), productController.getProductsByCategory);

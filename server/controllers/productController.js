@@ -2,12 +2,15 @@ const { resolveArchiveNames } = require('../utils/archiveNames');
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const ProductCategory = require('../models/ProductCategory');
-const { safeAuditLog } = require('../utils/auditLog');
+const Supplier = require('../models/Supplier');
+const StockMovement = require('../models/StockMovement');
+const { logAudit, safeAuditLog } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { notifyInventoryStateChange } = require('../utils/notifications');
 const { containsRegex, exactRegex } = require('../utils/querySafety');
 
-const LOW_STOCK_THRESHOLD = 26;
+const productStockStatus = require('../utils/productStockStatus');
+const { DEFAULT_REORDER_LEVEL } = productStockStatus;
 const svgToDataUrl = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
 const DEFAULT_CATEGORY_IMAGE = svgToDataUrl(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#EFF6FF"/><rect x="24" y="24" width="192" height="132" rx="18" fill="#DBEAFE"/><path d="M56 126h128" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round"/><path d="M72 112l28-32 24 24 32-38 28 34" fill="none" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="72" r="12" fill="#FACC15"/></svg>'
@@ -28,6 +31,8 @@ const withCategoryDefaults = (category) => ({
 });
 const withProductDefaults = (product) => ({
   ...product,
+  // Recalculated on read so a status stored under an older rule is never shown.
+  status: productStockStatus(Number(product?.stock || 0), product?.reorderLevel),
   productImages: normalizeProductImages(product?.productImages)
 });
 
@@ -84,6 +89,7 @@ const sanitizeCategoryPayload = ({ name, description, image, type }) => ({
 });
 
 const CATEGORY_NAME_REGEX = /^[A-Za-z\s]+$/;
+const transactionsUnavailable = (error) => /Transaction numbers are only allowed|replica set/i.test(error?.message || '');
 
 const getAllCategories = async (req, res, next) => {
   try {
@@ -181,6 +187,21 @@ const deleteCategory = async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid category ID' });
     }
 
+    const existing = await ProductCategory.findOne({ _id: id, userId: req.user.effectiveUserId }).select('name').lean();
+    if (!existing) {
+      return res.status(404).json({ message: 'Category not found' });
+    }
+    const inUse = await Product.countDocuments({
+      userId: req.user.effectiveUserId,
+      category: exactRegex(existing.name),
+      archiveDeletedAt: null
+    });
+    if (inUse > 0) {
+      return res.status(409).json({
+        message: `${inUse} ${inUse === 1 ? 'product uses' : 'products use'} ${existing.name}. Move ${inUse === 1 ? 'it' : 'them'} to another category first. Nothing was removed.`
+      });
+    }
+
     const category = await ProductCategory.findOneAndDelete({
       _id: id,
       userId: req.user.effectiveUserId
@@ -207,6 +228,7 @@ const deleteCategory = async (req, res, next) => {
 };
 
 const updateCategory = async (req, res, next) => {
+  let session;
   try {
     const { id } = req.params;
     const payload = sanitizeCategoryPayload(req.body || {});
@@ -259,29 +281,57 @@ const updateCategory = async (req, res, next) => {
       return res.status(409).json({ message: 'Category already exists' });
     }
 
+    const previousName = category.name;
     category.name = payload.name;
     category.description = payload.description;
     category.image = payload.image;
     category.type = payload.type;
 
-    const savedCategory = await category.save();
-    await safeAuditLog({
-      req,
-      entity: 'ProductCategory',
-      action: 'Update',
-      details: { category: savedCategory }
+    // Products and suppliers store the category by name, so a rename must reach them in the same commit.
+    let savedCategory;
+    let renamedProducts = 0;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      savedCategory = await category.save({ session });
+      renamedProducts = 0;
+      if (previousName !== payload.name) {
+        const result = await Product.updateMany(
+          { userId, category: exactRegex(previousName) },
+          { $set: { category: payload.name, updatedAt: new Date() } },
+          { session }
+        );
+        renamedProducts = result.modifiedCount || 0;
+        await Supplier.updateMany(
+          { userId, categories: previousName },
+          { $set: { 'categories.$[entry]': payload.name } },
+          { session, arrayFilters: [{ entry: previousName }] }
+        );
+      }
+      await logAudit({
+        req,
+        session,
+        entity: 'ProductCategory',
+        action: 'Update',
+        details: { category: savedCategory, previousName, renamedProducts }
+      });
     });
 
     res.json({
       success: true,
       message: 'Category updated successfully',
-      category: withCategoryDefaults(savedCategory.toObject())
+      category: withCategoryDefaults(savedCategory.toObject()),
+      renamedProducts
     });
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: 'Category already exists' });
     }
+    if (transactionsUnavailable(error)) {
+      return res.status(503).json({ message: 'Safe transaction processing is unavailable. The category was not changed. Try again later.' });
+    }
     next(error);
+  } finally {
+    if (session) await session.endSession();
   }
 };
 
@@ -390,6 +440,7 @@ const getProduct = async (req, res, next) => {
 
 // Create product
 const createProduct = async (req, res, next) => {
+  let session;
   try {
     const {
       name,
@@ -480,14 +531,36 @@ const createProduct = async (req, res, next) => {
       userId
     });
 
-    const savedProduct = await newProduct.save();
-    await notifyInventoryStateChange({ ownerId: userId, product: savedProduct, previousStatus: '' }).catch(() => null);
-    await safeAuditLog({
-      req,
-      entity: 'Product',
-      action: 'Create',
-      details: { product: savedProduct }
+    // Opening stock is written to Stock Movement History in the same commit, so the history
+    // always adds up to the stock on hand.
+    let savedProduct;
+    session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      newProduct.$session(session);
+      savedProduct = await newProduct.save({ session });
+      if (savedProduct.stock > 0) {
+        await StockMovement.create([{
+          product: savedProduct._id,
+          type: 'Stock In',
+          quantity: savedProduct.stock,
+          reason: 'Opening stock',
+          notes: 'Initial stock entered when the product was added',
+          performedBy: req.user?.email || 'User',
+          performedByName: String(req.user?.fullName || '').trim(),
+          date: new Date(),
+          currentStock: savedProduct.stock,
+          userId
+        }], { session });
+      }
+      await logAudit({
+        req,
+        session,
+        entity: 'Product',
+        action: 'Create',
+        details: { product: savedProduct }
+      });
     });
+    await notifyInventoryStateChange({ ownerId: userId, product: savedProduct, previousStatus: '' }).catch(() => null);
     logSuspicious(req, 'sensitive_action', 'product_create', {
       entityId: savedProduct._id?.toString?.() || null,
       sku: savedProduct.sku
@@ -507,7 +580,12 @@ const createProduct = async (req, res, next) => {
       else if (dupKey) message = `${dupKey} already exists, please use a different value`;
       return res.status(409).json({ message });
     }
+    if (transactionsUnavailable(error)) {
+      return res.status(503).json({ message: 'Safe transaction processing is unavailable. The product was not added. Try again later.' });
+    }
     next(error);
+  } finally {
+    if (session) await session.endSession();
   }
 };
 
@@ -725,44 +803,6 @@ const restoreProduct = async (req, res, next) => {
   }
 };
 
-// Delete product
-const deleteProduct = async (req, res, next) => {
-  try {
-    const { id } = req.params;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ message: 'Invalid product ID' });
-    }
-
-    const product = await Product.findOneAndDelete({
-      _id: id,
-      userId: req.user.effectiveUserId
-    });
-
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-    
-    await safeAuditLog({
-      req,
-      entity: 'Product',
-      action: 'Delete',
-      details: { product }
-    });
-    logSuspicious(req, 'sensitive_action', 'product_delete', {
-      entityId: product._id?.toString?.() || null,
-      sku: product.sku
-    });
-
-    res.json({
-      success: true,
-      message: 'Product deleted successfully'
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
 // Get products by category
 const getProductsByCategory = async (req, res, next) => {
   try {
@@ -793,7 +833,7 @@ const getLowStockProducts = async (req, res, next) => {
         $expr: {
           $and: [
             { $gt: ['$stock', 0] },
-            { $lte: ['$stock', { $max: [{ $ifNull: ['$reorderLevel', LOW_STOCK_THRESHOLD] }, LOW_STOCK_THRESHOLD] }] }
+            { $lte: ['$stock', { $cond: [{ $gt: [{ $ifNull: ['$reorderLevel', 0] }, 0] }, '$reorderLevel', DEFAULT_REORDER_LEVEL] }] }
           ]
         }
       }).lean();
@@ -839,7 +879,6 @@ module.exports = {
   getArchivedProducts,
   archiveProduct,
   restoreProduct,
-  deleteProduct,
   getProductsByCategory,
   getLowStockProducts,
   getOutOfStockProducts,

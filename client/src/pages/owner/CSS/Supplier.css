@@ -7818,3 +7818,26 @@
   white-space: nowrap !important;
   line-height: 1 !important;
 }
+
+/* Tablet toolbar (641px to 1200px): search and the filters share one row; the search field fills the rest. */
+@media (min-width: 641px) and (max-width: 1200px) {
+  .supplier-management-page .po-table-controls { flex-direction: row !important; align-items: center !important; flex-wrap: wrap !important; }
+  .supplier-management-page .po-table-controls .search-wrapper { flex: 1 1 220px !important; width: auto !important; }
+  .supplier-management-page .po-table-controls .filter-dropdown-container { flex: 0 0 auto !important; width: auto !important; }
+  .supplier-management-page .po-table-controls .filter-dropdown-btn { width: auto !important; min-width: 170px !important; }
+}
+
+/* Receiving History: the table keeps to the card width (it was sized to its longest row, which made Items
+   Received very wide and squeezed Notes to a few letters per line). Item tags wrap inside their column. */
+.supplier-management-page .st-table-scroll .st-table.receiving-history-table { width: 100%; min-width: 980px; }
+.supplier-management-page .receiving-history-table th:nth-child(5),
+.supplier-management-page .receiving-history-table td:nth-child(5) { width: 190px; text-align: left; }
+.supplier-management-page .receiving-history-table td:nth-child(5) { overflow-wrap: break-word; word-break: normal; }
+.supplier-management-page .receiving-history-table .receive-history-tag { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+
+/* Receiving History follow-up: the fixed columns left under 100px for Items Received on narrow screens, so its
+   heading ran into Notes and item names broke mid-word. The table is wider and the date and notes columns narrower. */
+.supplier-management-page .st-table-scroll .st-table.receiving-history-table { min-width: 1080px; }
+.supplier-management-page .st-table-scroll .st-table.receiving-history-table :is(th, td):nth-child(2) { width: 170px; }
+.supplier-management-page .st-table-scroll .st-table.receiving-history-table :is(th, td):nth-child(5) { width: 150px; }
+.supplier-management-page .st-table-scroll .st-table.receiving-history-table .receive-history-tag { overflow-wrap: break-word; word-break: normal; }

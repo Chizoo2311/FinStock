@@ -89,3 +89,12 @@
 @media (max-width: 600px) {
   #root .summary-metric-card.summary-metric-card.summary-metric-card { padding: 16px !important; }
 }
+
+/* Balanced rows for three, four and five summary cards, at any container width, so a row never ends with one
+   narrow card beside empty space: three cards go 3, then 2 + 1 wide, then 1; four go 4, 2 + 2, 1;
+   five go 5, 3 + 2, 2 + 2 + 1, 1. The (Npx - 100%) * 999 term switches the card width at that container width. */
+#root :is(.dash-kpi-grid, .inventory-stats, .stock-stats-grid, .st-stats-row, .ir-kpi-grid, .ir-stock-summary, .ir-movement-kpi-grid, .ir-value-kpi-grid, .ir-procurement-kpis):has(> .summary-metric-card:is(:nth-child(3), :nth-child(4), :nth-child(5)):last-child) { display: flex !important; flex-wrap: wrap !important; }
+#root :is(.dash-kpi-grid, .inventory-stats, .stock-stats-grid, .st-stats-row, .ir-kpi-grid, .ir-stock-summary, .ir-movement-kpi-grid, .ir-value-kpi-grid, .ir-procurement-kpis) > .summary-metric-card:is(:nth-child(3), :nth-child(4), :nth-child(5)):last-child,
+#root :is(.dash-kpi-grid, .inventory-stats, .stock-stats-grid, .st-stats-row, .ir-kpi-grid, .ir-stock-summary, .ir-movement-kpi-grid, .ir-value-kpi-grid, .ir-procurement-kpis):has(> .summary-metric-card:is(:nth-child(3), :nth-child(4), :nth-child(5)):last-child) > .summary-metric-card { flex: 1 1 220px; min-width: 0; box-sizing: border-box; }
+#root :is(.dash-kpi-grid, .inventory-stats, .stock-stats-grid, .st-stats-row, .ir-kpi-grid, .ir-stock-summary, .ir-movement-kpi-grid, .ir-value-kpi-grid, .ir-procurement-kpis):has(> .summary-metric-card:nth-child(4):last-child) > .summary-metric-card { flex-basis: max(220px, min(calc(50% - 8px), calc((922px - 100%) * 999))); }
+#root :is(.dash-kpi-grid, .inventory-stats, .stock-stats-grid, .st-stats-row, .ir-kpi-grid, .ir-stock-summary, .ir-movement-kpi-grid, .ir-value-kpi-grid, .ir-procurement-kpis):has(> .summary-metric-card:nth-child(5):last-child) > .summary-metric-card { flex-basis: max(220px, min(calc(33.333% - 10px), calc((1156px - 100%) * 999))); }

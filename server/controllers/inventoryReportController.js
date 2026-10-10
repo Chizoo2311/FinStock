@@ -7,7 +7,7 @@ const PurchaseOrder = require('../models/PurchaseOrder');
 const Receiving = require('../models/Receiving');
 const User = require('../models/User');
 
-const LOW_STOCK_THRESHOLD = 26;
+const { effectiveReorderLevel } = require('../utils/productStockStatus');
 const OVERSTOCK_THRESHOLD = 1000;
 const MOVEMENT_REFERENCE_PREFIX = {
   'Stock In': 'SI',
@@ -70,7 +70,7 @@ const buildStockDistribution = (products) => {
 
   products.forEach((product) => {
     const stock = Number(product.stock || 0);
-    const reorderLevel = Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD);
+    const reorderLevel = effectiveReorderLevel(product.reorderLevel);
     if (stock === 0) {
       counts.outOfStock += 1;
     } else if (stock <= reorderLevel) {
@@ -254,9 +254,9 @@ const getReport = async (req, res, next) => {
         name: product.name,
         category: product.category,
         currentQty: Number(product.stock || 0),
-        reorderLevel: Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD),
+        reorderLevel: effectiveReorderLevel(product.reorderLevel),
         maxStock: Number(product.reorderQuantity ?? 0),
-        shortage: Number(product.stock || 0) - Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD),
+        shortage: Number(product.stock || 0) - effectiveReorderLevel(product.reorderLevel),
         supplier: product.supplierName || product.suppliers?.[0]?.name || 'Unknown',
         pendingPurchaseOrderQty: pendingPO.quantity,
         pendingPurchaseOrderCount: pendingPO.orders,
@@ -267,14 +267,14 @@ const getReport = async (req, res, next) => {
       };
     });
     const lowStockItems = products
-      .filter((product) => Number(product.stock || 0) > 0 && Number(product.stock || 0) <= Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD))
+      .filter((product) => Number(product.stock || 0) > 0 && Number(product.stock || 0) <= effectiveReorderLevel(product.reorderLevel))
       .map((product) => ({
         sku: product.sku,
         name: product.name,
         category: product.category,
         currentQty: product.stock || 0,
-        reorderLevel: Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD),
-        shortage: (product.stock || 0) - Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD),
+        reorderLevel: effectiveReorderLevel(product.reorderLevel),
+        shortage: (product.stock || 0) - effectiveReorderLevel(product.reorderLevel),
         supplier: product.supplier || 'Unknown'
       }));
 
@@ -405,7 +405,7 @@ const getReport = async (req, res, next) => {
       stats.products += 1;
 
       const stock = Number(product.stock || 0);
-      const reorderLevel = Math.max(Number(product.reorderLevel ?? LOW_STOCK_THRESHOLD), LOW_STOCK_THRESHOLD);
+      const reorderLevel = effectiveReorderLevel(product.reorderLevel);
 
       if (stock === 0) {
         stats.out += 1;
@@ -514,7 +514,7 @@ const getReport = async (req, res, next) => {
 
       // Spending Over Time
       if (po.status !== 'Cancelled') {
-        const dateKey = new Date(po.createdAt).toISOString().slice(0, 10);
+        const dateKey = getBusinessDateKey(po.createdAt);
         spendByDate.set(dateKey, (spendByDate.get(dateKey) || 0) + (po.total || 0));
       }
 

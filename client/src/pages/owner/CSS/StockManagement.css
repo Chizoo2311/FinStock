@@ -3625,3 +3625,25 @@ input[type='number'] {
   line-height: 1 !important;
   letter-spacing: 0 !important;
 }
+
+/* Tablet toolbar (641px to 1200px): search and the two filters share one row; the search field fills the rest. */
+@media (min-width: 641px) and (max-width: 1200px) {
+  .stock-management-container .history-actions .search-wrapper { flex: 1 1 220px !important; width: auto !important; }
+  .stock-management-container .history-actions .filter-dropdown-btn { min-width: 150px !important; }
+}
+
+/* Tablet toolbar follow-up: at exactly 641px to 768px a phone rule stacked the toolbar in a column, where the
+   search field's 220px basis became its height. Keep the row here; phones (640px and narrower) stay stacked. */
+@media (min-width: 641px) and (max-width: 1200px) {
+  #root .stock-management-container .history-actions { flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-start !important; }
+  #root .stock-management-container .history-actions .search-wrapper { flex: 1 1 220px !important; width: auto !important; height: auto !important; max-width: none !important; }
+  #root .stock-management-container .history-actions .inline-filters { display: flex !important; flex: 0 0 auto !important; width: auto !important; }
+  #root .stock-management-container .history-actions .filter-dropdown-container { flex: 0 0 auto !important; width: auto !important; }
+  #root .stock-management-container .history-actions .filter-dropdown-btn { width: auto !important; min-width: 150px !important; }
+}
+
+/* Tablets: the Stock in, Stock out and Adjustment buttons share one row instead of two plus one. */
+@media (min-width: 641px) and (max-width: 1100px) {
+  #root .dashboard-container .stock-management-container .stock-history-actions { display: grid !important; grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: minmax(0, 1fr) !important; gap: 12px !important; width: 100% !important; }
+  #root .dashboard-container .stock-management-container .stock-history-actions > * { width: 100% !important; min-width: 0 !important; }
+}

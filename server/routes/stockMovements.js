@@ -16,18 +16,19 @@ const movementSchema = z.object({
   type: z.enum(['Stock In', 'Stock Out', 'Adjustment']),
   direction: z.enum(['increase', 'decrease']).optional(),
   quantity: z.number().int().positive().max(99999),
-  reason: z.string().optional(),
-  batch: z.string().optional(),
-  supplier: z.string().optional(),
-  reference: z.string().optional(),
-  notes: z.string().optional(),
+  reason: z.string().trim().max(100).optional(),
+  batch: z.string().trim().max(80).optional(),
+  supplier: z.string().trim().max(120).optional(),
+  reference: z.string().trim().max(80).optional(),
+  notes: z.string().trim().max(500).optional(),
   currentStock: z.number().optional()
 });
 
+const dateText = z.string().trim().max(40).refine((value) => !Number.isNaN(Date.parse(value)), 'Invalid date');
 const movementQuerySchema = z.object({
-  type: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional()
+  type: z.string().trim().max(20).optional(),
+  startDate: dateText.optional(),
+  endDate: dateText.optional()
 });
 
 // ===== ROUTES =====
@@ -39,6 +40,5 @@ router.get('/stats/summary', stockMovementController.getStatsSummary);
 router.post('/', validateBody(movementSchema), stockMovementController.createMovement);
 router.get('/', validateQuery(movementQuerySchema), stockMovementController.getAllMovements);
 router.get('/:id', validateParams(objectIdParam), stockMovementController.getMovement);
-router.delete('/:id', validateParams(objectIdParam), stockMovementController.deleteMovement);
 
 module.exports = router;

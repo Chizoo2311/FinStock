@@ -18,6 +18,7 @@ const {
   getBusinessTimeZone
 } = require('../utils/businessTime');
 const { roundCurrency } = require('../utils/cashAccounting');
+const { drawerCashToday } = require('../utils/drawerCash');
 const {
   REPLACEMENT_REASON_OPTIONS,
   normalizeVerificationMethod,
@@ -684,6 +685,16 @@ exports.complete = handle(async (req, res) => {
     // Resolved before any stock or settlement write so a missing delivery
     // contact is rejected without rolling back inventory work.
     const deliveryContact = resolveDeliveryContact(req.body, item, fulfillmentMethod);
+
+    // A cash refund to the customer must be covered by today's drawer, checked before any stock is moved.
+    const plannedSettlement = settlementForDifference(roundCurrency(item.items.reduce((sum, line) => sum + Number(line.priceDifference || 0), 0)));
+    if (plannedSettlement?.direction === 'refund') {
+      const { opening, expectedCash } = await drawerCashToday({ userId: item.userId, session });
+      if (!opening) fail('Set opening cash in Payments & Cash before completing an exchange that refunds cash. Nothing was changed.', 409);
+      if (expectedCash < plannedSettlement.amount) {
+        fail(`The drawer holds ${formatMoney(Math.max(0, expectedCash))}, which is less than the ${formatMoney(plannedSettlement.amount)} refund for this exchange. Nothing was changed.`, 409);
+      }
+    }
 
     const returns = Array.isArray(req.body.returns) ? req.body.returns : [];
     const movements = [];

@@ -513,9 +513,6 @@ const StockManagement = ({ setHeaderActions }) => {
 
     const qty = parseInt(stockOutForm.quantity);
     const newStock = Math.max(0, (prod.stock || 0) - qty);
-    const nextCondition = stockOutForm.reason === 'Damage'
-      ? 'Damaged'
-      : (prod.condition || 'New');
 
     setShowStockOutModal(false);
     const confirmed = await confirmAction({
@@ -543,7 +540,7 @@ const StockManagement = ({ setHeaderActions }) => {
         reference: stockOutForm.reference || '',
         notes: stockOutForm.notes || ''
       });
-      const updated = { ...prod, stock: created.currentStock, condition: nextCondition };
+      const updated = { ...prod, stock: created.currentStock };
 
       const newMovement = {
         id: created._id,

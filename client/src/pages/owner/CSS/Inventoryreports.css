@@ -6686,3 +6686,6 @@
 /* Panel title on the left, its figure on the right of the same line. */
 .inventory-reports-container .sales-insight-panel-head > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
 .inventory-reports-container .sales-insight-panel-head strong { text-align: right; }
+
+/* Slow-moving priority pill: light tint with dark text, matching the Critical, Warning and Stable pills. */
+.inventory-reports-container .insight-priority-badge.opportunity { background: #dbeafe; border: 1px solid #bfdbfe; color: #1e40af; }

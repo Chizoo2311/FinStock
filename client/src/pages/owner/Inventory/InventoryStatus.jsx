@@ -1,3 +1,4 @@
+import { stockStatusOf } from '../../../utils/stockStatus.mjs';
 import ViewIcon from '../../../components/ViewIcon';
 import { useUrlTab } from '../../../hooks/useUrlTab';
 import { useQuery } from '@tanstack/react-query';
@@ -243,9 +244,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const selectedAlertCount = selectedAlertKeys.size;
 
   const getStockStatus = (quantity, reorderPoint = 0) => {
-    if (quantity === 0) return 'Out of Stock';
-    if (quantity <= reorderPoint) return 'Low Stock';
-    return 'In Stock';
+    return stockStatusOf(quantity, reorderPoint);
   };
 
   const getCondition = (product) => {

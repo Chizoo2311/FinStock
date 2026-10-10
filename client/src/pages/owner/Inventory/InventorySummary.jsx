@@ -43,7 +43,7 @@ export default function InventorySummary({ access, items, value, health, categor
         <h3>Inventory by Category</h3>
         <p>Stock quantity per category, showing where inventory is concentrated.</p>
         {categoryRows.length ? <div className="inventory-category-scroll" tabIndex={0} role="region" aria-label="Inventory quantity by category">
-          <div style={{ width: '100%', minWidth: Math.max(450, categoryRows.length * 75), height: 270 }}>
+          <div className="inventory-category-chart" style={{ minWidth: Math.max(450, categoryRows.length * 75) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={categoryRows} margin={{ top: 20, right: 16, bottom: 5, left: 8 }}>
                 <CartesianGrid strokeDasharray="0" vertical={false} stroke="#dce5ef" />

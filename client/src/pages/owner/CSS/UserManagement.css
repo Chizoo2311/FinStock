@@ -2481,3 +2481,24 @@
     min-width: 900px !important;
   }
 }
+
+/* Tablets: summary cards two per row (four per row from 900px) instead of one per row. */
+@media (min-width: 641px) {
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (min-width: 900px) {
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+}
+/* Tablet toolbar: search and the two filters share one row; the search field fills the rest. */
+@media (min-width: 641px) and (max-width: 1180px) {
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls { display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; width: 100% !important; }
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .um-search-wrapper { flex: 1 1 220px !important; width: auto !important; min-width: 0 !important; max-width: none !important; grid-column: auto !important; }
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdowns { display: flex !important; flex: 0 0 auto !important; width: auto !important; gap: 10px !important; }
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdown-container { flex: 0 0 auto !important; width: auto !important; }
+  #root .dashboard-container .main-content:has(.um-stats-grid) .um-staff-controls .filter-dropdown-btn { width: auto !important; min-width: 160px !important; }
+}
+/* Tablet header: the Add button stays on the title row instead of a full-width second row. */
+@media (min-width: 820px) and (max-width: 1100px) {
+  #root .dashboard-container .main-content:has(.um-stats-grid) > .header { grid-template-columns: minmax(0, 1fr) auto 42px auto !important; grid-template-areas: "title actions bell profile" !important; align-items: center !important; }
+  #root .dashboard-container .main-content:has(.um-stats-grid) > .header .um-header-add-btn { width: auto !important; }
+}

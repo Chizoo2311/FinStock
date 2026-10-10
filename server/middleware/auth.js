@@ -161,6 +161,7 @@ const requireOwnerAccount = (req, res, next) => {
 };
 
 module.exports = {
+  hasOwnerRole,
   authenticateToken,
   requireAdmin,
   requireOwnerAccount,

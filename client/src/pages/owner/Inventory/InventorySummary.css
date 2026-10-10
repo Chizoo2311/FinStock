@@ -201,3 +201,16 @@
 #root .inventory-reference .inventory-overview-card > div:first-child > span { display: block; line-height: 1.4; }
 #root .inventory-reference .inventory-overview-card > strong { display: block; margin: 8px 0 6px; line-height: 1.2; }
 #root .inventory-reference .inventory-overview-card > p { margin: 6px 0 0; line-height: 1.4; }
+
+/* Category chart fills its panel when the Inventory Health panel beside it is taller, instead of leaving a gap below. */
+#root .inventory-reports-container .inventory-snapshot-charts > .ir-summary-panel { display: flex; flex-direction: column; }
+.inventory-category-scroll { position: relative; flex: 1 1 270px; min-height: 270px; }
+.inventory-category-chart { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; }
+.inventory-snapshot-charts .inventory-health-layout { flex: 1; }
+
+/* Product Highlights: both lists use the same row height (the product link in the value list was sized as a
+   button, which made its rows taller), and both lists spread evenly over the card. */
+#root .inventory-reference .inventory-ranking .inventory-text-button { min-height: 0 !important; height: auto !important; padding: 0 !important; font-size: inherit; line-height: inherit; }
+#root .inventory-reference .inventory-extra-details > .inventory-overview-grid > section { display: flex; flex-direction: column; }
+#root .inventory-reference .inventory-extra-details .inventory-ranking { flex: 1; display: grid; grid-auto-rows: minmax(38px, 54px); align-content: start; }
+#root .inventory-reference .inventory-extra-details .inventory-ranking li { align-items: center; }

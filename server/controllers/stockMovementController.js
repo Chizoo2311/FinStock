@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const StockMovement = require('../models/StockMovement');
 const Product = require('../models/Product');
 const User = require('../models/User');
-const { logAudit, safeAuditLog } = require('../utils/auditLog');
+const { logAudit } = require('../utils/auditLog');
 const { logSuspicious } = require('../utils/suspicious');
 const { notifyInventoryStateChange } = require('../utils/notifications');
 
@@ -159,9 +159,6 @@ const createMovement = async (req, res, next) => {
 
       previousStatus = prod.status;
       prod.stock = Number(prod.stock || 0) + (decreasesStock ? -parsedQuantity : parsedQuantity);
-      if (type === 'Stock Out' && ['Damage', 'Return'].includes(reason)) {
-        prod.condition = reason === 'Damage' ? 'Damaged' : 'Returned';
-      }
       await prod.save({ session });
       productAfter = prod;
 
@@ -305,44 +302,6 @@ const getMovement = async (req, res, next) => {
   }
 };
 
-// ===== DELETE MOVEMENT =====
-const deleteMovement = async (req, res, next) => {
-  try {
-    const { id } = req.params;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ message: 'Invalid movement ID' });
-    }
-
-    const movement = await StockMovement.findOneAndDelete({
-      _id: id,
-      userId: req.user.effectiveUserId
-    });
-
-    if (!movement) {
-      return res.status(404).json({ message: 'Movement not found' });
-    }
-
-    await safeAuditLog({
-      req,
-      entity: 'StockMovement',
-      action: 'Delete',
-      details: { movement }
-    });
-    logSuspicious(req, 'sensitive_action', 'stock_movement_delete', {
-      entityId: movement._id?.toString?.() || null,
-      productId: movement.product?._id?.toString?.() || movement.product?.toString?.() || null
-    });
-
-    res.json({
-      success: true,
-      message: 'Movement deleted'
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
 // ===== GET STATISTICS =====
 const getStatsSummary = async (req, res, next) => {
   try {
@@ -352,7 +311,7 @@ const getStatsSummary = async (req, res, next) => {
     const stats = await StockMovement.aggregate([
       {
         $match: {
-          userId: mongoose.Types.ObjectId(req.user.effectiveUserId),
+          userId: new mongoose.Types.ObjectId(req.user.effectiveUserId),
           date: { $gte: today }
         }
       },
@@ -391,6 +350,5 @@ module.exports = {
   createMovement,
   getAllMovements,
   getMovement,
-  deleteMovement,
   getStatsSummary
 };

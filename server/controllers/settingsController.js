@@ -5,6 +5,10 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const Settings = require('../models/Settings');
 const User = require('../models/User');
+const { hasOwnerRole } = require('../middleware/auth');
+
+// Sections a settings update may write, and the permission each one needs besides full Settings access.
+const SETTINGS_SECTIONS = { company: 'settingsCompanyInformation', branding: 'settingsBranding', taxCurrency: 'settings', receipt: 'settings' };
 const LoginOtp = require('../models/LoginOtp');
 const { SETTINGS_OTP_EXPIRATION_SECONDS, getOtpExpiryDate } = require('../config/otp');
 const { logAudit } = require('../utils/auditLog');
@@ -208,7 +212,20 @@ const verifySettingsEditOtp = async (req, res, next) => {
 const updateSettings = async (req, res, next) => {
   let session;
   try {
-    const payload = req.body || {};
+    // Only known sections are written; anything else in the request (such as an owner id) is ignored.
+    const payload = Object.fromEntries(Object.entries(req.body || {}).filter(([key, value]) => key in SETTINGS_SECTIONS && value && typeof value === 'object'));
+    if (!Object.keys(payload).length) {
+      return res.status(400).json({ message: 'No settings were supplied. Nothing was changed.' });
+    }
+    const permissions = req.user?.permissions || {};
+    const denied = Object.keys(payload).find((section) => !hasOwnerRole(req.user) && permissions.settings !== true && permissions[SETTINGS_SECTIONS[section]] !== true);
+    if (denied) {
+      return res.status(403).json({ message: `You do not have access to change ${denied === 'company' ? 'company information' : denied}. Nothing was changed.` });
+    }
+    const logo = payload.branding?.logoUrl;
+    if (logo !== undefined && logo !== '' && (typeof logo !== 'string' || !/^data:image\/(png|jpe?g|svg\+xml|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 7000000)) {
+      return res.status(400).json({ message: 'The logo must be a PNG, JPG or SVG image of 5MB or less. Nothing was changed.' });
+    }
     const userId = req.user.effectiveUserId;
     let updated;
     let mergedSettings;

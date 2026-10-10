@@ -22,7 +22,7 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
       { $group: { _id: { sku: { $toUpper: { $trim: { input: '$items.sku' } } }, day: { $dateToString: { date: '$occurredAt', format: '%Y-%m-%d', timezone: 'Asia/Manila' } } }, units: { $sum: '$items.quantity' } } }
     ]).allowDiskUse(true),
     PurchaseOrder.find({ userId: owner, status: { $in: ['Pending', 'Partial', 'Received'] } })
-      .select('supplier supplierId status itemDetails expectedDelivery actualReceivedDate createdAt').lean(),
+      .select('supplier supplierId status itemDetails expectedDelivery actualReceivedDate createdAt archived').lean(),
     Supplier.find({ userId: owner, archived: { $ne: true }, leadTimeDays: { $ne: null } }).select('company leadTimeDays').lean()
   ]);
   const configuredLead = new Map();
@@ -30,7 +30,8 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
     configuredLead.set(String(supplier._id), supplier.leadTimeDays);
     configuredLead.set(`name:${skuKey(supplier.company)}`, supplier.leadTimeDays);
   }
-  const openOrders = orders.filter(order => ['Pending', 'Partial'].includes(order.status));
+  // Archived orders are left out, as in Inventory Reports: they can no longer be received.
+  const openOrders = orders.filter(order => !order.archived && ['Pending', 'Partial'].includes(order.status));
   const receipts = openOrders.length ? await Receiving.find({ userId: owner, purchaseOrderId: { $in: openOrders.map(order => order._id) } })
     .select('purchaseOrderId receivedItems').lean() : [];
   const received = new Map();

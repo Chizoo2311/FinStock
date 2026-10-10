@@ -1,3 +1,4 @@
+import { stockStatusOf } from '../../../utils/stockStatus.mjs';
 import ViewIcon from '../../../components/ViewIcon';
 import StyledSelect from '../../../components/StyledSelect';
 import ActionMenuButton from '../../../components/ActionMenuButton';
@@ -241,6 +242,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
     handlePreviousStep();
   };
 
+  const belowCostAcceptedRef = useRef('');
   const validateVisibleStep = () => {
     if (currentStep === 1) {
       if (!String(formData.category || '').trim()) {
@@ -289,6 +291,22 @@ const ProductCatalog = ({ setHeaderActions }) => {
         return false;
       }
 
+      // The server rejects these too; a product without a cost cannot be put on a purchase order.
+      if (!(Number(formData.cost) > 0)) {
+        notify.warning('Cost must be greater than 0.');
+        return false;
+      }
+      if (!(Number(formData.price) > 0)) {
+        notify.warning('Selling price must be greater than 0.');
+        return false;
+      }
+      if (Number(formData.price) < Number(formData.cost) && belowCostAcceptedRef.current !== `${formData.cost}|${formData.price}`) {
+        // Allowed (clearance, promos), but never by accident: the same values must be submitted twice.
+        belowCostAcceptedRef.current = `${formData.cost}|${formData.price}`;
+        notify.warning('Selling price is lower than cost, so each sale loses money. Select Next again to keep these values.');
+        return false;
+      }
+
       return true;
     }
 
@@ -319,12 +337,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   };
 
   const resolveStatus = (product) => {
-    const stock = Number(product?.stock ?? 0);
-    const reorderLevel = Math.max(0, Number(product?.reorderLevel ?? product?.reorderPoint ?? 0) || 0);
-
-    if (stock <= 0) return 'Out of Stock';
-    if (stock <= reorderLevel) return 'Low Stock';
-    return 'In Stock';
+    return stockStatusOf(product?.stock, product?.reorderLevel ?? product?.reorderPoint);
   };
 
   const formatPeso = (value) =>
@@ -816,7 +829,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
           discountable: Boolean(formData.discountable)
         };
 
-        console.log('🚀 Creating product:', newProduct);
         if (isEditingWizard && editWizardProductId) {
           delete newProduct.stock;
           const updatedProduct = await productAPI.update(editWizardProductId, newProduct);
@@ -849,7 +861,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
           }
 
           const createdProduct = await productAPI.create(newProduct);
-          console.log('✅ Product created:', createdProduct);
           setProducts((current) => [
             ...current.filter((product) => product._id !== createdProduct._id),
             {
@@ -1266,6 +1277,8 @@ const ProductCatalog = ({ setHeaderActions }) => {
         return [...withoutDuplicate, newCategory];
       });
       setFormData({ ...formData, category: trimmedName, productType: 'Default', suppliers: [] });
+      // A rename is carried over to the products that used the old name; reload them.
+      if (isEditingCategory) void fetchProducts();
       resetCategoryCreateForm();
       setShowCategoryCreateModal(false);
       notify.success(`Category "${trimmedName}" ${isEditingCategory ? 'updated' : 'added'}.`);

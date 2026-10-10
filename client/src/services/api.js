@@ -248,10 +248,6 @@ export const productAPI = {
     const response = await api.patch(`/products/${id}/restore`);
     return response.data.product;
   },
-  delete: async (id) => {
-    await api.delete(`/products/${id}`);
-    return { ok: true };
-  },
 };
 
 export default api;
@@ -269,10 +265,6 @@ export const stockAPI = {
   getById: async (id) => {
     const response = await api.get(`/stock-movements/${id}`);
     return response.data.movement;
-  },
-  delete: async (id) => {
-    const response = await api.delete(`/stock-movements/${id}`);
-    return response.data;
   }
 };
 
@@ -470,10 +462,6 @@ export const supplierAPI = {
   restore: async (id) => {
     const response = await api.patch(`/suppliers/${id}/restore`);
     return response.data.supplier || response.data;
-  },
-  delete: async (id) => {
-    const response = await api.delete(`/suppliers/${id}`);
-    return response.data;
   }
 };
 

@@ -84,12 +84,15 @@ const saleReadFilter = (req, extra = {}) => {
 
 const normalizeItems = (items) => {
   if (!Array.isArray(items)) return [];
-  return items
-    .map((i) => ({
-      productId: i.productId || i.product || i._id,
-      quantity: parseInt(i.quantity, 10)
-    }))
-    .filter((i) => i.productId && Number.isFinite(i.quantity) && i.quantity > 0);
+  // Lines for the same product are added together, so stock is checked against the whole quantity.
+  const merged = new Map();
+  for (const entry of items) {
+    const productId = String(entry?.productId || entry?.product || entry?._id || '');
+    const quantity = parseInt(entry?.quantity, 10);
+    if (!mongoose.Types.ObjectId.isValid(productId) || !Number.isFinite(quantity) || quantity <= 0) continue;
+    merged.set(productId, (merged.get(productId) || 0) + quantity);
+  }
+  return [...merged].map(([productId, quantity]) => ({ productId, quantity }));
 };
 
 const invalidateSalesCache = async (userId) => {
@@ -398,6 +401,9 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '', proces
   const saleItems = items.map((item) => {
     const product = productsMap.get(item.productId.toString());
     const price = Number(payload.authorizedOfflinePrices?.[item.productId.toString()] ?? product.price ?? 0);
+    if (!Number.isFinite(price) || price <= 0) {
+      throw new SaleError(`${product.name} has no selling price. Set its price in Product Catalog first. No sale was recorded.`, 409, 'SALE_PRICE_MISSING');
+    }
     const total = price * item.quantity;
     return {
       product: product._id,
@@ -416,7 +422,8 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '', proces
       subtotal,
       discountType: payload.discountType,
       discountValue: payload.discountValue,
-      taxRate: payload.taxRate,
+      // VAT is the system rate; a rate sent by the browser is ignored.
+      taxRate: DEFAULT_TAX_RATE,
       deliveryFee: payload.deliveryFee
     });
   } catch (error) {
@@ -647,6 +654,9 @@ const applyIssuedReplacementStock = async ({ sale, issuedItems, userId, actorEma
   sale.issuedReplacementItems = issuedSaleItems;
 };
 
+// Text placed in the receipt email is escaped so a product or customer name cannot change the email's markup.
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+
 const buildReceiptEmailHtml = (sale) => {
   const createdAt = sale?.createdAt ? new Date(sale.createdAt) : new Date();
   const transactionCode = `TXN-${createdAt.getFullYear()}-${String(sale?._id || '')
@@ -662,7 +672,7 @@ const buildReceiptEmailHtml = (sale) => {
   const itemsHtml = Array.isArray(sale?.items) && sale.items.length > 0
     ? sale.items.map((item) => `
       <tr>
-        <td style="padding:8px 0;color:#0f172a;font-weight:600;">${item.name || 'Item'}</td>
+        <td style="padding:8px 0;color:#0f172a;font-weight:600;">${escapeHtml(item.name || 'Item')}</td>
         <td style="padding:8px 0;color:#475569;text-align:center;">${Number(item.quantity || 0)}</td>
         <td style="padding:8px 0;color:#475569;text-align:right;">PHP ${Number(item.price || 0).toFixed(2)}</td>
         <td style="padding:8px 0;color:#0f172a;text-align:right;font-weight:600;">PHP ${Number(item.total || 0).toFixed(2)}</td>
@@ -712,11 +722,11 @@ const buildReceiptEmailHtml = (sale) => {
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Amount Tendered</span><strong>PHP ${Number(sale.amountTendered || 0).toFixed(2)}</strong></div>
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#16a34a;"><span>Change</span><strong>PHP ${Number(sale.changeAmount || 0).toFixed(2)}</strong></div>
             <div style="border-top:1px dashed #cbd5e1;margin:8px 0 2px;"></div>
-            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Customer Name</span><strong>${normalizeCustomerLabel(sale.customerName)}</strong></div>
-            ${sale.customerPhone ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Contact Number</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerPhone}</strong></div>` : ''}
-            ${sale.customerEmail ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Email</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerEmail}</strong></div>` : ''}
-            ${sale.customerAddress ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Delivery Address</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.customerAddress}</strong></div>` : ''}
-            ${sale.notes ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Notes</span><strong style="text-align:right;overflow-wrap:anywhere;">${sale.notes}</strong></div>` : ''}
+            <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Customer Name</span><strong>${escapeHtml(normalizeCustomerLabel(sale.customerName))}</strong></div>
+            ${sale.customerPhone ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Contact Number</span><strong style="text-align:right;overflow-wrap:anywhere;">${escapeHtml(sale.customerPhone)}</strong></div>` : ''}
+            ${sale.customerEmail ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Email</span><strong style="text-align:right;overflow-wrap:anywhere;">${escapeHtml(sale.customerEmail)}</strong></div>` : ''}
+            ${sale.customerAddress ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Delivery Address</span><strong style="text-align:right;overflow-wrap:anywhere;">${escapeHtml(sale.customerAddress)}</strong></div>` : ''}
+            ${sale.notes ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Notes</span><strong style="text-align:right;overflow-wrap:anywhere;">${escapeHtml(sale.notes)}</strong></div>` : ''}
           </div>
         </div>
       </div>

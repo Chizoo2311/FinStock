@@ -4329,3 +4329,20 @@ input:checked + .slider:before {
 .settings-container .settings-archive-table :is(th, td):nth-child(7) { width: 11%; padding-left: 4px !important; }
 .settings-container .settings-archive-table :is(.settings-module-pill, .settings-activity-pill) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; box-sizing: border-box; }
 .settings-container .settings-archive-table .settings-archive-row-actions { justify-content: flex-start; }
+
+/* Tablet toolbar for Activity history (641px to 1200px): search fills the row, the filters and Clear follow it,
+   instead of a short search box above a two-column grid with gaps. */
+@media (min-width: 641px) and (max-width: 1200px) {
+  #root .settings-container .settings-activity-toolbar { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 12px !important; }
+  #root .settings-container .settings-activity-filters { display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; align-items: center !important; width: 100% !important; }
+  #root .settings-container .settings-activity-filters .settings-search-control { flex: 1 1 240px !important; width: auto !important; min-width: 0 !important; max-width: none !important; }
+  #root .settings-container .settings-activity-filters .settings-activity-dropdown { flex: 0 0 160px !important; width: 160px !important; min-width: 0 !important; }
+  #root .settings-container .settings-activity-filters .settings-activity-dropdown-trigger { width: 100% !important; }
+  #root .settings-container .settings-activity-filters .settings-hub-secondary-btn { flex: 0 0 auto !important; width: auto !important; }
+}
+
+/* Below 900px the search takes its own row so the filters and Clear stay together on the next one. */
+@media (min-width: 641px) and (max-width: 899px) {
+  #root .settings-container .settings-activity-filters .settings-search-control { flex: 1 1 100% !important; }
+  #root .settings-container .settings-activity-filters .settings-activity-dropdown { flex: 1 1 150px !important; width: auto !important; }
+}

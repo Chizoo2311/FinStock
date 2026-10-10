@@ -103,7 +103,9 @@ function ReportCatalogFilter({ label, value, options, defaultValue, onChange }) 
   </div>;
 }
 
-const toDateInputValue = (date) => date.toISOString().slice(0, 10);
+// Calendar date in the browser's own time zone, the same clock the report ranges use. The UTC date
+// (toISOString) is a day behind until 8 AM in the Philippines, which dropped today's sales from the daily chart.
+const toDateInputValue = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const toBusinessDateValue = (date) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Manila',
   year: 'numeric',

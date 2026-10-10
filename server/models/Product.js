@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 const productStockStatus = require('../utils/productStockStatus');
-const LOW_STOCK_THRESHOLD = 26;
+const LOW_STOCK_THRESHOLD = productStockStatus.DEFAULT_REORDER_LEVEL;
 
 const variantSchema = new mongoose.Schema({
   name: {

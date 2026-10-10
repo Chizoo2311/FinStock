@@ -247,9 +247,23 @@ const updateUser = async (req, res, next) => {
     if (resolvedPermissions !== undefined && !hasAnyPermissionEnabled(resolvedPermissions)) {
       return res.status(400).json({ message: 'At least one permission module is required' });
     }
+    // Nobody changes their own role, permissions or status here; another authorized user must do it.
+    if (String(req.params.id) === String(req.user.id || req.user._id || '')) {
+      return res.status(403).json({ message: 'You cannot change your own account access. Ask the owner or another administrator. Nothing was changed.' });
+    }
+    const normalizedEmail = email === undefined ? undefined : String(email).trim().toLowerCase();
+    if (normalizedEmail !== undefined) {
+      const emailOwner = await User.findOne({
+        _id: { $ne: req.params.id },
+        $or: [{ ownerEmailAddress: normalizedEmail }, { businessEmail: normalizedEmail }]
+      }).select('_id').lean();
+      if (emailOwner) return res.status(409).json({ message: 'Another account already uses this email. Nothing was changed.' });
+    }
     const updatePayload = {
       fullName,
-      ownerEmailAddress: email,
+      // Both sign-in email fields change together, so the old address stops working.
+      ownerEmailAddress: normalizedEmail,
+      businessEmail: normalizedEmail,
       ownerContactNumber: ownerContactNumber || phone,
       role: role ? normalizeRole(role) : undefined,
       customRoleName: customRoleName !== undefined ? String(customRoleName || '').trim() : undefined,
@@ -261,7 +275,7 @@ const updateUser = async (req, res, next) => {
 
     const currentUser = await User.findOne({ _id: req.params.id, ownerId: owner._id, accountType: 'staff' }).lean();
     if (!currentUser) return res.status(404).json({ message: 'User not found' });
-    if (email !== undefined && email !== currentUser.ownerEmailAddress) { updatePayload.emailVerified = false; updatePayload.emailVerifiedAt = null; }
+    if (normalizedEmail !== undefined && normalizedEmail !== currentUser.ownerEmailAddress) { updatePayload.emailVerified = false; updatePayload.emailVerifiedAt = null; }
     const user = await User.findOneAndUpdate(
       { _id: req.params.id, ownerId: owner._id, accountType: 'staff' },
       { $set: updatePayload, $inc: { sessionVersion: 1 } },
@@ -337,6 +351,9 @@ const updateUserStatus = async (req, res, next) => {
     if (typeof isActive !== 'boolean') {
       return res.status(400).json({ message: 'isActive must be a boolean' });
     }
+    if (String(req.params.id) === String(req.user.id || req.user._id || '')) {
+      return res.status(403).json({ message: 'You cannot change your own account status. Nothing was changed.' });
+    }
 
     const user = await User.findOneAndUpdate(
       { _id: req.params.id, ownerId: owner._id, accountType: 'staff' },
@@ -405,6 +422,9 @@ const archiveUser = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
+    if (String(req.params.id) === String(req.user.id || req.user._id || '')) {
+      return res.status(403).json({ message: 'You cannot archive your own account. Nothing was changed.' });
+    }
     const archivedBy = req.user?.fullName || req.user?.email || req.user?.id || 'Unknown user';
     const user = await User.findOneAndUpdate(
       {

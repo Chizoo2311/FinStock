@@ -21,7 +21,7 @@ const saleItemSchema = z.object({
   productId: z.string().optional(),
   product: z.string().optional(),
   _id: z.string().optional(),
-  quantity: z.number().int().positive()
+  quantity: z.number().int().positive().max(99999)
 });
 
 const discountSnapshotSchema = z.object({
@@ -41,8 +41,8 @@ const saleCreateSchema = z.object({
   offlineOccurredAt: z.string().datetime().optional(),
   offlineTotal: z.number().finite().min(0).optional(),
   clientRequestId: z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional(),
-  items: z.array(saleItemSchema).min(1),
-  customerName: z.string().optional(),
+  items: z.array(saleItemSchema).min(1).max(200),
+  customerName: z.string().trim().max(120).optional(),
   customerEmail: z.preprocess(
     (value) => {
       if (value === '' || value === null || value === undefined) return undefined;
@@ -64,7 +64,7 @@ const saleCreateSchema = z.object({
     },
     z.string().max(160).optional()
   ),
-  deliveryDate: z.string().optional(),
+  deliveryDate: z.string().trim().max(40).refine((value) => !value || !Number.isNaN(Date.parse(value)), 'Invalid delivery date').optional(),
   taxRate: z.preprocess(
     (value) => {
       if (value === '' || value === null || value === undefined) return undefined;
@@ -76,7 +76,7 @@ const saleCreateSchema = z.object({
       }
       return value;
     },
-    z.number().min(0).optional()
+    z.number().min(0).max(1000000).optional()
   ),
   deliveryFee: z.preprocess(
     (value) => {
@@ -89,7 +89,7 @@ const saleCreateSchema = z.object({
       }
       return value;
     },
-    z.number().min(0).optional()
+    z.number().min(0).max(1000000).optional()
   ),
   amountTendered: z.preprocess(
     (value) => {
@@ -133,7 +133,7 @@ const saleCreateSchema = z.object({
     z.number().optional()
   ),
   discountEvents: z.array(discountEventSchema).max(20).optional(),
-  notes: z.string().optional()
+  notes: z.string().trim().max(500).optional()
 });
 
 const saleReturnSchema = z.object({
@@ -167,7 +167,7 @@ const saleReturnSchema = z.object({
     productName: z.string().optional(),
     sku: z.string().optional(),
     price: z.number().optional(),
-    quantity: z.number().int().positive(),
+    quantity: z.number().int().positive().max(99999),
     total: z.number().optional()
   })).optional()
 });

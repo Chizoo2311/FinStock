@@ -35,6 +35,8 @@ router.put('/:id', authenticateToken, requirePermission('userManagement'), [
   body('email').optional().trim().isEmail().normalizeEmail().isLength({ max: 64 }),
   body('role').optional().isIn(['employee', 'staff']),
   body('customRoleName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 64 }),
+  body('ownerContactNumber').optional().trim().isLength({ max: 30 }),
+  body('phone').optional().trim().isLength({ max: 30 }),
   body('permissions').optional().isObject().custom(validateReportPermissions),
   body('isActive').optional().isBoolean()
 ], validateExpress, userController.updateUser);

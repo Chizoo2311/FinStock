@@ -4368,3 +4368,51 @@
     justify-content: center !important;
   }
 }
+
+/* Dashboard at 100% browser zoom is drawn at the scale it has at 90%, as the owner prefers. Desktop only;
+   the page header and sidebar keep their size so they do not change when moving between pages. */
+@media (min-width: 1100px) {
+  /* Padding is enlarged to match, so the cards still line up with the header's 32px edge. */
+  .dashboard-content { zoom: 0.9; padding: 33px 35.5px 53px; }
+}
+
+/* Top products: one shared set of columns so every bar starts and ends at the same place whatever the
+   width of the quantity, and rows sized like the Recent Activity rows beside it so a full list fills the card. */
+.dash-row-secondary .dash-top-products .dash-top-list {
+  flex: 1; grid-template-columns: 22px minmax(0, 1.1fr) minmax(60px, 1fr) auto; column-gap: 10px; row-gap: 0;
+  grid-auto-rows: 58px; align-content: start;
+}
+.dash-row-secondary .dash-top-products .dash-top-list:has(li:nth-child(4)) { grid-auto-rows: minmax(46px, 1fr); align-content: stretch; }
+.dash-top-products .dash-top-list li { grid-column: 1 / -1; grid-template-columns: subgrid; border-bottom: 1px solid var(--dash-line); }
+.dash-top-products .dash-top-list li:last-child { border-bottom: 0; }
+.dash-top-products .dash-top-name { font-size: 12.5px; }
+
+/* Narrow desktops: three cards side by side squeeze the sales figures, so sales takes the full row. */
+@media (min-width: 1101px) and (max-width: 1279px) {
+  .dash-row-main:has(.dash-sales):has(.dash-quick) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-row-main:has(.dash-quick) > .dash-sales { grid-column: 1 / -1; }
+}
+
+/* KPI tiles wrap and the last row stretches, so five tiles never leave an empty slot (3 + 2, 2 + 2 + 1). */
+.dashboard-content .dash-kpi-grid { display: flex; flex-wrap: wrap; }
+.dashboard-content .dash-kpi-grid > .dash-kpi { flex: 1 1 208px; }
+
+/* Touch tablets and phones use the drawer sidebar, so these pages take the full width;
+   the desktop rule that leaves room for the fixed sidebar must not apply. */
+@media (hover: none) and (pointer: coarse) and (max-width: 1100px) {
+  .dashboard-container > .main-content:has(.dash-kpi-grid),
+  .dashboard-container > .main-content:has(.sales-report-container) { width: 100%; }
+}
+
+/* Tablet header (1100px and narrower): the account chip sits at the right edge of its column instead of
+   leaving a gap between it and the edge of the page. */
+@media (max-width: 1100px) {
+  #root .dashboard-container .main-content > .header .account-profile { display: flex; justify-content: flex-end; }
+}
+/* Tablet header with a primary action (768px to 999px): the description line is hidden and the title is a size
+   smaller, so the title is not cut short beside the action button. */
+@media (min-width: 768px) and (max-width: 999px) {
+  #root .dashboard-container .main-content:has(.owner-header-primary) > .header .header-subtitle { display: none !important; }
+  #root .dashboard-container .main-content:has(.owner-header-primary) > .header .header-title { font-size: 20px !important; line-height: 1.25 !important; white-space: normal !important; overflow: visible !important; }
+  #root .dashboard-container .main-content:has(.owner-header-primary) > .header .owner-header-primary { gap: 10px !important; padding: 5px 14px 5px 10px !important; }
+}

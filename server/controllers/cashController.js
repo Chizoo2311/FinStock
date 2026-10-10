@@ -10,6 +10,7 @@ const Sale = require('../models/Sale');
 const { logAudit, safeAuditLog } = require('../utils/auditLog');
 const { actorFromRequest, createForAuthorizedUsers, formatMoney } = require('../utils/notifications');
 const { logSuspicious } = require('../utils/suspicious');
+const { drawerCashToday } = require('../utils/drawerCash');
 const {
   getBusinessDateKey,
   getBusinessDayBounds,
@@ -771,7 +772,8 @@ const createCashAdjustment = async (req, res, next) => {
   try {
     const { type, amount, reason, notes, linkedTransactionId, referenceNo, relatedModule, clientRequestId } = req.body || {};
     const normalizedType = type === 'remove' ? 'remove' : 'add';
-    const normalizedAmount = Number(amount);
+    // Money is kept to centavos.
+    const normalizedAmount = Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
 
     if (Number.isNaN(normalizedAmount) || normalizedAmount <= 0) {
       return res.status(400).json({ message: 'Amount must be greater than zero' });
@@ -811,6 +813,16 @@ const createCashAdjustment = async (req, res, next) => {
       return res.status(409).json({
         message: 'Set opening cash before recording a manual cash adjustment'
       });
+    }
+
+    // Cash cannot be taken out beyond what the drawer holds today.
+    if (normalizedType === 'remove' && todayOpening) {
+      const { expectedCash } = await drawerCashToday({ userId: req.user.effectiveUserId });
+      if (expectedCash < normalizedAmount) {
+        return res.status(409).json({
+          message: `The drawer holds ${formatMoney(Math.max(0, expectedCash))}, which is less than this cash-out. Reduce the amount. Nothing was recorded.`
+        });
+      }
     }
 
     let linkedTransaction = null;

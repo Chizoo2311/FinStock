@@ -1667,3 +1667,26 @@
   overflow-wrap: anywhere;
   vertical-align: middle;
 }
+
+/* Tablet and phone toolbar (1200px and narrower): title on the left, then search and filters on one row.
+   The search field fills the remaining width; when the row is too narrow the filters move below it. */
+@media (max-width: 1200px) {
+  #root .transactions-container .st-table-header { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 14px !important; }
+  #root .transactions-container .st-table-header-left { width: 100% !important; justify-content: flex-start !important; text-align: left !important; }
+  #root .transactions-container .transactions-table-controls { display: flex !important; width: 100% !important; min-width: 0 !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-start !important; gap: 10px !important; }
+  #root .transactions-container .transactions-table-controls .return-search-box { flex: 1 1 220px !important; width: auto !important; min-width: 0 !important; max-width: none !important; }
+  #root .transactions-container .transactions-table-controls .return-search-input { width: 100% !important; box-sizing: border-box !important; }
+  #root .transactions-container .transactions-table-controls .filters-group { display: flex !important; flex: 0 1 auto !important; width: auto !important; flex-wrap: nowrap !important; gap: 10px !important; }
+  #root .transactions-container .transactions-table-controls .filter-dropdown-container { flex: 0 0 auto !important; width: auto !important; }
+  #root .transactions-container .transactions-table-controls .filter-dropdown-btn { width: auto !important; min-width: 140px !important; }
+}
+@media (max-width: 640px) {
+  #root .transactions-container .transactions-table-controls .filters-group { flex: 1 1 100% !important; flex-wrap: wrap !important; }
+  #root .transactions-container .transactions-table-controls .filter-dropdown-container { flex: 1 1 140px !important; }
+  #root .transactions-container .transactions-table-controls .filter-dropdown-btn { width: 100% !important; min-width: 0 !important; }
+}
+
+/* Tablets: four summary cards as two rows of two instead of one card per row. */
+@media (min-width: 641px) and (max-width: 999px) {
+  #root .transactions-container .transactions-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}

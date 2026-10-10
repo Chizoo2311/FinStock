@@ -2852,3 +2852,22 @@ input[type='number'] {
   padding: 1rem;
   border-radius: 10px;
 }
+
+/* Stacked toolbar (1024px and narrower): the search box kept its 260px desktop limit and sat alone on a
+   row with empty space beside it. It now shares the row with the two filters and grows to fill it;
+   when the row is too narrow the filters wrap below and the search box takes the full width. */
+@media (max-width: 1024px) {
+  .catalog-page .search-filter-right { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .catalog-page .catalog-table-header .search-box1,
+  .catalog-page .catalog-table-header .search-box { flex: 1 1 260px; min-width: 0; max-width: none; width: auto; }
+  .catalog-page .catalog-table-header .search-box1 .search-input { width: 100%; box-sizing: border-box; }
+  .catalog-page .catalog-table-header .filter-dropdowns { flex: 1 1 380px; width: auto; min-width: 0; }
+}
+
+/* Header on tablets: the export icon sat in a 206px column sized for a full button, which pushed the
+   actions over the page title. The actions now take only the width they need and the title keeps its room. */
+@media (max-width: 1100px) {
+  #root .dashboard-container .main-content.product-catalog-main > .header .header-left { flex: 1 1 auto !important; min-width: 0 !important; }
+  #root .dashboard-container .main-content.product-catalog-main > .header .header-right { flex: 0 1 auto !important; min-width: 0 !important; }
+  #root .dashboard-container .main-content.product-catalog-main > .header .product-catalog-header-actions { display: flex !important; align-items: center !important; flex-wrap: nowrap !important; gap: 10px !important; width: auto !important; }
+}

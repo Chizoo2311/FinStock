@@ -155,3 +155,11 @@
   .pi-dialog .pi-stats span { font-size: 13px; }
   .pi-dialog .pi-stats strong { font-size: 16px; }
 }
+/* Top-row panels use their full height in both dialogs: the chart grows to fill its panel and the ring block sits in the middle of its panel. */
+@media (min-width: 900px) {
+  .pi-dialog .pi-top > .pi-chart, .pi-dialog.pi-inventory-dialog .pi-top > .pi-chart { display: flex; flex-direction: column; }
+  .pi-dialog .pi-top > .pi-chart .pi-chart-canvas, .pi-dialog.pi-inventory-dialog .pi-top > .pi-chart .pi-chart-canvas { flex: 1 1 250px; height: auto; min-height: 250px; }
+  .pi-dialog .pi-top > .pi-risk { display: flex; flex-direction: column; }
+  .pi-dialog .pi-top > .pi-risk > .pi-ring { margin-top: auto; }
+  .pi-dialog .pi-top > .pi-risk > .pi-risk-note { margin-bottom: auto; }
+}

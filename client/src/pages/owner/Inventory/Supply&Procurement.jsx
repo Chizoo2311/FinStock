@@ -1585,9 +1585,11 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   // Filter receiving history
   const filteredReceivingHistory = receivingHistory.filter((row) => {
+    // Same rule as the Dashboard alert: only receipts of orders that still have items outstanding.
     if (receivingDashboardFilter === 'discrepancy' && !(
       row.hasDiscrepancy
-      || row.receivedItems?.some((item) => Number(item.orderedQty || 0) > 0 && Number(item.receivedQty || 0) !== Number(item.orderedQty))
+      || ((purchaseOrders || []).some((order) => order.poNumber === row.poNumber && order.status === 'Partial')
+        && row.receivedItems?.some((item) => Number(item.orderedQty || 0) > 0 && Number(item.receivedQty || 0) !== Number(item.orderedQty)))
     )) return false;
     if (receivingDashboardFilter === 'completed-today' && new Date(row.receivedDate || row.createdAt).toLocaleDateString('en-CA') !== todayDateString) return false;
     const search = receiveSearchQuery.toLowerCase();

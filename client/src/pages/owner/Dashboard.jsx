@@ -1,3 +1,4 @@
+import { effectiveReorderLevel } from '../../utils/stockStatus.mjs';
 import ScrollRevealHeader from '../../components/ScrollRevealHeader';
 import { useQueries } from '@tanstack/react-query';
 import { businessQueryOptions, readableQueryData } from '../../services/queryCache';
@@ -122,21 +123,26 @@ const InventoryHealthTooltip = ({ active, payload }) => {
 const Dashboard = () => {
   const [inventoryTooltipPosition, setInventoryTooltipPosition] = useState(undefined);
   const positionInventoryTooltip = (slice, _index, event) => {
-    const bounds = event.currentTarget.closest('svg')?.getBoundingClientRect();
+    const svg = event.currentTarget.closest('svg');
+    const bounds = svg?.getBoundingClientRect();
     if (!bounds) return;
+    // The dashboard is drawn scaled on desktop; chart coordinates are unscaled, so convert the pointer to them.
+    const scale = bounds.width / (svg.width?.baseVal?.value || bounds.width) || 1;
     const width = 168;
     const height = 70;
     const gap = 8;
-    const pointerX = event.clientX - bounds.left;
-    const pointerY = event.clientY - bounds.top;
+    const pointerX = (event.clientX - bounds.left) / scale;
+    const pointerY = (event.clientY - bounds.top) / scale;
+    const left = bounds.left / scale;
+    const viewport = window.innerWidth / scale;
     const onRight = pointerX >= slice.cx;
     let x = onRight
       ? slice.cx + slice.outerRadius + gap
       : slice.cx - slice.outerRadius - gap - width;
     let y = pointerY - height / 2;
     // Near a viewport edge, use the nearest vertical side of the ring.
-    if (bounds.left + x < gap || bounds.left + x + width > window.innerWidth - gap) {
-      x = Math.max(gap - bounds.left, Math.min(pointerX - width / 2, window.innerWidth - bounds.left - width - gap));
+    if (left + x < gap || left + x + width > viewport - gap) {
+      x = Math.max(gap - left, Math.min(pointerX - width / 2, viewport - left - width - gap));
       y = pointerY < slice.cy
         ? slice.cy - slice.outerRadius - gap - height
         : slice.cy + slice.outerRadius + gap;
@@ -403,15 +409,16 @@ const Dashboard = () => {
 
     // Stock status uses the same reorder rule as Inventory Status, and each
     // product lands in exactly one bucket.
-    const reorderLevelOf = (product) => Math.max(Number(product?.reorderLevel ?? product?.reorderPoint ?? 26), 26);
+    const reorderLevelOf = (product) => effectiveReorderLevel(product?.reorderLevel ?? product?.reorderPoint);
     const outOfStock = products.filter((product) => Number(product?.stock || 0) <= 0);
     const lowStock = products.filter((product) => {
       const stock = Number(product?.stock || 0);
       return stock > 0 && stock <= reorderLevelOf(product);
     });
     const inStockCount = Math.max(0, products.length - lowStock.length - outOfStock.length);
+    // Valued at cost, the same basis Inventory Reports uses.
     const inventoryValue = products.reduce(
-      (total, product) => total + (Number(product?.stock || 0) * Number(product?.price || 0)),
+      (total, product) => total + (Number(product?.stock || 0) * Number(product?.cost || 0)),
       0
     );
     const inventoryHealth = [
@@ -435,9 +442,12 @@ const Dashboard = () => {
       order?.expectedDelivery && businessDateKey(order.expectedDelivery) === todayKey
     ));
 
+    // A receipt counts only while its order still has items outstanding; once the order is fully
+    // received the alert clears instead of staying for every partial delivery ever recorded.
+    const partialOrderNumbers = new Set(partialPurchaseOrders.map((order) => order?.poNumber).filter(Boolean));
     const receivingWithDiscrepancy = receivings.filter((record) => (
       Boolean(record?.hasDiscrepancy)
-      || (Array.isArray(record?.receivedItems) && record.receivedItems.some((item) => (
+      || (partialOrderNumbers.has(record?.poNumber) && Array.isArray(record?.receivedItems) && record.receivedItems.some((item) => (
         Number(item?.orderedQty || 0) > 0 && Number(item?.receivedQty || 0) !== Number(item.orderedQty)
       )))
     ));
@@ -454,7 +464,7 @@ const Dashboard = () => {
     const movementsToday = movements.filter((movement) => isSameBusinessDay(movement?.createdAt || movement?.date, todayKey));
 
     // Cash attention is Payments & Cash's own verdict, never re-derived here.
-    const openingCashMissing = Boolean(cash) && cash?.openingCashSet === false;
+    const openingCashMissing = Boolean(cash) && cash?.currentPosition?.hasOpeningCash === false;
     const cashVariance = Number(cash?.variance ?? cash?.expectedVariance ?? 0);
     const needsReconciliation = Boolean(cash) && (cash?.requiresReconciliation === true || Math.abs(cashVariance) > 0.009);
 

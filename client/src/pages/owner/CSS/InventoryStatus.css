@@ -3946,3 +3946,12 @@
 }
 .inventory-watch-table-panel .inventory-alert-action svg { width: 13px; height: 13px; }
 @media (max-width: 1100px) { .inventory-watch-table { min-width: 900px; } }
+
+/* Tablet toolbar (641px to 1200px): search and the category filter share one row; the search field fills the rest. */
+@media (min-width: 641px) and (max-width: 1200px) {
+  .inventory-status-container .inventory-table-header .search-filter-section { flex-direction: row !important; align-items: center !important; flex-wrap: wrap !important; }
+  .inventory-status-container .inventory-table-header .search-box1 { flex: 1 1 220px !important; width: auto !important; }
+  .inventory-status-container .inventory-table-header .filter-dropdowns,
+  .inventory-status-container .inventory-table-header .filter-dropdown-container { flex: 0 0 auto !important; width: auto !important; }
+  .inventory-status-container .inventory-table-header .filter-dropdown-btn { width: auto !important; min-width: 200px !important; }
+}

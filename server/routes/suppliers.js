@@ -69,7 +69,5 @@ router.patch('/:id/archive', validateParams(objectIdParam), supplierController.a
 // RESTORE supplier
 router.patch('/:id/restore', validateParams(objectIdParam), supplierController.restoreSupplier);
 
-// DELETE supplier
-router.delete('/:id', validateParams(objectIdParam), supplierController.deleteSupplier);
 
 module.exports = router;
