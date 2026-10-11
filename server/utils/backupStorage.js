@@ -41,4 +41,17 @@ const remove = async (key) => {
   await client().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 };
 
-module.exports = { missingStorageConfig, upload, download, remove };
+// Newest first. Used by the restore script to show what is in the bucket when the history is gone.
+const list = async (prefix) => {
+  const { ListObjectsV2Command } = require('@aws-sdk/client-s3');
+  const files = [];
+  let token;
+  do {
+    const page = await client().send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, ContinuationToken: token }));
+    for (const item of page.Contents || []) files.push({ key: item.Key, sizeBytes: item.Size, modifiedAt: item.LastModified });
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return files.sort((a, b) => new Date(b.modifiedAt) - new Date(a.modifiedAt));
+};
+
+module.exports = { missingStorageConfig, upload, download, remove, list };

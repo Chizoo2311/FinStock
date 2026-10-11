@@ -1,10 +1,11 @@
 const mongoose = require('mongoose');
 const zlib = require('zlib');
-const { Readable, Transform, PassThrough, pipeline: pipelineStreams } = require('stream');
+const { Readable, Transform, PassThrough } = require('stream');
 const { pipeline } = require('stream/promises');
 const BackupRecord = require('../models/BackupRecord');
 const storage = require('./backupStorage');
 const archive = require('./backupArchive');
+const { writeBackupInto } = require('./backupRestore');
 
 const STALE_AFTER_MS = 10 * 60 * 1000;
 const DEFAULT_RETENTION_DAYS = 30;
@@ -174,11 +175,6 @@ const cleanupExpired = async () => {
   return { removed, failed: failed.length };
 };
 
-const indexOptions = (index) => {
-  const { v, key, ns, background, ...options } = index;
-  return options;
-};
-
 const restoreToCopy = async ({ id, restoredBy = '', requestKey }) => {
   const key = requireConfig();
   if (!mongoose.Types.ObjectId.isValid(id)) throw fail('Backup not found. Nothing was changed.', 404);
@@ -201,57 +197,10 @@ const restoreToCopy = async ({ id, restoredBy = '', requestKey }) => {
   const copy = client.db(copyName);
   let created = false;
   try {
-    const reader = archive.createFrameReader();
-    const { BSON } = mongoose.mongo;
-    const inserted = {};
-    const batches = new Map();
-    let manifest = null;
-    let trailer = null;
-    const flush = async (name) => {
-      const documents = batches.get(name);
-      if (!documents?.length) return;
-      batches.set(name, []);
-      created = true;
-      await copy.collection(name).insertMany(documents, { ordered: true });
-      inserted[name] = (inserted[name] || 0) + documents.length;
-    };
     const source = await storage.download(locked.objectKey);
-    // The callback form destroys every stage when one fails, so a wrong key or a broken download ends the loop below.
-    const frames = pipelineStreams(source, archive.createDecryptStream(key), zlib.createGunzip(), () => {});
-    for await (const chunk of frames) {
-      for (const frame of reader.push(chunk)) {
-        if (frame.type === archive.FRAME_MANIFEST) manifest = frame.value;
-        else if (frame.type === archive.FRAME_TRAILER) trailer = frame.value;
-        else {
-          if (!manifest) throw new Error('Backup file is damaged');
-          if (!batches.has(frame.collection)) batches.set(frame.collection, []);
-          // Number types are kept exactly as stored (Int32, Double, Long are not merged into one JS number).
-          batches.get(frame.collection).push(BSON.deserialize(frame.bson, { promoteValues: false }));
-          if (batches.get(frame.collection).length >= 500) await flush(frame.collection);
-        }
-      }
-    }
-    reader.finish();
-    for (const name of batches.keys()) await flush(name);
-    if (!manifest || !trailer) throw new Error('Backup file is incomplete');
-    for (const [name, count] of Object.entries(trailer.counts || {})) {
-      if ((inserted[name] || 0) !== count) throw new Error(`Restored ${inserted[name] || 0} of ${count} records in ${name}`);
-    }
-
-    const warnings = [];
-    for (const { name, indexes } of manifest.collections || []) {
-      created = true;
-      // Empty collections are created too, so the copy has the same shape as the original.
-      if (!inserted[name]) await copy.createCollection(name).catch(() => {});
-      for (const index of indexes || []) {
-        if (index.name === '_id_') continue;
-        try { await copy.collection(name).createIndex(index.key, indexOptions(index)); }
-        catch (error) { warnings.push(`Index ${index.name} on ${name} was not recreated.`); }
-      }
-    }
-    warnings.push('Database views (such as the combined transactions view) are not part of a backup; FinStock recreates them when it starts on a database.');
-
-    const documents = Object.values(inserted).reduce((sum, count) => sum + count, 0);
+    const { documents, warnings } = await writeBackupInto({
+      source, key, target: copy, BSON: mongoose.mongo.BSON, onWrite: () => { created = true; }
+    });
     const updated = await BackupRecord.findByIdAndUpdate(id, {
       $set: { restoringSince: null },
       $push: { restores: { database: copyName, requestKey: requestKey || '', restoredAt: new Date(), restoredBy, documents, warnings } }

@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const User = require('../models/User');
 const backups = require('../utils/backupService');
 const { safeAuditLog } = require('../utils/auditLog');
+const { sendEmail } = require('../utils/mailer');
 
 const adminEmails = () => String(process.env.BACKUP_ADMIN_EMAILS || '')
   .split(',').map((email) => email.trim().toLowerCase()).filter(Boolean);
@@ -85,6 +86,34 @@ const secretMatches = (given, expected) => {
   return crypto.timingSafeEqual(a, b);
 };
 
+// Tells the backup administrators that the automatic backup did not run, so a failure is not noticed only
+// when a backup is needed. The reason is the same safe text shown in the backup history.
+const alertFailedBackup = async (reason) => {
+  const recipients = adminEmails();
+  if (!recipients.length) return false;
+  const when = new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
+  const safeReason = String(reason || 'The backup failed.').replace(/[<>&]/g, '');
+  const text = [
+    'The automatic daily backup of FinStock did not complete.',
+    '', `Time: ${when} (Philippine time)`, `Reason: ${safeReason}`,
+    '', 'No backup file was kept for this run. Earlier backups are not affected.',
+    'What to do: open Settings > Backups, check the history, and use "Back up now". If it fails again, check the server settings for backups.'
+  ].join('\n');
+  const html = `<div style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.5;">
+    <h2 style="margin:0 0 12px;color:#b42318;">The daily backup did not complete</h2>
+    <p style="margin:0 0 6px;"><strong>Time:</strong> ${when} (Philippine time)</p>
+    <p style="margin:0 0 12px;"><strong>Reason:</strong> ${safeReason}</p>
+    <p style="margin:0 0 6px;">No backup file was kept for this run. Earlier backups are not affected.</p>
+    <p style="margin:0;">Open <strong>Settings &gt; Backups</strong>, check the history, and use <strong>Back up now</strong>. If it fails again, check the server settings for backups.</p>
+  </div>`;
+  let sent = false;
+  for (const to of recipients) {
+    try { await sendEmail({ to, subject: 'FinStock: the daily backup did not complete', html, text }); sent = true; }
+    catch (error) { console.error('Backup failure email was not sent:', error.name, error.message); }
+  }
+  return sent;
+};
+
 // Called once a day by the scheduler of the hosting service (Vercel Cron sends "Authorization: Bearer <CRON_SECRET>").
 const scheduled = async (req, res) => {
   const secret = process.env.CRON_SECRET;
@@ -102,6 +131,11 @@ const scheduled = async (req, res) => {
     else if (!error.status) console.error('Scheduled backup failed:', error.name, error.message);
     status = error.status === 409 ? 200 : (error.status || 500);
     outcome.backup = { status: 'Failed', message: error.status ? error.message : 'The backup failed.' };
+    // Another backup already running is not a failure worth an email.
+    if (error.status !== 409) {
+      const reason = error.cause?.message ? `${outcome.backup.message} (${String(error.cause.message).slice(0, 200)})` : outcome.backup.message;
+      outcome.alertSent = await alertFailedBackup(reason);
+    }
   }
   try { outcome.cleanup = await backups.cleanupExpired(); }
   catch (error) { outcome.cleanup = { removed: 0, message: error.status ? error.message : 'Old backups could not be cleaned up.' }; }

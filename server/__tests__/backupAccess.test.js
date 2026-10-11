@@ -1,5 +1,6 @@
 jest.mock('../models/User', () => ({ findById: jest.fn(), find: jest.fn() }));
 jest.mock('../utils/auditLog', () => ({ safeAuditLog: jest.fn().mockResolvedValue(null) }));
+jest.mock('../utils/mailer', () => ({ sendEmail: jest.fn().mockResolvedValue({}) }));
 jest.mock('../utils/backupService', () => ({
   runBackup: jest.fn(), cleanupExpired: jest.fn(), restoreToCopy: jest.fn(), removeCopy: jest.fn(),
   listBackups: jest.fn(), missingConfig: jest.fn(() => []), retentionDays: jest.fn(() => 30)
@@ -8,6 +9,7 @@ jest.mock('../utils/backupService', () => ({
 const User = require('../models/User');
 const backups = require('../utils/backupService');
 const { safeAuditLog } = require('../utils/auditLog');
+const { sendEmail } = require('../utils/mailer');
 const controller = require('../controllers/backupController');
 
 const response = () => {
@@ -119,6 +121,7 @@ describe('scheduled backup endpoint', () => {
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ backup: { status: 'Completed', file: 'a.fsbk', sizeBytes: 100, documents: 5 }, cleanup: { removed: 2, failed: 0 } });
     expect(safeAuditLog).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 'owner-1', entity: 'Backup', action: 'Create' }));
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   test('a failed backup is reported as a failure and old backups are still cleaned up', async () => {
@@ -128,5 +131,26 @@ describe('scheduled backup endpoint', () => {
     expect(res.status).toHaveBeenCalledWith(502);
     expect(res.json.mock.calls[0][0].backup.status).toBe('Failed');
     expect(backups.cleanupExpired).toHaveBeenCalled();
+    // Every backup administrator is told, with the reason and no secret.
+    expect(sendEmail.mock.calls.map(([mail]) => mail.to)).toEqual(['owner@example.com', 'second@example.com']);
+    expect(sendEmail.mock.calls[0][0].text).toMatch(/did not complete[\s\S]*No backup file was kept/);
+    expect(res.json.mock.calls[0][0].alertSent).toBe(true);
+  });
+
+  test('a backup that is already running sends no alert', async () => {
+    backups.runBackup.mockRejectedValue(Object.assign(new Error('A backup is already running.'), { status: 409 }));
+    backups.cleanupExpired.mockResolvedValue({ removed: 0, failed: 0 });
+    const res = await call('Bearer a-long-random-cron-secret');
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  test('a failed email does not hide the backup result', async () => {
+    backups.runBackup.mockRejectedValue(Object.assign(new Error('The backup could not be completed.'), { status: 502 }));
+    backups.cleanupExpired.mockResolvedValue({ removed: 0, failed: 0 });
+    sendEmail.mockRejectedValue(new Error('mail server down'));
+    const res = await call('Bearer a-long-random-cron-secret');
+    expect(res.status).toHaveBeenCalledWith(502);
+    expect(res.json.mock.calls[0][0].alertSent).toBe(false);
   });
 });
