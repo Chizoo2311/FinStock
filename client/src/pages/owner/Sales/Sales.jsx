@@ -21,6 +21,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import PageAccess from '../../../components/PageAccess';
 import NotificationBell from '../../../components/NotificationBell';
 import AccountProfile from '../../../components/AccountProfile';
 import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
@@ -103,18 +104,18 @@ const OwnerSales = () => {
   }, []);
 
   const menuItems = [
-    { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/owner/dashboard' },
+    { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/dashboard' },
     {
       id: 'inventory',
       icon: Package,
       label: 'Inventory',
       hasSubmenu: true,
       submenu: [
-        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/owner/inventory/product-catalog' },
-        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/owner/inventory/stock-management' },
-        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/owner/inventory/inventory-status' },
-        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/owner/inventory/supply-procurement' },
-        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/owner/inventory/inventory-reports' },
+        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/inventory/product-catalog' },
+        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/inventory/stock-management' },
+        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/inventory/inventory-status' },
+        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/inventory/supply-procurement' },
+        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/inventory/inventory-reports' },
       ],
     },
     {
@@ -123,15 +124,15 @@ const OwnerSales = () => {
       label: 'Sales',
       hasSubmenu: true,
       submenu: [
-        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/owner/sales/point-of-sale' },
-        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/owner/sales/transactions' },
-        { id: 'item-replacements', label: 'Item Replacements', icon: RotateCcw, route: '/owner/sales/returns-refunds' },
-        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/owner/sales/payments-cash' },
-        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' },
+        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/sales/point-of-sale' },
+        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/sales/transactions' },
+        { id: 'item-replacements', label: 'Item Replacements', icon: RotateCcw, route: '/sales/returns-refunds' },
+        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/sales/payments-cash' },
+        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/sales/sales-reports' },
       ],
     },
-    { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
-    { id: 'settings', icon: Settings, label: 'Settings', route: '/owner/settings' },
+    { id: 'user-management', icon: Users, label: 'User Management', route: '/user-management' },
+    { id: 'settings', icon: Settings, label: 'Settings', route: '/settings' },
   ];
 
   const storedUser = (() => {
@@ -197,12 +198,18 @@ const OwnerSales = () => {
     return acc;
   }, []);
 
-  const isAuditLogRoute = location.pathname === '/owner/sales/audit-log';
-  const isPointOfSaleRoute = location.pathname === '/owner/sales/point-of-sale';
-  const isTransactionsRoute = location.pathname === '/owner/sales/transactions';
-  const isItemReplacementRoute = location.pathname === '/owner/sales/returns-refunds';
-  const isPaymentsRoute = location.pathname === '/owner/sales/payments-cash';
-  const isSalesReportsRoute = location.pathname === '/owner/sales/sales-reports';
+  // A page opens only with its permission, even when its address is typed directly.
+  const firstAllowedRoute = filteredMenuItems.map((item) => (item.hasSubmenu ? item.submenu[0]?.route : item.route)).find(Boolean);
+  const guarded = (pageId, element) => (
+    <PageAccess allowed={canAccess(pageId in menuPermissionMap ? menuPermissionMap[pageId] : pageId)} home={firstAllowedRoute}>{element}</PageAccess>
+  );
+
+  const isAuditLogRoute = location.pathname === '/sales/audit-log';
+  const isPointOfSaleRoute = location.pathname === '/sales/point-of-sale';
+  const isTransactionsRoute = location.pathname === '/sales/transactions';
+  const isItemReplacementRoute = location.pathname === '/sales/returns-refunds';
+  const isPaymentsRoute = location.pathname === '/sales/payments-cash';
+  const isSalesReportsRoute = location.pathname === '/sales/sales-reports';
   const headerTitle = isAuditLogRoute
     ? 'Audit Log'
     : isPointOfSaleRoute
@@ -266,7 +273,7 @@ const OwnerSales = () => {
           {filteredMenuItems.map((item) => {
             const Icon = item.icon;
             const isRouteActive = (route) => route && location.pathname.startsWith(route);
-            const itemRoute = item.route || (item.id === 'dashboard' ? '/owner/dashboard' : undefined);
+            const itemRoute = item.route || (item.id === 'dashboard' ? '/dashboard' : undefined);
             const hasActiveSubmenu = item.hasSubmenu
               ? item.submenu?.some((sub) => isRouteActive(sub.route))
               : false;
@@ -390,13 +397,13 @@ const OwnerSales = () => {
 
         {/* ROUTED PAGES */}
         <Routes>
-          <Route index element={<PointOfSale />} />
-          <Route path="point-of-sale" element={<PointOfSale />} />
-          <Route path="transactions" element={<Transactions setHeaderActions={setHeaderActions} />} />
-          <Route path="payments-cash" element={<Payments setHeaderActions={setHeaderActions} />} />
-          <Route path="returns-refunds" element={<ItemReplacement setHeaderActions={setHeaderActions} />} />
-          <Route path="sales-reports" element={<SalesReport />} />
-          <Route path="audit-log" element={<AuditLog />} />
+          <Route index element={guarded('point-of-sale', <PointOfSale />)} />
+          <Route path="point-of-sale" element={guarded('point-of-sale', <PointOfSale />)} />
+          <Route path="transactions" element={guarded('transactions', <Transactions setHeaderActions={setHeaderActions} />)} />
+          <Route path="payments-cash" element={guarded('payments-cash', <Payments setHeaderActions={setHeaderActions} />)} />
+          <Route path="returns-refunds" element={guarded('item-replacements', <ItemReplacement setHeaderActions={setHeaderActions} />)} />
+          <Route path="sales-reports" element={guarded('sales-reports', <SalesReport />)} />
+          <Route path="audit-log" element={guarded(['salesReports', 'settings', 'settingsSystemActivity'], <AuditLog />)} />
         </Routes>
       </main>
     </div>

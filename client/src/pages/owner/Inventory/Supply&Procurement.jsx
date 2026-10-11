@@ -3712,7 +3712,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                                 title={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? 'No products match these filters' : selectedSupplierObj ? 'No products linked to this supplier' : 'Select a supplier to view products'}
                                 message={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? 'Clear the product search and category filter to see all linked products.' : selectedSupplierObj ? 'Link this supplier to products in Product Catalog first.' : 'Only products associated with the selected supplier will appear here.'}
                                 actionLabel={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? 'Clear filters' : selectedSupplierObj ? 'Product Catalog' : undefined}
-                                onAction={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? () => { setProductSearchQuery(''); setPoCategoryFilter('All categories'); } : selectedSupplierObj ? () => { handleCloseCreatePOModal(); navigate('/owner/inventory/product-catalog'); } : undefined}
+                                onAction={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? () => { setProductSearchQuery(''); setPoCategoryFilter('All categories'); } : selectedSupplierObj ? () => { handleCloseCreatePOModal(); navigate('/inventory/product-catalog'); } : undefined}
                                 actionIcon={selectedSupplierObj && (productSearchQuery || poCategoryFilter !== 'All categories') ? X : Package}
                               />
                             )}
@@ -3736,7 +3736,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         <div className="po-reference-help-card">
                           <Info size={23} />
                           <div><strong>{selectedSupplierObj ? "Can't find a product?" : 'No products showing?'}</strong><p>{selectedSupplierObj ? "The product you're looking for may not be linked to this supplier yet. You can add or manage products in the Product Catalog." : 'Make sure a supplier is selected. Only products associated with the selected supplier will appear here.'}</p></div>
-                          <button type="button" onClick={() => navigate('/owner/inventory/product-catalog')}>Go to Product Catalog <span className="po-reference-pill-arrow"><ArrowRight size={15} /></span></button>
+                          <button type="button" onClick={() => navigate('/inventory/product-catalog')}>Go to Product Catalog <span className="po-reference-pill-arrow"><ArrowRight size={15} /></span></button>
                         </div>
                       </aside>
                     </section>

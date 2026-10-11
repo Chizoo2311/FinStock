@@ -14,29 +14,29 @@ const EXPIRED_CODE_MESSAGE = 'This code has expired. Request a new code.';
 const getDefaultOwnerRoute = (user) => {
   const normalizedRole = String(user?.role || '').toLowerCase();
   if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-    return '/owner/dashboard';
+    return '/dashboard';
   }
 
   const permissions = user?.permissions || {};
   const orderedRoutes = [
-    ['dashboard', '/owner/dashboard'],
-    ['productCatalog', '/owner/inventory/product-catalog'],
-    ['stockManagement', '/owner/inventory/stock-management'],
-    ['inventoryStatus', '/owner/inventory/inventory-status'],
-    ['supplyProcurement', '/owner/inventory/supply-procurement'],
-    ['inventoryReports', '/owner/inventory/inventory-reports'],
-    ['pointOfSale', '/owner/sales/point-of-sale'],
-    ['transactions', '/owner/sales/transactions'],
-    ['returnsRefunds', '/owner/sales/returns-refunds'],
-    ['paymentsCash', '/owner/sales/payments-cash'],
-    ['salesReports', '/owner/sales/sales-reports'],
-    ['userManagement', '/owner/user-management'],
-    ['settingsAccountsSecurity', '/owner/settings?tab=account'],
-    ['settings', '/owner/settings']
+    ['dashboard', '/dashboard'],
+    ['productCatalog', '/inventory/product-catalog'],
+    ['stockManagement', '/inventory/stock-management'],
+    ['inventoryStatus', '/inventory/inventory-status'],
+    ['supplyProcurement', '/inventory/supply-procurement'],
+    ['inventoryReports', '/inventory/inventory-reports'],
+    ['pointOfSale', '/sales/point-of-sale'],
+    ['transactions', '/sales/transactions'],
+    ['returnsRefunds', '/sales/returns-refunds'],
+    ['paymentsCash', '/sales/payments-cash'],
+    ['salesReports', '/sales/sales-reports'],
+    ['userManagement', '/user-management'],
+    ['settingsAccountsSecurity', '/settings?tab=account'],
+    ['settings', '/settings']
   ];
 
   const match = orderedRoutes.find(([permissionKey]) => Boolean(permissions[permissionKey]));
-  return match?.[1] || '/owner/settings?tab=account';
+  return match?.[1] || '/settings?tab=account';
 };
 
 const policyContent = {
@@ -259,7 +259,7 @@ export default function LoginPage() {
 
       const returnTo = sessionStorage.getItem('finstock:return-to');
       sessionStorage.removeItem('finstock:return-to');
-      navigate(returnTo?.startsWith('/owner/') ? returnTo : getDefaultOwnerRoute(response.user));
+      navigate(returnTo?.startsWith('/') ? returnTo : getDefaultOwnerRoute(response.user));
     } catch (err) {
       console.error('Login error:', err);
       const data = err.response?.data;

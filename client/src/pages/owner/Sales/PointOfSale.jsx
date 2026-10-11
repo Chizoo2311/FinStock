@@ -947,7 +947,7 @@ const PointOfSale = () => {
             products.length ? (
               <SystemState state="empty" compact icon={Package} title="No products match these filters" message="Try a different search or category, or clear the filters to see every available product." actionLabel="Clear filters" onAction={() => { setSearchQuery(''); setSelectedCategory('All'); }} actionIcon={X} />
             ) : (
-              <SystemState state="empty" compact icon={Package} title="No products are available for sale" message="Add an active product in Product Catalog before starting an order." actionLabel="Go to Product Catalog" onAction={() => navigate('/owner/inventory/product-catalog')} actionIcon={Package} />
+              <SystemState state="empty" compact icon={Package} title="No products are available for sale" message="Add an active product in Product Catalog before starting an order." actionLabel="Go to Product Catalog" onAction={() => navigate('/inventory/product-catalog')} actionIcon={Package} />
             )
           ) : filteredProducts.map((product) => {
             const outOfStock = Number(product.stock || 0) <= 0;

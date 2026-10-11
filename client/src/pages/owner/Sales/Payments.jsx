@@ -109,7 +109,7 @@ const Pager = ({ count, page, onChange, pageSize = PAGE_SIZE }) => {
 const StatCard = ({ icon, label, value, helper, tone = 'blue', accent = false, action }) => (
   <article className={`pc-stat-card ${accent ? 'accent' : ''}`}>
     <span className={`pc-stat-icon ${tone}`}>{createElement(icon, { size: 20 })}</span>
-    <div className="pc-stat-copy"><span>{label}</span><strong>{value}</strong><small>{helper}</small></div>
+    <div className="pc-stat-copy"><span>{label}</span><strong style={{ '--pc-chars': Math.max(1, String(value ?? '').length) }}>{value}</strong><small>{helper}</small></div>
     {action}
   </article>
 );
@@ -494,9 +494,9 @@ const Payments = ({ setHeaderActions }) => {
 
   const closeDialog = () => { if (!saving) setDialog(null); };
   const openLedgerSource = (row) => {
-    if (row.sourceType === 'supplier_payment') return navigate(`/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(row.sourceId)}`);
-    if (row.sourceType === 'sale') return navigate('/owner/sales/transactions', { state: { transactionId: row.sourceId } });
-    if (row.sourceType === 'replacement') return navigate('/owner/sales/returns-refunds', { state: { replacementId: row.sourceId } });
+    if (row.sourceType === 'supplier_payment') return navigate(`/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(row.sourceId)}`);
+    if (row.sourceType === 'sale') return navigate('/sales/transactions', { state: { transactionId: row.sourceId } });
+    if (row.sourceType === 'replacement') return navigate('/sales/returns-refunds', { state: { replacementId: row.sourceId } });
     if (row.sourceType === 'adjustment') {
       setTab('adjustments');
       setSearchInput(row.sourceId);
@@ -594,7 +594,7 @@ const Payments = ({ setHeaderActions }) => {
       <div className="pc-sales-layout">
         <section className="pc-table-card">
           <header className="pc-table-header"><SectionTitle icon={CircleDollarSign} title="Completed Cash Sales" subtitle="POS transactions completed with Cash for this period."/><div className="pc-table-tools"><button type="button" className="owner-export-icon-btn owner-export-icon-btn--compact" onClick={() => exportRows('sales')} aria-label="Export cash sales" title="Export cash sales"><Download size={16}/></button><span>{rows.length} records</span></div></header>
-          <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Date &amp; Time</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Cashier</th><th>Actions</th></tr></thead><tbody>{rows.length ? pageRows(rows).map((row) => <tr key={row.id}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-link-reference">{row.transactionNo}</td><td>{row.customer}</td><td>{row.itemCount}</td><td><strong>{peso(row.saleTotal)}</strong></td><td>{row.processedBy || 'Not recorded'}</td><td><button data-view-icon-only="true" type="button" className="pc-row-action" aria-label="View source record" title={`Open ${row.transactionNo}`} onClick={() => navigate('/owner/sales/transactions', { state: { transactionId: row.id } })}><ViewIcon /></button></td></tr>) : <TableStateRow colSpan={7} state="empty" icon={CircleDollarSign} title={filtersActive ? 'No completed cash sales match this period' : 'No completed cash sales yet'} message={filtersActive ? 'Choose another period or clear the filters.' : 'Completed cash sales from Point of Sale will appear here.'} actionLabel={filtersActive ? 'Clear filters' : undefined} onAction={filtersActive ? clearCashFilters : undefined} actionIcon={X} />}</tbody></table></div>
+          <div className="pc-table-scroll"><table className="pc-table"><thead><tr><th>Date &amp; Time</th><th>Transaction ID</th><th>Customer</th><th>Items</th><th>Total Amount</th><th>Cashier</th><th>Actions</th></tr></thead><tbody>{rows.length ? pageRows(rows).map((row) => <tr key={row.id}><td>{dateTime(row.dateTime, timeZone)}</td><td className="pc-link-reference">{row.transactionNo}</td><td>{row.customer}</td><td>{row.itemCount}</td><td><strong>{peso(row.saleTotal)}</strong></td><td>{row.processedBy || 'Not recorded'}</td><td><button data-view-icon-only="true" type="button" className="pc-row-action" aria-label="View source record" title={`Open ${row.transactionNo}`} onClick={() => navigate('/sales/transactions', { state: { transactionId: row.id } })}><ViewIcon /></button></td></tr>) : <TableStateRow colSpan={7} state="empty" icon={CircleDollarSign} title={filtersActive ? 'No completed cash sales match this period' : 'No completed cash sales yet'} message={filtersActive ? 'Choose another period or clear the filters.' : 'Completed cash sales from Point of Sale will appear here.'} actionLabel={filtersActive ? 'Clear filters' : undefined} onAction={filtersActive ? clearCashFilters : undefined} actionIcon={X} />}</tbody></table></div>
           <footer className="pc-table-footer"><span>Showing {rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(currentPage * PAGE_SIZE, rows.length)} of {rows.length} records</span><Pager count={rows.length} page={currentPage} onChange={setPage}/></footer>
         </section>
         <aside className="pc-sales-insights">

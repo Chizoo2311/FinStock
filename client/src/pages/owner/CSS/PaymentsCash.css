@@ -835,8 +835,13 @@
 }
 
 /* Five drawer cards on a tablet: three on the first row and two wider ones on the second, with no empty slot. */
-@media (min-width: 641px) and (max-width: 1100px) {
+@media (min-width: 641px) and (max-width: 1320px) {
   #root .pc-page .pc-stat-grid:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
   #root .pc-page .pc-stat-grid:has(> :nth-child(5):last-child) > * { grid-column: span 2; }
   #root .pc-page .pc-stat-grid:has(> :nth-child(5):last-child) > :nth-child(n+4) { grid-column: span 3; }
 }
+
+/* Stat figures stay on one line: the size follows the card width divided by the number of characters, so a
+   long amount gets smaller instead of breaking in the middle of the number. Wrapping remains the last resort. */
+.pc-stat-copy { container-type: inline-size; }
+.pc-stat-copy > strong { font-size: clamp(14px, calc(160cqi / var(--pc-chars, 12)), 24px); line-height: 1.15; font-variant-numeric: tabular-nums; }

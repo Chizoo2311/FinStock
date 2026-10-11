@@ -33,29 +33,29 @@ const getStoredUser = () => {
 const getDefaultOwnerRoute = (user) => {
   const normalizedRole = String(user?.role || '').toLowerCase();
   if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-    return '/owner/dashboard';
+    return '/dashboard';
   }
 
   const permissions = user?.permissions || {};
   const orderedRoutes = [
-    ['dashboard', '/owner/dashboard'],
-    ['productCatalog', '/owner/inventory/product-catalog'],
-    ['stockManagement', '/owner/inventory/stock-management'],
-    ['inventoryStatus', '/owner/inventory/inventory-status'],
-    ['supplyProcurement', '/owner/inventory/supply-procurement'],
-    ['inventoryReports', '/owner/inventory/inventory-reports'],
-    ['pointOfSale', '/owner/sales/point-of-sale'],
-    ['transactions', '/owner/sales/transactions'],
-    ['returnsRefunds', '/owner/sales/returns-refunds'],
-    ['paymentsCash', '/owner/sales/payments-cash'],
-    ['salesReports', '/owner/sales/sales-reports'],
-    ['userManagement', '/owner/user-management'],
-    ['settingsAccountsSecurity', '/owner/settings?tab=account'],
-    ['settings', '/owner/settings']
+    ['dashboard', '/dashboard'],
+    ['productCatalog', '/inventory/product-catalog'],
+    ['stockManagement', '/inventory/stock-management'],
+    ['inventoryStatus', '/inventory/inventory-status'],
+    ['supplyProcurement', '/inventory/supply-procurement'],
+    ['inventoryReports', '/inventory/inventory-reports'],
+    ['pointOfSale', '/sales/point-of-sale'],
+    ['transactions', '/sales/transactions'],
+    ['returnsRefunds', '/sales/returns-refunds'],
+    ['paymentsCash', '/sales/payments-cash'],
+    ['salesReports', '/sales/sales-reports'],
+    ['userManagement', '/user-management'],
+    ['settingsAccountsSecurity', '/settings?tab=account'],
+    ['settings', '/settings']
   ];
 
   const match = orderedRoutes.find(([permissionKey]) => Boolean(permissions[permissionKey]));
-  return match?.[1] || '/owner/settings?tab=account';
+  return match?.[1] || '/settings?tab=account';
 };
 
 const PermissionRoute = ({ children, permissionKey }) => {
@@ -78,6 +78,13 @@ const PermissionRoute = ({ children, permissionKey }) => {
       />
     </main>
   );
+};
+
+// Sends an old /owner/... address to the same page without the prefix, keeping its query and hash.
+const LegacyOwnerRedirect = () => {
+  const { pathname, search, hash } = useLocation();
+  const target = pathname.replace(/^\/owner(?=\/|$)/, '') || '/dashboard';
+  return <Navigate to={`${target}${search}${hash}`} replace />;
 };
 
 const ScrollToTop = () => {
@@ -163,32 +170,34 @@ function App() {
         <Route path="/DoctorX" element={<DoctorX />} />
         <Route path="/get-started" element={<DoctorX />} />
 
-        {/* Owner routes */}
+        {/* System pages, for the owner and staff alike; permissions decide what each person can open. */}
         <Route
-          path="/owner/dashboard"
+          path="/dashboard"
           element={<PermissionRoute permissionKey="dashboard"><OwnerDashboard /></PermissionRoute>}
         />
         <Route
-          path="/owner/inventory/*"
+          path="/inventory/*"
           element={<PermissionRoute><OwnerInventory /></PermissionRoute>}
         />
         <Route
-          path="/owner/sales/*"
+          path="/sales/*"
           element={<PermissionRoute><OwnerSales /></PermissionRoute>}
         />
         <Route
-          path="/owner/user-management/*"
+          path="/user-management/*"
           element={<PermissionRoute permissionKey="userManagement"><OwnerUserManagement /></PermissionRoute>}
         />
         <Route
-          path="/owner/settings/*"
+          path="/settings/*"
           element={<PermissionRoute><OwnerSettings /></PermissionRoute>}
         />
-        <Route path="/owner/notifications" element={<PermissionRoute><Notifications /></PermissionRoute>} />
+        <Route path="/notifications" element={<PermissionRoute><Notifications /></PermissionRoute>} />
       
         {/* Add these routes when you create the components */}
         {/* <Route path="/manager/dashboard" element={<ManagerDashboard />} /> */}
         {/* <Route path="/staff/dashboard" element={<StaffDashboard />} /> */}
+        {/* Addresses used to start with /owner. Old bookmarks and saved notification links still work. */}
+        <Route path="/owner/*" element={<LegacyOwnerRedirect />} />
         <Route path="*" element={<RouteFallback />} />
       </Routes>
     </BrowserRouter>

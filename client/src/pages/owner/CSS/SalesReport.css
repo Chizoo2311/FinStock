@@ -5457,3 +5457,22 @@
 /* Panel title on the left, its figure on the right of the same line. */
 .sales-report-container .sales-insight-panel-head > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; }
 .sales-report-container .sales-insight-panel-head strong { text-align: right; }
+
+/* Sales insight rows stay short: the recommendation gets a third of the table and shows two lines; the rest is
+   cut with an ellipsis and can be read by pointing at it or opening the product. The narrower columns give up
+   the space they were not using. */
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(1) { width: 23%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(2) { width: 11%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(3) { width: 13%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(4) { width: 8%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(5) { width: 11%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(6) { width: 29%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(7) { width: 5%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td) { padding-top: 10px !important; padding-bottom: 10px !important; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-row-action { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* Laptop widths: tighter cells so column titles and the demand pill stay on one line. */
+@media (max-width: 1500px) {
+  #root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td) { padding-left: 10px !important; padding-right: 10px !important; }
+  #root .sales-report-container .sales-insight-table-panel .sales-insight-table th { white-space: nowrap; letter-spacing: .04em !important; font-size: 10.5px !important; }
+  #root .sales-report-container .sales-insight-table-panel .sales-insight-table .insight-demand-pill { white-space: nowrap !important; font-size: 12px !important; padding: 4px 9px !important; }
+}

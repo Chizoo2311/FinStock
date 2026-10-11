@@ -33,10 +33,13 @@ const categoryCreateSchema = z.object({
   type: z.string().trim().max(32).optional()
 });
 
+// An image is an embedded picture or a web address; anything else (scripts, other data types) is refused.
+const IMAGE_SOURCE = /^(data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+|https?:\/\/\S+)$/;
 const productImageSchema = z.string().trim()
   .max(4 * Math.ceil(5 * 1024 * 1024 / 3) + 256, 'Product image must be 5MB or less.')
   .refine((image) => !image.includes(';base64,') || Buffer.byteLength(image.slice(image.indexOf(',') + 1), 'base64') <= 5 * 1024 * 1024,
-    'Product image must be 5MB or less.');
+    'Product image must be 5MB or less.')
+  .refine((image) => !image || IMAGE_SOURCE.test(image), 'Product image must be a PNG, JPG, WEBP, GIF or SVG image.');
 
 const productVariantSchema = z.object({
   name: z.string().trim().min(1).max(80),

@@ -201,7 +201,7 @@ export default function NotificationBell() {
             className="live-notification-footer"
             onClick={() => {
               setOpen(false);
-              navigate('/owner/notifications');
+              navigate('/notifications');
             }}
           >
             View all notifications <ChevronRight size={15} />

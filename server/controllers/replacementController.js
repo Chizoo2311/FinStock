@@ -96,7 +96,7 @@ const notifyReplacementStatus = async (req, item, status, detail, severity = 'su
     scheduled: `${code} for ${customer} was scheduled for ${item.fulfillmentMethod || 'fulfillment'}.`,
     completed: `${code} for ${customer} was completed successfully.`
   };
-  const route = `/owner/sales/returns-refunds?replacement=${encodeURIComponent(item._id)}`;
+  const route = `/sales/returns-refunds?replacement=${encodeURIComponent(item._id)}`;
   return createForAuthorizedUsers({
     ownerId: req.user.effectiveUserId,
     permissionKey: 'returnsRefunds',
@@ -515,7 +515,7 @@ exports.create = handle(async (req, res) => {
   const originalSale = await Sale.findOne({ _id: created.sale, userId: created.userId }).select('customerName createdAt').lean();
   const code = replacementCode(created);
   const customer = normalizeCustomerLabel(originalSale?.customerName);
-  const route = `/owner/sales/returns-refunds?replacement=${encodeURIComponent(created._id)}`;
+  const route = `/sales/returns-refunds?replacement=${encodeURIComponent(created._id)}`;
   await createForAuthorizedUsers({
     ownerId: req.user.effectiveUserId,
     permissionKey: 'returnsRefunds',
@@ -851,7 +851,7 @@ exports.complete = handle(async (req, res) => {
         const directionLabel = settlement.direction === 'refund' ? 'refund' : 'payment';
         const title = settlement.direction === 'refund' ? 'Exchange Refund Recorded' : 'Exchange Payment Recorded';
         const settlementDate = getBusinessDateKey(settlement.processedAt || settlement.createdAt || new Date());
-        const route = `/owner/sales/payments-cash?tab=ledger&search=${encodeURIComponent(code)}&date=${encodeURIComponent(settlementDate)}`;
+        const route = `/sales/payments-cash?tab=ledger&search=${encodeURIComponent(code)}&date=${encodeURIComponent(settlementDate)}`;
         await createForAuthorizedUsers({
           ownerId: req.user.effectiveUserId,
           permissionKey: 'paymentsCash',

@@ -55,7 +55,8 @@ export default function ProductInsightDialog({ insight, product, type, days, pri
   }, []);
   const model = productInsight(insight, product, type, days);
   // The estimate line is drawn for both reports when recurring sales support one; otherwise only recorded sales are shown.
-  const historyOnly = Boolean(insight.spikeDominated) || (type === 'inventory' && !model.enoughHistory);
+  // Inventory shows what was sold; the forecast line belongs to Sales only.
+  const historyOnly = Boolean(insight.spikeDominated) || type === 'inventory';
   const chartPoints = historyOnly ? model.points.filter(point => point.historical !== null) : model.points;
   const suggestedAction = insightNextStep({ ...insight, forecastDays: model.horizon }, product, model.quantity);
   const needsReview = Boolean(insight.requiresVerification);

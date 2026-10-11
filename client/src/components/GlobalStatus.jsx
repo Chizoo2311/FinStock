@@ -35,7 +35,7 @@ const GlobalStatus = () => {
     };
   }, []);
 
-  if (pathname.replace(/\/+$/, '') === '/owner/sales/point-of-sale') return null;
+  if (pathname.replace(/\/+$/, '') === '/sales/point-of-sale') return null;
   if (online && !restored) return refreshing ? (
     <aside className="global-status global-status--refreshing"><InlineLoader label="Refreshing data" /></aside>
   ) : null;

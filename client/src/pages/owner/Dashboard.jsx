@@ -218,11 +218,11 @@ const Dashboard = () => {
       label: 'Inventory',
       hasSubmenu: true,
       submenu: [
-        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/owner/inventory/product-catalog' },
-        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/owner/inventory/stock-management' },
-        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/owner/inventory/inventory-status' },
-        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/owner/inventory/supply-procurement' },
-        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/owner/inventory/inventory-reports' }
+        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/inventory/product-catalog' },
+        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/inventory/stock-management' },
+        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/inventory/inventory-status' },
+        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/inventory/supply-procurement' },
+        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/inventory/inventory-reports' }
       ]
     },
     { 
@@ -231,15 +231,15 @@ const Dashboard = () => {
       label: 'Sales',
       hasSubmenu: true,
       submenu: [
-        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/owner/sales/point-of-sale' },
-        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/owner/sales/transactions' },
-        { id: 'item-replacements', label: 'Item Replacements', icon: RotateCcw, route: '/owner/sales/returns-refunds' },
-        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/owner/sales/payments-cash' },
-        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' }
+        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/sales/point-of-sale' },
+        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/sales/transactions' },
+        { id: 'item-replacements', label: 'Item Replacements', icon: RotateCcw, route: '/sales/returns-refunds' },
+        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/sales/payments-cash' },
+        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/sales/sales-reports' }
       ]
     },
-    { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
-    { id: 'settings', icon: Settings, label: 'Settings', route: '/owner/settings' }
+    { id: 'user-management', icon: Users, label: 'User Management', route: '/user-management' },
+    { id: 'settings', icon: Settings, label: 'Settings', route: '/settings' }
   ];
 
   const storedUser = (() => {
@@ -474,7 +474,7 @@ const Dashboard = () => {
         key: 'out-of-stock', tone: 'danger', icon: Package,
         title: `${outOfStock.length} product${outOfStock.length === 1 ? ' is' : 's are'} out of stock`,
         meta: 'Inventory • Stock attention required',
-        actionLabel: 'View Products', route: '/owner/inventory/inventory-status', state: { dashboardView: 'Out of Stock' }
+        actionLabel: 'View Products', route: '/inventory/inventory-status', state: { dashboardView: 'Out of Stock' }
       });
     }
     if (sources.inventory && lowStock.length) {
@@ -482,7 +482,7 @@ const Dashboard = () => {
         key: 'low-stock', tone: 'warning', icon: Boxes,
         title: `${lowStock.length} product${lowStock.length === 1 ? ' is' : 's are'} below reorder point`,
         meta: 'Inventory • Reorder recommended',
-        actionLabel: 'View Products', route: '/owner/inventory/inventory-status', state: { dashboardView: 'Low Stock' }
+        actionLabel: 'View Products', route: '/inventory/inventory-status', state: { dashboardView: 'Low Stock' }
       });
     }
     overduePurchaseOrders.slice(0, 2).forEach((order) => {
@@ -490,7 +490,7 @@ const Dashboard = () => {
         key: `po-${order?._id || order?.poNumber}`, tone: 'danger', icon: FileText,
         title: `Purchase Order ${order?.poNumber || 'record'} is overdue`,
         meta: `Purchase Orders • Expected ${order?.expectedDelivery ? new Date(order.expectedDelivery).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'earlier'}`,
-        actionLabel: 'View Order', route: `/owner/inventory/supply-procurement?purchaseOrder=${order._id}`
+        actionLabel: 'View Order', route: `/inventory/supply-procurement?purchaseOrder=${order._id}`
       });
     });
     if (dueTodayPurchaseOrders.length) {
@@ -498,14 +498,14 @@ const Dashboard = () => {
         key: 'po-due-today', tone: 'info', icon: Truck,
         title: `${dueTodayPurchaseOrders.length} purchase order${dueTodayPurchaseOrders.length === 1 ? ' is' : 's are'} expected today`,
         meta: 'Purchase Orders • Delivery expected',
-        actionLabel: 'View Orders', route: '/owner/inventory/supply-procurement', state: { dashboardView: 'purchase-orders', poDate: 'due-today' }
+        actionLabel: 'View Orders', route: '/inventory/supply-procurement', state: { dashboardView: 'purchase-orders', poDate: 'due-today' }
       });
     }
     if (pendingReplacements.length) {
       alerts.push({
         key: 'replacements-pending', tone: 'info', icon: RotateCcw,
         title: `${pendingReplacements.length} replacement request${pendingReplacements.length === 1 ? '' : 's'} awaiting approval`,
-        meta: 'Item Replacements', actionLabel: 'Review Requests', route: '/owner/sales/returns-refunds', state: { activeTab: 'pending' }
+        meta: 'Item Replacements', actionLabel: 'Review Requests', route: '/sales/returns-refunds', state: { activeTab: 'pending' }
       });
     }
     if (approvedReplacements.length) {
@@ -513,7 +513,7 @@ const Dashboard = () => {
         key: 'replacements-approved', tone: 'warning', icon: RotateCcw,
         title: `${approvedReplacements.length} approved replacement${approvedReplacements.length === 1 ? '' : 's'} awaiting fulfillment`,
         meta: 'Item Replacements • Ready to complete',
-        actionLabel: 'Review Requests', route: '/owner/sales/returns-refunds', state: { activeTab: 'approved' }
+        actionLabel: 'Review Requests', route: '/sales/returns-refunds', state: { activeTab: 'approved' }
       });
     }
     if (receivingWithDiscrepancy.length) {
@@ -521,7 +521,7 @@ const Dashboard = () => {
         key: 'receiving-discrepancy', tone: 'warning', icon: Truck,
         title: `${receivingWithDiscrepancy.length} receiving record${receivingWithDiscrepancy.length === 1 ? ' has' : 's have'} a quantity discrepancy`,
         meta: 'Receiving • For validation',
-        actionLabel: 'Review Receiving', route: '/owner/inventory/supply-procurement', state: { dashboardView: 'receiving', receivingView: 'discrepancy' }
+        actionLabel: 'Review Receiving', route: '/inventory/supply-procurement', state: { dashboardView: 'receiving', receivingView: 'discrepancy' }
       });
     }
     if (openingCashMissing) {
@@ -529,14 +529,14 @@ const Dashboard = () => {
         key: 'opening-cash', tone: 'warning', icon: CreditCard,
         title: 'Opening cash has not been set for today',
         meta: 'Payments & Cash • Start of day',
-        actionLabel: 'Review', route: '/owner/sales/payments-cash', state: { quickAction: 'opening-cash' }
+        actionLabel: 'Review', route: '/sales/payments-cash', state: { quickAction: 'opening-cash' }
       });
     } else if (needsReconciliation) {
       alerts.push({
         key: 'cash-reconciliation', tone: 'danger', icon: CreditCard,
         title: 'Cash drawer requires reconciliation',
         meta: 'Payments & Cash • Out of balance',
-        actionLabel: 'Review', route: '/owner/sales/payments-cash', state: { quickAction: 'reconcile-cash' }
+        actionLabel: 'Review', route: '/sales/payments-cash', state: { quickAction: 'reconcile-cash' }
       });
     }
 
@@ -621,31 +621,31 @@ const Dashboard = () => {
       cards.push({
         key: 'todays-sales', label: "TODAY'S SALES", tone: 'green', icon: ShoppingCart,
         value: formatCurrency(overview.todaysSalesTotal), trend: overview.salesTrend,
-        caption: 'Completed POS sales today', route: '/owner/sales/sales-reports'
+        caption: 'Completed POS sales today', route: '/sales/sales-reports'
       });
       cards.push({
         key: 'transactions-today', label: 'TRANSACTIONS TODAY', tone: 'blue', icon: FileText,
         value: overview.todayTransactionCount.toLocaleString(), trend: overview.transactionTrend,
-        caption: 'Completed today', route: '/owner/sales/transactions'
+        caption: 'Completed today', route: '/sales/transactions'
       });
     }
     if (sources.inventory) {
       cards.push({
         key: 'inventory-value', label: 'INVENTORY VALUE', tone: 'violet', icon: Layers,
         value: formatCurrency(overview.inventoryValue), trend: null,
-        caption: `Across ${overview.products.length.toLocaleString()} active SKUs`, route: '/owner/inventory/inventory-reports'
+        caption: `Across ${overview.products.length.toLocaleString()} active SKUs`, route: '/inventory/inventory-reports'
       });
       cards.push({
         key: 'low-stock', label: 'LOW STOCK', tone: 'amber', icon: AlertTriangle,
         value: `${overview.lowStockCount.toLocaleString()} item${overview.lowStockCount === 1 ? '' : 's'}`, trend: null,
-        caption: 'Below reorder point', route: '/owner/inventory/stock-management'
+        caption: 'Below reorder point', route: '/inventory/stock-management'
       });
     }
     if (sources.replacements) {
       cards.push({
         key: 'pending-replacements', label: 'PENDING REPLACEMENTS', tone: 'red', icon: RotateCcw,
         value: `${overview.pendingReplacements.toLocaleString()} request${overview.pendingReplacements === 1 ? '' : 's'}`, trend: null,
-        caption: 'For approval/assessment', route: '/owner/sales/returns-refunds'
+        caption: 'For approval/assessment', route: '/sales/returns-refunds'
       });
     }
     return cards;
@@ -655,7 +655,7 @@ const Dashboard = () => {
     const groups = [];
     if (sources.procurement) {
       groups.push({
-        key: 'purchase-orders', title: 'Purchase Orders', icon: ShoppingCart, tone: 'green', route: '/owner/inventory/supply-procurement', state: { dashboardView: 'purchase-orders' }, linkLabel: 'View Purchase Orders',
+        key: 'purchase-orders', title: 'Purchase Orders', icon: ShoppingCart, tone: 'green', route: '/inventory/supply-procurement', state: { dashboardView: 'purchase-orders' }, linkLabel: 'View Purchase Orders',
         rows: [
           { label: 'Pending', value: overview.pendingPurchaseOrders, state: { dashboardView: 'purchase-orders', poStatus: 'Pending' } },
           { label: 'Partially Received', value: overview.partialPurchaseOrders, state: { dashboardView: 'purchase-orders', poStatus: 'Partial' } },
@@ -663,9 +663,9 @@ const Dashboard = () => {
         ]
       });
       groups.push({
-        key: 'receiving', title: 'Receiving', icon: Truck, tone: 'blue', route: '/owner/inventory/supply-procurement', state: { dashboardView: 'receiving' }, linkLabel: 'View Receiving',
+        key: 'receiving', title: 'Receiving', icon: Truck, tone: 'blue', route: '/inventory/supply-procurement', state: { dashboardView: 'receiving' }, linkLabel: 'View Receiving',
         rows: [
-          { label: 'Awaiting Completion', value: overview.receivingAwaiting, route: '/owner/inventory/supply-procurement', state: { dashboardView: 'purchase-orders', poStatus: 'Open' } },
+          { label: 'Awaiting Completion', value: overview.receivingAwaiting, route: '/inventory/supply-procurement', state: { dashboardView: 'purchase-orders', poStatus: 'Open' } },
           { label: 'With Discrepancy', value: overview.receivingDiscrepancy, state: { dashboardView: 'receiving', receivingView: 'discrepancy' } },
           { label: 'Completed Today', value: overview.receivingCompletedToday, state: { dashboardView: 'receiving', receivingView: 'completed-today' } }
         ]
@@ -673,7 +673,7 @@ const Dashboard = () => {
     }
     if (sources.replacements) {
       groups.push({
-        key: 'replacements', title: 'Item Replacements', icon: RefreshCw, tone: 'blue', route: '/owner/sales/returns-refunds', state: { activeTab: 'all-replacements' }, linkLabel: 'View Replacements',
+        key: 'replacements', title: 'Item Replacements', icon: RefreshCw, tone: 'blue', route: '/sales/returns-refunds', state: { activeTab: 'all-replacements' }, linkLabel: 'View Replacements',
         rows: [
           { label: 'Pending', value: overview.pendingReplacements, state: { activeTab: 'pending' } },
           { label: 'Approved', value: overview.approvedReplacements, state: { activeTab: 'approved' } },
@@ -683,11 +683,11 @@ const Dashboard = () => {
     }
     if (sources.inventory) {
       groups.push({
-        key: 'inventory', title: 'Inventory', icon: Package, tone: 'green', route: '/owner/inventory/inventory-status', state: { dashboardView: 'All Stock' }, linkLabel: 'View Inventory',
+        key: 'inventory', title: 'Inventory', icon: Package, tone: 'green', route: '/inventory/inventory-status', state: { dashboardView: 'All Stock' }, linkLabel: 'View Inventory',
         rows: [
           { label: 'Low Stock', value: overview.lowStockCount, state: { dashboardView: 'Low Stock' } },
           { label: 'Out of Stock', value: overview.outOfStockCount, state: { dashboardView: 'Out of Stock' } },
-          { label: 'Stock Movements Today', value: overview.movementsToday, route: '/owner/inventory/stock-management', state: { dashboardView: 'movements-today' } }
+          { label: 'Stock Movements Today', value: overview.movementsToday, route: '/inventory/stock-management', state: { dashboardView: 'movements-today' } }
         ]
       });
     }
@@ -696,13 +696,13 @@ const Dashboard = () => {
 
   const quickActions = useMemo(() => {
     const actions = [];
-    if (canAccess('pointOfSale')) actions.push({ key: 'new-sale', label: 'New Sale', icon: ShoppingCart, route: '/owner/sales/point-of-sale' });
+    if (canAccess('pointOfSale')) actions.push({ key: 'new-sale', label: 'New Sale', icon: ShoppingCart, route: '/sales/point-of-sale' });
     if (canAccess('supplyProcurement')) {
-      actions.push({ key: 'create-po', label: 'Create Purchase Order', icon: FileText, tone: 'blue', route: '/owner/inventory/supply-procurement', state: { quickAction: 'create-purchase-order' } });
-      actions.push({ key: 'receive-order', label: 'Receive Order', icon: Truck, tone: 'green', route: '/owner/inventory/supply-procurement', state: { quickAction: 'receive-order' } });
+      actions.push({ key: 'create-po', label: 'Create Purchase Order', icon: FileText, tone: 'blue', route: '/inventory/supply-procurement', state: { quickAction: 'create-purchase-order' } });
+      actions.push({ key: 'receive-order', label: 'Receive Order', icon: Truck, tone: 'green', route: '/inventory/supply-procurement', state: { quickAction: 'receive-order' } });
     }
-    if (canAccess('returnsRefunds')) actions.push({ key: 'replacement', label: 'Replacement Request', icon: RotateCcw, tone: 'violet', route: '/owner/sales/returns-refunds', state: { quickAction: 'new-replacement' } });
-    if (canAccess('stockManagement')) actions.push({ key: 'stock-adjustment', label: 'Stock Adjustment', icon: SlidersHorizontal, tone: 'slate', route: '/owner/inventory/stock-management', state: { quickAction: 'stock-adjustment' } });
+    if (canAccess('returnsRefunds')) actions.push({ key: 'replacement', label: 'Replacement Request', icon: RotateCcw, tone: 'violet', route: '/sales/returns-refunds', state: { quickAction: 'new-replacement' } });
+    if (canAccess('stockManagement')) actions.push({ key: 'stock-adjustment', label: 'Stock Adjustment', icon: SlidersHorizontal, tone: 'slate', route: '/inventory/stock-management', state: { quickAction: 'stock-adjustment' } });
     return actions;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userPermissions, isAdminUser]);
@@ -740,7 +740,7 @@ const Dashboard = () => {
           {filteredMenuItems.map((item) => {
             const Icon = item.icon;
             const isRouteActive = (route) => route && location.pathname.startsWith(route);
-            const itemRoute = item.route || (item.id === 'dashboard' ? '/owner/dashboard' : undefined);
+            const itemRoute = item.route || (item.id === 'dashboard' ? '/dashboard' : undefined);
             const hasActiveSubmenu = item.hasSubmenu
               ? item.submenu.some((sub) => isRouteActive(sub.route))
               : false;
@@ -976,7 +976,7 @@ const Dashboard = () => {
                     </div>
                   </>
                 ) : (
-                  <SystemState state="empty" compact icon={BarChart} title="No completed sales for this period" message="Sales completed in POS will appear here." actionLabel="Open POS" onAction={() => navigate('/owner/sales/point-of-sale')} actionIcon={ShoppingCart} />
+                  <SystemState state="empty" compact icon={BarChart} title="No completed sales for this period" message="Sales completed in POS will appear here." actionLabel="Open POS" onAction={() => navigate('/sales/point-of-sale')} actionIcon={ShoppingCart} />
                 )}
               </section>
             )}
@@ -991,7 +991,7 @@ const Dashboard = () => {
                   </div>
                 </div>
                 {overview.alerts.length > 0 && (
-                  <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/notifications')}>View all</button>
+                  <button type="button" className="dash-card-link plain" onClick={() => navigate('/notifications')}>View all</button>
                 )}
               </div>
               {overview.alerts.length ? (
@@ -1055,7 +1055,7 @@ const Dashboard = () => {
                     <span className="dash-card-icon blue"><ClipboardList size={18} /></span>
                     <div><h3>Operational Status</h3><p>Current status across key modules</p></div>
                   </div>
-                  <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/inventory/inventory-reports')}>View all</button>
+                  <button type="button" className="dash-card-link plain" onClick={() => navigate('/inventory/inventory-reports')}>View all</button>
                 </div>
                 <div className="dash-ops-grid">
                   {operationalGroups.map((group) => {
@@ -1143,12 +1143,12 @@ const Dashboard = () => {
                           <Warehouse size={24} />
                           <p>Monitor your stock levels to avoid disruptions and ensure products are always available.</p>
                         </div>
-                        <button type="button" className="dash-card-link" onClick={() => navigate('/owner/inventory/inventory-reports')}>
+                        <button type="button" className="dash-card-link" onClick={() => navigate('/inventory/inventory-reports')}>
                           View Inventory Reports <ArrowRight size={15} />
                         </button>
                       </>
                     ) : (
-                      <SystemState state="empty" compact icon={Package} title="No products to evaluate" message="Add a product to start tracking inventory health." actionLabel="Product Catalog" onAction={() => navigate('/owner/inventory/product-catalog')} actionIcon={Package} />
+                      <SystemState state="empty" compact icon={Package} title="No products to evaluate" message="Add a product to start tracking inventory health." actionLabel="Product Catalog" onAction={() => navigate('/inventory/product-catalog')} actionIcon={Package} />
                     )}
                   </section>
                 )}
@@ -1160,7 +1160,7 @@ const Dashboard = () => {
                         <span className="dash-card-icon blue"><BarChart size={18} /></span>
                         <div><h3>Top Products by Quantity</h3><p>Most sold items this month</p></div>
                       </div>
-                      <button type="button" className="dash-card-link plain" onClick={() => navigate('/owner/sales/sales-reports')}>View all</button>
+                      <button type="button" className="dash-card-link plain" onClick={() => navigate('/sales/sales-reports')}>View all</button>
                     </div>
                     {sectionErrors.sales ? (
                       <SystemState state="error" compact title="Unable to load sales data" message="Product sales could not be retrieved." actionLabel="Retry" onAction={() => loadDashboardData()} />
@@ -1190,7 +1190,7 @@ const Dashboard = () => {
                     <div><h3>Recent Activity</h3><p>Latest system activities across all modules</p></div>
                   </div>
                   {sources.activity && (
-                    <button type="button" className="dash-card-link" onClick={() => navigate('/owner/settings?tab=activity')}>
+                    <button type="button" className="dash-card-link" onClick={() => navigate('/settings?tab=activity')}>
                       View System Activity <ArrowRight size={15} />
                     </button>
                   )}

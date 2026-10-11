@@ -23,6 +23,7 @@ import {
   BarChart,
 } from 'lucide-react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import PageAccess from '../../../components/PageAccess';
 import NotificationBell from '../../../components/NotificationBell';
 import AccountProfile from '../../../components/AccountProfile';
 import { useCompanyLogo } from '../../../hooks/useCompanyLogo';
@@ -53,11 +54,11 @@ const OwnerInventory = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
-  const isProductCatalogPage = location.pathname.includes('/owner/inventory/product-catalog');
-  const isStockManagementPage = location.pathname.includes('/owner/inventory/stock-management');
-  const isInventoryStatusPage = location.pathname.includes('/owner/inventory/inventory-status');
-  const isSupplyProcurementPage = location.pathname.includes('/owner/inventory/supply-procurement');
-  const isInventoryReportsPage = location.pathname.includes('/owner/inventory/inventory-reports');
+  const isProductCatalogPage = location.pathname.includes('/inventory/product-catalog');
+  const isStockManagementPage = location.pathname.includes('/inventory/stock-management');
+  const isInventoryStatusPage = location.pathname.includes('/inventory/inventory-status');
+  const isSupplyProcurementPage = location.pathname.includes('/inventory/supply-procurement');
+  const isInventoryReportsPage = location.pathname.includes('/inventory/inventory-reports');
   const inventoryHeaderTitle = isProductCatalogPage
     ? 'Product Catalog'
     : isStockManagementPage
@@ -133,18 +134,18 @@ const OwnerInventory = () => {
   }, []);
 
   const menuItems = [
-    { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/owner/dashboard' },
+    { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/dashboard' },
     {
       id: 'inventory',
       icon: Package,
       label: 'Inventory',
       hasSubmenu: true,
       submenu: [
-        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/owner/inventory/product-catalog' },
-        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/owner/inventory/stock-management' },
-        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/owner/inventory/inventory-status' },
-        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/owner/inventory/supply-procurement' },
-        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/owner/inventory/inventory-reports' }
+        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/inventory/product-catalog' },
+        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/inventory/stock-management' },
+        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/inventory/inventory-status' },
+        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/inventory/supply-procurement' },
+        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/inventory/inventory-reports' }
       ]
     },
     {
@@ -153,15 +154,15 @@ const OwnerInventory = () => {
       label: 'Sales',
       hasSubmenu: true,
       submenu: [
-        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/owner/sales/point-of-sale' },
-        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/owner/sales/transactions' },
-        { id: 'returns-refunds', label: 'Item Replacements', icon: RotateCcw, route: '/owner/sales/returns-refunds' },
-        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/owner/sales/payments-cash' },
-        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' }
+        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/sales/point-of-sale' },
+        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/sales/transactions' },
+        { id: 'returns-refunds', label: 'Item Replacements', icon: RotateCcw, route: '/sales/returns-refunds' },
+        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/sales/payments-cash' },
+        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/sales/sales-reports' }
       ]
     },
-    { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
-    { id: 'settings', icon: Settings, label: 'Settings', route: '/owner/settings' }
+    { id: 'user-management', icon: Users, label: 'User Management', route: '/user-management' },
+    { id: 'settings', icon: Settings, label: 'Settings', route: '/settings' }
   ];
 
   const storedUser = (() => {
@@ -226,6 +227,12 @@ const OwnerInventory = () => {
     }
     return acc;
   }, []);
+
+  // A page opens only with its permission, even when its address is typed directly.
+  const firstAllowedRoute = filteredMenuItems.map((item) => (item.hasSubmenu ? item.submenu[0]?.route : item.route)).find(Boolean);
+  const guarded = (pageId, element) => (
+    <PageAccess allowed={canAccess(pageId in menuPermissionMap ? menuPermissionMap[pageId] : pageId)} home={firstAllowedRoute}>{element}</PageAccess>
+  );
 
   return (
     <div className={`dashboard-container ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
@@ -386,14 +393,14 @@ const OwnerInventory = () => {
         {/* ROUTED PAGES CONTENT */}
         <Routes>
           {/* Default route - redirects to product catalog */}
-          <Route index element={<ProductCatalog setHeaderActions={setInventoryHeaderActions} />} />
+          <Route index element={guarded('product-catalog', <ProductCatalog setHeaderActions={setInventoryHeaderActions} />)} />
           
           {/* All inventory sub-routes */}
-          <Route path="product-catalog" element={<ProductCatalog setHeaderActions={setInventoryHeaderActions} />} />
-          <Route path="stock-management" element={<StockManagement setHeaderActions={setInventoryHeaderActions} />} />
-          <Route path="inventory-status" element={<InventoryStatus setHeaderActions={setInventoryHeaderActions} />} />
-          <Route path="supply-procurement" element={<Suppliers setHeaderActions={setInventoryHeaderActions} />} />
-          <Route path="inventory-reports" element={<InventoryReports />} />
+          <Route path="product-catalog" element={guarded('product-catalog', <ProductCatalog setHeaderActions={setInventoryHeaderActions} />)} />
+          <Route path="stock-management" element={guarded('stock-management', <StockManagement setHeaderActions={setInventoryHeaderActions} />)} />
+          <Route path="inventory-status" element={guarded('inventory-status', <InventoryStatus setHeaderActions={setInventoryHeaderActions} />)} />
+          <Route path="supply-procurement" element={guarded('supply-procurement', <Suppliers setHeaderActions={setInventoryHeaderActions} />)} />
+          <Route path="inventory-reports" element={guarded('inventory-reports', <InventoryReports />)} />
         </Routes>
       </main>
     </div>

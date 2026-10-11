@@ -137,7 +137,20 @@ app.use(cors({
   origin: clientOrigin,
   credentials: true
 }));
-app.use(express.json({ limit: '15mb' }));
+// Request size follows what each route can legitimately receive: images go to products and settings,
+// an offline sale carries its signed catalog, and everything else is small. A large limit on every
+// route would let any signed-in client tie up the server with oversized bodies.
+const jsonBodyParsers = {
+  images: express.json({ limit: '15mb' }),
+  offlineSale: express.json({ limit: '3mb' }),
+  standard: express.json({ limit: '1mb' })
+};
+const jsonBodyParserFor = (path) => (
+  /^\/api\/(products|settings)(\/|$)/.test(path) ? jsonBodyParsers.images
+    : /^\/api\/sales\/complete\/?$/.test(path) ? jsonBodyParsers.offlineSale
+      : jsonBodyParsers.standard
+);
+app.use((req, res, next) => jsonBodyParserFor(req.path)(req, res, next));
 app.use(cookieParser());
 app.use(mongoSanitize());
 app.use(sanitizeRequest);

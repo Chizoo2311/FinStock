@@ -160,7 +160,7 @@ describe('history report defaults', () => {
     const next = jest.fn();
     await getReport({ user: { effectiveUserId: 'owner' }, query: { dateFilter: 'All Time' } }, res, next);
     expect(next).not.toHaveBeenCalled();
-    expect(res.json.mock.calls[0][0].movementHistory[0]).toEqual(expect.objectContaining({ previousStock: 5, resultingStock: 9, sourceUrl: '/owner/inventory/supply-procurement?purchaseOrder=po-id', performedBy: 'Receiver' }));
+    expect(res.json.mock.calls[0][0].movementHistory[0]).toEqual(expect.objectContaining({ previousStock: 5, resultingStock: 9, sourceUrl: '/inventory/supply-procurement?purchaseOrder=po-id', performedBy: 'Receiver' }));
     expect(PurchaseOrder.find).toHaveBeenCalledWith({ userId: 'owner', poNumber: { $in: ['PO-123'] } });
   });
 

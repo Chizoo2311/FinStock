@@ -149,8 +149,8 @@ const inventoryNotificationPayload = ({ product, isOut }) => {
     description: isOut
       ? `${product.name} is currently out of stock.`
       : `${product.name} has reached its minimum stock level. ${stock} ${stock === 1 ? 'unit' : 'units'} remaining.`,
-    route: `/owner/inventory/inventory-status?tab=${encodeURIComponent(status)}&sku=${encodeURIComponent(product.sku || productId)}&highlight=${encodeURIComponent(productId)}`,
-    actionRoute: `/owner/inventory/supply-procurement?createForProduct=${encodeURIComponent(productId)}`,
+    route: `/inventory/inventory-status?tab=${encodeURIComponent(status)}&sku=${encodeURIComponent(product.sku || productId)}&highlight=${encodeURIComponent(productId)}`,
+    actionRoute: `/inventory/supply-procurement?createForProduct=${encodeURIComponent(productId)}`,
     actionLabel: 'Create purchase order',
     entityType: 'Product',
     entityId: productId,

@@ -124,7 +124,7 @@ api.interceptors.response.use(
         localStorage.removeItem('user');
         sessionStorage.removeItem('user');
         const currentPath = `${window.location.pathname}${window.location.search}`;
-        if (currentPath.startsWith('/owner/')) {
+        if (currentPath.startsWith('/')) {
           sessionStorage.setItem('finstock:return-to', currentPath);
         }
         if (window.location.pathname.includes('/point-of-sale')) {

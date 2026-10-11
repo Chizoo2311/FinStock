@@ -15,8 +15,8 @@ export function insightNextStep(insight, product, suggestedQuantity) {
 export function runInsightNextStep(navigate, action, product, insight) {
   if (!action.productId) return;
   if (action.kind === 'purchase') {
-    navigate('/owner/inventory/supply-procurement', { state: { createPurchaseOrder: { requestKey: `insight-${action.productId}-${Date.now()}`, productId: action.productId, quantity: action.quantity, supplierName: product?.supplier || insight.supplier || product?.supplierName || '' } } });
+    navigate('/inventory/supply-procurement', { state: { createPurchaseOrder: { requestKey: `insight-${action.productId}-${Date.now()}`, productId: action.productId, quantity: action.quantity, supplierName: product?.supplier || insight.supplier || product?.supplierName || '' } } });
   } else {
-    navigate('/owner/inventory/stock-management', { state: { quickAction: action.kind === 'adjust' ? 'stock-adjustment' : 'product-movements', productId: action.productId, productSearch: product?.sku || insight.sku || insight.productName || '' } });
+    navigate('/inventory/stock-management', { state: { quickAction: action.kind === 'adjust' ? 'stock-adjustment' : 'product-movements', productId: action.productId, productSearch: product?.sku || insight.sku || insight.productName || '' } });
   }
 }

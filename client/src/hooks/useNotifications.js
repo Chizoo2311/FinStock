@@ -31,7 +31,7 @@ export const useNotifications = (filters = {}) => {
   const unarchive = (notification) => notificationAPI.unarchive(notification.id);
   const remove = (notification) => notificationAPI.remove(notification.id);
 
-  const openNotification = async (notification, fallbackRoute = '/owner/dashboard', useActionRoute = false) => {
+  const openNotification = async (notification, fallbackRoute = '/dashboard', useActionRoute = false) => {
     if (!notification.read) await markRead([notification.id]);
     navigate((useActionRoute ? notification.actionRoute : notification.route) || fallbackRoute);
   };

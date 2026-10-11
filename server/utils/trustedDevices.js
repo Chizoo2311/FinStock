@@ -8,15 +8,20 @@ const COOKIE = 'finstock_trusted_device';
 const TRUST_MS = 30 * 24 * 60 * 60 * 1000;
 const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const cookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/api/auth' });
-const readToken = (req) => {
-  const value = req.cookies?.[COOKIE];
-  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : null;
+// One browser can be trusted by several accounts (a shared till computer). The cookie holds one token per
+// account, newest first, separated by dots; each token only ever matches the account it was issued to.
+const MAX_TOKENS = 10;
+const readTokens = (req) => {
+  const value = req?.cookies?.[COOKIE];
+  if (typeof value !== 'string') return [];
+  return [...new Set(value.split('.'))].filter((token) => /^[a-f0-9]{64}$/.test(token)).slice(0, MAX_TOKENS);
 };
+const readToken = (req) => readTokens(req)[0] || null;
 const activeFilter = (user) => ({ userId: user._id, sessionVersion: user.sessionVersion || 0, expiresAt: { $gt: new Date() } });
 const findTrustedDevice = async (req, user) => {
-  const token = readToken(req);
-  if (!token) return null;
-  return require('../models/TrustedDevice').findOne({ ...activeFilter(user), tokenHash: digest(token) });
+  const tokens = readTokens(req);
+  if (!tokens.length) return null;
+  return require('../models/TrustedDevice').findOne({ ...activeFilter(user), tokenHash: { $in: tokens.map(digest) } });
 };
 const deviceLabel = (agent = '') => {
   const browser = /Edg\//.test(agent) ? 'Edge' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'Browser';
@@ -81,8 +86,18 @@ const verifyAndTrust = async (req, challenge) => {
   } finally { await session.endSession(); }
 };
 
-const setTrustCookie = (res, token, expiresAt) => res.cookie(COOKIE, token, {
-  ...cookieOptions(), expires: new Date(expiresAt), maxAge: Math.max(0, new Date(expiresAt).getTime() - Date.now())
-});
+// Adds the new token in front of the ones already in this browser, so trusting a second account keeps the first.
+const setTrustCookie = (res, token, expiresAt, req) => res.cookie(COOKIE,
+  [token, ...readTokens(req).filter((existing) => existing !== token)].slice(0, MAX_TOKENS).join('.'), {
+    ...cookieOptions(), expires: new Date(expiresAt), maxAge: Math.max(0, new Date(expiresAt).getTime() - Date.now())
+  });
+// Drops one account's token from the browser and keeps the others.
+const removeTrustToken = (req, res, tokenHash) => {
+  const tokens = readTokens(req);
+  const remaining = tokens.filter((token) => digest(token) !== tokenHash);
+  if (remaining.length === tokens.length) return;
+  if (!remaining.length) return res.clearCookie(COOKIE, cookieOptions());
+  return res.cookie(COOKIE, remaining.join('.'), { ...cookieOptions(), maxAge: TRUST_MS });
+};
 
-module.exports = { COOKIE, TRUST_MS, digest, readToken, activeFilter, cookieOptions, findTrustedDevice, verifyAndTrust, setTrustCookie, deviceLabel };
+module.exports = { COOKIE, TRUST_MS, digest, readToken, readTokens, removeTrustToken, activeFilter, cookieOptions, findTrustedDevice, verifyAndTrust, setTrustCookie, deviceLabel };

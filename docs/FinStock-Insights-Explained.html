@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>FinStock Insights Explained</title>
+<title>FinStock Insights and Security Explained</title>
 <style>
   @page { size: A4; margin: 18mm 16mm; }
   * { box-sizing: border-box; }
@@ -29,13 +29,17 @@
   .page-break { break-before: page; }
   .toc li { margin-bottom: 2pt; }
   small { color: #6b7690; }
+  table.tests { font-size: 9.5pt; break-inside: auto; }
+  table.tests tr { break-inside: avoid; }
+  table.tests td:first-child, table.tests th:first-child { text-align: center; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: #f1f4fa; border-radius: 3px; padding: 0 2pt; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
 
-<h1>FinStock Insights Explained</h1>
-<p class="lead">How the Inventory and Sales insight pages get their numbers, in plain language.</p>
-<p class="meta">David Home Finishing Center &middot; FinStock &middot; Prepared 9 October 2026 &middot; Describes the system as it works on this date.</p>
+<h1>FinStock Insights and Security Explained</h1>
+<p class="lead">How the Inventory and Sales insight pages get their numbers, and the security features of the system with a way to test each one, in plain language.</p>
+<p class="meta">David Home Finishing Center &middot; FinStock &middot; Prepared 9 October 2026 &middot; Security section added 10 October 2026 &middot; Describes the system as it works on this date.</p>
 
 <div class="box">
   <strong>The short version.</strong> Every number on the insight pages is calculated by the system from your own records: sales, stock, purchase orders and suppliers. The AI (Gemini) only writes some of the sentences. It never decides a number, a priority or an order quantity, and the system checks the numbers in its sentences before showing them.
@@ -49,6 +53,7 @@
   <li>Sales Insights: expected units, demand, trend, confidence and the product window</li>
   <li>What the AI does and does not do</li>
   <li>Limits you should know about</li>
+  <li>Security features and how to test them</li>
 </ol>
 
 <h2>1. Where the data comes from</h2>
@@ -144,7 +149,7 @@
 <table>
   <tr><th style="width:28%">Part</th><th>What it shows</th></tr>
   <tr><td>Insight Summary</td><td>Card 1 explains how fast the product is selling. Card 2 explains how long the stock will last and what that means against the delivery time or reorder point. Card 3 is the recommended action.</td></tr>
-  <tr><td>Demand Forecast</td><td>Bars are actual units sold on each of the last 7 completed days. The dotted line is the estimate for each coming day, calculated the same way as in Sales Insights (section 4.7). For a product with too little sales history only the bars are shown.</td></tr>
+  <tr><td>Historical Sales</td><td>Bars are actual units sold on each of the last 7 completed days. Inventory shows past sales only; the forecast line is in Sales Insights (section 4.7).</td></tr>
   <tr><td>Days of Stock Left</td><td>The same days figure as the Stock column, the date it is expected to run out, and delivery information. The ring is fuller and redder the sooner it runs out.</td></tr>
   <tr><td>Why This Action</td><td>The reason for the priority, and a "watch out" note when something unusual was seen, such as one very large sale.</td></tr>
   <tr><td>Stock Details</td><td>In stock, stock lasts, runs out on, sells per day, reorder point, supplier delivery time, already on order and suggested order.</td></tr>
@@ -256,5 +261,92 @@
 </div>
 <p><small>Sales and Inventory use the same sales records, but Inventory makes its own ordering decision. That is why the Sales product window no longer offers a purchase order button: ordering is done from Inventory Insights.</small></p>
 
+<h2 class="page-break">7. Security features and how to test them</h2>
+<p>Here is every security feature in the system and how to test each one on the website. Use a test staff account and a test product, because some tests create real records.</p>
+<h3>7.1 Signing in</h3>
+<table class="tests">
+  <tr><th style="width:5%">#</th><th style="width:24%">Protection</th><th style="width:41%">How to test</th><th>What should happen</th></tr>
+  <tr><td>1</td><td>Wrong password</td><td>Sign in with the right email and a wrong password</td><td>&quot;Invalid email or password&quot;</td></tr>
+  <tr><td>2</td><td>No hint that an account exists</td><td>Sign in with an email that has no account</td><td>The same message as #1</td></tr>
+  <tr><td>3</td><td>Limit on attempts</td><td>Enter a wrong password 11 times for one email</td><td>Blocked: &quot;Too many attempts&quot;</td></tr>
+  <tr><td>4</td><td>Code sent by email</td><td>Sign in correctly on a browser that is not trusted yet</td><td>Asks for the 6-digit code sent to your email</td></tr>
+  <tr><td>5</td><td>Wrong code</td><td>Enter a wrong code</td><td>You cannot get in</td></tr>
+  <tr><td>6</td><td>Trusted device</td><td>Tick &quot;trust this device&quot;, sign out, sign in again</td><td>No code is asked</td></tr>
+  <tr><td>7</td><td>Automatic sign-out</td><td>Sign in as owner and do nothing for 5 minutes (10 for staff)</td><td>A warning, then you are signed out</td></tr>
+  <tr><td>8</td><td>Sign-in lasts 12 hours</td><td>Sign in and come back the next day without signing out</td><td>You must sign in again</td></tr>
+  <tr><td>9</td><td>Strong password</td><td>In Change Password, try <code>password123</code></td><td>Refused</td></tr>
+  <tr><td>10</td><td>No reusing an old password</td><td>Change your password, then change it back</td><td>Refused</td></tr>
+  <tr><td>11</td><td>Forgot password</td><td>Enter an email that has no account</td><td>The same reply whether the account exists or not</td></tr>
+</table>
+<h3>7.2 Permissions</h3>
+<table class="tests">
+  <tr><th style="width:5%">#</th><th style="width:24%">Protection</th><th style="width:41%">How to test</th><th>What should happen</th></tr>
+  <tr><td>12</td><td>Permission per module</td><td>Create a staff account with Point of Sale only. Sign in as that staff and type <code>/owner/user-management</code> in the address bar</td><td>The page does not open, or shows no data</td></tr>
+  <tr><td>13</td><td>Cannot change your own access</td><td>Give the staff User Management. As that staff, edit your own account</td><td>&quot;You cannot change your own account access&quot;</td></tr>
+  <tr><td>14</td><td>Cannot deactivate yourself</td><td>As that staff, deactivate or archive your own account</td><td>Refused</td></tr>
+  <tr><td>15</td><td>Changing access signs the user out</td><td>While the staff is signed in on one browser, change their permissions as owner</td><td>The staff is signed out on their next action</td></tr>
+  <tr><td>16</td><td>Deactivated account</td><td>Deactivate the staff, then try to sign in as them</td><td>&quot;Invalid email or password&quot;</td></tr>
+  <tr><td>17</td><td>Same email</td><td>Edit a staff email to match another account</td><td>&quot;Another account already uses this email&quot;</td></tr>
+  <tr><td>18</td><td>Cashier sees own sales only</td><td>As a cashier, open Transactions</td><td>Only their own sales are shown</td></tr>
+  <tr><td>19</td><td>Settings need a code</td><td>Try to edit Company Information</td><td>A code is sent to your email first</td></tr>
+  <tr><td>20</td><td>Settings per section</td><td>As staff with Branding only, try to edit Company Information</td><td>You cannot edit it</td></tr>
+</table>
+<h3>7.3 Money and stock</h3>
+<table class="tests">
+  <tr><th style="width:5%">#</th><th style="width:24%">Protection</th><th style="width:41%">How to test</th><th>What should happen</th></tr>
+  <tr><td>21</td><td>Cannot sell more than the stock</td><td>In POS, raise the quantity above the stock</td><td>The quantity does not go up</td></tr>
+  <tr><td>22</td><td>Payment too small</td><td>In POS, enter cash lower than the total</td><td>&quot;Insufficient amount&quot;</td></tr>
+  <tr><td>23</td><td>No duplicates</td><td>In POS, double-click Complete Sale quickly</td><td>Only one sale in Transactions</td></tr>
+  <tr><td>24</td><td>Product with no price</td><td>Add a ₱0 product to the cart</td><td>It cannot be added</td></tr>
+  <tr><td>25</td><td>Stock out above the stock</td><td>In Stock Management, stock out more than you have</td><td>Refused, and shows how many are available</td></tr>
+  <tr><td>26</td><td>Cash-out above the drawer</td><td>In Payments &amp; Cash, take out more cash than the drawer holds</td><td>Refused, and shows the drawer amount</td></tr>
+  <tr><td>27</td><td>Refund with no opening cash</td><td>Complete an exchange that refunds cash before setting opening cash</td><td>Refused</td></tr>
+  <tr><td>28</td><td>Cost and price of 0</td><td>Add a product with cost or price of 0</td><td>&quot;must be greater than 0&quot;</td></tr>
+  <tr><td>29</td><td>Duplicate SKU</td><td>Add a product with an SKU already in use</td><td>&quot;SKU already exists&quot;</td></tr>
+  <tr><td>30</td><td>Category in use</td><td>Remove a category that still has products</td><td>Refused, and shows how many products use it</td></tr>
+  <tr><td>31</td><td>Opening stock</td><td>Add a product with initial stock, then open Stock Movement History</td><td>&quot;Stock In – Opening stock&quot; is listed</td></tr>
+  <tr><td>32</td><td>History cannot be deleted</td><td>Look for a delete button in Transactions and Stock Management</td><td>There is none</td></tr>
+</table>
+<h3>7.4 Input and uploads</h3>
+<table class="tests">
+  <tr><th style="width:5%">#</th><th style="width:24%">Protection</th><th style="width:41%">How to test</th><th>What should happen</th></tr>
+  <tr><td>33</td><td>Image size</td><td>Upload a product image larger than 5MB</td><td>Refused</td></tr>
+  <tr><td>34</td><td>File type</td><td>Try to upload a PDF as a logo or product image</td><td>Refused</td></tr>
+  <tr><td>35</td><td>Strange text in search</td><td>Type <code>{&quot;$gt&quot;:&quot;&quot;}</code> and <code>&lt;script&gt;alert(1)&lt;/script&gt;</code> in a search box</td><td>No popup and no error, only &quot;no results&quot;</td></tr>
+  <tr><td>36</td><td>Strange text in a name</td><td>Put <code>&lt;b&gt;test&lt;/b&gt;</code> in Customer Name or Notes in POS, then email the receipt</td><td>It shows as plain text, not bold</td></tr>
+  <tr><td>37</td><td>Not signed in</td><td>Sign out, then open <code>/owner/dashboard</code></td><td>You are sent back to the sign-in page</td></tr>
+</table>
+<h3>7.5 Activity log</h3>
+<table class="tests">
+  <tr><th style="width:5%">#</th><th style="width:24%">Protection</th><th style="width:41%">How to test</th><th>What should happen</th></tr>
+  <tr><td>38</td><td>Actions are recorded</td><td>Make a sale, a stock adjustment and a cash adjustment, then open Settings → System Activity</td><td>All three are listed with the name and time</td></tr>
+  <tr><td>39</td><td>The log cannot be deleted</td><td>Look for a delete button in System Activity</td><td>There is none</td></tr>
+  <tr><td>40</td><td>Notifications</td><td>Create a new user or a cash adjustment</td><td>A notification appears on the bell</td></tr>
+</table>
+<h3>7.6 More technical tests</h3>
+<p>These need Developer Tools (press F12). They are optional, but they prove that the server does the checking and not only the screen.</p>
+<table class="tests">
+  <tr><th style="width:5%">#</th><th style="width:24%">Protection</th><th style="width:41%">How to test</th><th>What should happen</th></tr>
+  <tr><td>41</td><td>The server checks permissions</td><td>As staff with POS only, run this in the Console: <code>fetch(&#x27;/api/users&#x27;,{credentials:&#x27;include&#x27;}).then(r=&gt;console.log(r.status))</code></td><td><code>403</code></td></tr>
+  <tr><td>42</td><td>The cookie cannot be read</td><td>In the Console, type <code>document.cookie</code></td><td>No <code>token</code> is shown</td></tr>
+  <tr><td>43</td><td>HTTPS</td><td>Open the live site with <code>http://</code></td><td>It moves to <code>https://</code></td></tr>
+  <tr><td>44</td><td>Security headers</td><td>Network tab → select the first request → Response Headers</td><td>You see <code>content-security-policy</code>, <code>x-frame-options: DENY</code> and <code>x-content-type-options: nosniff</code></td></tr>
+</table>
+<p>For #41, if your website and your API have different addresses, replace <code>/api/users</code> with the full API address.</p>
+<h3>7.7 What you cannot test on the website</h3>
+<p>You have to check these outside the system:</p>
+<ul>
+  <li><strong>Atlas:</strong> backups, the IP access list, and the rights of the database user.</li>
+  <li><strong>Hosting:</strong> <code>NODE_ENV=production</code>, <code>ENFORCE_HTTPS=true</code>, <code>ENABLE_HSTS=true</code>. Without these, #43 will not work and the cookie will not be secure.</li>
+  <li><strong>The owner&#x27;s email account:</strong> it has 2-step verification.</li>
+</ul>
+<h3>7.8 Three reminders</h3>
+<div class="box warn">
+<ul>
+  <li><strong>Development and live are different.</strong> #43, #44 and the &quot;secure&quot; cookie work only on the live site, not on <code>localhost</code>.</li>
+  <li><strong>Test #3 blocks sign-in for up to 15 minutes.</strong> The account is blocked on any network, and every other account on the same Wi-Fi is blocked too. Use a test account, not the owner, and do it when staff do not need to sign in.</li>
+  <li><strong>These have not been run on the live site.</strong> &quot;What should happen&quot; comes from reading the program and from the automated tests. If a result is different, note the number so it can be looked at.</li>
+</ul>
+</div>
 </body>
 </html>

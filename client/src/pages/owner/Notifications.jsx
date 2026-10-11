@@ -379,7 +379,7 @@ export default function Notifications() {
           <button
             className="notifications-back-dashboard"
             type="button"
-            onClick={() => navigate('/owner/dashboard')}
+            onClick={() => navigate('/dashboard')}
             aria-label="Back to Dashboard"
           >
             <ArrowLeft size={18} />
@@ -596,7 +596,7 @@ export default function Notifications() {
                     <h3>Actions</h3>
                     <div className="notification-action-grid">
                       {selectedNotification.actionRoute && (
-                        <button className="primary" type="button" onClick={() => openNotification(selectedNotification, '/owner/dashboard', true)}>
+                        <button className="primary" type="button" onClick={() => openNotification(selectedNotification, '/dashboard', true)}>
                           <Check size={17} /> {selectedNotification.actionLabel || 'Open workflow'}
                         </button>
                       )}

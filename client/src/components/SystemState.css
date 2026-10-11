@@ -477,6 +477,13 @@
   box-sizing: border-box;
 }
 
+/* Shown under a page header: fills the space that is left instead of a full screen height, so the page does not scroll. */
+.system-state-page.system-state-in-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  place-items: center;
+}
+
 @keyframes system-state-spin {
   to { transform: rotate(360deg); }
 }

@@ -381,7 +381,7 @@ const InventoryReports = () => {
 
   const handleCreatePOForProduct = (product) => {
     if (!product) return;
-    navigate('/owner/inventory/supply-procurement', {
+    navigate('/inventory/supply-procurement', {
       state: {
         createPurchaseOrder: {
           requestKey: `${product.productId || product.catalogProductId || product.sku || product.name}-${Date.now()}`,
@@ -393,7 +393,7 @@ const InventoryReports = () => {
   };
 
   const handleAdjustStockForProduct = (product) => {
-    navigate('/owner/inventory/stock-management', { state: { quickAction: 'stock-adjustment', productId: product?.productId || product?.catalogProductId || null } });
+    navigate('/inventory/stock-management', { state: { quickAction: 'stock-adjustment', productId: product?.productId || product?.catalogProductId || null } });
   };
 
   const movementPeriod = reportData?.reportPeriod;

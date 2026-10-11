@@ -144,7 +144,6 @@ const StockManagement = ({ setHeaderActions }) => {
   const setProductsList = productRead.setData;
   const stockMovements = movementRead.data;
   const setStockMovements = movementRead.setData;
-  const supplierOptions = useMemo(() => supplierRead.data.filter((supplier) => supplier?.status === 'Active').map((supplier) => supplier.company).filter(Boolean), [supplierRead.data]);
   const isLoading = [productRead, movementRead, supplierRead].some((read) => read.loading);
   const loadError = [productRead, movementRead, supplierRead].map((read) => read.error).filter(Boolean).join(' ');
   const loadStockData = () => Promise.all([productRead.reload(), movementRead.reload(), supplierRead.reload()]);
@@ -321,7 +320,30 @@ const StockManagement = ({ setHeaderActions }) => {
     setVisibleMovementCount(10);
   }, [activeTab, filterDateRange, filterType, searchQuery]);
 
-  const stockInSupplierOptions = supplierOptions;
+  // Stock In lists only suppliers that can supply the selected product: those whose categories include the
+  // product's category, and any supplier already linked to the product in Product Catalog.
+  const stockInSupplierOptions = useMemo(() => {
+    const product = productsList.find((item) => item._id === stockInForm.product);
+    if (!product) return [];
+    const same = (left, right) => String(left || '').trim().toLowerCase() === String(right || '').trim().toLowerCase();
+    const links = Array.isArray(product.suppliers) ? product.suppliers : [];
+    const linkedIds = new Set(links.map((link) => String(link?.supplierId || '')).filter(Boolean));
+    const linkedNames = [...links.map((link) => (typeof link === 'string' ? link : link?.name)), product.supplierName].filter(Boolean);
+    return supplierRead.data
+      .filter((supplier) => supplier?.status === 'Active' && supplier.company && (
+        (supplier.categories || []).some((category) => same(category, product.category))
+        || linkedIds.has(String(supplier._id))
+        || linkedNames.some((name) => same(name, supplier.company))
+      ))
+      .map((supplier) => supplier.company);
+  }, [productsList, stockInForm.product, supplierRead.data]);
+
+  // A supplier chosen for one product is cleared when another product is selected and it no longer applies.
+  useEffect(() => {
+    if (stockInForm.supplier && !stockInSupplierOptions.includes(stockInForm.supplier)) {
+      setStockInForm((current) => ({ ...current, supplier: '' }));
+    }
+  }, [stockInForm.supplier, stockInSupplierOptions]);
 
   // Handle view movement
   const handleViewMovement = (movement) => {
@@ -1489,7 +1511,7 @@ const StockManagement = ({ setHeaderActions }) => {
                   <label className="sa-form-label">Supplier</label>
                   <div className="filter-dropdown-container">
                     <button type="button" className={`filter-dropdown-btn ${(stockInForm.supplier || showSISupplierDD) ? 'active' : ''} ${!stockInSupplierOptions.length ? 'disabled' : ''}`} onClick={() => { if (stockInSupplierOptions.length) { setShowSISupplierDD(!showSISupplierDD); setShowSIProductDD(false); } }} disabled={!stockInSupplierOptions.length}>
-                      <span>{stockInForm.supplier || (stockInSupplierOptions.length ? 'Select supplier' : 'No suppliers available')}</span>
+                      <span>{stockInForm.supplier || (stockInSupplierOptions.length ? 'Select supplier' : stockInForm.product ? 'No supplier for this product category' : 'Select a product first')}</span>
                       <ChevronDown size={16} className="chevron-icon" />
                     </button>
                     {showSISupplierDD && (

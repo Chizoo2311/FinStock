@@ -67,7 +67,7 @@ exports.create = async (req, res, next) => {
       ownerId: userId, permissionKey: 'supplyProcurement', actionPermissionKey: 'supplyProcurement',
       category: 'inventory', eventType: 'supplier_payment_recorded', relatedModule: 'Supply & Procurement',
       severity: 'info', title: 'Supplier Payment Recorded', description: `${payment.poNumber}: cash payment ${payment.amount.toFixed(2)} recorded.`,
-      route: `/owner/inventory/supply-procurement?purchaseOrder=${req.params.id}`,
+      route: `/inventory/supply-procurement?purchaseOrder=${req.params.id}`,
       entityType: 'PurchaseOrder', entityId: req.params.id, reference: payment.poNumber,
       ...actor, dedupeKey: `supplier-payment:${payment._id}`
     }).catch(() => null);

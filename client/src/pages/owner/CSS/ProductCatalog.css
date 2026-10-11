@@ -2866,7 +2866,7 @@ input[type='number'] {
 
 /* Header on tablets: the export icon sat in a 206px column sized for a full button, which pushed the
    actions over the page title. The actions now take only the width they need and the title keeps its room. */
-@media (max-width: 1100px) {
+@media (min-width: 768px) and (max-width: 1100px) {
   #root .dashboard-container .main-content.product-catalog-main > .header .header-left { flex: 1 1 auto !important; min-width: 0 !important; }
   #root .dashboard-container .main-content.product-catalog-main > .header .header-right { flex: 0 1 auto !important; min-width: 0 !important; }
   #root .dashboard-container .main-content.product-catalog-main > .header .product-catalog-header-actions { display: flex !important; align-items: center !important; flex-wrap: nowrap !important; gap: 10px !important; width: auto !important; }

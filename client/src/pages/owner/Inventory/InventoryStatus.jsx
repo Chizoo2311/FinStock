@@ -445,7 +445,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
     }
   };
 
-  const buildAlertLink = (product, tab) => `/owner/inventory/inventory-status?tab=${encodeURIComponent(tab)}&sku=${encodeURIComponent(product.productId || product._id || '')}`;
+  const buildAlertLink = (product, tab) => `/inventory/inventory-status?tab=${encodeURIComponent(tab)}&sku=${encodeURIComponent(product.productId || product._id || '')}`;
 
   const handleAlertNavigate = (product) => {
     const nextTab = getStockStatus(product.quantity, product.reorderPoint) === 'Out of Stock' ? 'Out of Stock' : 'Low Stock';
@@ -458,7 +458,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
 
   const handleCreatePurchaseOrder = (product, quantity) => {
     clearAlertHighlight(product);
-    navigate('/owner/inventory/supply-procurement', {
+    navigate('/inventory/supply-procurement', {
       state: {
         createPurchaseOrder: {
           requestKey: `${product._id || product.productId}-${Date.now()}`,
@@ -890,14 +890,14 @@ const InventoryStatus = ({ setHeaderActions }) => {
             title={filtersActive ? 'No inventory records match this view' : 'No products yet'}
             message={filtersActive ? 'Clear the search and filters to return to all inventory records.' : 'Add products in Product Catalog before evaluating inventory status.'}
             actionLabel={filtersActive ? 'Clear filters' : 'Go to Product Catalog'}
-            onAction={filtersActive ? clearFilters : () => navigate('/owner/inventory/product-catalog')}
+            onAction={filtersActive ? clearFilters : () => navigate('/inventory/product-catalog')}
             actionIcon={filtersActive ? X : Package}
             secondaryActionLabel={filtersActive ? 'Product Catalog' : undefined}
-            onSecondaryAction={filtersActive ? () => navigate('/owner/inventory/product-catalog') : undefined}
+            onSecondaryAction={filtersActive ? () => navigate('/inventory/product-catalog') : undefined}
             supportingTitle="Need to add a new product?"
             supportingMessage="Create it in Product Catalog, then it will appear in inventory status."
             supportingActionLabel="Add product"
-            onSupportingAction={() => navigate('/owner/inventory/product-catalog')}
+            onSupportingAction={() => navigate('/inventory/product-catalog')}
           />
         ) : (
           <table className={`inventory-table ${isReplacementTab ? 'replacement-table' : 'inventory-stock-table'}`}>
@@ -1084,7 +1084,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
               title={filtersActive ? 'No inventory records match this view' : 'No products yet'}
               message={filtersActive ? 'Clear the search and filters to see all records.' : 'Add products in Product Catalog to get started.'}
               actionLabel={filtersActive ? 'Clear filters' : 'Go to Product Catalog'}
-              onAction={filtersActive ? clearFilters : () => navigate('/owner/inventory/product-catalog')}
+              onAction={filtersActive ? clearFilters : () => navigate('/inventory/product-catalog')}
               actionIcon={filtersActive ? X : Package}
             />
           ) : isReplacementTab ? (

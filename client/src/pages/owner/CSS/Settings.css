@@ -4346,3 +4346,21 @@ input:checked + .slider:before {
   #root .settings-container .settings-activity-filters .settings-search-control { flex: 1 1 100% !important; }
   #root .settings-container .settings-activity-filters .settings-activity-dropdown { flex: 1 1 150px !important; width: auto !important; }
 }
+
+/* Archive table: the Status and action columns get the fixed room their pills and buttons need. As percentages
+   they were a few pixels too narrow, so the delete button spilled out and a scrollbar appeared at full width. */
+#root .settings-container .settings-archive-table :is(th, td):nth-child(1) { width: 20%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(2) { width: 15%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(3) { width: 14%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(4) { width: 12%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(5) { width: 15%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(6) { width: 128px; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(7) { width: 176px; padding-right: 14px !important; }
+#root .main-content:has(.settings-container) .settings-archive-panel .settings-archive-table { min-width: 1020px !important; }
+/* On laptop widths the module and type pills are slightly smaller, so a long word such as Procurement is not
+   split across two lines. */
+@media (max-width: 1500px) {
+  #root .settings-container .settings-archive-table :is(.settings-module-pill, .settings-activity-pill) { font-size: 12px; padding: 4px 9px; gap: 5px; overflow-wrap: break-word; word-break: normal; }
+  #root .settings-container .settings-archive-table :is(th, td):nth-child(2) { width: 16%; }
+  #root .settings-container .settings-archive-table :is(th, td):nth-child(4) { width: 11%; }
+}

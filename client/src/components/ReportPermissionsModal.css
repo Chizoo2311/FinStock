@@ -26,3 +26,30 @@
 button.um-permission-chip { text-align: left; font: inherit; cursor: pointer; }
 button.um-permission-chip small { margin-left: auto; color: #60728b; }
 @media(max-width: 600px) { .report-access-overlay { padding: 12px; } .report-access-dialog { padding: 18px; } .report-access-options { grid-template-columns: 1fr; } .report-access-toolbar { flex-wrap: wrap; } }
+
+/* The list scrolls inside the dialog, not the dialog itself. A scrollbar on the dialog covered its right border
+   and rounded corners; now the heading and the Cancel / Apply buttons also stay in view while the list scrolls. */
+.report-access-dialog { display: flex; flex-direction: column; overflow: hidden; }
+.report-access-dialog > :not(.report-access-options) { flex: 0 0 auto; }
+.report-access-options { flex: 1 1 auto; min-height: 120px; overflow-y: auto; align-content: start; padding: 2px 8px 2px 2px; margin-right: -8px; scrollbar-width: thin; scrollbar-color: #c3d0e2 transparent; }
+.report-access-options::-webkit-scrollbar { width: 8px; }
+.report-access-options::-webkit-scrollbar-thumb { border-radius: 999px; background: #c3d0e2; }
+.report-access-options::-webkit-scrollbar-track { background: transparent; }
+/* Very short screens: there is no room for a fixed heading and footer, so the whole dialog scrolls again. */
+@media (max-height: 520px) {
+  .report-access-dialog { display: block; overflow: auto; }
+  .report-access-options { overflow: visible; min-height: 0; padding: 0; margin-right: 0; }
+}
+
+/* Compact heading: less padding and smaller title, so more of the section list is visible. */
+.report-access-dialog { padding: 18px 20px; }
+.report-access-header { gap: 11px; }
+.report-access-icon { padding: 9px; border-radius: 11px; }
+.report-access-header h2 { margin: 2px 0 0; font-size: 19px; line-height: 1.2; }
+.report-access-header > button { padding: 7px 9px; }
+.report-access-toolbar { margin: 12px 0; padding: 7px 8px 7px 12px; }
+.report-access-toolbar button { padding: 6px 12px; }
+.report-access-options { gap: 10px; }
+.report-access-option { padding: 12px; }
+.report-access-dialog footer { margin-top: 14px; padding-top: 12px; }
+.report-access-dialog footer p { margin: 0 0 10px; }

@@ -8,7 +8,7 @@ test('restocking preserves recommended quantity and opens reviewable existing PO
  assert.equal(action.kind,'purchase');
  let target;
  runInsightNextStep((...args)=>{target=args;},action,product,insight);
- assert.equal(target[0],'/owner/inventory/supply-procurement');
+ assert.equal(target[0],'/inventory/supply-procurement');
  assert.equal(target[1].state.createPurchaseOrder.quantity,32);
  assert.equal(target[1].state.createPurchaseOrder.productId,'p1');
  assert.equal(target[1].state.createPurchaseOrder.supplierName,'Supplier A');

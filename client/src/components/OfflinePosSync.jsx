@@ -11,7 +11,7 @@ const readUser = () => {
 // on other authenticated pages, and prepare each permitted account on login.
 export default function OfflinePosSync() {
   const { pathname } = useLocation();
-  const enabled = pathname.startsWith('/owner/') && !pathname.includes('/point-of-sale');
+  const enabled = pathname.startsWith('/') && !pathname.includes('/point-of-sale');
   useEffect(() => {
     if (!enabled) return undefined;
     let stopped = false;

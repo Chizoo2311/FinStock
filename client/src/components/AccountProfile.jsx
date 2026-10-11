@@ -140,7 +140,7 @@ export default function AccountProfile({
   const openMyAccount = () => {
     if (controlled) onToggle();
     else setInternalOpen(false);
-    navigate('/owner/settings?tab=account');
+    navigate('/settings?tab=account');
   };
 
   const signOut = async () => {

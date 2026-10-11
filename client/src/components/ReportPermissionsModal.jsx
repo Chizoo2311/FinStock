@@ -24,15 +24,14 @@ export default function ReportPermissionsModal({ report, permissions, onApply, o
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
   return createPortal(<div className="report-access-overlay" onClick={onClose}>
-    <section className="report-access-dialog" role="dialog" aria-modal="true" aria-labelledby="report-access-title" aria-describedby="report-access-description" tabIndex={-1} ref={dialog} onKeyDown={handleKey} onClick={event => event.stopPropagation()}>
-      <header className="report-access-header"><div className="report-access-icon"><ShieldCheck size={25} /></div><div><span>STAFF ACCESS</span><h2 id="report-access-title">{config.label}</h2></div><button type="button" aria-label="Close report permissions" onClick={onClose}><X size={21} /></button></header>
-      <p id="report-access-description">Choose what this staff member can view and use. Unselected sections stay hidden.</p>
+    <section className="report-access-dialog" role="dialog" aria-modal="true" aria-labelledby="report-access-title" tabIndex={-1} ref={dialog} onKeyDown={handleKey} onClick={event => event.stopPropagation()}>
+      <header className="report-access-header"><div className="report-access-icon"><ShieldCheck size={20} /></div><div><span>STAFF ACCESS</span><h2 id="report-access-title">{config.label}</h2></div><button type="button" aria-label="Close report permissions" onClick={onClose}><X size={21} /></button></header>
       <div className="report-access-toolbar"><strong>{count} of {Object.keys(config.sections).length} selected</strong><div><button type="button" onClick={() => setAll(true)}>Select all</button><button type="button" onClick={() => setAll(false)}>Clear all</button></div></div>
       <div className="report-access-options">{Object.entries(config.sections).map(([key, [label, description, group]]) => <label key={key} className={`report-access-option ${selected[key] ? 'selected' : ''}`}>
         <input type="checkbox" checked={selected[key]} onChange={event => setSelected(current => ({ ...current, [key]: event.target.checked }))} />
         <span><small>{group}</small><strong>{label}</strong><span>{description}</span></span>{selected[key] && <Check size={16} aria-hidden="true" />}
       </label>)}</div>
-      <footer><p><BarChart3 size={16} />{count ? 'Changes take effect after you save the staff account.' : 'No selections removes access to this report.'}</p><div><button type="button" onClick={onClose}>Cancel</button><button type="button" className="report-access-apply" onClick={() => onApply(selected)}>Apply permissions</button></div></footer>
+      <footer>{!count && <p><BarChart3 size={16} />No selections removes access to this report.</p>}<div><button type="button" onClick={onClose}>Cancel</button><button type="button" className="report-access-apply" onClick={() => onApply(selected)}>Apply permissions</button></div></footer>
     </section>
   </div>, document.body);
 }

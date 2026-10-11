@@ -39,12 +39,14 @@ const withPassword = async (query) => (
   typeof query?.select === 'function' ? query.select('+password +passwordHistory') : query
 );
 
+// A sign-in lasts one working day at most; the idle timeout usually ends it much sooner.
+const LOGIN_SESSION_HOURS = 12;
 // Cookie options
 const cookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
   secure: process.env.NODE_ENV === 'production',
-  maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+  maxAge: LOGIN_SESSION_HOURS * 60 * 60 * 1000
 };
 const MFA_CHALLENGE_COOKIE = 'mfa_challenge';
 const PASSWORD_RESET_CHALLENGE_COOKIE = 'password_reset_challenge';
@@ -341,7 +343,7 @@ const issueLoginToken = async (user, res, { persisted = false, authenticationMet
       authenticationMethods
     },
     process.env.JWT_SECRET,
-    { expiresIn: '7d' }
+    { expiresIn: `${LOGIN_SESSION_HOURS}h` }
   );
 
   await require('../utils/activeSessions').track(req, token, jwt.decode(token));
@@ -592,13 +594,16 @@ const requestEmailOtp = async (req, res, next) => {
     const { email } = req.body;
     const user = await findUserByLoginEmail(email);
 
+    // The same answer whether the address has an account, is already verified, or neither,
+    // so this endpoint cannot be used to find out which emails are registered.
+    const neutralReply = { message: 'If this email needs verification, a code has been sent to it.' };
     if (!user) {
       logSuspicious(req, 'auth_request_email_otp', 'user_not_found', { email });
-      return res.status(404).json({ message: 'User not found' });
+      return res.json(neutralReply);
     }
 
     if (user.emailVerified) {
-      return res.json({ message: 'Email already verified' });
+      return res.json(neutralReply);
     }
 
     const result = await generateAndSendEmailOtp(email);
@@ -658,7 +663,6 @@ const requestLoginOtp = async (req, res, next) => {
     }
     return res.json({
       message: 'OTP sent',
-      previewUrl: result.previewUrl,
       ...expiryFields
     });
   } catch (error) {
@@ -674,7 +678,7 @@ const verifyLoginOtp = async (req, res, next) => {
 
     if (req.body.trustDevice === true) {
       const { user, device, token } = await trustedDevices.verifyAndTrust(req, challenge);
-      trustedDevices.setTrustCookie(res, token, device.expiresAt);
+      trustedDevices.setTrustCookie(res, token, device.expiresAt, req);
       clearMfaChallenge(res);
       return await issueLoginToken(user, res, { req, persisted: true, trustedUntil: device.expiresAt });
     }
@@ -1088,7 +1092,9 @@ const resetPassword = async (req, res, next) => {
       const changed = await User.updateOne({ _id: record.userId,
         sessionVersion: record.sessionVersion === 0 ? { $in: [0, null] } : record.sessionVersion,
         isActive: true, archived: { $ne: true } }, {
-        $set: { password: passwordHash },
+        // The reset code was delivered to this same address, so finishing a reset also proves the email is the
+        // user's. A new staff account then goes straight to the normal sign-in code, not a separate email check.
+        $set: { password: passwordHash, ...(user.emailVerified ? {} : { emailVerified: true, emailVerifiedAt: new Date() }) },
         $push: { passwordHistory: passwordHistoryPush(user) },
         $inc: { sessionVersion: 1 }
       }, { session });

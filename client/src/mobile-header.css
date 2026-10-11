@@ -1,0 +1,234 @@
+/* One header for every owner page on phones and tablets. Each page used to arrange its header differently,
+   so titles, icons and buttons wrapped, overlapped or changed sides from page to page.
+
+   Phone layout:  menu and title on the left; export, notifications and account on the right, on one row.
+                  A page's main action button, when it has one, takes a full-width second row.
+   Tablet layout: everything on one row - title, export, the main action button, notifications, account.
+
+   Which one applies depends on the width the header really has, not only on the screen:
+   - up to 767px                                   phone layout
+   - 768px to 1100px                               tablet layout
+   - 768px to 1027px with a mouse and the sidebar open (the page is then under 768px wide)   phone layout
+
+   The repeated class names only raise priority above the older per-page header rules.
+   Generated from one template so the three blocks cannot drift apart; edit all three together. */
+
+@media (max-width: 767px) {
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto auto auto !important;
+    grid-template-areas: "title export bell profile" !important;
+    align-items: center !important;
+    gap: 10px 8px !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 12px 16px !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content:has(.header .owner-header-primary) > .header {
+    grid-template-areas:
+      "title export bell profile"
+      "primary primary primary primary" !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-left {
+    grid-area: title !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-width: 0 !important;
+    width: auto !important;
+    flex: initial !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-left > div { min-width: 0 !important; flex: 1 1 auto !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-title {
+    margin: 0 !important;
+    font-size: 18px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-subtitle { display: none !important; }
+  /* The wrappers around the buttons step aside so each button can be placed in the header grid. */
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header :is(.header-right, .header-action-slot, .catalog-header-actions, .sales-header-actions, .pc-header-actions) { display: contents !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .owner-export-icon-btn {
+    grid-area: export !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 0 !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .live-notification-root { grid-area: bell !important; justify-self: center !important; min-width: 40px !important; margin: 0 !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .account-profile { grid-area: profile !important; display: block !important; width: auto !important; min-width: 0 !important; justify-self: end !important; margin: 0 !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .owner-header-primary {
+    grid-area: primary !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 44px !important;
+    gap: 14px !important;
+    padding: 5px 18px !important;
+    justify-content: center !important;
+    margin: 0 !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .owner-header-primary .owner-header-primary__label { flex: 0 1 auto !important; }
+}
+
+@media (min-width: 768px) and (max-width: 1100px) {
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto !important;
+    grid-template-areas: "title export primary bell profile" !important;
+    align-items: center !important;
+    gap: 10px 12px !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 14px 24px !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-left {
+    grid-area: title !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-width: 0 !important;
+    width: auto !important;
+    flex: initial !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-left > div { min-width: 0 !important; flex: 1 1 auto !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-title {
+    margin: 0 !important;
+    font-size: 20px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-subtitle { display: none !important; }
+  /* The wrappers around the buttons step aside so each button can be placed in the header grid. */
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header :is(.header-right, .header-action-slot, .catalog-header-actions, .sales-header-actions, .pc-header-actions) { display: contents !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .owner-export-icon-btn {
+    grid-area: export !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 0 !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .live-notification-root { grid-area: bell !important; justify-self: center !important; min-width: 40px !important; margin: 0 !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .account-profile { grid-area: profile !important; display: block !important; width: auto !important; min-width: 0 !important; justify-self: end !important; margin: 0 !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .owner-header-primary {
+    grid-area: primary !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 44px !important;
+    /* The gap leaves room for the divider line drawn after the icon. */
+    gap: 16px !important;
+    padding: 5px 16px 5px 10px !important;
+    justify-content: flex-start !important;
+    margin: 0 !important;
+  }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .owner-header-primary .owner-header-primary__label { flex: 0 1 auto !important; }
+}
+
+/* The narrowest tablets: a slightly smaller title and tighter spacing so long page names are not cut short. */
+@media (min-width: 768px) and (max-width: 839px) {
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header { gap: 10px 8px !important; padding: 14px 20px !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .header-title { font-size: 18px !important; }
+  #root .dashboard-container.dashboard-container .main-content.main-content.main-content > .header .owner-header-primary { padding: 5px 14px 5px 8px !important; }
+}
+
+@media (min-width: 768px) and (max-width: 1027px) and (hover: hover), (min-width: 768px) and (max-width: 1027px) and (pointer: fine) {
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto auto auto !important;
+    grid-template-areas: "title export bell profile" !important;
+    align-items: center !important;
+    gap: 10px 8px !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 12px 16px !important;
+  }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content:has(.header .owner-header-primary) > .header {
+    grid-template-areas:
+      "title export bell profile"
+      "primary primary primary primary" !important;
+  }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .header-left {
+    grid-area: title !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-width: 0 !important;
+    width: auto !important;
+    flex: initial !important;
+  }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .header-left > div { min-width: 0 !important; flex: 1 1 auto !important; }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .header-title {
+    margin: 0 !important;
+    font-size: 18px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .header-subtitle { display: none !important; }
+  /* The wrappers around the buttons step aside so each button can be placed in the header grid. */
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header :is(.header-right, .header-action-slot, .catalog-header-actions, .sales-header-actions, .pc-header-actions) { display: contents !important; }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .owner-export-icon-btn {
+    grid-area: export !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 0 !important;
+  }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .live-notification-root { grid-area: bell !important; justify-self: center !important; min-width: 40px !important; margin: 0 !important; }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .account-profile { grid-area: profile !important; display: block !important; width: auto !important; min-width: 0 !important; justify-self: end !important; margin: 0 !important; }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .owner-header-primary {
+    grid-area: primary !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 44px !important;
+    gap: 14px !important;
+    padding: 5px 18px !important;
+    justify-content: center !important;
+    margin: 0 !important;
+  }
+  #root .dashboard-container.dashboard-container:not(.sidebar-collapsed) .main-content.main-content.main-content > .header .owner-header-primary .owner-header-primary__label { flex: 0 1 auto !important; }
+}
+
+/* Notifications has its own header; on a phone it follows the same pattern: a back arrow in place of the
+   menu, the title on one line, and the bell and account on the right. */
+@media (max-width: 767px) {
+  #root .notifications-page.notifications-page .notifications-topbar { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; min-height: 0 !important; padding: 12px 16px !important; }
+  #root .notifications-page.notifications-page .notifications-heading-group { display: flex !important; align-items: center !important; gap: 10px !important; min-width: 0 !important; flex: 1 1 auto !important; }
+  #root .notifications-page.notifications-page button.notifications-back-dashboard { flex: 0 0 auto !important; width: 40px !important; min-width: 40px !important; height: 40px !important; min-height: 40px !important; padding: 0 !important; justify-content: center !important; }
+  #root .notifications-page.notifications-page button.notifications-back-dashboard > span { display: none !important; }
+  #root .notifications-page.notifications-page button.notifications-back-dashboard > svg { flex: 0 0 18px !important; width: 18px !important; min-width: 18px !important; }
+  #root .notifications-page.notifications-page .notifications-title { min-width: 0 !important; flex: 1 1 auto !important; }
+  #root .notifications-page.notifications-page .notifications-title h1 { margin: 0 !important; font-size: 18px !important; line-height: 1.25 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+  #root .notifications-page.notifications-page .notifications-title p { display: none !important; }
+  #root .notifications-page.notifications-page .notifications-account { flex: 0 0 auto !important; display: flex !important; align-items: center !important; gap: 8px !important; }
+}
+
+/* Phone sidebar: never wider than the screen. At a fixed 260px it was wider than a very narrow screen, which made
+   the browser shrink the whole page and left the menu shorter than the screen. It now slides by its own width. */
+@media (max-width: 767px) {
+  #root .dashboard-container.dashboard-container .sidebar { width: min(260px, 86vw) !important; left: 0 !important; height: 100dvh !important; transform: translateX(-100%) !important; }
+  #root .dashboard-container.dashboard-container .sidebar.open { transform: translateX(0) !important; }
+}

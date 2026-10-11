@@ -192,8 +192,8 @@ const createPurchaseOrder = async (req, res, next) => {
       severity: 'info',
       title: 'Purchase Order Created',
       description: `${purchaseOrder.poNumber} for ${purchaseOrder.supplier} was created for ${formatMoney(purchaseOrder.total)}.`,
-      route: `/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
-      actionRoute: `/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
+      route: `/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
+      actionRoute: `/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
       actionLabel: 'View purchase order',
       entityType: 'PurchaseOrder',
       entityId: String(purchaseOrder._id),
@@ -430,8 +430,8 @@ const createReceiving = async (req, res, next) => {
       description: purchaseOrder.status === 'Received'
         ? `${purchaseOrder.poNumber} from ${purchaseOrder.supplier} was fully received. ${receiving.items} units were recorded in this receipt.`
         : `${purchaseOrder.poNumber} from ${purchaseOrder.supplier} was partially received. ${receiving.items} units were recorded and some items remain outstanding.`,
-      route: `/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
-      actionRoute: `/owner/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
+      route: `/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
+      actionRoute: `/inventory/supply-procurement?purchaseOrder=${encodeURIComponent(purchaseOrder._id)}`,
       actionLabel: 'View purchase order',
       entityType: 'PurchaseOrder',
       entityId: String(purchaseOrder._id),

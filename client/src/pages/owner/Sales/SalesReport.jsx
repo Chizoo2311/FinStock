@@ -1129,7 +1129,7 @@ const SalesReport = () => {
                           </div>
                         </td>
                         <td>
-                          <span className="sales-insight-row-action">{item.recommendation || 'AI recommendation unavailable. Generate insights again to retry.'}</span>
+                          <span className="sales-insight-row-action" title={item.recommendation || undefined}>{item.recommendation || 'AI recommendation unavailable. Generate insights again to retry.'}</span>
                         </td>
                         <td className="text-center">
                           <div className="sales-insight-row-actions">

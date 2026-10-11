@@ -339,7 +339,7 @@ const getReport = async (req, res, next) => {
         previousStock: previous !== null && previous >= 0 ? previous : null, resultingStock: balance,
         source, reason: movement.reason || 'Not recorded', notes: movement.notes || '',
         reference: resolveMovementReference(movement),
-        sourceUrl: replacementId ? `/owner/sales/returns-refunds?replacement=${replacementId}` : po ? `/owner/inventory/supply-procurement?purchaseOrder=${po._id}` : saleReference ? `/owner/sales/transactions?transaction=${movement.reference}` : null,
+        sourceUrl: replacementId ? `/sales/returns-refunds?replacement=${replacementId}` : po ? `/inventory/supply-procurement?purchaseOrder=${po._id}` : saleReference ? `/sales/transactions?transaction=${movement.reference}` : null,
         performedBy: String(movement.performedByName || '').trim() || performerNames.get(String(movement.performedBy || '').trim().toLowerCase()) || (String(movement.performedBy || '').includes('@') ? 'Name unavailable' : movement.performedBy) || 'Not recorded', performedByEmail: movement.performedBy || ''
       };
     });

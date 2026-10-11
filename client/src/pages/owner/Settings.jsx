@@ -253,18 +253,18 @@ const Settings = () => {
   };
 
   const menuItems = [
-    { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/owner/dashboard' },
+    { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/dashboard' },
     {
       id: 'inventory',
       icon: Package,
       label: 'Inventory',
       hasSubmenu: true,
       submenu: [
-        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/owner/inventory/product-catalog' },
-        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/owner/inventory/stock-management' },
-        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/owner/inventory/inventory-status' },
-        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/owner/inventory/supply-procurement' },
-        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/owner/inventory/inventory-reports' },
+        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/inventory/product-catalog' },
+        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/inventory/stock-management' },
+        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/inventory/inventory-status' },
+        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/inventory/supply-procurement' },
+        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/inventory/inventory-reports' },
       ],
     },
     {
@@ -273,15 +273,15 @@ const Settings = () => {
       label: 'Sales',
       hasSubmenu: true,
       submenu: [
-        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/owner/sales/point-of-sale' },
-        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/owner/sales/transactions' },
-        { id: 'item-replacements', label: 'Item Replacements', icon: RotateCcw, route: '/owner/sales/returns-refunds' },
-        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/owner/sales/payments-cash' },
-        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' },
+        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/sales/point-of-sale' },
+        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/sales/transactions' },
+        { id: 'item-replacements', label: 'Item Replacements', icon: RotateCcw, route: '/sales/returns-refunds' },
+        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/sales/payments-cash' },
+        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/sales/sales-reports' },
       ],
     },
-    { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
-    { id: 'settings', icon: SettingsIcon, label: 'Settings', route: '/owner/settings' },
+    { id: 'user-management', icon: Users, label: 'User Management', route: '/user-management' },
+    { id: 'settings', icon: SettingsIcon, label: 'Settings', route: '/settings' },
   ];
 
 
@@ -501,7 +501,7 @@ const Settings = () => {
           {filteredMenuItems.map((item) => {
             const Icon = item.icon;
             const isRouteActive = (route) => route && location.pathname.startsWith(route);
-            const itemRoute = item.route || (item.id === 'dashboard' ? '/owner/dashboard' : undefined);
+            const itemRoute = item.route || (item.id === 'dashboard' ? '/dashboard' : undefined);
             const hasActiveSubmenu = item.hasSubmenu
               ? item.submenu?.some((sub) => isRouteActive(sub.route))
               : false;

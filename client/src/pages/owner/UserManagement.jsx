@@ -932,18 +932,18 @@ const UserManagement = () => {
   }, [activeUserMenu]);
 
   const menuItems = [
-    { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/owner/dashboard' },
+    { id: 'dashboard', icon: Grid, label: 'Dashboard', route: '/dashboard' },
     {
       id: 'inventory',
       icon: Package,
       label: 'Inventory',
       hasSubmenu: true,
       submenu: [
-        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/owner/inventory/product-catalog' },
-        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/owner/inventory/stock-management' },
-        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/owner/inventory/inventory-status' },
-        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/owner/inventory/supply-procurement' },
-        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/owner/inventory/inventory-reports' }
+        { id: 'product-catalog', label: 'Product Catalog', icon: Boxes, route: '/inventory/product-catalog' },
+        { id: 'stock-management', label: 'Stock Management', icon: ClipboardList, route: '/inventory/stock-management' },
+        { id: 'inventory-status', label: 'Inventory Status', icon: AlertTriangle, route: '/inventory/inventory-status' },
+        { id: 'supply-procurement', label: 'Supply & Procurement', icon: Truck, route: '/inventory/supply-procurement' },
+        { id: 'inventory-reports', label: 'Inventory Reports', icon: FileText, route: '/inventory/inventory-reports' }
       ]
     },
     {
@@ -952,15 +952,15 @@ const UserManagement = () => {
       label: 'Sales',
       hasSubmenu: true,
       submenu: [
-        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/owner/sales/point-of-sale' },
-        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/owner/sales/transactions' },
-        { id: 'item-replacements', label: 'Item Replacements', icon: RotateCcw, route: '/owner/sales/returns-refunds' },
-        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/owner/sales/payments-cash' },
-        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/owner/sales/sales-reports' }
+        { id: 'point-of-sale', label: 'Point of Sale', icon: Tag, route: '/sales/point-of-sale' },
+        { id: 'transactions', label: 'Transactions', icon: FileText, route: '/sales/transactions' },
+        { id: 'item-replacements', label: 'Item Replacements', icon: RotateCcw, route: '/sales/returns-refunds' },
+        { id: 'payments-cash', label: 'Payments & Cash', icon: CreditCard, route: '/sales/payments-cash' },
+        { id: 'sales-reports', label: 'Sales Reports', icon: BarChart, route: '/sales/sales-reports' }
       ]
     },
-    { id: 'user-management', icon: Users, label: 'User Management', route: '/owner/user-management' },
-    { id: 'settings', icon: Settings, label: 'Settings', route: '/owner/settings' }
+    { id: 'user-management', icon: Users, label: 'User Management', route: '/user-management' },
+    { id: 'settings', icon: Settings, label: 'Settings', route: '/settings' }
   ];
 
   const storedUser = (() => {
@@ -1026,7 +1026,8 @@ const UserManagement = () => {
       description: 'Access to POS and sales',
       color: '#16a34a',
       icon: Users,
-      permissions: ['pointOfSale', 'applySaleDiscount', 'transactions', 'returnsRefunds', 'paymentsCash', 'salesReports']
+      // Reports show revenue and stock value, so they are not part of this preset; the owner adds them by choice.
+      permissions: ['pointOfSale', 'applySaleDiscount', 'transactions', 'returnsRefunds', 'paymentsCash']
     },
     {
       id: 2,
@@ -1034,7 +1035,7 @@ const UserManagement = () => {
       description: 'Access to inventory modules',
       color: '#2563eb',
       icon: Boxes,
-      permissions: ['productCatalog', 'stockManagement', 'inventoryStatus', 'supplyProcurement', 'inventoryReports']
+      permissions: ['productCatalog', 'stockManagement', 'inventoryStatus', 'supplyProcurement']
     },
     {
       id: 3,
@@ -1229,7 +1230,7 @@ const UserManagement = () => {
           {filteredMenuItems.map((item) => {
             const Icon = item.icon;
             const isRouteActive = (route) => route && location.pathname.startsWith(route);
-            const itemRoute = item.route || (item.id === 'dashboard' ? '/owner/dashboard' : undefined);
+            const itemRoute = item.route || (item.id === 'dashboard' ? '/dashboard' : undefined);
             const hasActiveSubmenu = item.hasSubmenu
               ? item.submenu?.some((sub) => isRouteActive(sub.route))
               : false;
