@@ -3,8 +3,10 @@ import { useUrlTab } from '../../hooks/useUrlTab';
 import { passwordPolicyError } from '../../utils/passwordPolicy';
 import ActiveSessions from '../../components/ActiveSessions';
 import TrustedDevices from '../../components/TrustedDevices';
+import BackupPanel from '../../components/BackupPanel';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  DatabaseBackup,
   Activity,
   Archive,
   ArrowRightLeft,
@@ -49,7 +51,9 @@ const SETTINGS_TABS = [
   { id: 'branding', label: 'Branding', hint: 'Company logo', icon: ImageIcon, permission: 'settingsBranding' },
   { id: 'account', label: 'Account & Security', hint: 'Profile and password', icon: ShieldCheck, permission: 'settingsAccountsSecurity' },
   { id: 'activity', label: 'System Activity', hint: 'Audit history', icon: Activity, permission: 'settingsSystemActivity' },
-  { id: 'archive', label: 'Archive', hint: 'Restore records', icon: Archive, permission: 'settingsArchive' }
+  { id: 'archive', label: 'Archive', hint: 'Restore records', icon: Archive, permission: 'settingsArchive' },
+  // No staff permission exists for this one, so only the owner sees it.
+  { id: 'backups', label: 'Backups', hint: 'Database backups', icon: DatabaseBackup, permission: 'settingsBackups' }
 ];
 
 const ACTIVITY_DATE_OPTIONS = [
@@ -913,6 +917,14 @@ const SettingsHub = ({
     if (visibleTab === 'account') return renderAccount();
     if (visibleTab === 'activity') return renderActivity();
     if (visibleTab === 'archive') return renderArchive();
+    if (visibleTab === 'backups') {
+      return (
+        <div className="settings-module-stack">
+          <SectionHeading icon={DatabaseBackup} title="Backups" description="Daily encrypted backups of the database, and a safe way to check one by restoring it to a copy." />
+          <BackupPanel enabled={isOwner} />
+        </div>
+      );
+    }
     if (settingsRead.loading) return <LoadingSkeleton rows={7} label="Loading settings" />;
     if (settingsRead.error && !settingsRead.hasData) {
       return <SystemState state="error" title="Settings could not be loaded" message={settingsRead.error} actionLabel="Retry" onAction={settingsRead.reload} />;

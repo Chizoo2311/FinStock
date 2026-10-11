@@ -511,6 +511,10 @@ const UserManagement = () => {
       notify.error('A user with this email already exists');
       return;
     }
+    if (newUser.phone && users.some(u => String(u.phone || '') === String(newUser.phone))) {
+      notify.error('Another user already uses this phone number');
+      return;
+    }
 
     const fullName = `${trimmedFirstName} ${trimmedLastName}`.trim();
     const confirmed = await confirmAction({
@@ -660,6 +664,10 @@ const UserManagement = () => {
     );
     if (emailExists) {
       notify.error('A user with this email already exists');
+      return;
+    }
+    if (editUser.phone && users.some(u => String(u.phone || '') === String(editUser.phone) && u.id !== editUser.id)) {
+      notify.error('Another user already uses this phone number');
       return;
     }
 

@@ -1,0 +1,28 @@
+.backup-panel { overflow: hidden; }
+.backup-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 20px; border-bottom: 1px solid #e3e9f2; }
+.backup-toolbar-copy { min-width: 0; flex: 1 1 280px; }
+.backup-toolbar-copy h3 { margin: 0; color: #0f2f5e; font-size: 16px; font-weight: 700; }
+.backup-toolbar-copy p { margin: 3px 0 0; color: #64748b; font-size: 13px; line-height: 1.45; }
+.backup-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.backup-table td { vertical-align: middle; }
+.backup-table td strong { display: block; color: #16324f; font-weight: 600; }
+.backup-table small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.backup-file { color: #64748b; }
+.backup-error { color: #b42318; }
+.backup-actions { text-align: right; white-space: nowrap; }
+.backup-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: #eef2f7; color: #475569; }
+.backup-status.completed { background: #e7f6ec; color: #166534; }
+.backup-status.failed { background: #fef3f2; color: #b42318; }
+.backup-status.running { background: #e6f0fd; color: #1a5fae; }
+
+@media (max-width: 640px) {
+  .backup-toolbar { padding: 14px; }
+  .backup-toolbar-actions { width: 100%; }
+  .backup-toolbar-actions > button { flex: 1 1 0; justify-content: center; }
+}
+.backup-table td:first-child { white-space: normal; min-width: 220px; max-width: 380px; }
+.backup-table small { white-space: normal; }
+.backup-table td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; max-width: 220px; }
+/* The tables fill the panel; a later Settings rule otherwise shrinks them to their content. */
+.main-content:has(.settings-container) .backup-panel .backup-table { width: 100% !important; }
+.backup-panel .settings-table-scroll { width: 100%; }

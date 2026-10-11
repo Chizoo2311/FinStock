@@ -78,6 +78,16 @@ const getArchivedUsers = async (req, res, next) => {
   }
 };
 
+// A phone number belongs to one account within a business (the owner and that owner's staff).
+// Other businesses are not checked, and a blank number is always allowed.
+const phoneTakenInBusiness = async (ownerId, number, excludeId) => {
+  const value = String(number || '').trim();
+  if (!value) return false;
+  const scope = [{ $or: [{ _id: ownerId }, { ownerId }] }];
+  if (excludeId) scope.push({ _id: { $ne: excludeId } });
+  return Boolean(await User.findOne({ ownerContactNumber: value, $and: scope }).select('_id').lean());
+};
+
 // Create new staff user
 const createUser = async (req, res, next) => {
   try {
@@ -133,6 +143,9 @@ const createUser = async (req, res, next) => {
     });
     if (existingUser) {
       return res.status(409).json({ message: 'User already exists with this email' });
+    }
+    if (await phoneTakenInBusiness(owner._id, ownerContactNumber || phone)) {
+      return res.status(409).json({ message: 'Another account in this business already uses this phone number. The user was not added.' });
     }
 
     const user = new User({
@@ -258,6 +271,9 @@ const updateUser = async (req, res, next) => {
         $or: [{ ownerEmailAddress: normalizedEmail }, { businessEmail: normalizedEmail }]
       }).select('_id').lean();
       if (emailOwner) return res.status(409).json({ message: 'Another account already uses this email. Nothing was changed.' });
+    }
+    if (await phoneTakenInBusiness(owner._id, ownerContactNumber || phone, req.params.id)) {
+      return res.status(409).json({ message: 'Another account in this business already uses this phone number. Nothing was changed.' });
     }
     const updatePayload = {
       fullName,

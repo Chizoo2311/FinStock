@@ -375,6 +375,9 @@ app.use('/api/cash', cashRoutes);
 // Settings Routes
 app.use('/api/settings', settingsRoutes);
 
+// ===== DATABASE BACKUPS =====
+app.use('/api/backups', require('./routes/backups'));
+
 // Procurement Routes
 app.use('/api/procurement', procurementRoutes);
 

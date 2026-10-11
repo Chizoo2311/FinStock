@@ -7,6 +7,12 @@
       "destination": "/api/index.js"
     }
   ],
+  "crons": [
+    {
+      "path": "/api/backups/cron",
+      "schedule": "0 18 * * *"
+    }
+  ],
   "functions": {
     "api/index.js": {
       "maxDuration": 150

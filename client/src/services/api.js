@@ -514,3 +514,12 @@ export const insightsAPI = {
 export const archiveAPI = {
   delete: async (type, id) => (await api.delete(`/settings/archive/${type}/${id}`)).data
 };
+
+// A backup or a restore reads the whole database, so these calls wait longer than the default.
+const BACKUP_TIMEOUT_MS = 170000;
+export const backupAPI = {
+  list: async () => (await api.get('/backups')).data,
+  create: async (payload) => (await api.post('/backups', payload, { timeout: BACKUP_TIMEOUT_MS })).data,
+  restoreCopy: async (id, payload) => (await api.post(`/backups/${id}/restore-copy`, payload, { timeout: BACKUP_TIMEOUT_MS })).data,
+  removeCopy: async (payload) => (await api.post('/backups/copies/remove', payload, { timeout: BACKUP_TIMEOUT_MS })).data
+};
