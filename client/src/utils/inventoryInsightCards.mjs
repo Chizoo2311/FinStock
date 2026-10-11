@@ -52,8 +52,8 @@ export function inventoryInsightCards(insight) {
     else if (lead !== null && cover < lead) second = `That is shorter than the ${days(lead)} the supplier needs to deliver, so an order placed today would arrive after the shelf is empty.`;
     else if (lead !== null && cover < lead + 7) second = `The supplier needs about ${days(lead)} to deliver, which leaves only about ${days(cover - lead)} of buffer.`;
     else if (lead !== null) second = `The supplier needs about ${days(lead)} to deliver, so there is still time before an order is needed.`;
-    else if (reorder !== null && stock <= reorder) second = `It is at or below the reorder point of ${count(reorder)}, and the supplier delivery time is not set, so order early to be safe.`;
-    else second = `It is above the reorder point of ${count(reorder ?? 0)}, but the supplier delivery time is not set, so the timing is less certain.`;
+    else if (reorder !== null && stock <= reorder) second = `It is at or below the reorder point of ${count(reorder)}, and the supplier delivery time is not known yet, so order early to be safe.`;
+    else second = `It is above the reorder point of ${count(reorder ?? 0)}, but the supplier delivery time is not known yet, so the timing is less certain.`;
     supply = [cover < 7 ? 'Stock is running low' : cover > 90 ? 'More stock than needed' : 'Stock is enough for now', `${first} ${second}`];
   }
   return [pace, supply];

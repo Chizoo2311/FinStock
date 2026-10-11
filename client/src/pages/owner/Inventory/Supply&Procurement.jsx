@@ -119,7 +119,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
     return {
       hour: String(hour12).padStart(2, '0'),
-      minute: String(now.getMinutes()).padStart(2, '0'),
       period: hour24 >= 12 ? 'PM' : 'AM'
     };
   };
@@ -233,11 +232,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const receiveModalPODropdownRef = useRef(null);
   const [receiveModalPOSearch, setReceiveModalPOSearch] = useState('');
   const [showReceiveHourDropdown, setShowReceiveHourDropdown] = useState(false);
-  const [showReceiveMinuteDropdown, setShowReceiveMinuteDropdown] = useState(false);
   const [showReceivePeriodDropdown, setShowReceivePeriodDropdown] = useState(false);
   const [_showReceiveStatusDropdown, setShowReceiveStatusDropdown] = useState(false);
   const receiveHourDropdownRef = useRef(null);
-  const receiveMinuteDropdownRef = useRef(null);
   const receivePeriodDropdownRef = useRef(null);
   const receiveStatusDropdownRef = useRef(null);
 
@@ -267,7 +264,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
     receiveStatus: 'Received'
   });
   const [receiveHour, setReceiveHour] = useState(() => getCurrentReceiveTimeParts().hour);
-  const [receiveMinute, setReceiveMinute] = useState(() => getCurrentReceiveTimeParts().minute);
   const [receivePeriod, setReceivePeriod] = useState(() => getCurrentReceiveTimeParts().period);
 
   const calculatedPOTotal = useMemo(() => {
@@ -339,7 +335,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
   });
   const recordFullPayment = receivingOrder?.paymentStatus !== 'Paid' && (completesReceiving || manualFullPayment);
   const hourOptions = Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0'));
-  const minuteOptions = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
 
   const formatReceivingDateTime = (value) => {
     if (!value) return value;
@@ -355,7 +350,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   };
 
   const buildReceiveDateTime = () => {
-    if (!receiveForm.receivedDate || !receiveHour || !receiveMinute || !receivePeriod) {
+    if (!receiveForm.receivedDate || !receiveHour || !receivePeriod) {
       return '';
     }
 
@@ -364,8 +359,18 @@ const SupplierManagement = ({ setHeaderActions }) => {
       hour24 += 12;
     }
 
-    const localDateTime = new Date(`${receiveForm.receivedDate}T${String(hour24).padStart(2, '0')}:${receiveMinute}`);
-    return Number.isNaN(localDateTime.getTime()) ? '' : localDateTime.toISOString();
+    // Only the hour is chosen. The start of that hour is sent, except where that would be refused for a delivery
+    // that did happen within the hour: the current hour sends the time now, and the hour the purchase order was
+    // created in sends the creation time.
+    const hourStart = new Date(`${receiveForm.receivedDate}T${String(hour24).padStart(2, '0')}:00`);
+    if (Number.isNaN(hourStart.getTime())) return '';
+    const hourEnd = hourStart.getTime() + 60 * 60 * 1000;
+    const now = Date.now();
+    const createdAt = receivingOrderCreatedAt ? receivingOrderCreatedAt.getTime() : NaN;
+    let resolved = hourStart.getTime();
+    if (now >= resolved && now < hourEnd) resolved = now;
+    else if (createdAt > resolved && createdAt < hourEnd) resolved = createdAt;
+    return new Date(resolved).toISOString();
   };
 
   const defaultCategoryOptions = [...new Map([
@@ -381,10 +386,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
     'Water Tank',
     'Water Pump',
     'K-Sink',
-    'Fixtures',
-    'Lighting',
-    'Furniture',
-    'Adhesives',
     ...catalogCategories.map((category) => String(category.name || '').trim()).filter(Boolean)
   ].map((name) => [name.toLowerCase(), name])).values()];
   const OTHER_CATEGORY_OPTION = 'Other';
@@ -413,8 +414,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
       && !hiddenCustomCategories.includes(category)
     )
   );
-  const categoryOptions = [...defaultCategoryOptions, ...persistedCategoryOptions, ...customCategoryOptions];
-  const categoryPickerOptions = [...categoryOptions, OTHER_CATEGORY_OPTION];
+  // Suppliers pick from the same categories as Add Product. Free-text categories ("Other") and names kept from
+  // older suppliers are no longer offered, because a supplier is matched to products by category name.
+  const categoryOptions = [...defaultCategoryOptions];
+  const categoryPickerOptions = categoryOptions;
 
   const supplierMenuRefs = useRef({});
 
@@ -759,9 +762,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
       }
       if (receiveHourDropdownRef.current && !receiveHourDropdownRef.current.contains(e.target)) {
         setShowReceiveHourDropdown(false);
-      }
-      if (receiveMinuteDropdownRef.current && !receiveMinuteDropdownRef.current.contains(e.target)) {
-        setShowReceiveMinuteDropdown(false);
       }
       if (receivePeriodDropdownRef.current && !receivePeriodDropdownRef.current.contains(e.target)) {
         setShowReceivePeriodDropdown(false);
@@ -1123,14 +1123,12 @@ const SupplierManagement = ({ setHeaderActions }) => {
     const currentTime = getCurrentReceiveTimeParts();
     setReceiveForm({ poId: '', poNumber: '', receivedDate: '', receivedBy: '', supplierDocumentReference: '', items: '', notes: '', receiveStatus: 'Received' });
     setReceiveHour(currentTime.hour);
-    setReceiveMinute(currentTime.minute);
     setReceivePeriod(currentTime.period);
     setReceiveChecked({});
     setReceiveQuantities({});
     setShowReceiveModalPODropdown(false);
     setReceiveModalPOSearch('');
     setShowReceiveHourDropdown(false);
-    setShowReceiveMinuteDropdown(false);
     setShowReceivePeriodDropdown(false);
     setShowReceiveStatusDropdown(false);
     receivingRequestKeyRef.current = null;
@@ -1355,7 +1353,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
   };
 
   const getSupplierCategoriesForSave = () => {
-    const baseCategories = formData.categories.filter((category) => category !== OTHER_CATEGORY_OPTION);
+    // Only categories that exist in Add Product are saved; an old free-text name is dropped when the supplier is edited.
+    const baseCategories = formData.categories.filter((category) => categoryOptions.includes(category));
 
     return Array.from(new Set(baseCategories));
   };
@@ -2003,7 +2002,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       notify.warning('Please enter the received date.');
       return;
     }
-    if (!receiveHour || !receiveMinute || !receivePeriod) {
+    if (!receiveHour || !receivePeriod) {
       notify.warning('Please complete the received time.');
       return;
     }
@@ -3129,24 +3128,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                   </div>
                 </div>
 
-                <div className="sa-form-group">
-                  <label className="sa-form-label" htmlFor="supplier-lead-time">Lead time (days)</label>
-                  <div className="sa-input-wrap">
-                    <input
-                      id="supplier-lead-time"
-                      type="text"
-                      inputMode="numeric"
-                      name="leadTimeDays"
-                      className="sa-form-input"
-                      placeholder="e.g. 7 (optional)"
-                      value={formData.leadTimeDays ?? ''}
-                      onChange={handleInputChange}
-                      maxLength={3}
-                      aria-describedby="supplier-lead-time-hint"
-                    />
-                  </div>
-                  <small id="supplier-lead-time-hint" className="sa-notes-count">Days from order to delivery (1–365). Used to time reorders; leave blank to use receiving history.</small>
-                </div>
               </div>
                 </div>
 
@@ -3159,10 +3140,9 @@ const SupplierManagement = ({ setHeaderActions }) => {
                     <span>Supplied Categories <span className="sa-required">*</span></span>
                   </span>
                   <span className="sa-category-count">
-                    {formData.categories.length}/{categoryPickerOptions.length} selected
+                    {formData.categories.filter((category) => categoryOptions.includes(category)).length}/{categoryOptions.length} selected
                   </span>
                 </div>
-                <p className="sa-section-hint">Select the product categories this supplier provides.</p>
                 <div className="sa-categories-wrap">
                   <label className="sa-category-select-all">
                     <input
@@ -3917,7 +3897,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         className={`filter-dropdown-btn ${receiveHour || showReceiveHourDropdown ? 'active' : ''}`}
                         onClick={() => {
                           setShowReceiveHourDropdown((prev) => !prev);
-                          setShowReceiveMinuteDropdown(false);
                           setShowReceivePeriodDropdown(false);
                           setShowReceiveStatusDropdown(false);
                         }}
@@ -3944,40 +3923,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         </div>
                       )}
                     </div>
-                    <div className="sa-time-field receive-time-picker" ref={receiveMinuteDropdownRef}>
-                      <label className="sa-time-label">Minute</label>
-                      <button
-                        type="button"
-                        className={`filter-dropdown-btn ${receiveMinute || showReceiveMinuteDropdown ? 'active' : ''}`}
-                        onClick={() => {
-                          setShowReceiveMinuteDropdown((prev) => !prev);
-                          setShowReceiveHourDropdown(false);
-                          setShowReceivePeriodDropdown(false);
-                          setShowReceiveStatusDropdown(false);
-                        }}
-                      >
-                        <span>{receiveMinute}</span>
-                        <ChevronDown size={16} className="chevron-icon" />
-                      </button>
-                      {showReceiveMinuteDropdown && (
-                        <div className="filter-dropdown-menu receive-time-dropdown">
-                          {minuteOptions.map((minute) => (
-                            <button
-                              type="button"
-                              key={minute}
-                              className={`filter-dropdown-item ${receiveMinute === minute ? 'active' : ''}`}
-                              onClick={() => {
-                                setReceiveMinute(minute);
-                                setShowReceiveMinuteDropdown(false);
-                              }}
-                            >
-                              {receiveMinute === minute ? <span className="checkmark">âœ“</span> : null}
-                              <span>{minute}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
                     <div className="sa-time-field receive-time-picker" ref={receivePeriodDropdownRef}>
                       <label className="sa-time-label">Period</label>
                       <button
@@ -3986,7 +3931,6 @@ const SupplierManagement = ({ setHeaderActions }) => {
                         onClick={() => {
                           setShowReceivePeriodDropdown((prev) => !prev);
                           setShowReceiveHourDropdown(false);
-                          setShowReceiveMinuteDropdown(false);
                           setShowReceiveStatusDropdown(false);
                         }}
                       >

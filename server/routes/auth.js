@@ -6,7 +6,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { validateExpress } = require('../middleware/validation');
 const authController = require('../controllers/authController');
 const trustedDeviceController = require('../controllers/trustedDeviceController');
-const PHONE_REGEX = /^\d{1,15}$/;
+const PHONE_REGEX = /^\d{1,11}$/;
 const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
 
 // Register
@@ -15,10 +15,10 @@ router.post('/register', [
   body('businessName').trim().notEmpty().isLength({ max: 100 }),
   body('businessType').trim().notEmpty().isLength({ max: 100 }),
   body('businessAddress').trim().notEmpty().isLength({ max: 200 }),
-  body('contactNumber').trim().notEmpty().matches(PHONE_REGEX).withMessage('Business contact number must contain digits only and be 15 characters or less'),
+  body('contactNumber').trim().notEmpty().matches(PHONE_REGEX).withMessage('Business contact number must contain digits only and be 11 digits or less'),
   body('businessEmail').trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('fullName').trim().notEmpty().isLength({ max: 100 }).matches(FULL_NAME_REGEX).withMessage('Full name must contain letters and spaces only'),
-  body('ownerContactNumber').trim().notEmpty().matches(PHONE_REGEX).withMessage('Contact number must contain digits only and be 15 characters or less'),
+  body('ownerContactNumber').trim().notEmpty().matches(PHONE_REGEX).withMessage('Contact number must contain digits only and be 11 digits or less'),
   body('ownerEmailAddress').trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('password')
     .isLength({ min: 8, max: 128 })

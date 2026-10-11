@@ -4416,3 +4416,8 @@
   #root .dashboard-container .main-content:has(.owner-header-primary) > .header .header-title { font-size: 20px !important; line-height: 1.25 !important; white-space: normal !important; overflow: visible !important; }
   #root .dashboard-container .main-content:has(.owner-header-primary) > .header .owner-header-primary { gap: 10px !important; padding: 5px 14px 5px 10px !important; }
 }
+
+/* Receipt rows holding personal details stay on screen only; they are never printed. */
+@media print {
+  .receipt-private { display: none !important; }
+}

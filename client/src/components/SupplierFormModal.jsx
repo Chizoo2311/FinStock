@@ -158,24 +158,6 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
                   </div>
                 </div>
 
-                <div className="sa-form-group">
-                  <label className="sa-form-label" htmlFor="supplier-lead-time">Lead time (days)</label>
-                  <div className="sa-input-wrap">
-                    <input
-                      id="supplier-lead-time"
-                      type="text"
-                      inputMode="numeric"
-                      name="leadTimeDays"
-                      className="sa-form-input"
-                      placeholder="e.g. 7 (optional)"
-                      value={formData.leadTimeDays ?? ''}
-                      onChange={handleInputChange}
-                      maxLength={3}
-                      aria-describedby="supplier-lead-time-hint"
-                    />
-                  </div>
-                  <small id="supplier-lead-time-hint" className="sa-notes-count">Days from order to delivery (1–365). Used to time reorders; leave blank to use receiving history.</small>
-                </div>
               </div>
               </div>
 
@@ -188,10 +170,9 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
                     <span>Supplied Categories <span className="sa-required">*</span></span>
                   </span>
                   <span className="sa-category-count">
-                    {formData.categories.length}/{categoryPickerOptions.length} selected
+                    {formData.categories.filter((category) => categoryOptions.includes(category)).length}/{categoryOptions.length} selected
                   </span>
                 </div>
-                <p className="sa-section-hint">Select the product categories this supplier provides.</p>
                 <div className="sa-categories-wrap">
                   <label className="sa-category-select-all">
                     <input

@@ -492,6 +492,14 @@ const createProduct = async (req, res, next) => {
       return res.status(400).json({ message: 'Price is required' });
     }
 
+    if (!normalizeSuppliers(suppliers).length && !String(supplierName || '').trim()) {
+      return res.status(400).json({ message: 'Select at least one supplier. The product was not added.' });
+    }
+
+    if (Number(price) < Number(cost)) {
+      return res.status(400).json({ message: 'Selling price cannot be lower than cost. The product was not added.' });
+    }
+
     const existingSku = await Product.findOne({
       sku: sku.trim().toUpperCase(),
       userId
@@ -666,6 +674,10 @@ const updateProduct = async (req, res, next) => {
     if (barcode !== undefined) product.barcode = barcode.trim();
     if (cost !== undefined) product.cost = parseFloat(cost);
     if (price !== undefined) product.price = parseFloat(price);
+    // Checked against the values the product will have, so sending only one of the two cannot slip past.
+    if ((cost !== undefined || price !== undefined) && Number(product.price) < Number(product.cost)) {
+      return res.status(400).json({ message: 'Selling price cannot be lower than cost. No product changes were saved.' });
+    }
     if (stock !== undefined) return res.status(400).json({ message: 'Use Stock Management to change existing stock. No product changes were saved.' });
     if (reorderLevel !== undefined) product.reorderLevel = Math.max(0, parseInt(reorderLevel) || 0);
     if (reorderQuantity !== undefined) product.reorderQuantity = Math.max(0, parseInt(reorderQuantity) || 0);

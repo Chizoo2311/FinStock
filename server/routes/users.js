@@ -19,8 +19,8 @@ router.post('/', authenticateToken, requirePermission('userManagement'), [
   body('email').trim().isEmail().normalizeEmail().isLength({ max: 64 }),
   body('role').isIn(['employee', 'staff']),
   body('customRoleName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 64 }),
-  body('ownerContactNumber').optional().trim().isLength({ max: 30 }),
-  body('phone').optional().trim().isLength({ max: 30 }),
+  body('ownerContactNumber').optional().trim().matches(/^\d{0,11}$/).withMessage('Phone number must contain digits only and be 11 digits or less'),
+  body('phone').optional().trim().matches(/^\d{0,11}$/).withMessage('Phone number must contain digits only and be 11 digits or less'),
   body('password')
     .isLength({ min: 8, max: 128 })
     .custom(isStrongPassword)
@@ -35,8 +35,8 @@ router.put('/:id', authenticateToken, requirePermission('userManagement'), [
   body('email').optional().trim().isEmail().normalizeEmail().isLength({ max: 64 }),
   body('role').optional().isIn(['employee', 'staff']),
   body('customRoleName').optional().trim().matches(/^[A-Za-z\s]+$/).isLength({ max: 64 }),
-  body('ownerContactNumber').optional().trim().isLength({ max: 30 }),
-  body('phone').optional().trim().isLength({ max: 30 }),
+  body('ownerContactNumber').optional().trim().matches(/^\d{0,11}$/).withMessage('Phone number must contain digits only and be 11 digits or less'),
+  body('phone').optional().trim().matches(/^\d{0,11}$/).withMessage('Phone number must contain digits only and be 11 digits or less'),
   body('permissions').optional().isObject().custom(validateReportPermissions),
   body('isActive').optional().isBoolean()
 ], validateExpress, userController.updateUser);

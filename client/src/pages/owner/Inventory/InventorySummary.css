@@ -214,3 +214,72 @@
 #root .inventory-reference .inventory-extra-details > .inventory-overview-grid > section { display: flex; flex-direction: column; }
 #root .inventory-reference .inventory-extra-details .inventory-ranking { flex: 1; display: grid; grid-auto-rows: minmax(38px, 54px); align-content: start; }
 #root .inventory-reference .inventory-extra-details .inventory-ranking li { align-items: center; }
+
+/* ==========================================================================
+   Inventory Reports on a phone (640px and below).
+   The outer card around the report is dropped so each section uses the full
+   width, actions and controls fill their row, and small metric cards sit two
+   in a row instead of one long column.
+   ========================================================================== */
+@media (max-width: 640px) {
+  #root .inventory-reports-main .inventory-reports-container { padding: 12px !important; }
+  #root .inventory-reports-main .inventory-reports-container > .tab-content { padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
+  #root .inventory-reports-main .inventory-summary-dashboard { padding: 0 !important; grid-template-columns: minmax(0, 1fr) !important; gap: 12px !important; }
+  #root .inventory-reports-main .inventory-summary-dashboard .ir-summary-panel { padding: 14px !important; }
+
+  /* Inventory Insights card */
+  #root .inventory-reports-main .smart-insights-section { padding: 16px !important; margin-bottom: 12px !important; }
+  #root .inventory-reports-main .insights-toolbar.insights-controls { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 8px !important; width: 100% !important; }
+  #root .inventory-reports-main .insights-toolbar.insights-controls > *,
+  #root .inventory-reports-main .insights-toolbar .insights-dropdown-trigger { width: 100% !important; max-width: none !important; justify-content: space-between; }
+  #root .inventory-reports-main .insights-toolbar .insights-generate-btn { justify-content: center !important; }
+  #root .inventory-reports-main .smart-insights-section > .system-state { padding: 16px 4px 4px !important; }
+  #root .inventory-reports-main .smart-insights-section .system-state__supporting { grid-template-columns: 34px minmax(0, 1fr) !important; gap: 10px !important; width: 100% !important; text-align: left !important; }
+  #root .inventory-reports-main .smart-insights-section .system-state__supporting-icon { width: 34px !important; height: 34px !important; }
+
+  /* Summary heading: period and export share one row */
+  #root .inventory-reports-main .inventory-overview-heading .report-header-actions { width: 100% !important; }
+  #root .inventory-reports-main .inventory-summary-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; width: 100% !important; }
+  #root .inventory-reports-main .inventory-summary-actions .inventory-report-period { margin: 0 !important; width: 100% !important; }
+  #root .inventory-reports-main .inventory-summary-actions .inventory-report-period :is(.reports-filter-dropdown, .reports-filter-btn) { width: 100% !important; min-width: 0 !important; justify-content: space-between; }
+  #root .inventory-reports-main .inventory-summary-actions .inventory-summary-export { width: 100% !important; min-width: 0 !important; min-height: 44px !important; padding-inline: 10px !important; justify-content: center !important; font-size: 13.5px !important; white-space: nowrap; }
+
+  /* Metric cards: two in a row, an odd last card takes the whole row */
+  #root .inventory-reports-main .inventory-overview-cards,
+  #root .inventory-reports-main .inventory-reference-movement,
+  #root .inventory-reports-main .inventory-reference-health,
+  #root .inventory-reports-main .inventory-reference-procurement { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  #root .inventory-reports-main .inventory-overview-cards > :last-child:nth-child(odd),
+  #root .inventory-reports-main .inventory-reference-procurement > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  #root .inventory-reports-main .inventory-overview-cards > .inventory-overview-card { padding: 12px !important; min-width: 0; }
+  #root .inventory-reports-main :is(.inventory-reference-movement, .inventory-reference-health, .inventory-reference-procurement) > div { min-width: 0; padding: 10px !important; gap: 8px !important; align-items: flex-start !important; }
+  #root .inventory-reports-main :is(.inventory-reference-movement, .inventory-reference-health, .inventory-reference-procurement) > div > :last-child { min-width: 0; overflow-wrap: anywhere; }
+  #root .inventory-reports-main :is(.inventory-reference-movement, .inventory-reference-health, .inventory-reference-procurement) > div strong { font-size: 17px !important; line-height: 1.2 !important; overflow-wrap: anywhere; }
+
+  /* Chart legend */
+  #root .inventory-reports-main .inventory-movement-chart .recharts-legend-item-text { font-size: 12px !important; }
+  #root .inventory-reports-main .inventory-movement-chart .recharts-legend-item svg { width: 10px !important; height: 10px !important; }
+
+  /* A message inside a wide table stays in view instead of sliding off to the right */
+  #root .inventory-reports-main .reports-table-wrapper .table-state-row .system-state { position: sticky; left: 8px; width: calc(100vw - 72px) !important; max-width: none !important; margin: 0 !important; padding: 16px 8px !important; }
+}
+@media (max-width: 640px) {
+  #root .inventory-reports-main .inventory-reference-procurement > div strong { font-size: 15px !important; }
+}
+/* Very narrow phones: the icon sits above the text so labels are not broken mid-word. */
+@media (max-width: 380px) {
+  #root .inventory-reports-main :is(.inventory-reference-movement, .inventory-reference-health, .inventory-reference-procurement) > div:not(:first-child:nth-last-child(odd)) { flex-direction: column !important; gap: 6px !important; }
+  #root .inventory-reports-main :is(.inventory-reference-movement, .inventory-reference-health, .inventory-reference-procurement) > div > :last-child { overflow-wrap: break-word; }
+  #root .inventory-reports-main .inventory-summary-actions .inventory-summary-export { font-size: 12.5px !important; gap: 5px !important; padding-inline: 6px !important; }
+  #root .inventory-reports-main .inventory-summary-actions .inventory-summary-export svg { width: 15px; height: 15px; }
+}
+/* Generated insights on a phone: two figures per row, panels stacked, filters under the heading. */
+@media (max-width: 640px) {
+  #root .inventory-reports-main .insight-executive-grid.sales-insight-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  #root .inventory-reports-main .insight-executive-grid .insight-kpi { padding: 12px 14px !important; min-width: 0; }
+  #root .inventory-reports-main .insight-visual-row.sales-insight-visual-row { grid-template-columns: minmax(0, 1fr) !important; }
+  #root .inventory-reports-main .insight-visual-row .insight-visual-panel { min-width: 0; padding: 14px !important; }
+  #root .inventory-reports-main .insight-visual-row .insight-risk-bar { width: 100% !important; grid-template-columns: 96px minmax(0, 1fr) 36px !important; }
+  #root .inventory-reports-main .insight-table-toolbar.sales-insight-table-head { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; padding: 14px !important; }
+  #root .inventory-reports-main .insight-filter-pills.sales-insight-filter-pills { flex-direction: row !important; flex-wrap: wrap !important; justify-content: flex-start !important; width: 100% !important; gap: 6px !important; }
+}

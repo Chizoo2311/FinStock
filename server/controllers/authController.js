@@ -32,7 +32,7 @@ const logger = winston.createLogger({
   transports: [new winston.transports.Console()]
 });
 
-const PHONE_REGEX = /^\d{1,15}$/;
+const PHONE_REGEX = /^\d{1,11}$/;
 const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
 
 const withPassword = async (query) => (
@@ -413,13 +413,13 @@ const register = async (req, res, next) => {
       return res.status(400).json({ message: 'Passwords do not match' });
     }
     if (!PHONE_REGEX.test(String(contactNumber).trim())) {
-      return res.status(400).json({ message: 'Business contact number must contain digits only and be 15 characters or less' });
+      return res.status(400).json({ message: 'Business contact number must contain digits only and be 11 digits or less' });
     }
     if (!FULL_NAME_REGEX.test(String(fullName).trim())) {
       return res.status(400).json({ message: 'Full name must contain letters and spaces only' });
     }
     if (!PHONE_REGEX.test(String(ownerContactNumber).trim())) {
-      return res.status(400).json({ message: 'Contact number must contain digits only and be 15 characters or less' });
+      return res.status(400).json({ message: 'Contact number must contain digits only and be 11 digits or less' });
     }
 
     const existingUser = await User.findOne({

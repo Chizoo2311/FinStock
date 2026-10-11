@@ -55,7 +55,7 @@ const saleCreateSchema = z.object({
       if (value === '' || value === null || value === undefined) return undefined;
       return typeof value === 'string' ? value.trim() : value;
     },
-    z.string().regex(/^\d+$/, 'Customer contact number must contain digits only').max(15).optional()
+    z.string().regex(/^\d+$/, 'Customer contact number must contain digits only').max(11, 'Customer contact number must be 11 digits or less').optional()
   ),
   customerAddress: z.preprocess(
     (value) => {

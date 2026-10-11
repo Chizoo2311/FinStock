@@ -7,7 +7,7 @@ import { notify } from '../../services/notify';
 import './DoctorX.css';
 import logo from "../../assets/david.svg";
 
-const PHONE_MAX_LENGTH = 15;
+const PHONE_MAX_LENGTH = 11;
 const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -93,7 +93,7 @@ export default function DoctorX() {
           setError('Please fill in all business information fields');
           return false;
         }
-        if (!/^\d{1,15}$/.test(formData.contactNumber)) {
+        if (!/^\d{1,11}$/.test(formData.contactNumber)) {
           setError('Business contact number must contain digits only and be 15 characters or less');
           return false;
         }
@@ -112,7 +112,7 @@ export default function DoctorX() {
           setError('Full name must contain letters and spaces only');
           return false;
         }
-        if (!/^\d{1,15}$/.test(formData.ownerContactNumber)) {
+        if (!/^\d{1,11}$/.test(formData.ownerContactNumber)) {
           setError('Contact number must contain digits only and be 15 characters or less');
           return false;
         }

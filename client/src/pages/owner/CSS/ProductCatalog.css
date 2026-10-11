@@ -2871,3 +2871,199 @@ input[type='number'] {
   #root .dashboard-container .main-content.product-catalog-main > .header .header-right { flex: 0 1 auto !important; min-width: 0 !important; }
   #root .dashboard-container .main-content.product-catalog-main > .header .product-catalog-header-actions { display: flex !important; align-items: center !important; flex-wrap: nowrap !important; gap: 10px !important; width: auto !important; }
 }
+
+/* The "units" label beside a quantity field stays on one line; the field takes the remaining width. */
+.catalog-page .unit-input-row, .unit-input-row { display: flex; align-items: center; gap: 10px; }
+.unit-input-row > input { flex: 1 1 auto; min-width: 0; }
+.unit-input-row > .unit-label { flex: 0 0 auto; white-space: nowrap; }
+
+/* ==========================================================================
+   Add / Edit Product dialog, restyled to match the other dialogs (Stock In, Add User):
+   icon tile in the header, navy and blue accents instead of yellow, small uppercase
+   section labels, tinted footer. Layout and fields are unchanged.
+   ========================================================================== */
+#root .catalog-page .pc-modal-wide { border-radius: 18px; overflow: hidden; }
+#root .catalog-page .pc-modal-wide .apw-header { padding: 18px 24px; border-bottom: 1px solid #e3e9f2; background: #fff; }
+#root .catalog-page .pc-modal-wide .apw-heading { display: flex; align-items: center; gap: 14px; min-width: 0; }
+#root .catalog-page .pc-modal-wide .apw-heading-icon { flex: 0 0 auto; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: #e6f0fd; color: #1a5fae; }
+#root .catalog-page .pc-modal-wide .apw-header .um-modal-title { margin: 0; color: #0f2f5e; font-size: 19px; font-weight: 700; line-height: 1.25; }
+#root .catalog-page .pc-modal-wide .apw-header .um-modal-subtitle { margin: 2px 0 0; color: #64748b; font-size: 13px; }
+#root .catalog-page .pc-modal-wide .um-modal-body { padding: 20px 24px 22px; background: #fff; }
+
+/* Steps: navy for the current step, a tick on finished ones, grey for the rest. */
+#root .catalog-page .pc-modal-wide .product-wizard-steps { margin-bottom: 22px; padding-bottom: 14px; border-bottom: 1px solid #e3e9f2; }
+#root .catalog-page .pc-modal-wide .product-wizard-steps .wizard-progress { display: none; }
+#root .catalog-page .pc-modal-wide .step-number { width: 28px; height: 28px; display: inline-grid; place-items: center; border: 1.5px solid #cfd9e6; border-radius: 50%; background: #fff; color: #64748b; font-size: 13px; font-weight: 700; box-shadow: none; }
+#root .catalog-page .pc-modal-wide .step-number.active { border-color: #0f2f5e; background: #0f2f5e; color: #fff; }
+#root .catalog-page .pc-modal-wide .step-number.completed { border-color: #1a5fae; background: #e6f0fd; color: #1a5fae; }
+#root .catalog-page .pc-modal-wide .step-label { color: #64748b; font-size: 13px; font-weight: 500; }
+#root .catalog-page .pc-modal-wide .wizard-step-item:has(.step-number.active) .step-label { color: #0f2f5e; font-weight: 700; }
+#root .catalog-page .pc-modal-wide .wizard-step-item:has(.step-number.completed) .step-label { color: #334155; }
+
+/* Step headings */
+#root .catalog-page .pc-modal-wide .wizard-content-title { margin: 0; color: #0f2f5e; font-size: 16px; font-weight: 700; }
+#root .catalog-page .pc-modal-wide .wizard-content-subtitle { margin: 3px 0 0; color: #64748b; font-size: 13px; }
+#root .catalog-page .pc-modal-wide .product-wizard-content > .wizard-content-title { margin-bottom: 14px; }
+#root .catalog-page .pc-modal-wide .apw-step-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+#root .catalog-page .pc-modal-wide .apw-category-actions { display: flex; gap: 8px; }
+#root .catalog-page .pc-modal-wide .apw-ghost-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid #d5deea; border-radius: 999px; background: #fff; color: #334155; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+#root .catalog-page .pc-modal-wide .apw-ghost-btn:hover:not(:disabled) { border-color: #b9c7d9; background: #f6f9fd; }
+#root .catalog-page .pc-modal-wide .apw-ghost-btn.danger { color: #b42318; }
+#root .catalog-page .pc-modal-wide .apw-ghost-btn.danger:hover:not(:disabled) { border-color: #f3b8b1; background: #fef3f2; }
+#root .catalog-page .pc-modal-wide .apw-ghost-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Category cards */
+#root .catalog-page .pc-modal-wide .category-grid { gap: 12px; }
+#root .catalog-page .pc-modal-wide .category-card { min-height: 118px; padding: 16px 12px; border: 1px solid #dbe3ee !important; border-radius: 12px !important; background: #fff; box-shadow: none; transition: border-color .15s ease, background .15s ease; }
+#root .catalog-page .pc-modal-wide .category-card svg { color: #47597a; }
+#root .catalog-page .pc-modal-wide .category-card:hover { border-color: #b9c7d9 !important; background: #f8fafd; transform: none; }
+#root .catalog-page .pc-modal-wide .category-card.active { border-color: #1a5fae !important; background: #eef4fd; box-shadow: 0 0 0 1px #1a5fae inset; }
+#root .catalog-page .pc-modal-wide .category-card.active svg, #root .catalog-page .pc-modal-wide .category-card.active .category-title { color: #0f2f5e; }
+#root .catalog-page .pc-modal-wide .category-card .category-title { color: #16324f; font-size: 14px; font-weight: 600; }
+#root .catalog-page .pc-modal-wide .category-card .category-desc { color: #6b7f9b; font-size: 12px; }
+#root .catalog-page .pc-modal-wide .category-create-card { border-style: dashed !important; background: #fbfcfe; }
+
+/* Pricing and stock panels */
+#root .catalog-page .pc-modal-wide .ip-card { padding: 18px; border: 1px solid #e3e9f2; border-radius: 12px; background: #fbfcfe; box-shadow: none; }
+#root .catalog-page .pc-modal-wide .ip-card-header { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #e3e9f2; }
+#root .catalog-page .pc-modal-wide .ip-card-header svg { color: #1a5fae; }
+#root .catalog-page .pc-modal-wide .ip-card-header h4 { margin: 0; color: #526783; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+#root .catalog-page .pc-modal-wide .ip-card .form-group, #root .catalog-page .pc-modal-wide .ip-card .wizard-form-group { margin-bottom: 14px; }
+#root .catalog-page .pc-modal-wide .ip-card .form-group:last-child, #root .catalog-page .pc-modal-wide .ip-card .wizard-form-group:last-child { margin-bottom: 0; }
+
+/* Review */
+#root .catalog-page .pc-modal-wide .review-section h4, #root .catalog-page .pc-modal-wide .review-card h4 { color: #526783; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+#root .catalog-page .pc-modal-wide :is(.review-section, .review-card) svg { color: #1a5fae; }
+
+/* Footer: tinted bar with the actions on the right, as in the other dialogs. */
+#root .catalog-page .pc-modal-wide .apw-footer { display: flex; justify-content: flex-end; padding: 14px 24px; border-top: 1px solid #e3e9f2; background: #f4f7fb; }
+#root .catalog-page .pc-modal-wide .apw-footer .wizard-footer-actions { display: flex; gap: 10px; margin-left: auto; }
+#root .catalog-page .pc-modal-wide .apw-footer .um-btn-primary { min-width: 112px; background: #0f2f5e; border-color: #0f2f5e; }
+#root .catalog-page .pc-modal-wide .apw-footer .um-btn-primary:hover:not(:disabled) { background: #154b86; border-color: #154b86; }
+
+@media (max-width: 640px) {
+  #root .catalog-page .pc-modal-wide .apw-header { padding: 14px 16px; }
+  #root .catalog-page .pc-modal-wide .um-modal-body { padding: 16px; }
+  #root .catalog-page .pc-modal-wide .apw-footer { padding: 12px 16px; }
+  #root .catalog-page .pc-modal-wide .apw-footer .wizard-footer-actions { width: 100%; }
+  #root .catalog-page .pc-modal-wide .apw-footer .wizard-footer-actions > button { flex: 1 1 0; min-width: 0; }
+  #root .catalog-page .pc-modal-wide .apw-category-actions { width: 100%; }
+}
+/* Phones: two category cards per row so the list is half as long. */
+@media (max-width: 640px) {
+  #root .catalog-page .pc-modal-wide .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+  #root .catalog-page .pc-modal-wide .category-card { min-height: 104px; padding: 12px 8px; }
+}
+
+/* A larger dialog that keeps one size from step to step, so it does not shrink on short steps. */
+@media (min-width: 900px) {
+  #root .catalog-page .pc-modal-wide { max-width: min(1040px, calc(100vw - 48px)); min-height: min(660px, 92vh); max-height: 92vh; }
+  #root .catalog-page .pc-modal-wide .category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* Selected suppliers: a compact row per supplier with its remove button. */
+#root .catalog-page .pc-modal-wide .supplier-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 12px; }
+#root .catalog-page .pc-modal-wide .supplier-card { padding: 10px 12px 10px 16px; border: 1px solid #dbe3ee; border-radius: 12px; background: #fbfcfe; box-shadow: none; }
+#root .catalog-page .pc-modal-wide .supplier-card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
+#root .catalog-page .pc-modal-wide .supplier-card-header h5 { margin: 0; min-width: 0; color: #16324f; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#root .catalog-page .pc-modal-wide .review-supplier-row { justify-content: flex-start; }
+/* Step content uses the full width of the dialog, so it lines up with the step bar above it. */
+#root .catalog-page .pc-modal-wide .product-wizard-content { width: 100%; max-width: none; margin-left: 0; margin-right: 0; }
+/* A chosen supplier in the list is marked in blue, like the selected category, not yellow. */
+#root .catalog-page .pc-modal-wide .supplier-option:is(.selected, .active, [aria-selected="true"]) { background: #eef4fd !important; color: #0f2f5e !important; box-shadow: inset 0 0 0 1px #1a5fae; }
+#root .catalog-page .pc-modal-wide .supplier-option:is(.selected, .active, [aria-selected="true"]) .supplier-option-status { color: #1a5fae !important; }
+
+/* Step bar: five equal parts joined by a line. Finished steps and the line behind them are blue. */
+#root .catalog-page .pc-modal-wide .product-wizard-steps { display: flex !important; align-items: center; gap: 0 !important; overflow: visible; margin: 0 0 22px !important; padding: 0 0 16px !important; border-bottom: 1px solid #e3e9f2; }
+#root .catalog-page .pc-modal-wide .product-wizard-steps::after, #root .catalog-page .pc-modal-wide .product-wizard-steps::before { display: none !important; }
+#root .catalog-page .pc-modal-wide .wizard-step-item { position: static !important; display: flex !important; align-items: center; gap: 9px; flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; padding: 0 !important; margin: 0 !important; }
+#root .catalog-page .pc-modal-wide .wizard-step-item:nth-last-child(2) { flex: 0 0 auto !important; }
+#root .catalog-page .pc-modal-wide .wizard-step-item:not(:nth-last-child(2))::after { content: ''; flex: 1 1 auto; height: 2px; min-width: 14px; margin: 0 12px; border-radius: 2px; background: #e3e9f2; }
+#root .catalog-page .pc-modal-wide .wizard-step-item:has(.step-number.completed)::after { background: #1a5fae; }
+#root .catalog-page .pc-modal-wide .step-number { flex: 0 0 auto; }
+#root .catalog-page .pc-modal-wide .step-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  #root .catalog-page .pc-modal-wide .wizard-step-item .step-label { display: none; }
+  #root .catalog-page .pc-modal-wide .wizard-step-item:has(.step-number.active) .step-label { display: inline; }
+  #root .catalog-page .pc-modal-wide .wizard-step-item:not(:nth-last-child(2))::after { margin: 0 8px; }
+}
+
+/* Profit line under the two prices */
+#root .catalog-page .pc-modal-wide .apw-profit { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; margin-top: 6px; padding: 12px 14px; border: 1px solid #cfe6da; border-radius: 12px; background: #f1faf5; }
+#root .catalog-page .pc-modal-wide .apw-profit span { color: #47597a; font-size: 13px; font-weight: 600; }
+#root .catalog-page .pc-modal-wide .apw-profit strong { color: #0c7a52; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#root .catalog-page .pc-modal-wide .apw-profit small { grid-column: 1 / -1; color: #5d7a6b; font-size: 12px; }
+#root .catalog-page .pc-modal-wide .apw-profit.loss { border-color: #f3c7c2; background: #fef3f2; }
+#root .catalog-page .pc-modal-wide .apw-profit.loss strong { color: #b42318; }
+
+/* Selected supplier with its contact details */
+#root .catalog-page .pc-modal-wide .supplier-cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+#root .catalog-page .pc-modal-wide .apw-supplier { display: grid; grid-template-columns: 40px minmax(0, 1fr) 32px; align-items: start; gap: 12px; padding: 14px; border: 1px solid #dbe3ee; border-radius: 12px; background: #fff; }
+#root .catalog-page .pc-modal-wide .apw-supplier-avatar { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: #e6f0fd; color: #1a5fae; font-size: 15px; font-weight: 700; }
+#root .catalog-page .pc-modal-wide .apw-supplier-body { min-width: 0; display: grid; gap: 3px; }
+#root .catalog-page .pc-modal-wide .apw-supplier-body h5 { margin: 0 0 2px; color: #0f2f5e; font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#root .catalog-page .pc-modal-wide .apw-supplier-body p { display: flex; align-items: center; gap: 6px; margin: 0; color: #5b6b82; font-size: 12.5px; overflow-wrap: anywhere; }
+#root .catalog-page .pc-modal-wide .apw-supplier-body p svg { flex: 0 0 auto; color: #8a99ad; }
+#root .catalog-page .pc-modal-wide .apw-supplier-remove { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid #f3c7c2; border-radius: 50% !important; background: #fef3f2; color: #b42318; cursor: pointer; }
+#root .catalog-page .pc-modal-wide .apw-supplier-remove:hover { background: #fde3e0; }
+
+/* Review & Save */
+#root .catalog-page .pc-modal-wide .apw-review-hero { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid #dbe3ee; border-radius: 14px; background: linear-gradient(180deg, #f8fafd, #fff); }
+#root .catalog-page .pc-modal-wide .apw-review-image { flex: 0 0 auto; width: 68px; height: 68px; display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: #e6f0fd; color: #1a5fae; }
+#root .catalog-page .pc-modal-wide .apw-review-image img { width: 100%; height: 100%; object-fit: cover; }
+#root .catalog-page .pc-modal-wide .apw-review-identity { min-width: 0; display: grid; gap: 4px; }
+#root .catalog-page .pc-modal-wide .apw-review-chip { justify-self: start; padding: 3px 10px; border-radius: 999px; background: #e6f0fd; color: #1a5fae; font-size: 11.5px; font-weight: 700; }
+#root .catalog-page .pc-modal-wide .apw-review-identity h4 { margin: 0; color: #0f2f5e; font-size: 19px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+#root .catalog-page .pc-modal-wide .apw-review-identity p { margin: 0; color: #64748b; font-size: 13px; }
+#root .catalog-page .pc-modal-wide .apw-review-identity p strong { color: #16324f; font-weight: 600; }
+#root .catalog-page .pc-modal-wide .apw-review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+#root .catalog-page .pc-modal-wide .apw-review-panel { padding: 14px 16px; border: 1px solid #dbe3ee; border-radius: 14px; background: #fff; }
+#root .catalog-page .pc-modal-wide .apw-review-panel h5 { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; color: #526783; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+#root .catalog-page .pc-modal-wide .apw-review-panel h5 svg { color: #1a5fae; }
+#root .catalog-page .pc-modal-wide .apw-review-panel dl { margin: 0; }
+#root .catalog-page .pc-modal-wide .apw-review-panel dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #edf1f6; }
+#root .catalog-page .pc-modal-wide .apw-review-panel dl > div:last-child { border-bottom: 0; padding-bottom: 0; }
+#root .catalog-page .pc-modal-wide .apw-review-panel dt { color: #64748b; font-size: 13px; }
+#root .catalog-page .pc-modal-wide .apw-review-panel dd { margin: 0; color: #0f2f5e; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+#root .catalog-page .pc-modal-wide .apw-review-panel dl > div.total dd { color: #0c7a52; }
+#root .catalog-page .pc-modal-wide .apw-review-suppliers { display: flex; flex-wrap: wrap; gap: 8px; }
+#root .catalog-page .pc-modal-wide .apw-review-suppliers span { padding: 6px 12px; border: 1px solid #dbe3ee; border-radius: 999px; background: #f8fafd; color: #16324f; font-size: 13px; font-weight: 600; }
+#root .catalog-page .pc-modal-wide .apw-review-empty { margin: 0; color: #64748b; font-size: 13px; }
+@media (max-width: 640px) {
+  #root .catalog-page .pc-modal-wide .apw-review-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  #root .catalog-page .pc-modal-wide .apw-footer .wizard-footer-actions > button { white-space: nowrap; padding-left: 8px; padding-right: 8px; font-size: 13.5px; }
+}
+
+/* Add Product: supplier card. The remove button sits in the corner so the contact lines use the full
+   width of the card and an email is not broken in the middle. */
+#root .catalog-page .pc-modal-wide .supplier-cards { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+#root .catalog-page .pc-modal-wide .apw-supplier { position: relative; grid-template-columns: 40px minmax(0, 1fr); }
+#root .catalog-page .pc-modal-wide .apw-supplier-body h5 { padding-right: 34px; }
+#root .catalog-page .pc-modal-wide .apw-supplier-remove { position: absolute; top: 10px; right: 10px; }
+
+/* Add Product on a short screen (laptop at 100% zoom): tighter spacing so each step fits without scrolling. */
+@media (min-width: 901px) and (max-height: 820px) {
+  #root .catalog-page .pc-modal-wide { max-height: 96vh; min-height: min(660px, 96vh); }
+  #root .catalog-page .pc-modal-wide .apw-header { padding: 12px 24px; }
+  #root .catalog-page .pc-modal-wide .apw-heading-icon { width: 38px; height: 38px; }
+  #root .catalog-page .pc-modal-wide .um-modal-body { padding: 12px 24px 14px; }
+  #root .catalog-page .pc-modal-wide .product-wizard-steps { margin-bottom: 12px; padding-bottom: 10px; }
+  #root .catalog-page .pc-modal-wide .product-wizard-content > .wizard-content-title { margin-bottom: 10px; }
+  #root .catalog-page .pc-modal-wide .apw-step-heading { margin-bottom: 10px; }
+  #root .catalog-page .pc-modal-wide .ip-card { padding: 12px 16px; }
+  #root .catalog-page .pc-modal-wide .ip-card-header { margin-bottom: 8px; padding-bottom: 8px; }
+  #root .catalog-page .pc-modal-wide .form-group { margin-bottom: 8px !important; }
+  #root .catalog-page .pc-modal-wide .form-group > label { margin-bottom: 4px !important; }
+  #root .catalog-page .pc-modal-wide .form-row { margin-bottom: 0 !important; row-gap: 0 !important; }
+  #root .catalog-page .pc-modal-wide .apw-footer { padding: 10px 24px; }
+  #root .catalog-page .pc-modal-wide .category-card { min-height: 96px; padding: 10px 8px; }
+}
+@media (min-width: 901px) and (max-height: 700px) {
+  #root .catalog-page .pc-modal-wide .apw-header { padding: 8px 24px; }
+  #root .catalog-page .pc-modal-wide .um-modal-body { padding: 8px 24px 10px; }
+  #root .catalog-page .pc-modal-wide .product-wizard-steps { margin-bottom: 8px; padding-bottom: 8px; }
+  #root .catalog-page .pc-modal-wide .form-group { margin-bottom: 2px !important; }
+  #root .catalog-page .pc-modal-wide .form-group :is(input, select, .fs-select) { min-height: 40px !important; height: 40px !important; }
+  #root .catalog-page .pc-modal-wide .apw-footer { padding: 8px 24px; }
+}

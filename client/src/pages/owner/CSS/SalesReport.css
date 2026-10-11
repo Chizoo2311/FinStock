@@ -5476,3 +5476,54 @@
   #root .sales-report-container .sales-insight-table-panel .sales-insight-table th { white-space: nowrap; letter-spacing: .04em !important; font-size: 10.5px !important; }
   #root .sales-report-container .sales-insight-table-panel .sales-insight-table .insight-demand-pill { white-space: nowrap !important; font-size: 12px !important; padding: 4px 9px !important; }
 }
+
+/* The demand pill always stays on one line; its column is a little wider and the pill a little smaller so
+   "Medium Demand" fits at every width. */
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(1) { width: 22%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(2) { width: 12%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(5) { width: 10%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table :is(th, td):nth-child(6) { width: 30%; }
+#root .sales-report-container .sales-insight-table-panel .sales-insight-table .insight-demand-pill { display: inline-flex; align-items: center; white-space: nowrap !important; font-size: 12.5px !important; line-height: 1.2 !important; padding: 5px 11px !important; max-width: none; }
+@media (max-width: 1500px) {
+  #root .sales-report-container .sales-insight-table-panel .sales-insight-table .insight-demand-pill { font-size: 11.5px !important; padding: 4px 8px !important; }
+  #root .sales-report-container .sales-insight-table-panel .sales-insight-table td:nth-child(2) { padding-left: 8px !important; padding-right: 6px !important; }
+}
+
+/* ==========================================================================
+   Sales Reports on a phone (640px and below): controls fill their row, figures
+   sit two per row, side-by-side panels stack, filters go under the heading.
+   ========================================================================== */
+@media (max-width: 640px) {
+  #root .sales-report-container .smart-insights-section { padding: 16px !important; }
+  #root .sales-report-container .insights-controls { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 8px !important; width: 100% !important; }
+  #root .sales-report-container .insights-controls > *,
+  #root .sales-report-container .insights-controls .insights-dropdown-trigger { width: 100% !important; max-width: none !important; justify-content: space-between; }
+  #root .sales-report-container .insights-controls .insights-generate-btn { justify-content: center !important; }
+  #root .sales-report-container .smart-insights-section > .system-state { padding: 16px 4px 4px !important; }
+  #root .sales-report-container .smart-insights-section .system-state__supporting { grid-template-columns: 34px minmax(0, 1fr) !important; gap: 10px !important; width: 100% !important; text-align: left !important; }
+  #root .sales-report-container .smart-insights-section .system-state__supporting-icon { width: 34px !important; height: 34px !important; }
+
+  #root .sales-report-container .sales-insight-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  #root .sales-report-container .sales-insight-kpi { padding: 12px 14px !important; min-width: 0; }
+  #root .sales-report-container .sales-insight-visual-row { grid-template-columns: minmax(0, 1fr) !important; }
+  #root .sales-report-container .sales-insight-visual-row .sales-insight-panel { min-width: 0; padding: 14px !important; }
+  #root .sales-report-container .sales-insight-visual-row .sales-demand-bar { width: 100% !important; grid-template-columns: minmax(0, 1fr) !important; }
+  #root .sales-report-container .sales-insight-visual-row .sales-demand-track { width: 100% !important; }
+  #root .sales-report-container .sales-insight-table-head { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; padding: 14px !important; }
+  #root .sales-report-container .sales-insight-filter-pills { flex-direction: row !important; flex-wrap: wrap !important; justify-content: flex-start !important; width: 100% !important; gap: 6px !important; }
+
+  #root .sales-report-container .sales-overview-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; width: 100% !important; }
+  #root .sales-report-container .sales-overview-actions :is(.report-period-select, .fs-select) { width: 100% !important; min-width: 0 !important; }
+  #root .sales-report-container .sales-overview-actions .sales-summary-export { width: 100% !important; min-width: 0 !important; min-height: 44px !important; padding-inline: 10px !important; justify-content: center !important; font-size: 13.5px !important; white-space: nowrap; }
+  #root .sales-report-container .sales-overview-cards { gap: 8px !important; }
+  #root .sales-report-container .sales-overview-cards > .sales-overview-card { padding: 12px !important; min-width: 0; }
+  #root .sales-report-container .sales-overview-cards > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  #root .sales-report-container .sales-replacement-totals { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  #root .sales-report-container .sales-replacement-totals > div { min-width: 0; padding: 10px !important; gap: 8px !important; }
+  #root .sales-report-container .reports-table-wrapper .table-state-row .system-state { position: sticky; left: 8px; width: calc(100vw - 72px) !important; max-width: none !important; margin: 0 !important; padding: 16px 8px !important; }
+}
+@media (max-width: 380px) {
+  #root .sales-report-container .sales-replacement-totals > div { flex-direction: column !important; align-items: flex-start !important; }
+  #root .sales-report-container .sales-overview-actions .sales-summary-export { font-size: 12.5px !important; gap: 5px !important; padding-inline: 6px !important; }
+  #root .sales-report-container .sales-overview-actions .sales-summary-export svg { width: 15px; height: 15px; }
+}

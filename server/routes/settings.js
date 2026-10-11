@@ -32,10 +32,10 @@ const companySchema = z.object({
   businessAddress: optionalTrimmedString()
     .max(100, 'Business Address must be 100 characters or less.'),
   contactNumber: z.string()
-    .max(15, 'Business Contact Number must be 11 to 15 digits.')
+    .max(11, 'Business Contact Number must be 11 digits.')
     .refine((value) => value === '' || noWhitespaceRegex.test(value), 'Business Contact Number must not contain spaces.')
     .refine((value) => value === '' || digitsOnlyRegex.test(value), 'Business Contact Number must contain numbers only.')
-    .refine((value) => value === '' || (value.length >= 11 && value.length <= 15), 'Business Contact Number must be 11 to 15 digits.'),
+    .refine((value) => value === '' || value.length === 11, 'Business Contact Number must be 11 digits.'),
   businessEmail: z.string()
     .max(64, 'Business Email must be 64 characters or less.')
     .refine((value) => value === '' || noWhitespaceRegex.test(value), 'Business Email must not contain spaces.')

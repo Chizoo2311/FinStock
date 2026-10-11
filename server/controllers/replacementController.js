@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Sale = require('../models/Sale');
 const Product = require('../models/Product');
 const Replacement = require('../models/Replacement');
+const { hasOwnerRole } = require('../middleware/auth');
 const ExchangeSettlement = require('../models/ExchangeSettlement');
 const StockMovement = require('../models/StockMovement');
 const AuditLog = require('../models/AuditLog');
@@ -38,6 +39,12 @@ const RETURN_HANDLING_OPTIONS = [
   'For Supplier Return',
   'Other'
 ];
+
+// Approving a pending request is a business decision: the owner, a Manager or a Supervisor only.
+// The staff role name is read from the account on the server, never from the request.
+const APPROVER_ROLES = ['manager', 'supervisor'];
+const canApproveReplacements = (user) => hasOwnerRole(user)
+  || APPROVER_ROLES.includes(String(user?.customRoleName || '').trim().toLowerCase());
 
 const fail = (message, status = 400) => {
   const error = new Error(message);
@@ -160,7 +167,7 @@ const record = async (req, id, session) => {
   return replacement;
 };
 
-const present = async (input) => {
+const present = async (input, req) => {
   const result = input?.toObject ? input.toObject() : { ...input };
   const rawSale = await Sale.findOne({ _id: result.sale, userId: result.userId }).lean();
   const [sale] = await enrichSalesWithRecordedCashiers(rawSale ? [rawSale] : [], result.userId);
@@ -194,6 +201,7 @@ const present = async (input) => {
     ...result,
     items,
     code: result._id ? replacementCode(result) : '',
+    canApprove: canApproveReplacements(req?.user),
     settlementRecord: settlement,
     originalSale: sale ? {
       ...sale,
@@ -466,14 +474,14 @@ exports.products = handle(async (req, res) => {
   res.json({ products });
 });
 
-exports.preview = handle(async (req, res) => res.json({ replacement: await present(await quote(req)) }));
+exports.preview = handle(async (req, res) => res.json({ replacement: await present(await quote(req), req) }));
 
 exports.create = handle(async (req, res) => {
   const clientRequestId = String(req.body?.clientRequestId || '').trim();
   if (clientRequestId.length > 128) fail('The replacement request key is invalid');
   if (clientRequestId) {
     const existing = await Replacement.findOne({ userId: req.user.effectiveUserId, clientRequestId });
-    if (existing) return res.status(200).json({ replacement: await present(existing), duplicate: true });
+    if (existing) return res.status(200).json({ replacement: await present(existing, req), duplicate: true });
   }
 
   let created;
@@ -507,11 +515,11 @@ exports.create = handle(async (req, res) => {
   } catch (error) {
     if (error?.code === 11000 && clientRequestId) {
       const existing = await Replacement.findOne({ userId: req.user.effectiveUserId, clientRequestId });
-      if (existing) return res.status(200).json({ replacement: await present(existing), duplicate: true });
+      if (existing) return res.status(200).json({ replacement: await present(existing, req), duplicate: true });
     }
     throw error;
   }
-  if (duplicateInTransaction) return res.status(200).json({ replacement: await present(created), duplicate: true });
+  if (duplicateInTransaction) return res.status(200).json({ replacement: await present(created, req), duplicate: true });
   const originalSale = await Sale.findOne({ _id: created.sale, userId: created.userId }).select('customerName createdAt').lean();
   const code = replacementCode(created);
   const customer = normalizeCustomerLabel(originalSale?.customerName);
@@ -544,7 +552,7 @@ exports.create = handle(async (req, res) => {
     },
     dedupeKey: `replacement-pending:${created._id}`
   }).catch(() => null);
-  res.status(201).json({ replacement: await present(created) });
+  res.status(201).json({ replacement: await present(created, req) });
 });
 
 exports.list = handle(async (req, res) => {
@@ -562,12 +570,15 @@ exports.list = handle(async (req, res) => {
     ])
   ]);
   const stats = statusCounts.reduce((result, entry) => ({ ...result, [entry._id]: entry.count }), {});
-  res.json({ replacements: await Promise.all(rows.map(present)), total, page, limit, stats });
+  res.json({ replacements: await Promise.all(rows.map((row) => present(row, req))), total, page, limit, stats });
 });
 
-exports.get = handle(async (req, res) => res.json({ replacement: await present(await record(req, req.params.id)) }));
+exports.get = handle(async (req, res) => res.json({ replacement: await present(await record(req, req.params.id), req) }));
 
 exports.approve = handle(async (req, res) => {
+  if (!canApproveReplacements(req.user)) {
+    fail('Only the owner, a Manager or a Supervisor can approve replacement requests. Nothing was changed.', 403);
+  }
   const item = await inTransaction(async (session) => {
     const replacement = await record(req, req.params.id, session);
     if (replacement.status !== 'Pending') fail('Only pending requests can be approved');
@@ -589,7 +600,7 @@ exports.approve = handle(async (req, res) => {
     return replacement;
   });
   await notifyReplacementStatus(req, item, 'approved', 'The replacement request passed business review and is ready for fulfillment.').catch(() => null);
-  res.json({ replacement: await present(item) });
+  res.json({ replacement: await present(item, req) });
 });
 
 exports.reject = handle(async (req, res) => {
@@ -611,7 +622,7 @@ exports.reject = handle(async (req, res) => {
     return replacement;
   });
   await notifyReplacementStatus(req, item, 'rejected', item.rejectionReason, 'warning').catch(() => null);
-  res.json({ replacement: await present(item) });
+  res.json({ replacement: await present(item, req) });
 });
 
 // A delivery has to reach a named person at an address, so those details are
@@ -661,7 +672,7 @@ exports.schedule = handle(async (req, res) => {
     return replacement;
   });
   await notifyReplacementStatus(req, item, 'scheduled', `Fulfillment method: ${item.fulfillmentMethod}.`, 'info').catch(() => null);
-  res.json({ replacement: await present(item) });
+  res.json({ replacement: await present(item, req) });
 });
 
 exports.complete = handle(async (req, res) => {
@@ -884,7 +895,7 @@ exports.complete = handle(async (req, res) => {
   }
 
   res.json({
-    replacement: await present(outcome.item),
+    replacement: await present(outcome.item, req),
     alreadyCompleted: outcome.alreadyCompleted,
     message: outcome.alreadyCompleted ? 'Replacement was already completed' : 'Replacement completed successfully'
   });
@@ -899,6 +910,7 @@ exports.retired = (req, res) => res.status(410).json({
 });
 
 exports._test = {
+  canApproveReplacements,
   transactionPickerRange,
   quote,
   quantities,

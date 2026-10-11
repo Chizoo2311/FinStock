@@ -119,7 +119,7 @@ const PurchaseTransactionBody = ({ transaction }) => {
     <div className="receipt-payment">
       <div className="receipt-row"><span>Supplier</span><span>{transaction.customer || 'Not recorded'}</span></div>
       <div className="receipt-row"><span>Order Payment Status</span><span>{transaction.status || 'Not recorded'}</span></div>
-      <div className="receipt-row"><span>Recorded By</span><span>{transaction.recordedBy || 'Not recorded'}</span></div>
+      <div className="receipt-row receipt-private"><span>Recorded By</span><span>{transaction.recordedBy || 'Not recorded'}</span></div>
       <div className="receipt-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '16px' }}><span>Transaction ID</span><span style={{ minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{transaction.id}</span></div>
       <div className="receipt-row total"><span>{payment ? 'Amount Paid' : 'Order Total'}</span><span>{money}</span></div>
     </div>
@@ -218,6 +218,7 @@ const Transactions = ({ setHeaderActions }) => {
         .receipt-totals, .receipt-payment { display: flex; flex-direction: column; gap: 4px; }
         .receipt-row { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 2px; font-size: 11px; color: #000 !important; font-weight: 500 !important; }
         .receipt-row span:last-child { text-align: right; overflow-wrap: anywhere; }
+        .receipt-private { display: none !important; }
         .receipt-row.total { font-size: 13px; font-weight: 900 !important; color: #000 !important; padding-top: 5px; border-top: 1px solid #000; }
         .receipt-row.highlight { color: #000 !important; font-weight: 600 !important; }
         .receipt-inline-divider { border-top: 1px dashed #777; margin: 5px 0 1px; }
@@ -985,25 +986,25 @@ const Transactions = ({ setHeaderActions }) => {
                   <span>Change</span>
                   <span>₱{Number(selectedTransaction.changeAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                 </div>
-                <div className="receipt-inline-divider" />
-                <div className="receipt-row">
+                <div className={`receipt-inline-divider ${selectedTransaction.notes ? '' : 'receipt-private'}`} />
+                <div className="receipt-row receipt-private">
                   <span>Customer Name</span>
                   <span>{formatCustomerDisplay(selectedTransaction.customer)}</span>
                 </div>
                 {selectedTransaction.customerPhone && (
-                  <div className="receipt-row">
+                  <div className="receipt-row receipt-private">
                     <span>Contact Number</span>
                     <span>{selectedTransaction.customerPhone}</span>
                   </div>
                 )}
                 {selectedTransaction.customerEmail && (
-                  <div className="receipt-row">
+                  <div className="receipt-row receipt-private">
                     <span>Email</span>
                     <span>{selectedTransaction.customerEmail}</span>
                   </div>
                 )}
                 {selectedTransaction.customerAddress && (
-                  <div className="receipt-row">
+                  <div className="receipt-row receipt-private">
                     <span>Delivery Address</span>
                     <span>{selectedTransaction.customerAddress}</span>
                   </div>

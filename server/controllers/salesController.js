@@ -723,7 +723,6 @@ const buildReceiptEmailHtml = (sale) => {
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#16a34a;"><span>Change</span><strong>PHP ${Number(sale.changeAmount || 0).toFixed(2)}</strong></div>
             <div style="border-top:1px dashed #cbd5e1;margin:8px 0 2px;"></div>
             <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;"><span>Customer Name</span><strong>${escapeHtml(normalizeCustomerLabel(sale.customerName))}</strong></div>
-            ${sale.customerPhone ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Contact Number</span><strong style="text-align:right;overflow-wrap:anywhere;">${escapeHtml(sale.customerPhone)}</strong></div>` : ''}
             ${sale.customerEmail ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Email</span><strong style="text-align:right;overflow-wrap:anywhere;">${escapeHtml(sale.customerEmail)}</strong></div>` : ''}
             ${sale.customerAddress ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Delivery Address</span><strong style="text-align:right;overflow-wrap:anywhere;">${escapeHtml(sale.customerAddress)}</strong></div>` : ''}
             ${sale.notes ? `<div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;gap:12px;"><span>Notes</span><strong style="text-align:right;overflow-wrap:anywhere;">${escapeHtml(sale.notes)}</strong></div>` : ''}
@@ -782,7 +781,6 @@ const buildReceiptEmailText = (sale, transactionCode) => {
     `Customer Name: ${normalizeCustomerLabel(sale.customerName)}`
   );
 
-  if (sale.customerPhone) lines.push(`Contact Number: ${sale.customerPhone}`);
   if (sale.customerEmail) lines.push(`Email: ${sale.customerEmail}`);
   if (sale.customerAddress) lines.push(`Delivery Address: ${sale.customerAddress}`);
   if (sale.notes) lines.push(`Notes: ${sale.notes}`);

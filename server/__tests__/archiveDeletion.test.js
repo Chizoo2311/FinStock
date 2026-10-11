@@ -1,4 +1,4 @@
-jest.mock('../models/Product', () => ({ findOne: jest.fn() }));
+jest.mock('../models/Product', () => ({ findOne: jest.fn(), updateOne: jest.fn() }));
 jest.mock('../models/User', () => ({ find: jest.fn() }));
 jest.mock('../utils/auditLog', () => ({ logAudit: jest.fn() }));
 const mongoose = require('mongoose');
@@ -25,14 +25,15 @@ describe('archive deletion integrity', () => {
   test('scopes archived record to business and commits deletion with audit in one transaction', async () => {
     await deleteArchivedRecord(req, res);
     expect(Product.findOne).toHaveBeenCalledWith({ _id: id, userId: id, archived: true });
-    expect(record.save).toHaveBeenCalledWith({ session });
+    expect(Product.updateOne).toHaveBeenCalledWith({ _id: id, userId: id, archived: true }, { $set: { archiveDeletedAt: expect.any(Date) } }, { session });
+    expect(record.save).not.toHaveBeenCalled();
     expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({ session, action: 'Delete' }));
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
   });
   test('retry does not write a second audit', async () => {
     record.archiveDeletedAt = new Date();
     await deleteArchivedRecord(req, res);
-    expect(record.save).not.toHaveBeenCalled();
+    expect(Product.updateOne).not.toHaveBeenCalled();
     expect(logAudit).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
   });
@@ -51,7 +52,7 @@ describe('archive deletion integrity', () => {
   test('fails closed when transactions are unavailable', async () => {
     session.withTransaction.mockRejectedValue(new Error('Unavailable'));
     await deleteArchivedRecord(req, res);
-    expect(record.save).not.toHaveBeenCalled();
+    expect(Product.updateOne).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(503);
   });
   test('propagates audit failure out of transaction callback', async () => {

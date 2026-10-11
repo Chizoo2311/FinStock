@@ -122,7 +122,7 @@ function calculatedExplanation(item) {
   } else if (reasons.includes('SALES_SPIKE')) {
     watchOut = `One big sales day (${units(item.historySummary?.recentPeak)}) is pulling the numbers up. Check if it was a one-time bulk order.`;
   } else if (['ORDER_NOW', 'ORDER_SOON', 'WAIT_FOR_PO'].includes(item.actionCode) && reasons.includes('LEAD_TIME_UNKNOWN')) {
-    watchOut = 'Set the supplier delivery time for a more exact order schedule.';
+    watchOut = 'The supplier delivery time is not known yet, so order timing follows the reorder point.';
   } else if (reasons.includes('PO_DATE_UNCERTAIN') && item.actionCode !== 'HOLD') {
     watchOut = 'Some orders on the way have no valid delivery date.';
   }

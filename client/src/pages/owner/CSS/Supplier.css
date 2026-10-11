@@ -3655,7 +3655,7 @@
 
 .sa-receive-datetime-row {
   display: grid;
-  grid-template-columns: minmax(220px, 1.5fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(220px, 2fr) repeat(2, minmax(0, 1fr));
   gap: 12px;
   align-items: end;
 }
@@ -7841,3 +7841,34 @@
 .supplier-management-page .st-table-scroll .st-table.receiving-history-table :is(th, td):nth-child(2) { width: 170px; }
 .supplier-management-page .st-table-scroll .st-table.receiving-history-table :is(th, td):nth-child(5) { width: 150px; }
 .supplier-management-page .st-table-scroll .st-table.receiving-history-table .receive-history-tag { overflow-wrap: break-word; word-break: normal; }
+
+/* Add / Edit Supplier: sized so the whole form shows without scrolling on a laptop screen. The dialog is a
+   little wider and taller, spacing is tighter, the address box is two lines, and the delivery-time hint sits
+   under its field instead of floating over the footer. Small screens still scroll. */
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal { max-width: min(1040px, calc(100vw - 32px)) !important; max-height: min(95vh, 840px) !important; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .supplier-form-scroll { padding: 16px 24px 14px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-modal-header { padding-top: 16px; padding-bottom: 16px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-section { margin-bottom: 8px; padding-bottom: 8px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-section-label { margin-bottom: 8px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-form-group { margin-bottom: 10px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-form-label { margin-bottom: 5px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal :is(.sa-form-input, .sa-input-wrap input) { min-height: 42px; height: 42px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal textarea[name="address"] { min-height: 0; height: 60px; resize: none; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal textarea[name="notes"] { min-height: 0; height: 84px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal #supplier-lead-time-hint { position: static; display: block; margin-top: 4px; text-align: left; color: #64748b; font-size: 11.5px; line-height: 1.4; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-categories-wrap { padding: 12px 14px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-categories-grid { gap: 8px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal > form > .sa-modal-footer { padding-top: 12px; padding-bottom: 12px; }
+/* Delivery time sits in the right column under the categories, so the two columns are about the same height. */
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-lead-time-section .sa-form-group { margin-bottom: 0; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-modal-columns { align-items: stretch; }
+/* Email and delivery time share a row: email takes two thirds. */
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-email-lead-row { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 0 14px; align-items: start; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-email-lead-row .sa-form-group { min-width: 0; }
+@media (max-width: 640px) {
+  .supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-email-lead-row { grid-template-columns: minmax(0, 1fr); }
+}
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal textarea[name="address"] { height: 54px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .supplier-form-scroll { padding: 14px 24px 10px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal .sa-modal-header { padding-top: 14px; padding-bottom: 14px; }
+.supplier-management-page.supplier-management-page .sa-modal.supplier-form-modal.supplier-form-modal textarea[name="notes"] { height: 74px; }

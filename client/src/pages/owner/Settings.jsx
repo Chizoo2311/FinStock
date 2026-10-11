@@ -167,8 +167,8 @@ const Settings = () => {
       errors.businessType = 'Business Type/Industry must contain letters and spaces only.';
     }
 
-    if (contactNumber.length > 15 || (contactNumber && contactNumber.length < 11)) {
-      errors.contactNumber = 'Business Contact Number must be 11 to 15 digits.';
+    if (contactNumber && contactNumber.length !== 11) {
+      errors.contactNumber = 'Business Contact Number must be 11 digits.';
     } else if (contactNumber && /\s/.test(contactNumber)) {
       errors.contactNumber = 'Business Contact Number must not contain spaces.';
     } else if (contactNumber && !DIGITS_ONLY_REGEX.test(contactNumber)) {
@@ -345,7 +345,7 @@ const Settings = () => {
 
     if (field === 'contactNumber') {
       if (/\s/.test(nextValue) || !DIGITS_ONLY_REGEX.test(nextValue)) return;
-      nextValue = nextValue.slice(0, 15);
+      nextValue = nextValue.slice(0, 11);
     }
 
     if (field === 'businessEmail') {

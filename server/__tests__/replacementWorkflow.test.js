@@ -5,6 +5,18 @@ const { _test: routeTest } = require('../routes/replacements');
 
 describe('replacement workflow invariants', () => {
   test.each([
+    [{ id: 'o1', role: 'admin' }, true],
+    [{ id: 's1', role: 'employee', ownerId: 'o1', customRoleName: 'Manager' }, true],
+    [{ id: 's2', role: 'employee', ownerId: 'o1', customRoleName: ' supervisor ' }, true],
+    [{ id: 's3', role: 'employee', ownerId: 'o1', customRoleName: 'Cashier' }, false],
+    [{ id: 's4', role: 'employee', ownerId: 'o1', customRoleName: 'Inventory Staff' }, false],
+    [{ id: 's5', role: 'employee', ownerId: 'o1', customRoleName: '' }, false],
+    [undefined, false]
+  ])('only the owner, a Manager or a Supervisor may approve (%o)', (user, allowed) => {
+    expect(_test.canApproveReplacements(user)).toBe(allowed);
+  });
+
+  test.each([
     ['2026-10-07T04:00:00Z', '2026-09-07T16:00:00.000Z', '2026-10-07T16:00:00.000Z'],
     ['2026-03-31T04:00:00Z', '2026-02-28T16:00:00.000Z', '2026-03-31T16:00:00.000Z'],
     ['2024-03-31T04:00:00Z', '2024-02-29T16:00:00.000Z', '2024-03-31T16:00:00.000Z'],

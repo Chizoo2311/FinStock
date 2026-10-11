@@ -13,6 +13,9 @@ import {
   Edit,
   Archive,
   Package,
+  Check,
+  Pencil,
+  Trash2,
   Upload,
   X,
   ChevronDown,
@@ -21,7 +24,10 @@ import {
   Layers,
   AlertTriangle,
   CheckCircle,
-  Info
+  Info,
+  Users,
+  Phone,
+  Mail
 } from 'lucide-react';
 import SupplierCreateModal from '../../../components/SupplierCreateModal';
 import { productAPI, supplierAPI } from '../../../services/api';
@@ -35,7 +41,6 @@ import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { csvRows } from '../../../utils/csvExport';
 
-const legacyCategories = ['Tiles', 'Fixtures', 'Lighting', 'Furniture', 'Adhesives'];
 const svgToDataUrl = (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 const DEFAULT_CATEGORY_IMAGE = svgToDataUrl(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#EFF6FF"/><rect x="24" y="24" width="192" height="132" rx="18" fill="#DBEAFE"/><path d="M56 126h128" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round"/><path d="M72 112l28-32 24 24 32-38 28 34" fill="none" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="72" r="12" fill="#FACC15"/></svg>'
@@ -181,9 +186,16 @@ const ProductCatalog = ({ setHeaderActions }) => {
     termsAccepted: false
   });
 
-  const categorySelectOptions = Array.from(
-    new Set([...legacyCategories, ...categoryOptions.map((option) => option.name)])
-  );
+  // The category list is the one in Add Product. A category that a product already uses but that is not in
+  // that list is added too, so no product becomes impossible to filter. Names are matched without regard to case.
+  const categorySelectOptions = (() => {
+    const byName = new Map(categoryOptions.map((option) => [String(option.name).trim().toLowerCase(), String(option.name).trim()]));
+    products.forEach((product) => {
+      const name = String(product?.category || '').trim();
+      if (name && !byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), name);
+    });
+    return [...byName.values()];
+  })();
   const isDefaultCategoryImage = (image) => {
     const value = String(image || '').trim();
     return value === DEFAULT_CATEGORY_IMAGE
@@ -242,7 +254,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
     handlePreviousStep();
   };
 
-  const belowCostAcceptedRef = useRef('');
   const validateVisibleStep = () => {
     if (currentStep === 1) {
       if (!String(formData.category || '').trim()) {
@@ -287,7 +298,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
       ];
 
       if (requiredFields.some((value) => value === '')) {
-        notify.warning('Please complete all required Inventory & Pricing fields except Wholesale Price.');
+        notify.warning('Please complete all required Inventory & Pricing fields.');
         return false;
       }
 
@@ -300,13 +311,21 @@ const ProductCatalog = ({ setHeaderActions }) => {
         notify.warning('Selling price must be greater than 0.');
         return false;
       }
-      if (Number(formData.price) < Number(formData.cost) && belowCostAcceptedRef.current !== `${formData.cost}|${formData.price}`) {
-        // Allowed (clearance, promos), but never by accident: the same values must be submitted twice.
-        belowCostAcceptedRef.current = `${formData.cost}|${formData.price}`;
-        notify.warning('Selling price is lower than cost, so each sale loses money. Select Next again to keep these values.');
+      // The server refuses this too.
+      if (Number(formData.price) < Number(formData.cost)) {
+        notify.warning('Selling price cannot be lower than cost. Raise the selling price or lower the cost.');
         return false;
       }
 
+      return true;
+    }
+
+    if (currentStep === 6) {
+      // A product needs a supplier so it can be put on a purchase order; the server requires one too.
+      if (!(Array.isArray(formData.suppliers) && formData.suppliers.length > 0)) {
+        notify.warning('Select at least one supplier before continuing.');
+        return false;
+      }
       return true;
     }
 
@@ -818,11 +837,11 @@ const ProductCatalog = ({ setHeaderActions }) => {
               name: supplier.name,
               contact: supplier.contact || supplier.supplierContact || '',
               phone: supplier.phone || supplier.supplierPhone || '',
-              cost: Math.max(0, Number(supplier.cost) || 0)
+              // No supplier-specific cost is entered any more: 0 makes purchase orders use the product's own cost.
+              cost: 0
             }
           )),
           productImages: normalizedProductImages,
-          wholesalePrice: Math.max(0, parseFloat(formData.wholesalePrice) || 0),
           reorderLevel: Math.max(0, parseInt(formData.reorderLevel) || 0),
           reorderQuantity: Math.max(0, parseInt(formData.reorderQuantity) || 0),
           lowStockAlert: Boolean(formData.lowStockAlert),
@@ -1363,12 +1382,22 @@ const ProductCatalog = ({ setHeaderActions }) => {
 
   const renderStep1Classification = () => (
     <div className="product-wizard-content">
-      <h3 className="wizard-content-title">Select Product Category</h3>
+      <div className="apw-step-heading">
+        <div>
+          <h3 className="wizard-content-title">Select Product Category</h3>
+          <p className="wizard-content-subtitle">Choose the category this product belongs to.</p>
+        </div>
+        <div className="apw-category-actions">
+          <button type="button" className="apw-ghost-btn" onClick={handleEditStep1Category} disabled={submitting || !formData.category}>
+            <Pencil size={15} /> Edit category
+          </button>
+          <button type="button" className="apw-ghost-btn danger" onClick={handleRemoveStep1Category} disabled={submitting || !formData.category}>
+            <Trash2 size={15} /> Remove
+          </button>
+        </div>
+      </div>
       {categoriesRead.loading && <InlineLoader label="Preparing categories" />}
       {categoriesRead.error && <SystemState state="error" compact message={categoriesRead.error} actionLabel="Retry" onAction={categoriesRead.reload} />}
-      <p className="wizard-content-subtitle">
-        Select the product category to load the appropriate fields.
-      </p>
       <div className="product-type-grid category-grid">
         {categoryOptions.map((category) => {
           const Icon = category.icon || Package;
@@ -1979,21 +2008,19 @@ const ProductCatalog = ({ setHeaderActions }) => {
             </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Wholesale Price <span className="form-hint">(optional)</span></label>
-            <div className="form-input-prefix">
-              <span className="prefix">₱</span>
-              <input
-                type="number"
-                className="form-input wizard-input"
-                placeholder="0.00"
-                value={formData.wholesalePrice}
-                onChange={(e) => { const v = e.target.value === '' ? '' : Math.min(Math.max(parseFloat(e.target.value) || 0, 0), 999999); setFormData({ ...formData, wholesalePrice: v }); }}
-                min="0"
-                max="999999"
-              />
-            </div>
-          </div>
+          {(() => {
+            const cost = Number(formData.cost);
+            const price = Number(formData.price);
+            if (!(cost > 0) || !(price > 0)) return null;
+            const profit = price - cost;
+            return (
+              <div className={`apw-profit ${profit < 0 ? 'loss' : ''}`}>
+                <span>Profit per unit</span>
+                <strong>₱{profit.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                <small>{Math.round((profit / price) * 100)}% of the selling price</small>
+              </div>
+            );
+          })()}
 
         </div>
 
@@ -2104,18 +2131,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
           setSupplierQuery('');
         };
 
-        const updateSupplierCost = (name, value) => {
-          const nextValue = value === '' ? '' : Math.max(0, Number(value) || 0);
-          setFormData({
-            ...formData,
-            suppliers: selectedSuppliers.map((supplier) => (
-              getSupplierName(supplier) === name
-                ? { ...supplier, cost: nextValue }
-                : supplier
-            ))
-          });
-        };
-
         return (
       <div className="supplier-section">
         <div className="supplier-select">
@@ -2180,28 +2195,31 @@ const ProductCatalog = ({ setHeaderActions }) => {
         {selectedSuppliers.length > 0 ? (
           <div className="supplier-cards">
             {selectedSuppliers.map((supplier) => (
-              <div key={getSupplierName(supplier)} className="supplier-card">
-                <div className="supplier-card-header">
-                  <h5>{getSupplierName(supplier)}</h5>
-                  <button type="button" onClick={() => removeSupplier(getSupplierName(supplier))} aria-label={`Remove ${getSupplierName(supplier)}`}>
-                    <X size={16} />
-                  </button>
-                </div>
-                <label className="supplier-cost-field">
-                  <span>Purchase cost for this supplier</span>
-                  <div>
-                    <span>₱</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={supplier?.cost ?? formData.cost ?? ''}
-                      onChange={(event) => updateSupplierCost(getSupplierName(supplier), event.target.value)}
-                      aria-label={`Purchase cost from ${getSupplierName(supplier)}`}
-                    />
+              (() => {
+                const name = getSupplierName(supplier);
+                const record = supplierOptions.find((option) => (
+                  (supplier?.supplierId && String(option._id) === String(supplier.supplierId))
+                  || String(option.company || '').toLowerCase() === String(name || '').toLowerCase()
+                )) || {};
+                const contact = record.contactPerson || supplier?.contact || '';
+                const phone = record.phone || supplier?.phone || '';
+                const email = record.email || '';
+                return (
+                  <div key={name} className="supplier-card apw-supplier">
+                    <span className="apw-supplier-avatar" aria-hidden="true">{String(name || '?').trim().charAt(0).toUpperCase()}</span>
+                    <div className="apw-supplier-body">
+                      <h5>{name}</h5>
+                      {contact && <p><Users size={13} />{contact}</p>}
+                      {phone && <p><Phone size={13} />{phone}</p>}
+                      {email && <p><Mail size={13} />{email}</p>}
+                      {!contact && !phone && !email && <p>No contact details saved</p>}
+                    </div>
+                    <button type="button" className="apw-supplier-remove" onClick={() => removeSupplier(name)} aria-label={`Remove ${name}`}>
+                      <X size={16} />
+                    </button>
                   </div>
-                </label>
-              </div>
+                );
+              })()
             ))}
           </div>
         ) : (
@@ -2213,88 +2231,57 @@ const ProductCatalog = ({ setHeaderActions }) => {
     </div>
   );
 
-  const renderStep7ReviewSummary = () => (
-    <div className="product-wizard-content">
-      <h3 className="wizard-content-title">Review & Save</h3>
+  const renderStep7ReviewSummary = () => {
+    const cost = Number(formData.cost) || 0;
+    const price = Number(formData.price) || 0;
+    const peso = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const qty = (value) => `${Number(value || 0).toLocaleString('en-PH')} ${Number(value) === 1 ? 'unit' : 'units'}`;
+    const image = typeof formData.productImages?.[0] === 'string' ? formData.productImages[0] : '';
+    const suppliers = Array.isArray(formData.suppliers) ? formData.suppliers : [];
+    return (
+      <div className="product-wizard-content">
 
-      <div className="review-card">
-        <div className="review-card-header">
-          <Package size={18} />
-          <h4>Basic Information</h4>
-        </div>
-        <div className="review-grid">
-          <div className="review-item">
-            <span>Category:</span>
-            <strong>{formData.category || '—'}</strong>
-          </div>
-          <div className="review-item">
-            <span>Product Name:</span>
-            <strong>{formData.productName || '—'}</strong>
-          </div>
-          <div className="review-item">
-            <span>Product Code:</span>
-            <strong>{formData.sku || '—'}</strong>
-          </div>
-          <div className="review-item">
-            <span>Barcode:</span>
-            <strong>{formData.barcode || '—'}</strong>
-          </div>
-          <div className="review-item">
-            <span>Brand:</span>
-            <strong>{formData.brand || '—'}</strong>
-          </div>
-          <div className="review-item">
-            <span>Type:</span>
-            <span className="review-pill">{formData.productStructure || 'Simple'}</span>
+        <div className="apw-review-hero">
+          <span className="apw-review-image">{image ? <img src={image} alt="" /> : <Package size={26} />}</span>
+          <div className="apw-review-identity">
+            <span className="apw-review-chip">{formData.category || 'No category'}</span>
+            <h4>{formData.productName || 'Unnamed product'}</h4>
+            <p>Product code <strong>{formData.sku || '—'}</strong></p>
           </div>
         </div>
-      </div>
 
-      <div className="review-card">
-        <div className="review-card-header">
-          <DollarSign size={18} />
-          <h4>Pricing & Inventory</h4>
+        <div className="apw-review-grid">
+          <section className="apw-review-panel">
+            <h5><DollarSign size={15} />Pricing</h5>
+            <dl>
+              <div><dt>Cost price</dt><dd>{peso(cost)}</dd></div>
+              <div><dt>Selling price</dt><dd>{peso(price)}</dd></div>
+              <div className="total"><dt>Profit per unit</dt><dd>{peso(price - cost)}{price > 0 ? ` (${Math.round(((price - cost) / price) * 100)}%)` : ''}</dd></div>
+            </dl>
+          </section>
+          <section className="apw-review-panel">
+            <h5><Package size={15} />Stock</h5>
+            <dl>
+              <div><dt>Initial stock</dt><dd>{qty(formData.initialStock)}</dd></div>
+              <div><dt>Reorder level</dt><dd>{qty(formData.reorderLevel)}</dd></div>
+              <div><dt>Reorder quantity</dt><dd>{qty(formData.reorderQuantity)}</dd></div>
+            </dl>
+          </section>
         </div>
-        <div className="review-grid">
-          <div className="review-item">
-            <span>Cost Price:</span>
-            <strong>₱{formData.cost || '0'}</strong>
-          </div>
-          <div className="review-item">
-            <span>Selling Price:</span>
-            <strong>₱{formData.price || '0'}</strong>
-          </div>
-          <div className="review-item">
-            <span>Initial Stock:</span>
-            <strong>{formData.initialStock || '0'} units</strong>
-          </div>
-          <div className="review-item">
-            <span>Reorder Level:</span>
-            <strong>{formData.reorderLevel || '—'}</strong>
-          </div>
-        </div>
-      </div>
 
-      <div className="review-card">
-        <div className="review-card-header">
-          <Package size={18} />
-          <h4>Suppliers ({formData.suppliers?.length || 0})</h4>
-        </div>
-        {formData.suppliers?.length ? (
-          <div className="review-supplier-list">
-            {formData.suppliers.map((supplier) => (
-              <div key={supplier.name} className="review-supplier-row">
-                <span>{supplier.name}</span>
-                <strong>₱{Number(supplier.cost ?? formData.cost ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <SystemState state="empty" compact icon={Package} title="No suppliers assigned" message="You can still save the product and link a supplier later." />
-        )}
+        <section className="apw-review-panel">
+          <h5><Users size={15} />{suppliers.length === 1 ? 'Supplier' : `Suppliers (${suppliers.length})`}</h5>
+          {suppliers.length ? (
+            <div className="apw-review-suppliers">
+              {suppliers.map((supplier) => <span key={supplier.name || supplier}>{supplier.name || supplier}</span>)}
+            </div>
+          ) : (
+            <p className="apw-review-empty">No supplier selected.</p>
+          )}
+        </section>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderStep = () => {
     switch (currentStep) {
@@ -3059,12 +3046,15 @@ return (
               </div>
             )}
 
-            <div className="um-modal-header">
-              <div>
-                <h2 className="um-modal-title">{isEditingWizard ? 'Edit Product' : 'Add New Product'}</h2>
-                <p className="um-modal-subtitle">
-                  Step {visibleStepIndex + 1} of {steps.length}: {steps[visibleStepIndex].label}
-                </p>
+            <div className="um-modal-header apw-header">
+              <div className="apw-heading">
+                <span className="apw-heading-icon" aria-hidden="true"><PackagePlus size={22} /></span>
+                <div>
+                  <h2 className="um-modal-title">{isEditingWizard ? 'Edit Product' : 'Add New Product'}</h2>
+                  <p className="um-modal-subtitle">
+                    Step {visibleStepIndex + 1} of {steps.length}: {steps[visibleStepIndex].label}
+                  </p>
+                </div>
               </div>
               <button 
                 className="um-modal-close"
@@ -3099,7 +3089,7 @@ return (
                           : ''
                       }`}
                     >
-                      {step.number}
+                      {step.actualStep < currentStep ? <Check size={15} strokeWidth={3} aria-label="Done" /> : step.number}
                     </span>
                     <span className="step-label">{step.label}</span>
                   </div>
@@ -3112,27 +3102,7 @@ return (
               {renderStep()}
             </div>
 
-            <div className={`um-modal-footer ${currentStep === 1 ? 'wizard-footer-step1' : ''}`}>
-              {currentStep === 1 && (
-                <>
-                  <button
-                    className="um-btn-secondary"
-                    onClick={handleEditStep1Category}
-                    disabled={submitting || !formData.category}
-                    type="button"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="um-btn-danger-outline"
-                    onClick={handleRemoveStep1Category}
-                    disabled={submitting || !formData.category}
-                    type="button"
-                  >
-                    Remove
-                  </button>
-                </>
-              )}
+            <div className="um-modal-footer apw-footer">
               <div className="wizard-footer-actions">
                 <button 
                   className="um-btn-secondary" 

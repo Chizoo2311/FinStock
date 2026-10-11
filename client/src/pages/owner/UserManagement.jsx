@@ -286,7 +286,7 @@ const UserManagement = () => {
     const { name, value } = e.target;
     let nextVal = value;
     if (name === 'phone') {
-      nextVal = String(value).replace(/\D+/g, '');
+      nextVal = String(value).replace(/\D+/g, '').slice(0, 11);
     } else if (name === 'firstName' || name === 'lastName') {
       nextVal = String(value).replace(/[^A-Za-z]/g, '').slice(0, NAME_MAX_LENGTH);
     } else if (name === 'email') {
@@ -304,7 +304,7 @@ const UserManagement = () => {
     const { name, value } = e.target;
     let nextVal = value;
     if (name === 'phone') {
-      nextVal = String(value).replace(/\D+/g, '');
+      nextVal = String(value).replace(/\D+/g, '').slice(0, 11);
     } else if (name === 'firstName' || name === 'lastName') {
       nextVal = String(value).replace(/[^A-Za-z]/g, '').slice(0, NAME_MAX_LENGTH);
     } else if (name === 'email') {
@@ -486,12 +486,12 @@ const UserManagement = () => {
       return;
     }
 
-    // Validate phone if provided: numbers only, at least 11 digits
+    // Validate phone if provided: numbers only, exactly 11 digits
     const rawPhone = (newUser.phone || '').trim();
     if (rawPhone) {
       const digitsOnly = rawPhone.replace(/\s+/g, '');
-      if (!/^\d{11,}$/.test(digitsOnly)) {
-        notify.warning('Phone number must contain only digits and be at least 11 digits long');
+      if (!/^\d{11}$/.test(digitsOnly)) {
+        notify.warning('Phone number must contain only digits and be 11 digits long');
         return;
       }
       // normalize phone to digits-only before sending
@@ -560,7 +560,7 @@ const UserManagement = () => {
   const isPhoneValid = (phone) => {
     if (!phone) return true; // optional
     const digitsOnly = String(phone).replace(/\D+/g, '');
-    return /^\d{11,}$/.test(digitsOnly);
+    return /^\d{11}$/.test(digitsOnly);
   };
 
   // READ - handled by filteredUsers
@@ -642,12 +642,12 @@ const UserManagement = () => {
       return;
     }
 
-    // Validate phone if provided: numbers only, at least 11 digits
+    // Validate phone if provided: numbers only, exactly 11 digits
     const rawEditPhone = (editUser.phone || '').trim();
     if (rawEditPhone) {
       const digitsOnly = rawEditPhone.replace(/\s+/g, '');
-      if (!/^\d{11,}$/.test(digitsOnly)) {
-        notify.warning('Phone number must contain only digits and be at least 11 digits long');
+      if (!/^\d{11}$/.test(digitsOnly)) {
+        notify.warning('Phone number must contain only digits and be 11 digits long');
         return;
       }
       // normalize phone to digits-only before sending
@@ -1738,7 +1738,7 @@ const UserManagement = () => {
                       type="tel"
                       inputMode="numeric"
                       pattern="[0-9]*"
-                      maxLength={15}
+                      maxLength={11}
                       name="phone"
                       className={`um-form-input ${newUser.phone && !isPhoneValid(newUser.phone) ? 'invalid' : ''}`}
                       placeholder="e.g. 09171234567"
@@ -1937,14 +1937,14 @@ const UserManagement = () => {
                     type="tel"
                     inputMode="numeric"
                     pattern="[0-9]*"
-                    maxLength={15}
+                    maxLength={11}
                     name="phone"
                     className={`um-form-input ${editUser.phone && !isPhoneValid(editUser.phone) ? 'invalid' : ''}`}
                     placeholder="e.g. 09171234567"
                     value={editUser.phone}
                     onChange={handleEditInputChange}
                   />
-                  <div className="um-form-help">Only digits allowed. Minimum 11 digits.</div>
+                  <div className="um-form-help">Only digits allowed. 11 digits.</div>
                 </div>
               </div>
 

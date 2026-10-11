@@ -525,7 +525,7 @@ const SettingsHub = ({
             <input value={companyForm.businessType} onChange={onCompanyChange('businessType')} disabled={!isEditMode} maxLength={100} />
           </Field>
           <Field label="Business Contact Number" icon={Phone} error={companyErrors.contactNumber}>
-            <input value={companyForm.contactNumber} onChange={onCompanyChange('contactNumber')} disabled={!isEditMode} inputMode="numeric" maxLength={15} />
+            <input value={companyForm.contactNumber} onChange={onCompanyChange('contactNumber')} disabled={!isEditMode} inputMode="numeric" maxLength={11} />
           </Field>
           <Field label="Business Email" icon={Mail} error={companyErrors.businessEmail}>
             <input type="email" value={companyForm.businessEmail} onChange={onCompanyChange('businessEmail')} disabled={!isEditMode} maxLength={64} />

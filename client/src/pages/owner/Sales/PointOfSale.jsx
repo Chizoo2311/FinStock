@@ -53,7 +53,7 @@ const PointOfSale = () => {
   const CUSTOMER_FIELD_MAX_LENGTH = 64;
   const DELIVERY_ADDRESS_MAX_LENGTH = 160;
   const MONEY_FIELD_MAX_LENGTH = 12;
-  const CONTACT_NUMBER_MAX_LENGTH = 15;
+  const CONTACT_NUMBER_MAX_LENGTH = 11;
   const CUSTOMER_NAME_PATTERN = /^[A-Za-z\s]+$/;
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -570,7 +570,7 @@ const PointOfSale = () => {
       return false;
     }
     if (normalizedPhone && (!/^\d+$/.test(normalizedPhone) || normalizedPhone.length > CONTACT_NUMBER_MAX_LENGTH)) {
-      notify.error('Contact number must contain no more than 15 digits.');
+      notify.error('Contact number must contain no more than 11 digits.');
       return false;
     }
     if (normalizedAddress.length > DELIVERY_ADDRESS_MAX_LENGTH) {
@@ -775,6 +775,7 @@ const PointOfSale = () => {
       .receipt-totals,.receipt-payment{display:flex;flex-direction:column;gap:4px}
       .receipt-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:2px;font-size:11px;color:#000!important;font-weight:500!important}
       .receipt-row span:last-child{text-align:right;overflow-wrap:anywhere}
+      .receipt-private{display:none!important}
       .receipt-row.total{font-size:13px;font-weight:900!important;color:#000!important;padding-top:5px;border-top:1px solid #000}
       .receipt-row.highlight{color:#000!important;font-weight:600!important}
       .receipt-inline-divider{border-top:1px dashed #777;margin:5px 0 1px}
@@ -1178,11 +1179,11 @@ const PointOfSale = () => {
               <div className="receipt-payment">
                 <div className="receipt-row"><span>Amount Tendered</span><span>{money(completedSale.amountTendered || receiptMeta.tendered)}</span></div>
                 <div className="receipt-row highlight"><span>Change</span><span>{money(completedSale.changeAmount || receiptMeta.change)}</span></div>
-                <div className="receipt-inline-divider" />
-                <div className="receipt-row"><span>Customer Name</span><span>{completedSale.customerName?.trim() || 'N/A'}</span></div>
-                {(completedSale.customerPhone || receiptMeta.customerPhone) && <div className="receipt-row"><span>Contact Number</span><span>{completedSale.customerPhone || receiptMeta.customerPhone}</span></div>}
-                {(completedSale.customerEmail || receiptMeta.customerEmail) && <div className="receipt-row"><span>Email</span><span>{completedSale.customerEmail || receiptMeta.customerEmail}</span></div>}
-                {(completedSale.customerAddress || receiptMeta.customerAddress) && <div className="receipt-row"><span>Delivery Address</span><span>{completedSale.customerAddress || receiptMeta.customerAddress}</span></div>}
+                <div className="receipt-inline-divider receipt-private" />
+                <div className="receipt-row receipt-private"><span>Customer Name</span><span>{completedSale.customerName?.trim() || 'N/A'}</span></div>
+                {(completedSale.customerPhone || receiptMeta.customerPhone) && <div className="receipt-row receipt-private"><span>Contact Number</span><span>{completedSale.customerPhone || receiptMeta.customerPhone}</span></div>}
+                {(completedSale.customerEmail || receiptMeta.customerEmail) && <div className="receipt-row receipt-private"><span>Email</span><span>{completedSale.customerEmail || receiptMeta.customerEmail}</span></div>}
+                {(completedSale.customerAddress || receiptMeta.customerAddress) && <div className="receipt-row receipt-private"><span>Delivery Address</span><span>{completedSale.customerAddress || receiptMeta.customerAddress}</span></div>}
               </div>
               <div className="receipt-divider dashed" /><div className="receipt-footer-note"><div>Thank you for shopping!</div><div>{completedSale.pendingSync ? 'Saved on the cashier device. Server confirmation pending.' : 'This serves as your official receipt.'}</div></div>
             </div>

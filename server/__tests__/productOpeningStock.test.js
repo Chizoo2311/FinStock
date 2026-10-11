@@ -33,7 +33,7 @@ beforeEach(() => {
 
 test('records opening stock as a Stock In movement in the same transaction as the product', async () => {
   const res = response();
-  await createProduct(request({ name: 'Floor Drain', sku: 'fd-1', cost: 40, price: 65, stock: 12 }), res, jest.fn());
+  await createProduct(request({ name: 'Floor Drain', sku: 'fd-1', cost: 40, price: 65, stock: 12, suppliers: ['Alpha Trading'] }), res, jest.fn());
   expect(res.status).toHaveBeenCalledWith(201);
   expect(session.withTransaction).toHaveBeenCalledTimes(1);
   const [[movement], options] = StockMovement.create.mock.calls[0];
@@ -45,7 +45,7 @@ test('records opening stock as a Stock In movement in the same transaction as th
 
 test('adds no movement when the product starts with no stock', async () => {
   const res = response();
-  await createProduct(request({ name: 'Floor Drain', sku: 'fd-2', cost: 40, price: 65, stock: 0 }), res, jest.fn());
+  await createProduct(request({ name: 'Floor Drain', sku: 'fd-2', cost: 40, price: 65, stock: 0, suppliers: ['Alpha Trading'] }), res, jest.fn());
   expect(res.status).toHaveBeenCalledWith(201);
   expect(StockMovement.create).not.toHaveBeenCalled();
 });
@@ -53,7 +53,23 @@ test('adds no movement when the product starts with no stock', async () => {
 test('reports that nothing was added when transactions are unavailable', async () => {
   session.withTransaction.mockRejectedValueOnce(new Error('Transaction numbers are only allowed on a replica set member or mongos'));
   const res = response();
-  await createProduct(request({ name: 'Floor Drain', sku: 'fd-3', cost: 40, price: 65, stock: 5 }), res, jest.fn());
+  await createProduct(request({ name: 'Floor Drain', sku: 'fd-3', cost: 40, price: 65, stock: 5, suppliers: ['Alpha Trading'] }), res, jest.fn());
   expect(res.status).toHaveBeenCalledWith(503);
   expect(res.json.mock.calls[0][0].message).toMatch(/The product was not added/);
+});
+
+test('refuses a selling price below cost before anything is saved', async () => {
+  const res = response();
+  await createProduct(request({ name: 'Floor Drain', sku: 'fd-4', cost: 100, price: 80, stock: 5, suppliers: ['Alpha Trading'] }), res, jest.fn());
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(res.json.mock.calls[0][0].message).toMatch(/cannot be lower than cost/);
+  expect(session.withTransaction).not.toHaveBeenCalled();
+});
+
+test('refuses a product without a supplier', async () => {
+  const res = response();
+  await createProduct(request({ name: 'Floor Drain', sku: 'fd-5', cost: 40, price: 65, stock: 5 }), res, jest.fn());
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(res.json.mock.calls[0][0].message).toMatch(/at least one supplier/);
+  expect(session.withTransaction).not.toHaveBeenCalled();
 });

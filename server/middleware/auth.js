@@ -91,7 +91,7 @@ const authenticateToken = async (req, res, next) => {
       try {
         const User = require('../models/User');
         const activeUser = await User.findById(user.id)
-          .select('isActive archived emailVerified sessionVersion loginSessionVersion role permissions ownerId accountType fullName ownerEmailAddress businessEmail').lean();
+          .select('isActive archived emailVerified sessionVersion loginSessionVersion role permissions ownerId accountType fullName ownerEmailAddress businessEmail customRoleName').lean();
         if (!activeUser || activeUser.isActive === false || activeUser.archived === true) {
           return res.status(401).json({ message: 'Account is deactivated' });
         }
@@ -109,6 +109,7 @@ const authenticateToken = async (req, res, next) => {
           permissions: activeUser.permissions,
           ownerId: activeUser.ownerId || user.id,
           fullName: activeUser.fullName || '',
+          customRoleName: activeUser.customRoleName || '',
           email: activeUser.ownerEmailAddress || activeUser.businessEmail || '',
           ownerEmailAddress: activeUser.ownerEmailAddress || '',
           businessEmail: activeUser.businessEmail || ''

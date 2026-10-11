@@ -37,8 +37,10 @@ const deleteArchivedRecord = async (req, res) => {
       }
       // A repeated delivery returns the original successful outcome.
       if (record.archiveDeletedAt) return;
+      // Only this one field is written. Saving the whole document re-checked every field, so an older record
+      // that no longer meets today's rules (a missing price or supplier, an old phone format) could not be deleted.
       record.archiveDeletedAt = new Date();
-      await record.save({ session });
+      await Model.updateOne({ _id: record._id, ...scope, archived: true }, { $set: { archiveDeletedAt: record.archiveDeletedAt } }, { session });
       await logAudit({ req, entity: config[0], action: 'Delete', session,
         details: { recordId: String(record._id), name: record.fullName || record.name || record.company || record.poNumber,
           archivedAt: record.archivedAt, archivedBy: record.archivedBy, archiveDeletedAt: record.archiveDeletedAt,
@@ -46,6 +48,7 @@ const deleteArchivedRecord = async (req, res) => {
     });
     return res.json({ success: true, id: req.params.id, message: 'Record deleted from archive. Historical references retained.' });
   } catch (error) {
+    if (!error.status) console.error('Archive delete failed:', error.name, error.message);
     const uncertain = error.hasErrorLabel?.('UnknownTransactionCommitResult');
     return res.status(error.status || 503).json({ message: error.status ? error.message : uncertain
       ? 'Deletion could not be confirmed. Refresh the archive or retry safely.'

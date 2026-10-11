@@ -148,7 +148,7 @@ export default function ProductInsightDialog({ insight, product, type, days, pri
     ['Runs out on', model.stock === 0 ? 'Out of stock now' : cover !== null && cover > 365 ? 'More than a year away' : insight.stockoutDate ? new Date(`${insight.stockoutDate}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : 'No date expected'],
     ['Sells per day', perDay === null ? 'Not enough data' : perDay > 0 && perDay < 0.1 ? 'Less than 0.1 units' : `About ${num(Math.round(perDay * 10) / 10)} units`],
     ['Reorder point', model.reorder === null ? 'Not set' : `${num(model.reorder)} units`],
-    ['Supplier delivery time', insight.leadTimeDays ? `${num(insight.leadTimeDays)} ${Number(insight.leadTimeDays) === 1 ? 'day' : 'days'}` : 'Not set'],
+    ['Supplier delivery time', insight.leadTimeDays ? `${num(insight.leadTimeDays)} ${Number(insight.leadTimeDays) === 1 ? 'day' : 'days'}` : 'Not known yet'],
     ['Already on order', `${num(onOrder)} units`],
     ['Suggested order', model.quantity > 0 ? `${num(model.quantity)} units${model.orderValue === null ? '' : ` (${money(model.orderValue)})`}` : 'None needed']
   ];
@@ -172,7 +172,7 @@ export default function ProductInsightDialog({ insight, product, type, days, pri
   // An open purchase order with a delivery date answers "when does stock arrive" better than a missing supplier setting.
   const expectedOn = insight.supply?.nextExpectedDate ? new Date(`${insight.supply.nextExpectedDate}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) : null;
   const orderNote = onOrder > 0 ? `${num(onOrder)} ${onOrder === 1 ? 'unit is' : 'units are'} already on order${expectedOn ? `, expected on ${expectedOn}` : ', with no delivery date set'}.` : '';
-  const leadNote = leadDays === null ? (onOrder > 0 ? '' : 'Supplier delivery time is not set. Add it to the supplier for a more exact order schedule.')
+  const leadNote = leadDays === null ? (onOrder > 0 ? '' : 'Supplier delivery time is not known yet, so order timing follows the reorder point. It is worked out after three received orders.')
     : cover !== null && cover < leadDays ? `The supplier needs about ${num(leadDays)} days to deliver, which is longer than the stock will last.`
       : `The supplier usually needs about ${num(leadDays)} days to deliver.`;
   const runwayNote = [orderNote, leadNote].filter(Boolean).join(' ');
