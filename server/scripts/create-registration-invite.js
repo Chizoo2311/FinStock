@@ -29,8 +29,6 @@ async function main() {
   const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
 
   await mongoose.connect(mongoUri, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
     serverSelectionTimeoutMS: Number(process.env.MONGO_SERVER_SELECTION_TIMEOUT_MS || 5000),
     family: 4
   });

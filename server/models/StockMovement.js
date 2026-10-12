@@ -70,6 +70,7 @@ const stockMovementSchema = new mongoose.Schema({
   }
 });
 
+stockMovementSchema.index({ userId: 1, date: -1 });
 stockMovementSchema.index(
   { userId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }

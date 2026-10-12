@@ -33,8 +33,6 @@ const main = async () => {
 
   const mongoUri = normalizeMongoUri(process.env.MONGODB_URI);
   await mongoose.connect(mongoUri, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
     serverSelectionTimeoutMS: Number(process.env.MONGO_SERVER_SELECTION_TIMEOUT_MS || 5000),
     family: 4
   });
