@@ -226,7 +226,6 @@
 .ir-data-table tbody tr.disabled { opacity: .52; cursor: not-allowed; }
 .ir-data-table input[type='checkbox'],
 .ir-data-table input[type='radio'],
-.ir-verification-options input,
 .ir-return-question input { width: 17px; height: 17px; accent-color: #1472d4; }
 .ir-table-empty { height: 150px; color: #7b8da5 !important; text-align: center !important; }
 .ir-pagination { min-height: 53px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; color: #71839c; font-size: 10.5px; }
@@ -260,7 +259,7 @@
 /* The card takes the height left over in the step, so long item lists scroll
    inside it instead of being clipped by a fixed maximum height. */
 .ir-items-table-card { min-height: 245px; display: flex; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
-.ir-items-table-card > .ir-table-scroll { min-height: 180px; flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b7c8dc #eef3f9; }
+.ir-items-table-card > .ir-table-scroll { min-height: 180px; flex: 1 1 auto; overflow: auto; scrollbar-width: thin; scrollbar-color: #b7c8dc #eef3f9; }
 .ir-items-table-card > .ir-table-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
 .ir-items-table-card > .ir-table-scroll::-webkit-scrollbar-track { background: #eef3f9; }
 .ir-items-table-card > .ir-table-scroll::-webkit-scrollbar-thumb { border: 2px solid #eef3f9; border-radius: 10px; background: #b7c8dc; }
@@ -276,7 +275,10 @@
    crushing the product name to one character per line. */
 .ir-items-table { min-width: 0; table-layout: fixed; }
 .ir-items-table-card .ir-items-table { min-width: 820px; }
-.ir-items-table :is(th, td):nth-child(1) { width: 44px; }
+/* The shared dashboard table padding (12px a side) is counted on top of these
+   widths, which left the Product column too narrow to show a name. */
+#root .dashboard-container .ir-items-table :is(th, td) { padding-inline: 8px !important; }
+.ir-items-table :is(th, td):nth-child(1) { width: 36px; }
 .ir-items-table :is(th, td):nth-child(2) { min-width: 200px; }
 /* The three count columns hold a single short number, so they are sized for
    their wrapped headers and nothing more. Every pixel saved here goes to the
@@ -286,14 +288,18 @@
 .ir-items-table :is(th, td):nth-child(4) { width: 78px; }
 .ir-items-table :is(th, td):nth-child(5) { width: 92px; }
 .ir-items-table :is(th, td):nth-child(6) { width: 80px; }
-.ir-items-table :is(th, td):nth-child(7) { width: 216px; }
+.ir-items-table :is(th, td):nth-child(7) { width: 204px; }
+/* Percentage columns always add up to the card width, so the review table
+   wraps its text instead of scrolling sideways. */
 .ir-review-table { table-layout: fixed; }
-.ir-review-table :is(th, td):first-child { min-width: 180px; }
-.ir-review-table :is(th, td):nth-child(2),
-.ir-review-table :is(th, td):nth-child(3) { width: 96px; }
-.ir-review-table :is(th, td):nth-child(4) { width: 150px; }
-.ir-review-table :is(th, td):nth-child(5) { width: 160px; }
-.ir-review-table :is(th, td):nth-child(6) { width: 216px; }
+#root .dashboard-container .ir-review-table :is(th, td) { padding-inline: 8px !important; }
+.ir-review-table th { white-space: normal; }
+.ir-review-table :is(th, td):nth-child(1) { width: 26%; }
+.ir-review-table :is(th, td):nth-child(2) { width: 11%; }
+.ir-review-table :is(th, td):nth-child(3) { width: 13%; }
+.ir-review-table :is(th, td):nth-child(4) { width: 16%; }
+.ir-review-table :is(th, td):nth-child(5),
+.ir-review-table :is(th, td):nth-child(6) { width: 17%; }
 .ir-data-table :is(th, td) { overflow-wrap: break-word; }
 .ir-table-product > div { min-width: 0; }
 .ir-table-product strong { overflow-wrap: break-word; }
@@ -327,10 +333,10 @@
   white-space: nowrap;
 }
 /* The thumbnail is a fixed anchor: it must not absorb the space the name needs. */
-.ir-table-product > :first-child { flex: 0 0 auto; }
-/* Only in this dense picker: a smaller thumbnail hands ~11px back to the name.
-   The card, review and pending views keep the larger 45px image. */
-.ir-items-table .ir-product-thumb { width: 34px; height: 34px; }
+.ir-table-product > .ir-product-thumb { flex: 0 0 auto; }
+/* These tables show no thumbnail, so the name may take a third line. */
+.ir-items-table .ir-table-product strong,
+.ir-review-table .ir-table-product strong { -webkit-line-clamp: 3; max-height: 3.9em; }
 .ir-quantity-block { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 190px; }
 .ir-quantity-control { display: inline-grid; grid-template-columns: 32px 44px 32px; width: max-content; overflow: hidden; border: 1px solid #d0dce9; border-radius: 9px; background: #fff; }
 .ir-quantity-control button,
@@ -379,30 +385,6 @@
 .ir-comparison-grid strong.positive { color: #a35d09; }
 .ir-comparison-grid .ir-comparison-explainer { align-content: center; background: #eef6ff; color: #1264b9; font-size: 10.5px; font-weight: 600; line-height: 1.45; }
 
-.ir-verification-card { padding-bottom: 14px; }
-.ir-verification-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; padding: 0 14px; }
-.ir-verification-options label { min-height: 84px; display: flex; align-items: center; gap: 12px; padding: 10px 13px; box-sizing: border-box; border: 1px solid #cfdce9; border-radius: 8px; cursor: pointer; }
-.ir-verification-options label.selected { border-color: #4e92dc; background: #f4f8ff; box-shadow: 0 0 0 2px rgba(29, 110, 198, .07); }
-.ir-verification-options label > span { width: 44px; height: 44px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 10px; background: #eaf3ff; color: #176dc7; }
-.ir-verification-options label > div { display: grid; gap: 4px; }
-.ir-verification-options strong { color: #12345f; font-size: 12.5px; }
-.ir-verification-options small { color: #7285a1; font-size: 10.5px; }
-.ir-upload-section { padding: 17px 14px 0; }
-.ir-upload-title { display: grid; gap: 4px; margin-bottom: 9px; }
-.ir-upload-title strong { color: #12345f; font-size: 12px; }
-.ir-upload-title > span { color: #7185a1; font-size: 10.5px; }
-.ir-upload-zone { min-height: 142px; display: flex; align-items: center; justify-content: center; gap: 13px; padding: 13px; box-sizing: border-box; border: 1px dashed #aecbec; border-radius: 8px; background: #fff; color: #1769be; }
-.ir-upload-zone > input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-.ir-upload-zone > img,
-.ir-file-preview { width: 83px; height: 92px; display: grid; place-items: center; flex: 0 0 auto; object-fit: cover; border: 1px solid #d9e4ef; border-radius: 6px; background: #f1f5f9; color: #55789f; }
-.ir-upload-copy { display: grid; justify-items: center; gap: 3px; color: #176ac2; font-size: 11px; text-align: center; }
-.ir-upload-copy label { color: #0b6fd1; cursor: pointer; font-weight: 700; }
-.ir-upload-copy small { color: #8091a8; font-size: 9.5px; }
-.ir-upload-file { position: relative; min-width: 125px; display: grid; gap: 4px; padding-right: 28px; color: #23456e; }
-.ir-upload-file strong { max-width: 150px; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.ir-upload-file span { color: #7185a1; font-size: 10px; }
-.ir-upload-file button { position: absolute; top: -2px; right: 0; width: 27px; height: 27px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #617b9b; cursor: pointer; }
-.ir-upload-file button:hover { background: #edf3fa; }
 .ir-policy-check { overflow: hidden; border: 0; border-radius: 9px; background: #fff; }
 .ir-policy-check > .ir-policy-panel { margin: 0 14px 14px; }
 .ir-policy-panel { overflow: hidden; border: 1px solid #8ddabd; border-radius: 8px; background: #f8fffb; }
@@ -426,7 +408,7 @@
 .ir-review-section { overflow: hidden; }
 .ir-workflow-body.step-5 .ir-work-area > * { flex: 0 0 auto; }
 .ir-workflow-body.step-5 .ir-review-section { overflow: visible; }
-.ir-workflow-body.step-5 .ir-review-section > .ir-table-scroll { overflow: auto; }
+.ir-workflow-body.step-5 .ir-review-section > .ir-table-scroll { overflow: visible; }
 .ir-review-title { min-height: 49px; display: flex; align-items: center; gap: 9px; padding: 0 13px; border-bottom: 1px solid var(--ir-line); }
 .ir-review-title > svg { width: 34px; height: 34px; padding: 8px; box-sizing: border-box; border-radius: 50%; background: #edf5ff; color: #1470ce; }
 .ir-review-title h3 { margin: 0; color: #0a2855; font-size: 13.5px; }
@@ -438,21 +420,17 @@
 .ir-review-facts strong,
 .ir-pending-grid strong { color: #14345f; font-size: 11.5px; overflow-wrap: anywhere; }
 .ir-success-text { color: #078158 !important; }
-.ir-review-table { min-width: 960px; }
-.ir-review-table td:last-child { max-width: 210px; }
+.ir-review-table { min-width: 0; }
 .ir-review-table td:last-child > strong,
 .ir-review-table td:last-child > span { display: block; }
 .ir-inline-money { width: fit-content; margin-top: 4px; padding: 4px 6px; border-radius: 5px; background: #eef4fa; color: #415d7e; font-size: 9px; }
 .ir-inline-money.refund { background: #fff0f2; color: #c42d41; }
 .ir-inline-money.pay { background: #fff6e7; color: #a35c09; }
 .ir-verification-review { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ir-verification-review a { width: fit-content; display: flex; align-items: center; gap: 8px; color: #146bc2; text-decoration: none; }
-.ir-verification-review a > span { display: grid; gap: 2px; }
-.ir-verification-review a strong { color: #146bc2; }
-.ir-verification-review a small { color: #7185a1; font-size: 9.5px; }
 .ir-review-section > .ir-policy-panel { margin: 10px; }
 .ir-review-section > textarea { margin: 10px; width: calc(100% - 20px); }
 .ir-review-sidebar { display: grid; align-content: start; gap: 11px; }
+.ir-review-sidebar > .ir-side-panel { height: auto; max-height: none; }
 .ir-financial-card,
 .ir-guidelines { padding: 16px; border: 1px solid var(--ir-line); border-radius: 10px; background: #fff; }
 .ir-money-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 13px; color: #647b9d; font-size: 11.5px; }
@@ -550,7 +528,7 @@
 .ir-workflow-modal button,
 .ir-details-modal button,
 .ir-action-dialog button { border-radius: 8px !important; }
-.ir-workflow-modal :is(.ir-icon-button, .ir-upload-file button),
+.ir-workflow-modal .ir-icon-button,
 .ir-details-modal .ir-icon-button,
 .ir-action-dialog header button { padding: 0 !important; border-radius: 50% !important; }
 .ir-workflow-modal :is(.ir-side-heading button, .ir-review-title button) { border-radius: 17px !important; }
@@ -802,7 +780,9 @@
 .ir-receipt-title-group { display: flex; align-items: center; gap: 12px; }
 .ir-receipt-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: #e3edfb; color: #12539f; }
 .ir-receipt-header h2 { margin: 0; color: #082d62; font-size: 16px; font-weight: 700; }
-.ir-receipt-close { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #63799b; cursor: pointer; }
+/* Global button padding would stretch this into an oval, as it did for the report close button. */
+.ir-receipt-header .ir-receipt-close { box-sizing: border-box; width: 32px; min-width: 32px; height: 32px; min-height: 32px; flex: 0 0 32px; padding: 0 !important; margin: 0; line-height: 1; display: grid; place-items: center; border: 0; border-radius: 50% !important; background: transparent; color: #63799b; cursor: pointer; }
+.ir-receipt-header .ir-receipt-close svg { display: block; width: 20px; height: 20px; margin: 0; flex-shrink: 0; }
 .ir-receipt-close:hover { background: #eaf1f9; color: #082d62; }
 .ir-receipt-body { min-height: 0; flex: 1; padding: 15px 17px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #b7c8dc #eef3f9; }
 .ir-receipt-brand,
@@ -873,7 +853,6 @@
   .ir-workflow-body > .ir-side-panel { order: -1; }
   .ir-transaction-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ir-detail-grid,
-  .ir-verification-options { grid-template-columns: 1fr; }
   .ir-exchange-box { grid-template-columns: 1fr; }
   .ir-catalog-search { grid-row: 1; }
   .ir-review-facts,

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../utils/errorMessages';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Eye, EyeOff, House, Mail, Lock, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, House, Mail, Lock, ShieldCheck, X } from 'lucide-react';
 import { authAPI } from '../../services/api';
 import { notify } from '../../services/notify';
 import AuthShowcase from './AuthShowcase';
@@ -419,6 +419,8 @@ export default function LoginPage() {
 
   const currentPolicy = activePolicy ? policyContent[activePolicy] : null;
 
+  const submitting = loading || verifying || verifyingMfa || resendingMfa;
+
   const submitLabel = (() => {
     if (verifying || verifyingMfa) return 'Verifying...';
     if (loading) return 'Logging in...';
@@ -444,6 +446,19 @@ export default function LoginPage() {
 
       <main className="auth-form-panel login-form-section">
         <section className="auth-card login-form-card" aria-labelledby="login-heading">
+          {/* Leaving mid-request would let the pending login redirect the user afterwards. */}
+          <Link
+            to="/"
+            className="login-back-link"
+            aria-disabled={submitting}
+            onClick={(event) => {
+              if (submitting) event.preventDefault();
+            }}
+          >
+            <ArrowLeft size={18} />
+            <span>Back to Home</span>
+          </Link>
+
           <div className="auth-card-heading login-form-header">
             <span className="auth-heading-rule" aria-hidden="true" />
             <h1 id="login-heading" className="login-form-title">Welcome!</h1>
@@ -532,7 +547,7 @@ export default function LoginPage() {
             <button
               type="submit"
               className="login-button"
-              disabled={loading || verifying || verifyingMfa || resendingMfa}
+              disabled={submitting}
             >
               {submitLabel}
             </button>

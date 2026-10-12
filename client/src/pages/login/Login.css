@@ -8,6 +8,31 @@
   }
 }
 
+.login-back-link {
+  width: fit-content;
+  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--auth-blue);
+  font-size: 0.93rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login-back-link:hover,
+.login-back-link:focus-visible {
+  color: var(--auth-blue-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.login-back-link[aria-disabled='true'] {
+  color: #8fa0bd;
+  text-decoration: none;
+  cursor: default;
+}
+
 .login-form-header {
   margin: 0;
 }

@@ -16,17 +16,14 @@ import {
   Info,
   Minus,
   Package,
-  Paperclip,
   Plus,
   Printer,
-  ReceiptText,
   RefreshCcw,
   Search,
   Send,
   ShieldCheck,
   ShoppingBag,
   Truck,
-  Upload,
   UserRound,
   X
 } from 'lucide-react';
@@ -104,9 +101,6 @@ const receiptDateTimeLabel = (value) => {
   const timePart = date.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
   return `${datePart} at ${timePart}`;
 };
-const fileSizeLabel = (bytes = 0) => bytes >= 1024 * 1024
-  ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const productName = (item) => item?.name || item?.productName || 'Unknown Product';
 // An exchange can swap one item for a different number of another product, so
 // the exchange quantity defaults to the returned quantity but is editable.
@@ -166,10 +160,10 @@ const FinancialSummary = ({ items = [], difference = 0, compact = false, title =
   </section>;
 };
 
-const SelectedTransaction = ({ sale, items, onChange, selectedLines, difference, step = 1 }) => {
+const SelectedTransaction = ({ sale, items }) => {
   if (!sale) return <aside className="ir-side-panel ir-empty-side"><SystemState state="empty" compact icon={ShoppingBag} title="No transaction selected" message="Select an eligible transaction to review its details here." /></aside>;
   const lines = items || sale.items || [];
-  if (step === 1) return <aside className="ir-side-panel ir-transaction-details">
+  return <aside className="ir-side-panel ir-transaction-details">
     <div className="ir-transaction-details-heading"><span><FileSearch size={21} /></span><h3>Transaction Details</h3></div>
     <div className="ir-transaction-details-code"><div><strong>{sale.transactionNumber}</strong><span>{transactionDateTimeLabel(sale.createdAt)}</span></div><StatusBadge status={sale.status || 'Completed'} /></div>
     <dl className="ir-summary-list">
@@ -188,29 +182,31 @@ const SelectedTransaction = ({ sale, items, onChange, selectedLines, difference,
       </div>)}
     </div>
   </aside>;
-  return <aside className="ir-side-panel">
-    <div className="ir-side-heading"><h3>Selected Transaction</h3>{onChange && <button type="button" onClick={onChange}>Change</button>}</div>
-    <div className="ir-transaction-code-row"><strong>{sale.transactionNumber}</strong><StatusBadge status={isEligible(sale) ? 'Eligible' : 'Outside Period'} /></div>
-    <dl className="ir-summary-list">
-      <div><dt>Transaction Date</dt><dd>{dateLabel(sale.createdAt)}</dd></div>
-      <div><dt>Delivery Date</dt><dd>{dateLabel(sale.deliveryDate, '—')}</dd></div>
-      <div><dt>Customer</dt><dd>{sale.customerLabel || sale.customerName || 'N/A'}</dd></div>
-      <div><dt>Total Amount</dt><dd>{currency(sale.total)}</dd></div>
-      <div><dt>Total Items</dt><dd>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</dd></div>
-      <div><dt>Cashier</dt><dd>{sale.processedBy || 'Not recorded'}</dd></div>
-    </dl>
+};
+
+const OriginalTransactionPanel = ({ sale, onChange, title = 'Original Transaction', items }) => <section className="ir-side-panel">
+  <div className="ir-side-heading"><h3>{title}</h3><button type="button" onClick={onChange}>Change</button></div>
+  <div className="ir-transaction-code-row"><strong>{sale.transactionNumber}</strong><StatusBadge status={isEligible(sale) ? 'Eligible' : 'Outside Period'} /></div>
+  <dl className="ir-summary-list">
+    <div><dt>Transaction Date</dt><dd>{dateLabel(sale.createdAt)}</dd></div>
+    <div><dt>Delivery Date</dt><dd>{dateLabel(sale.deliveryDate, '—')}</dd></div>
+    <div><dt>Customer</dt><dd>{sale.customerLabel || sale.customerName || 'N/A'}</dd></div>
+    <div><dt>Total Amount</dt><dd>{currency(sale.total)}</dd></div>
+    <div><dt>Total Items</dt><dd>{itemCount(sale)} item{itemCount(sale) === 1 ? '' : 's'}</dd></div>
+    <div><dt>Cashier</dt><dd>{sale.processedBy || 'Not recorded'}</dd></div>
+  </dl>
+  {items && <>
     <div className="ir-side-divider" />
-    <div className="ir-side-subheading">{selectedLines ? `${step === 4 ? 'Replacement' : 'Selected'} Items (${selectedLines.length})` : `${step === 2 ? 'Transaction' : 'Purchased'} Items (${lines.length})`}</div>
+    <div className="ir-side-subheading">Transaction Items ({items.length})</div>
     <div className="ir-side-items">
-      {(selectedLines || lines).map((item, index) => <div className={`ir-side-item ${selectedLines ? 'selected-line' : ''}`} key={`${item.originalLineIndex ?? index}-${item.sku}`}>
+      {items.map((item, index) => <div className="ir-side-item" key={`${item.originalLineIndex ?? index}-${item.sku}`}>
         <ProductThumb item={item} />
-        <div className="ir-side-item-copy"><strong>{productName(item)}</strong><span>{currency(item.price)}</span>{step === 4 && selectedLines && <><small>{item.reason}</small><small>{RESOLUTION_LABELS[item.resolution]}</small>{item.priceDifference !== 0 && <em className={item.priceDifference < 0 ? 'refund' : 'pay'}>{item.priceDifference < 0 ? 'Amount due to customer' : 'Customer pays'}: {currency(Math.abs(item.priceDifference))}</em>}</>}</div>
+        <div className="ir-side-item-copy"><strong>{productName(item)}</strong><span>{currency(item.price)}</span></div>
         <span className="ir-side-qty">Qty: {item.quantity || item.quantityPurchased || 1}</span>
       </div>)}
     </div>
-    {selectedLines && <FinancialSummary items={selectedLines} difference={difference} compact title={step === 3 ? 'Replacement Summary' : 'Financial Impact'} />}
-  </aside>;
-};
+  </>}
+</section>;
 
 const Stepper = ({ step }) => <div className="ir-stepper">{STEPS.map(([title, subtitle], index) => {
   const number = index + 1;
@@ -239,8 +235,8 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
   const [catalog, setCatalog] = useState([]);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [issueReportedDate] = useState(businessDate());
-  const [verificationMethod, setVerificationMethod] = useState('Original Receipt Presented');
-  const [proofAttachment, setProofAttachment] = useState(null);
+  // The request always starts from a completed transaction found in the system.
+  const verificationMethod = 'Verified Through System Record';
   const [customerNotes, setCustomerNotes] = useState('');
   const [preview, setPreview] = useState(null);
   const [transactionLoadError, setTransactionLoadError] = useState('');
@@ -338,9 +334,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
     });
     return () => { active = false; };
   }, [selectedSale?._id, step]);
-  useEffect(() => () => {
-    if (proofAttachment?.previewUrl) URL.revokeObjectURL(proofAttachment.previewUrl);
-  }, [proofAttachment]);
   useEffect(() => {
     if (step !== 3 || !catalogSearch.trim()) return undefined;
     let active = true;
@@ -376,8 +369,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
       setPreview(null);
       setCatalogSearch('');
       setCustomerNotes('');
-      setVerificationMethod('Original Receipt Presented');
-      setProofAttachment(null);
     }
     clearNotice();
     setSelectedSale(sale);
@@ -518,26 +509,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
     clearNotice();
     setDetails((current) => ({ ...current, [index]: { ...current[index], ...updates } }));
   };
-  const selectProofFile = (file) => {
-    if (!file) return;
-    const allowed = ['image/png', 'image/jpeg', 'application/pdf'];
-    if (!allowed.includes(file.type)) {
-      showNotice('error', 'Unsupported receipt file', 'Upload a PNG, JPG, or PDF receipt.');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      showNotice('error', 'Receipt file is too large', 'Choose a receipt file that is 5 MB or smaller.');
-      return;
-    }
-    clearNotice();
-    setProofAttachment({
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      isImage: file.type.startsWith('image/'),
-      previewUrl: URL.createObjectURL(file)
-    });
-  };
   const validateDetails = () => {
     for (const item of selectedItems) {
       const detail = details[item.originalLineIndex] || {};
@@ -593,10 +564,6 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
   };
 
   const enterReview = async () => {
-    if (!verificationMethod) {
-      showNotice('error', 'Choose a verification method', 'Select how the customer verified the original purchase.');
-      return;
-    }
     try {
       await runWorkflowAction(async () => {
         clearNotice();
@@ -707,7 +674,7 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
                 key={key}
                 className={`${quantity ? 'selected' : ''} ${!maximum ? 'unavailable' : ''} ${feedback ? `has-quantity-${feedback.tone}` : ''}`}
                 onClick={(event) => { if (!event.target.closest('button, input')) toggleItem(item); }}
-              ><td><input type="checkbox" checked={Boolean(quantity)} disabled={!maximum} onChange={() => toggleItem(item)} aria-label={`${quantity ? 'Deselect' : 'Select'} ${productName(item)} for replacement`} aria-describedby={quantityHelpId} /></td><td><div className="ir-table-product"><ProductThumb item={item} /><div><strong title={productName(item)}>{productName(item)}</strong><span>SKU: {item.sku || '—'}</span></div></div></td><td>{Number(item.price || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td><td>{item.quantityPurchased}</td><td>{item.quantityPreviouslyReplaced}</td><td><strong>{maximum}</strong></td><td><div className="ir-quantity-block"><div className="ir-quantity-control"><button type="button" disabled={!quantity || quantity <= 1} onClick={() => setQuantity(item, quantity - 1)} aria-label={`Decrease ${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} title={quantity <= 1 ? 'Minimum quantity is 1. Uncheck the item to remove it.' : ''}><Minus size={13} /></button><input type="number" inputMode="numeric" min="1" max={maximum} step="1" disabled={!quantity} value={quantityDrafts[key] ?? quantity} onChange={(event) => handleQuantityInput(item, event.target.value)} onBlur={() => restoreQuantityDraft(item)} aria-label={`${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} aria-invalid={feedback?.tone === 'error'} /><button type="button" disabled={!quantity || maximumReached} onClick={() => setQuantity(item, quantity + 1)} aria-label={`Increase ${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} title={maximumReached ? `Maximum reached: ${maximum.toLocaleString()} available.` : ''}><Plus size={13} /></button></div><p id={quantityHelpId} className={`ir-quantity-guidance ${feedback?.tone || (maximumReached ? 'maximum' : '')}`} aria-live="polite">{guidance}</p></div></td></tr>;
+              ><td><input type="checkbox" checked={Boolean(quantity)} disabled={!maximum} onChange={() => toggleItem(item)} aria-label={`${quantity ? 'Deselect' : 'Select'} ${productName(item)} for replacement`} aria-describedby={quantityHelpId} /></td><td><div className="ir-table-product"><div><strong title={productName(item)}>{productName(item)}</strong><span>SKU: {item.sku || '—'}</span></div></div></td><td>{Number(item.price || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td><td>{item.quantityPurchased}</td><td>{item.quantityPreviouslyReplaced}</td><td><strong>{maximum}</strong></td><td><div className="ir-quantity-block"><div className="ir-quantity-control"><button type="button" disabled={!quantity || quantity <= 1} onClick={() => setQuantity(item, quantity - 1)} aria-label={`Decrease ${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} title={quantity <= 1 ? 'Minimum quantity is 1. Uncheck the item to remove it.' : ''}><Minus size={13} /></button><input type="number" inputMode="numeric" min="1" max={maximum} step="1" disabled={!quantity} value={quantityDrafts[key] ?? quantity} onChange={(event) => handleQuantityInput(item, event.target.value)} onBlur={() => restoreQuantityDraft(item)} aria-label={`${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} aria-invalid={feedback?.tone === 'error'} /><button type="button" disabled={!quantity || maximumReached} onClick={() => setQuantity(item, quantity + 1)} aria-label={`Increase ${productName(item)} replacement quantity`} aria-describedby={quantityHelpId} title={maximumReached ? `Maximum reached: ${maximum.toLocaleString()} available.` : ''}><Plus size={13} /></button></div><p id={quantityHelpId} className={`ir-quantity-guidance ${feedback?.tone || (maximumReached ? 'maximum' : '')}`} aria-live="polite">{guidance}</p></div></td></tr>;
             }) : <TableStateRow colSpan={7} state="empty" title="No transaction items were found" message="Choose another completed transaction to start a replacement request." actionLabel="Choose another transaction" onAction={() => setStep(1)} />}</tbody></table></div><div className="ir-items-total"><span>{selectedItems.length} item{selectedItems.length === 1 ? '' : 's'} selected</span><strong>Total Units to Replace: <b>{selectedItems.reduce((sum, item) => sum + item.quantity, 0)}</b></strong></div></section>
           </>}
 
@@ -737,30 +704,22 @@ export const ReplacementWorkflow = ({ onClose, onCreated }) => {
 
           {step === 4 && <>
             {workflowState}
-            <section className="ir-work-card ir-verification-card">
-              <div className="ir-card-title"><div><h3>Proof of Purchase <b>*</b></h3><p>Select how the customer verified their purchase.</p></div></div>
-              <div className="ir-verification-options">{[['Original Receipt Presented', ReceiptText, 'Customer provided the official receipt.'], ['Verified Through System Record', FileCheck2, 'Verified using transaction record in the system.']].map(([value, icon, helper]) => <label className={verificationMethod === value ? 'selected' : ''} key={value}><input type="radio" checked={verificationMethod === value} onChange={() => { clearNotice(); setVerificationMethod(value); }} /><span>{createElement(icon, { size: 27 })}</span><div><strong>{value}</strong><small>{helper}</small></div></label>)}</div>
-              <div className="ir-upload-section"><div className="ir-upload-title"><strong>Receipt / Document (Optional)</strong><span>Upload a photo or scan of the receipt for reference.</span></div><div className={`ir-upload-zone ${proofAttachment ? 'has-file' : ''}`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); selectProofFile(event.dataTransfer.files?.[0]); }}>
-                <input id="ir-proof-upload" type="file" accept=".png,.jpg,.jpeg,.pdf" onChange={(event) => { selectProofFile(event.target.files?.[0]); event.target.value = ''; }} />
-                {proofAttachment && (proofAttachment.isImage ? <img src={proofAttachment.previewUrl} alt="Receipt preview" /> : <span className="ir-file-preview"><ReceiptText size={29} /></span>)}
-                <div className="ir-upload-copy"><Upload size={25} /><span><label htmlFor="ir-proof-upload">Click to upload</label> or drag and drop</span><small>PNG, JPG, or PDF (Max 5MB)</small></div>
-                {proofAttachment && <div className="ir-upload-file"><strong>{proofAttachment.name}</strong><span>{fileSizeLabel(proofAttachment.size)}</span><button type="button" onClick={() => setProofAttachment(null)} aria-label="Remove receipt"><X size={17} /></button></div>}
-              </div></div>
-            </section>
             <section className="ir-policy-check"><div className="ir-card-title"><div><h3>Replacement Policy Check</h3><p>The system will automatically check if the request is within the allowed replacement period.</p></div></div><PolicyPanel policy={workingPolicy} /></section>
           </>}
 
           {step === 5 && <>
             {workflowState}
-            <section className="ir-review-section"><div className="ir-review-title"><ShoppingBag size={18} /><h3>Original Transaction</h3><button type="button" onClick={() => setStep(1)}>Change</button></div><div className="ir-review-facts"><div><span>Transaction ID</span><strong>{selectedSale.transactionNumber}</strong></div><div><span>Transaction Date</span><strong>{dateLabel(selectedSale.createdAt)}</strong></div><div><span>Delivery Date</span><strong>{dateLabel(selectedSale.deliveryDate, '—')}</strong></div><div><span>Customer</span><strong>{selectedSale.customerLabel || 'N/A'}</strong></div><div><span>Total Amount</span><strong>{currency(selectedSale.total)}</strong></div><div><span>Total Items</span><strong>{itemCount(selectedSale)} items</strong></div><div><span>Cashier</span><strong>{selectedSale.processedBy || 'Not recorded'}</strong></div></div></section>
-            <section className="ir-review-section"><div className="ir-review-title"><Package size={18} /><h3>Replacement Items ({workingItems.length})</h3><button type="button" onClick={() => setStep(3)}>Change</button></div><div className="ir-table-scroll"><table className="ir-data-table ir-review-table"><thead><tr><th>Product</th><th>Original Qty</th><th>Replacement Qty</th><th>Reason</th><th>Resolution</th><th>Details</th></tr></thead><tbody>{workingItems.map((item) => <tr key={item.originalLineIndex}><td><div className="ir-table-product"><ProductThumb item={item} /><div><strong title={productName(item)}>{productName(item)}</strong><span>SKU: {item.sku}</span></div></div></td><td>{item.quantityPurchased}</td><td>{item.quantity}</td><td>{item.reason}</td><td>{RESOLUTION_LABELS[item.resolution]}</td><td>{item.resolution === 'exchange' ? <><strong>Exchange: {item.exchangeName}</strong><span className={`ir-inline-money ${item.priceDifference < 0 ? 'refund' : item.priceDifference > 0 ? 'pay' : ''}`}>{item.priceDifference > 0 ? 'Customer Pays' : item.priceDifference < 0 ? 'Due to Customer' : 'Equal Value'}: {currency(Math.abs(item.priceDifference))}</span></> : item.remarks || '—'}</td></tr>)}</tbody></table></div></section>
-            <section className="ir-review-section"><div className="ir-review-title"><FileCheck2 size={18} /><h3>Purchase Verification</h3><button type="button" onClick={() => setStep(4)}>Change</button></div><div className="ir-review-facts ir-verification-review"><div><span>Verification Method</span><strong>{verificationMethod}</strong></div><div><span>Receipt / Document</span>{proofAttachment ? <a href={proofAttachment.previewUrl} target="_blank" rel="noreferrer"><Paperclip size={16} /><span><strong>{proofAttachment.name}</strong><small>{fileSizeLabel(proofAttachment.size)}</small></span></a> : <strong>—</strong>}</div></div></section>
+            <section className="ir-review-section"><div className="ir-review-title"><Package size={18} /><h3>Replacement Items ({workingItems.length})</h3><button type="button" onClick={() => setStep(3)}>Change</button></div><div className="ir-table-scroll"><table className="ir-data-table ir-review-table"><thead><tr><th>Product</th><th>Original Qty</th><th>Replacement Qty</th><th>Reason</th><th>Resolution</th><th>Details</th></tr></thead><tbody>{workingItems.map((item) => <tr key={item.originalLineIndex}><td><div className="ir-table-product"><div><strong title={productName(item)}>{productName(item)}</strong><span>SKU: {item.sku}</span></div></div></td><td>{item.quantityPurchased}</td><td>{item.quantity}</td><td>{item.reason}</td><td>{RESOLUTION_LABELS[item.resolution]}</td><td>{item.resolution === 'exchange' ? <><strong>Exchange: {item.exchangeName}</strong><span className={`ir-inline-money ${item.priceDifference < 0 ? 'refund' : item.priceDifference > 0 ? 'pay' : ''}`}>{item.priceDifference > 0 ? 'Customer Pays' : item.priceDifference < 0 ? 'Due to Customer' : 'Equal Value'}: {currency(Math.abs(item.priceDifference))}</span></> : item.remarks || '—'}</td></tr>)}</tbody></table></div></section>
+            <section className="ir-review-section"><div className="ir-review-title"><FileCheck2 size={18} /><h3>Purchase Verification</h3></div><div className="ir-review-facts ir-verification-review"><div><span>Verification Method</span><strong>{verificationMethod}</strong></div></div></section>
             <section className="ir-review-section"><div className="ir-review-title"><ShieldCheck size={18} /><h3>Policy Status</h3></div><PolicyPanel policy={workingPolicy} compact /></section>
             <section className="ir-review-section"><div className="ir-review-title"><UserRound size={18} /><h3>Customer Notes</h3><button type="button" onClick={() => document.querySelector('.ir-customer-notes')?.focus()}>Edit</button></div><textarea className="ir-customer-notes owner-notes-field" rows="2" maxLength="500" value={customerNotes} onChange={(event) => setCustomerNotes(event.target.value)} placeholder="Add customer notes (optional)..." /></section>
           </>}
         </main>
 
-        {step < 5 ? <SelectedTransaction sale={selectedSale} items={saleItems.length ? saleItems : undefined} selectedLines={step >= 3 ? detailedItems : undefined} difference={difference} step={step} onChange={step > 1 ? () => setStep(1) : selectedSale ? () => setSelectedSale(null) : undefined} /> : <aside className="ir-review-sidebar"><FinancialSummary items={workingItems} difference={preview?.priceDifference ?? difference} /></aside>}
+        {step === 1 && <SelectedTransaction sale={selectedSale} items={saleItems.length ? saleItems : undefined} />}
+        {step === 2 && <OriginalTransactionPanel sale={selectedSale} title="Selected Transaction" items={saleItems.length ? saleItems : selectedSale.items || []} onChange={() => setStep(1)} />}
+        {(step === 3 || step === 4) && <aside className="ir-review-sidebar"><FinancialSummary items={detailedItems} difference={difference} compact title={step === 3 ? 'Replacement Summary' : 'Financial Impact'} /></aside>}
+        {step === 5 && <aside className="ir-review-sidebar"><OriginalTransactionPanel sale={selectedSale} onChange={() => setStep(1)} /><FinancialSummary items={workingItems} difference={preview?.priceDifference ?? difference} /></aside>}
       </div>
 
       <footer className="ir-workflow-footer"><button type="button" className="ir-secondary-button" disabled={busy} onClick={step === 1 ? onClose : goBack}>{step === 1 ? 'Cancel' : 'Back'}</button><ProcessingButton type="button" className={`ir-primary-button ${step === 5 ? 'ir-submit-button' : ''}`} processing={busy} processingLabel={step === 5 ? 'Submitting…' : 'Loading…'} disabled={step === 1 && (!selectedSale || !isEligible(selectedSale))} onClick={goNext}>{step === 5 ? <><Send size={17} />Submit Replacement Request</> : <>Next<ArrowRight size={17} /></>}</ProcessingButton></footer>
@@ -1116,6 +1075,7 @@ export const ReplacementReport = ({ replacement, onClose }) => {
 export const ReplacementDetails = ({ replacement, onClose, onChanged }) => {
   const [action, setAction] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const [closeAfterReceipt, setCloseAfterReceipt] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const sale = replacement.originalSale || {};
   return <div className="ir-workflow-backdrop" onMouseDown={onClose}><section className="ir-details-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
@@ -1128,14 +1088,22 @@ export const ReplacementDetails = ({ replacement, onClose, onChanged }) => {
     </main><aside className="ir-details-side"><section className="ir-side-panel"><h3><FileCheck2 size={18} />Purchase Verification</h3><div className="ir-verification-result"><CheckCircle2 size={22} /><div><strong>Verified</strong><span>{replacement.verificationMethod}</span></div></div><dl className="ir-summary-list"><div><dt>Reported</dt><dd>{dateLabel(replacement.issueReportedDate)}</dd></div><div><dt>Requested</dt><dd>{dateTimeLabel(replacement.createdAt)}</dd></div></dl></section><PolicyPanel policy={replacement.policy} compact />{replacement.priceDifference !== 0 && <FinancialSummary items={replacement.items} difference={replacement.priceDifference} compact />}{isDeliveryScheduled(replacement) && <section className="ir-side-panel"><h3><Truck size={18} />Fulfillment</h3><dl className="ir-summary-list"><div><dt>Method</dt><dd>Delivery</dd></div><div><dt>Scheduled Delivery Date</dt><dd>{dateLabel(replacement.scheduledDeliveryDate)}</dd></div><div><dt>Delivery Status</dt><dd><span className={`ir-delivery-chip ${deliveryStatus(replacement).toLowerCase().replaceAll(' ', '-')}`}>{deliveryStatus(replacement)}</span></dd></div><div><dt>Contact Person</dt><dd>{replacement.deliveryContactPerson || 'Not recorded'}</dd></div><div><dt>Contact Number</dt><dd>{replacement.deliveryContactNumber || 'Not recorded'}</dd></div><div><dt>Address</dt><dd>{replacement.deliveryAddress || 'Not recorded'}</dd></div>{replacement.deliveryNotes && <div><dt>Notes</dt><dd>{replacement.deliveryNotes}</dd></div>}</dl></section>}{replacement.fulfillmentMethod && replacement.fulfillmentMethod !== 'Delivery' && replacement.status === 'Completed' && <section className="ir-side-panel"><h3><Truck size={18} />Fulfillment</h3><dl className="ir-summary-list"><div><dt>Method</dt><dd>{replacement.fulfillmentMethod}</dd></div><div><dt>{replacement.fulfillmentMethod === 'Customer Pickup' ? 'Pickup Completed' : 'Released'}</dt><dd>{dateTimeLabel(replacement.completedAt)}</dd></div></dl></section>}{replacement.status === 'Completed' && replacement.settlementRecord && <section className="ir-side-panel"><h3><CircleDollarSign size={18} />Settlement Recorded</h3><dl className="ir-summary-list"><div><dt>Activity</dt><dd>{replacement.settlementRecord.activity}</dd></div><div><dt>Amount</dt><dd>{currency(replacement.settlementRecord.amount)}</dd></div><div><dt>Method</dt><dd>{replacement.settlementRecord.paymentMethod}</dd></div><div><dt>Processed</dt><dd>{dateTimeLabel(replacement.settlementRecord.processedAt)}</dd></div></dl></section>}</aside></div>
     <footer className="ir-details-footer"><button type="button" className="ir-secondary-button" onClick={onClose}>Close</button><button type="button" className="ir-secondary-button" onClick={() => setReportOpen(true)}><FileText size={17} />Replacement Report</button>{replacement.status === 'Pending' && <><button type="button" className="ir-secondary-button danger-text" onClick={() => setAction('reject')}>Reject</button><button type="button" className="ir-primary-button" onClick={() => setAction('approve')} disabled={!replacement.canApprove} title={replacement.canApprove ? undefined : 'Only the owner, a Manager or a Supervisor can approve.'}><CheckCircle2 size={17} />Approve</button></>}{replacement.status === 'Approved' && <>{isDeliveryScheduled(replacement) && <button type="button" className="ir-secondary-button" onClick={() => setAction('schedule')}><CalendarDays size={17} />Reschedule Delivery</button>}<button type="button" className="ir-primary-button" onClick={() => setAction('complete')}><RefreshCcw size={17} />Complete Replacement</button></>}{replacement.status === 'Completed' && <button type="button" className="ir-primary-button" onClick={() => setReceipt(replacement)}><Printer size={17} />Print Replacement Receipt</button>}</footer>
     {action && <ActionDialog action={action} replacement={replacement} onClose={() => setAction('')} onSaved={(updated) => {
+      const approved = action === 'approve';
       setAction('');
       onChanged(updated);
+      // After an approval the employee goes back to the list they were on
+      // rather than staying in the now-approved record.
+      if (approved) onClose();
       // Completion is the only action that finishes the replacement, so the
       // customer receipt opens straight away instead of waiting for the
-      // employee to reopen the record.
-      if (updated?.status === 'Completed') setReceipt(updated);
+      // employee to reopen the record. Closing that receipt also closes the
+      // record, returning the employee to the list they were on.
+      if (updated?.status === 'Completed') {
+        setReceipt(updated);
+        setCloseAfterReceipt(true);
+      }
     }} />}
-    {receipt && <ReplacementReceipt replacement={receipt} onClose={() => setReceipt(null)} />}
+    {receipt && <ReplacementReceipt replacement={receipt} onClose={() => { setReceipt(null); if (closeAfterReceipt) onClose(); }} />}
     {reportOpen && <ReplacementReport replacement={replacement} onClose={() => setReportOpen(false)} />}
   </section></div>;
 };

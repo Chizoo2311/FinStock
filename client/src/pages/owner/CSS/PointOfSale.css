@@ -4470,6 +4470,78 @@
   min-width: 200px;
 }
 
+/* Short desktop screens (laptops around 768px tall): the dialog is capped by
+   the viewport, so the left panel is tightened to fit without its own
+   scrollbar. The panel still scrolls as a fallback on shorter screens. */
+@media (min-width: 961px) and (max-height: 860px) {
+  .dashboard-container .pos-dialog.payment-dialog {
+    grid-template-rows: 72px minmax(0, 1fr) 72px;
+  }
+
+  .dashboard-container .payment-dialog > .pos-dialog-header {
+    min-height: 72px;
+    padding: 8px 24px;
+  }
+
+  .dashboard-container .payment-dialog > .payment-footer {
+    min-height: 72px;
+    padding: 10px 24px;
+  }
+
+  .dashboard-container .payment-dialog .payment-details-card {
+    padding: 14px 18px;
+  }
+
+  .dashboard-container .payment-dialog .payment-details-card > h4,
+  .dashboard-container .payment-dialog .payment-customer-heading {
+    margin-bottom: 10px;
+    font-size: 18px;
+  }
+
+  .dashboard-container .payment-dialog .payment-total-display {
+    min-height: 64px;
+    padding-block: 8px;
+  }
+
+  .dashboard-container .payment-dialog .payment-total-display strong {
+    font-size: 30px;
+  }
+
+  .dashboard-container .payment-dialog .payment-money-fields {
+    margin-top: 12px;
+  }
+
+  .dashboard-container .payment-dialog .payment-money-fields,
+  .dashboard-container .payment-dialog .payment-customer-fields {
+    row-gap: 12px;
+  }
+
+  .dashboard-container .payment-dialog .pos-field-group .pos-label {
+    margin-bottom: 6px;
+  }
+
+  .dashboard-container .payment-dialog .pos-input-with-leading {
+    min-height: 46px;
+    height: 46px;
+  }
+
+  .dashboard-container .payment-dialog .pos-input-with-leading input {
+    height: 44px;
+    min-height: 44px;
+    line-height: 44px;
+  }
+
+  .dashboard-container .payment-dialog .payment-section-divider {
+    margin: 12px 0;
+  }
+
+  .dashboard-container .payment-dialog .insufficient-alert {
+    min-height: 60px;
+    margin-top: 12px;
+    padding-block: 8px;
+  }
+}
+
 @media (max-width: 960px) {
   .dashboard-container .pos-dialog.payment-dialog {
     grid-template-rows: auto minmax(0, 1fr) auto;

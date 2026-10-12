@@ -2340,3 +2340,51 @@ The scheduled daily backup ran by itself on the live site on 2026-10-12 at 2:49 
 Checked on a throwaway local MongoDB: restore into an empty database with documents identical to the source and the unique index recreated, refusal on a non-empty database, wrong key with nothing left behind, missing database name, and the in-app restore after the refactor. Server tests 386 passed, 107 skipped. Untested: --list and --file against the real R2 bucket, and a restore into a real Atlas database.
 
 Update (2026-10-12): restore-backup.js gained --as <new database name>, which restores on the same MongoDB server as server/.env without editing a connection string. Run by the owner against the real services: the scheduled backup of the live site (finstock-20261011T184848Z-24eed7.fsbk) was read from R2 and restored into the empty database finstock_restore_test, 3,839 records in 21 collections, matching the count recorded at backup time. Open point: no settings collection appeared in the restored list (empty collections are not listed), so whether the live site has saved company settings was not confirmed.
+## Login Back to Home link (2026-10-12)
+
+- Impact: Login page only. A "Back to Home" link at the top of the login card goes to the landing page (`/`), matching the registration page. No server, session, MFA, permission, record, notification or audit behavior changes.
+- Processing/edge: the link is inactive while a login, code verification or code resend is in flight, so a pending login cannot redirect the user after they have left the page. Typed email and password are not kept after leaving, the same as any other navigation away from login.
+- Automated verification: client lint and build. No server tests apply.
+- Manual checks pending: click from the credential step and from the email-verification and two-factor steps, keyboard focus and Enter, the inactive state during a slow login, and narrow (540px and below) layout.
+
+## Item replacement: Affected Items table scroll and product name (2026-10-12)
+
+- Impact: display only, step 2 (Affected Items) of a new item replacement. The table no longer holds the mouse wheel, so the page scrolls while the cursor is over it. The product image was removed from this table and the Product column was widened (tighter cell padding, slightly narrower checkbox and quantity columns, name allowed three lines). Selection, quantity limits, the replacement request, stock, cash, reports, notifications and audit entries are unchanged. Other steps keep their product images.
+- Automated verification: client lint and build. No server tests apply.
+- Manual checks pending: wheel and touchpad scrolling over the table with one item and with enough items to scroll inside the table, long product names, the quantity guidance text at the narrower column width, and narrow layouts.
+
+## Item replacement: Proof of Purchase choice and receipt upload removed (2026-10-12)
+
+- Impact: step 4 (Verification) of a new item replacement no longer asks how the purchase was verified and no longer offers a receipt upload. The step now shows the Replacement Policy Check only. The review step shows the verification method without a Change button or a Receipt / Document row.
+- Write path: every new request is sent as "Verified Through System Record", because a request can only start from a completed transaction found in the system. The server still requires and validates the method, so the request, approval, stock, settlement, cash, reports, notifications and audit entries are unchanged. Earlier requests recorded as "Original Receipt Presented" keep that value in details and reports.
+- Receipt upload: the file was only previewed in the browser and was never sent to or stored by the server, so no stored data or record is lost.
+- Automated verification: client lint and build; server replacement tests.
+- Manual checks pending: create a request through all steps, confirm the review and detail views show "Verified Through System Record", approve and complete it, and check the replacement report.
+
+## Item replacement: side panel and review layout (2026-10-12)
+
+- Impact: display only, new item replacement steps 2 to 5. The Selected Transaction side panel is removed from steps 3 and 4. Step 2 keeps it, with the transaction details and item list as before. Steps 3 and 4 keep only the financial summary card on the right, because it is the only place the price difference is shown before review. In step 5 the Original Transaction details moved from the main column to the right side above Financial Summary, with the same Change action back to step 1. The Replacement Items review table no longer shows a product image, uses percentage column widths and wraps its text, so it does not scroll sideways. No request data, validation, stock, cash, report, notification or audit behavior changes.
+- Automated verification: client lint and build. No server tests apply.
+- Manual checks pending: steps 2 to 5 at desktop and narrow widths, an exchange request with a price difference (summary visible in steps 3 to 5), long product names and long remarks in the review table, and Change from the step 5 Original Transaction panel.
+
+## Item replacement: details close after approval (2026-10-12)
+
+- Impact: display only. After a pending replacement is approved, the details window closes and the user stays on the tab they were on; the list reloads, so the approved request leaves the Pending list. Before, the window stayed open showing the approved record. The approval request, its success message, stock reservation, notifications and audit entries are unchanged. Reject, schedule and complete behave as before (complete still opens the customer receipt).
+- Error/recovery: if the approval fails, the approval dialog and details window stay open with the existing error message, as before.
+- Automated verification: client lint and build. No server tests apply.
+- Manual checks pending: approve from the Pending tab and from the All tab, a failed approval (offline), and that the approved record opens correctly from the Approved tab afterwards.
+
+## Item replacement: details close after completion; receipt close button (2026-10-12)
+
+- Impact: display only. After Complete Replacement succeeds, the customer receipt still opens straight away; closing that receipt now also closes the details window, so the user returns to the tab they were on and the completed request leaves the Approved list. Opening the receipt later from a completed record and closing it still returns to that record. The completion request, stock, settlement and cash entries, notifications and audit entries are unchanged.
+- The receipt's close (X) button is now a fixed 32px circle; shared button padding had stretched it into an oval.
+- Error/recovery: a failed completion keeps the dialog and details window open with the existing error message, as before.
+- Automated verification: client lint and build. No server tests apply.
+- Manual checks pending: complete from the Approved tab (pickup and delivery), print the receipt before closing it, reopen the receipt from the Completed tab, and the X button at desktop and narrow widths.
+
+## POS Complete Payment dialog: no inner scrollbar on short desktop screens (2026-10-12)
+
+- Impact: display only. On desktop-width screens up to 860px tall, the dialog header, footer and the Payment/Customer Details panel use tighter spacing (smaller field height, gaps and total banner), so the panel fits without its own scrollbar at 100% zoom. Taller screens and the tablet/phone layouts are unchanged. Payment fields, validation, the sale request, stock, cash and receipts are unchanged.
+- Edge: the panel still scrolls as a fallback on screens shorter than about 610px, or when both the Insufficient Amount notice and a completion error are showing on a short screen.
+- Automated verification: client build. No server tests apply.
+- Manual checks pending: the dialog at 1366x768 and 1920x1080 at 100% and 125% zoom, with and without the Insufficient Amount notice, and with a long order summary.
