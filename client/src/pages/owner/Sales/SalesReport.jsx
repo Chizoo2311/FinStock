@@ -66,7 +66,7 @@ import '../CSS/CompactReports.css';
 import './SalesSummary.css';
 import { cashAPI, productAPI, replacementAPI, salesAPI, insightsAPI } from '../../../services/api';
 import SystemState, { InlineEmptyState, InsightLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
-import { csvRows } from '../../../utils/csvExport';
+import { exportReportWithNotice } from '../../../utils/reportExport';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { loadAllReplacements } from '../../../utils/reportSources';
 
@@ -425,18 +425,6 @@ const SalesReport = () => {
       setForecastError(message || 'Failed to generate insights. Please check your connection and try again.');
     }
   });
-
-  const downloadTextFile = (filename, content, mimeType) => {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
 
 
   const reportData = useMemo(() => {
@@ -933,18 +921,26 @@ const SalesReport = () => {
       transaction.total,
       transaction.status
     ]));
-    const csv = [
-      ['Sales Summary', reportData.rangeLabel],
-      ['Net sales', reportData.performance.net],
-      ['Completed transactions', reportData.performance.transactions],
-      ['Average net sale', reportData.performance.average],
-      ['Items sold', reportData.performance.items],
-      ['Discounts', reportData.performance.discounts],
-      [],
-      ['Transaction', 'Date', 'Time', 'Customer', 'Items', 'Gross Subtotal', 'Discount Type', 'Discount Value', 'Discount Amount', 'Net Sales', 'VAT', 'Final Total', 'Status'], ...rows]
-      .map((row) => csvRows([row]))
-      .join('\n');
-    downloadTextFile(`sales-report-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8;');
+    exportReportWithNotice({
+      filename: 'sales-report',
+      title: 'Sales Report',
+      details: [['Period', reportData.rangeLabel]],
+      summary: [
+        ['Net sales (PHP)', reportData.performance.net, 'money'],
+        ['Completed transactions', reportData.performance.transactions, 'number'],
+        ['Average net sale (PHP)', reportData.performance.average, 'money'],
+        ['Items sold', reportData.performance.items, 'number'],
+        ['Discounts (PHP)', reportData.performance.discounts, 'money']
+      ],
+      columns: [
+        { header: 'Transaction' }, { header: 'Date' }, { header: 'Time' }, { header: 'Customer' },
+        { header: 'Items', type: 'number', total: true }, { header: 'Gross Subtotal (PHP)', type: 'money', total: true },
+        { header: 'Discount Type' }, { header: 'Discount Value', type: 'auto' },
+        { header: 'Discount Amount (PHP)', type: 'money', total: true }, { header: 'Net Sales (PHP)', type: 'money', total: true },
+        { header: 'VAT (PHP)', type: 'money', total: true }, { header: 'Final Total (PHP)', type: 'money', total: true }, { header: 'Status' }
+      ],
+      rows
+    }, `Exported ${rows.length} transaction${rows.length === 1 ? '' : 's'}.`);
   }, [reportData, loadedSourceKeys, failedSources]);
 
   const renderSalesInsights = () => (

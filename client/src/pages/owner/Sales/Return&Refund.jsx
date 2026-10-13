@@ -13,7 +13,7 @@ import {
   ReplacementWorkflow
 } from './ReplacementWorkspace';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
-import { csvRows } from '../../../utils/csvExport';
+import { exportReportWithNotice } from '../../../utils/reportExport';
 
 const DATE_FILTERS = [
   ['today', 'Today'],
@@ -122,16 +122,18 @@ const ItemReplacement = ({ setHeaderActions }) => {
 
   const exportReport = useCallback(() => {
     if (!filtered.length) return notify.warning('There are no item replacements to export.');
-    const rows = [
-      ['Replacement ID', 'Original Transaction', 'Date', 'Customer', 'Items', 'Status', 'Financial Difference'],
-      ...filtered.map((record) => [record.code, record.originalSale?.transactionNumber, dateLabel(record.createdAt), record.originalSale?.customerLabel, record.items.length, record.status, record.priceDifference])
-    ];
-    const blob = new Blob([csvRows(rows)], { type: 'text/csv;charset=utf-8' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `item-replacements-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    return exportReportWithNotice({
+      filename: 'item-replacements',
+      title: 'Item Replacements',
+      details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+      columns: [
+        { header: 'Replacement ID' }, { header: 'Original Transaction' }, { header: 'Date' }, { header: 'Customer' },
+        { header: 'Items', type: 'number', total: true }, { header: 'Status' },
+        { header: 'Price Difference (PHP)', type: 'money', total: true }
+      ],
+      rows: filtered.map((record) => [record.code, record.originalSale?.transactionNumber, dateLabel(record.createdAt), record.originalSale?.customerLabel, record.items.length, record.status, record.priceDifference]),
+      note: 'A positive price difference was paid by the customer; a negative one was returned to the customer'
+    }, `Exported ${filtered.length} item replacement${filtered.length === 1 ? '' : 's'}.`);
   }, [filtered]);
 
   const openDetails = async (record) => {

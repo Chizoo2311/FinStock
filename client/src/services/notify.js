@@ -11,12 +11,24 @@ const toastDefaults = {
   theme: 'colored'
 };
 
+// The library closes a message when its progress bar animation ends. That animation can stall (a print
+// dialog opening, a touch that starts a drag, the pointer resting on the message), which left a message on
+// screen for good. A plain timer closes any timed message that is still open well after it should have gone.
+const show = (type, message, options = {}) => {
+  const merged = { ...toastDefaults, ...options };
+  const id = toast[type](message, merged);
+  if (typeof merged.autoClose === 'number' && merged.autoClose > 0) {
+    setTimeout(() => toast.dismiss(id), merged.autoClose * 2 + 3000);
+  }
+  return id;
+};
+
 export const notify = {
   dismiss: (id) => toast.dismiss(id),
-  success: (message, options = {}) => toast.success(message, { ...toastDefaults, ...options }),
-  error: (message, options = {}) => toast.error(message, { ...toastDefaults, ...options }),
-  info: (message, options = {}) => toast.info(message, { ...toastDefaults, ...options }),
-  warning: (message, options = {}) => toast.warning(message, { ...toastDefaults, ...options })
+  success: (message, options) => show('success', message, options),
+  error: (message, options) => show('error', message, options),
+  info: (message, options) => show('info', message, options),
+  warning: (message, options) => show('warning', message, options)
 };
 
 export const confirmAction = async ({

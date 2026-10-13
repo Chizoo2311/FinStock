@@ -23,8 +23,8 @@ import { notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
-import { csvRows } from '../../../utils/csvExport';
-import { sanitizePrintableHtml } from '../../../utils/printHtml';
+import { exportReportWithNotice } from '../../../utils/reportExport';
+import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
 
 // The customer-facing exchange receipt. It reuses the POS receipt-* classes so
 // the existing 58mm print routine renders it without a second print system,
@@ -185,9 +185,8 @@ const Transactions = ({ setHeaderActions }) => {
         html, body { width: 58mm; margin: 0; background: #fff; }
         body {
           font-family: Consolas, 'Courier New', monospace;
-          width: 48mm;
-          margin: 0 auto;
-          padding: 2mm 1mm 10mm;
+          /* Placed and sized to the area this computer's printer can reach (see receiptBodyBox). */
+          ${receiptBodyBox()}
           color: #000 !important;
           font-size: 11px;
           font-weight: 600;
@@ -476,41 +475,15 @@ const Transactions = ({ setHeaderActions }) => {
       notify.info('No transactions to export.');
       return;
     }
-    const headers = [
-      'Reference',
-      'Type',
-      'Original Transaction',
-      'Transaction ID',
-      'Date',
-      'Time',
-      'Customer',
-      'Email',
-      'Contact Number',
-      'Delivery Address',
-      'Items',
-      'Subtotal',
-      'Discount Type',
-      'Discount Value',
-      'Discount Amount',
-      'Taxable Amount',
-      'VAT',
-      'Delivery Fee',
-      'Final Total',
-      'Amount Tendered',
-      'Change',
-      'Status',
-      'Notes'
-    ];
     const rows = filteredTransactions.map(t => ([
       t.code,
       transactionTypeLabel(t),
       t.originalTransactionCode || '',
-      t.id,
       t.date,
       t.time,
       t.customer || '',
-      t.customerEmail || '',
       t.customerPhone || '',
+      t.customerEmail || '',
       t.customerAddress || '',
       t.items,
       t.kind === 'exchange' ? '' : t.subtotal,
@@ -526,14 +499,22 @@ const Transactions = ({ setHeaderActions }) => {
       t.status,
       t.notes || ''
     ]));
-    const csv = csvRows([headers, ...rows]);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `transactions-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    exportReportWithNotice({
+      filename: 'transactions',
+      title: 'Transactions',
+      details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+      columns: [
+        { header: 'Reference' }, { header: 'Type' }, { header: 'Original Transaction' }, { header: 'Date' }, { header: 'Time' },
+        { header: 'Customer' }, { header: 'Contact Number' }, { header: 'Email' }, { header: 'Delivery Address' },
+        { header: 'Items', type: 'number', total: true }, { header: 'Subtotal (PHP)', type: 'money', total: true },
+        { header: 'Discount Type' }, { header: 'Discount Value', type: 'auto' }, { header: 'Discount Amount (PHP)', type: 'money', total: true },
+        { header: 'Taxable Amount (PHP)', type: 'money', total: true }, { header: 'VAT (PHP)', type: 'money', total: true },
+        { header: 'Delivery Fee (PHP)', type: 'money', total: true }, { header: 'Final Total (PHP)', type: 'money', total: true },
+        { header: 'Amount Tendered (PHP)', type: 'money' }, { header: 'Change (PHP)', type: 'money' },
+        { header: 'Status' }, { header: 'Notes' }
+      ],
+      rows
+    }, `Exported ${rows.length} transaction${rows.length === 1 ? '' : 's'}.`);
   };
 
   // POS sales show their final total; exchanges show only the signed settlement.

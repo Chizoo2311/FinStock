@@ -5,7 +5,7 @@ import { X, CheckCircle2, AlertTriangle, Info, ShoppingCart, History, FileText, 
 import SystemState from './SystemState';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { getErrorMessage } from '../utils/errorMessages';
-import { downloadCsv } from '../utils/csvExport';
+import { FIELD_COLUMNS, exportReport as exportWorkbook } from '../utils/reportExport';
 import { insightNumber as num, insightMoney as money } from '../utils/productInsight.mjs';
 import { runInsightNextStep } from '../utils/insightNextStep.mjs';
 import { shortAction, coverText, dateText, verdictTone } from '../utils/inventoryInsightView.mjs';
@@ -66,13 +66,13 @@ export default function InventoryInsightDialog({ insight, product, priority, can
     setMessage('');
     const name = `product-insight-${String(insight.sku || 'product').replace(/[^a-z0-9_-]/gi, '-')}`;
     if (format === 'csv') {
-      downloadCsv(`${name}.csv`, [['Product', insight.productName], ['SKU', insight.sku || ''], ['Priority', priority?.label || ''], ['Action', shortAction(insight)],
+      await exportWorkbook({ filename: name, title: `Inventory Insight: ${insight.productName}`, details: [['Product code', insight.sku || '']], columns: FIELD_COLUMNS, rows: [['Product', insight.productName], ['SKU', insight.sku || ''], ['Priority', priority?.label || ''], ['Action', shortAction(insight)],
         ['Why', insight.reason || ''], ['What to do', insight.recommendation || ''], ['Watch out', insight.watchOut || ''],
         ['Wording source', insight.explanationSource === 'gemini' ? 'AI' : 'Calculated'],
         ['In stock', insight.currentStock], ['Days stock lasts', insight.daysOfCover ?? ''], ['Runs out on', insight.stockoutDate || ''],
         ['Usual units per day', insight.dailyDemand ?? ''], ['Last 7 days units per day', insight.recentDailyDemand ?? ''],
         ['Supplier delivery days', insight.leadTimeDays ?? ''], ['Order quantity', insight.orderQuantity ?? 0], ['Order value', insight.orderValue ?? 0],
-        ['Unit cost', insight.cost ?? ''], ['Supplier', supplier]]);
+        ['Unit cost', insight.cost ?? ''], ['Supplier', supplier]] });
     } else {
       const clone = root.current.cloneNode(true);
       clone.querySelectorAll('[data-no-export]').forEach(node => node.remove());
@@ -152,7 +152,7 @@ export default function InventoryInsightDialog({ insight, product, priority, can
       <footer className="ii-footer" data-no-export>
         <div className="ii-export">{canExport && <>
           <button aria-expanded={menu} disabled={exporting.processing} onClick={() => setMenu(!menu)}><FileText size={17} />{exporting.processing ? 'Preparing...' : 'Export'}<ChevronDown size={15} /></button>
-          {menu && <div className="ii-menu"><button onClick={() => exportReport('html')}>Printable page</button><button onClick={() => exportReport('csv')}>CSV file</button></div>}
+          {menu && <div className="ii-menu"><button onClick={() => exportReport('html')}>Printable page</button><button onClick={() => exportReport('csv')}>Excel file</button></div>}
         </>}</div>
         {canRun && <button className="ii-primary" onClick={() => runInsightNextStep(navigate, action, product, insight)}>
           {action.kind === 'purchase' ? <ShoppingCart size={17} /> : <History size={17} />}{action.label}

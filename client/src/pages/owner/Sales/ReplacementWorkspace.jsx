@@ -34,7 +34,7 @@ import SystemState, { ProcessingButton, TableStateRow } from '../../../component
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
-import { sanitizePrintableHtml } from '../../../utils/printHtml';
+import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
 import '../CSS/ReplacementWorkspace.css';
 
 const STEPS = [
@@ -853,7 +853,8 @@ export const ReplacementReceipt = ({ replacement, onClose }) => {
       @page{size:58mm auto;margin:0}
       *{margin:0;padding:0;box-sizing:border-box}
       html,body{width:58mm;margin:0;background:#fff}
-      body{font-family:Consolas,'Courier New',monospace;width:46mm;margin:0 auto;padding:2mm 0 10mm;color:#000!important;font-size:10.5px;font-weight:400;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:0}
+      /* Placed and sized to the area this computer's printer can reach (see receiptBodyBox). */
+      body{font-family:Consolas,'Courier New',monospace;${receiptBodyBox()}color:#000!important;font-size:10.5px;font-weight:400;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:0}
       .ir-receipt-body,.ir-receipt-body *{color:#000!important;text-shadow:none!important}
       .ir-receipt-brand,.ir-receipt-meta,.ir-receipt-footer-note{text-align:center}
       .ir-receipt-brand strong{font-size:12.5px;line-height:1.2}

@@ -22,7 +22,7 @@ import { notify } from '../../../services/notify';
 import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
-import { csvRows } from '../../../utils/csvExport';
+import { exportReportWithNotice } from '../../../utils/reportExport';
 
 const LIMIT = 99999999;
 const PAGE_SIZE = 10;
@@ -307,25 +307,34 @@ const Payments = ({ setHeaderActions }) => {
 
   const exportRows = useCallback((kind = 'ledger') => {
     const timeZone = summary?.timeZone;
-    let headers;
+    let title;
+    let columns;
     let rows;
     if (kind === 'sales') {
-      headers = ['Date & Time', 'Transaction ID', 'Customer', 'Items', 'Total Amount', 'Cashier'];
+      title = 'Cash Sales';
+      columns = [{ header: 'Date & Time' }, { header: 'Transaction' }, { header: 'Customer' }, { header: 'Items', type: 'number', total: true },
+        { header: 'Total Amount (PHP)', type: 'money', total: true }, { header: 'Cashier' }];
       rows = (summary?.salesActivity || []).map((row) => [dateTime(row.dateTime, timeZone), row.transactionNo, row.customer, row.itemCount, row.saleTotal, row.processedBy]);
     } else if (kind === 'adjustments') {
-      headers = ['Date & Time', 'Reference', 'Adjustment Type', 'Amount', 'Reason', 'Remarks', 'Adjusted By'];
+      title = 'Cash Adjustments';
+      columns = [{ header: 'Date & Time' }, { header: 'Reference' }, { header: 'Adjustment Type' }, { header: 'Amount (PHP)', type: 'money' },
+        { header: 'Reason' }, { header: 'Remarks' }, { header: 'Adjusted By' }];
       rows = (summary?.adjustmentHistory || []).map((row) => [dateTime(row.dateTime, timeZone), adjustmentCode(row.id), row.type, row.amount, row.reason, row.remarks, row.adjustedBy]);
     } else {
-      headers = ['Date & Time', 'Reference', 'Activity', 'Description', 'Cash In', 'Cash Out', 'Running Balance', 'Recorded By'];
+      title = 'Cash Ledger';
+      columns = [{ header: 'Date & Time' }, { header: 'Reference' }, { header: 'Activity' }, { header: 'Description' },
+        { header: 'Cash In (PHP)', type: 'money', total: true }, { header: 'Cash Out (PHP)', type: 'money', total: true },
+        { header: 'Running Balance (PHP)', type: 'money' }, { header: 'Recorded By' }];
       rows = (summary?.cashLedger || []).map((row) => [dateTime(row.dateTime, timeZone), row.reference, row.type, row.description, row.cashIn || 0, row.cashOut || 0, row.runningBalance ?? 'Unavailable', row.recordedBy || '']);
     }
     if (!rows.length) return notify.warning(`There are no ${kind === 'ledger' ? 'ledger entries' : kind} to export.`);
-    const blob = new Blob([csvRows([headers, ...rows])], { type: 'text/csv;charset=utf-8' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `cash-${kind}-${summary?.period?.startDate || 'records'}-${summary?.period?.endDate || 'records'}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    return exportReportWithNotice({
+      filename: `cash-${kind}`,
+      title,
+      details: [['Period', summary?.period?.startDate && summary?.period?.endDate ? `${summary.period.startDate} to ${summary.period.endDate}` : 'All records shown on screen']],
+      columns,
+      rows
+    }, `Exported ${rows.length} ${rows.length === 1 ? 'record' : 'records'}.`);
   }, [summary]);
 
   const hasOpeningCash = Boolean(summary?.currentPosition?.hasOpeningCash);

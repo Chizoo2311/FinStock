@@ -62,7 +62,7 @@ import SystemState, { InlineEmptyState, InsightLoader, LoadingSkeleton, TableSta
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { useInsightAction } from '../../../hooks/useInsightAction';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
-import { csvRows } from '../../../utils/csvExport';
+import { exportReportWithNotice } from '../../../utils/reportExport';
 
 const INSIGHT_PRIORITIES = {
   Critical: { key: 'critical', label: 'Critical', tone: 'danger', rank: 0 },
@@ -181,18 +181,6 @@ const InventoryReports = () => {
 
   const getInsightRecommendation = (item) => {
     return item?.recommendation || 'AI recommendation unavailable. Generate insights again to retry.';
-  };
-
-  const downloadTextFile = (filename, content, mimeType) => {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
 
@@ -926,20 +914,24 @@ const InventoryReports = () => {
           valueProducts={inventoryValueProducts} procurement={reportData.procurementData}
           period={reportPeriodLabel} periodControls={periodControls}
           onProduct={setSelectedProduct} onOrder={setSelectedOrder}
-          onExport={() => downloadTextFile('inventory-summary.csv', csvRows([
-            ['Inventory Summary', 'Value', 'Scope'],
-            ['Inventory value at cost', totalInventoryValue, 'Current snapshot'],
-            ['Active products', inventoryItems.length, 'Current snapshot'],
-            ['Low stock', stockStatusCounts.low, 'Current snapshot'],
-            ['Out of stock', stockStatusCounts.out, 'Current snapshot'],
-            ['Report period', reportPeriodLabel, 'Activity'],
-            ['Stock in', movementSummary.stockInUnits, 'Selected period'],
-            ['Stock out', movementSummary.stockOutUnits, 'Selected period'],
-            ['Adjustment records', movementSummary.adjustmentCount, 'Selected period'],
-            ['Committed procurement spend', reportData.procurementData?.procurementSpend ?? 'Unavailable', 'Orders created in selected period'],
-            ['Outstanding orders', reportData.procurementData?.orderReports?.filter((po) => po.outstanding).length ?? 'Unavailable', 'Orders created in selected period; current status'],
-            ['Delayed orders', reportData.procurementData?.orderReports?.filter((po) => po.outstanding && po.delayed).length ?? 'Unavailable', 'Orders created in selected period; current status'],
-          ]), 'text/csv;charset=utf-8;')}
+          onExport={() => exportReportWithNotice({
+            filename: 'inventory-summary',
+            title: 'Inventory Summary',
+            details: [['Report period', reportPeriodLabel]],
+            columns: [{ header: 'Measure', width: 34 }, { header: 'Value', type: 'auto', width: 20 }, { header: 'What it covers', width: 48 }],
+            rows: [
+              ['Inventory value at cost (PHP)', { value: totalInventoryValue, type: 'money' }, 'Current stock'],
+              ['Active products', inventoryItems.length, 'Current stock'],
+              ['Low stock products', stockStatusCounts.low, 'Current stock'],
+              ['Out of stock products', stockStatusCounts.out, 'Current stock'],
+              ['Units stocked in', movementSummary.stockInUnits, 'Selected period'],
+              ['Units stocked out', movementSummary.stockOutUnits, 'Selected period'],
+              ['Adjustment records', movementSummary.adjustmentCount, 'Selected period'],
+              ['Committed procurement spend (PHP)', { value: reportData.procurementData?.procurementSpend ?? 'Unavailable', type: 'money' }, 'Orders created in the selected period'],
+              ['Outstanding orders', reportData.procurementData?.orderReports?.filter((po) => po.outstanding).length ?? 'Unavailable', 'Orders created in the selected period; status as of now'],
+              ['Delayed orders', reportData.procurementData?.orderReports?.filter((po) => po.outstanding && po.delayed).length ?? 'Unavailable', 'Orders created in the selected period; status as of now']
+            ]
+          }, 'Inventory summary exported.')}
         />
           </>
         )}

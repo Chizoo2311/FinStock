@@ -4,6 +4,7 @@ import { passwordPolicyError } from '../../utils/passwordPolicy';
 import ActiveSessions from '../../components/ActiveSessions';
 import TrustedDevices from '../../components/TrustedDevices';
 import BackupPanel from '../../components/BackupPanel';
+import ReceiptPrintSetup from '../../components/ReceiptPrintSetup';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DatabaseBackup,
@@ -600,6 +601,7 @@ const SettingsHub = ({
           </div>
         )}
       </section>
+      <ReceiptPrintSetup />
     </div>
   );
 

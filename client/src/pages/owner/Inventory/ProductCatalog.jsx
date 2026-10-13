@@ -39,7 +39,7 @@ import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, Processin
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { getErrorMessage } from '../../../utils/errorMessages';
-import { csvRows } from '../../../utils/csvExport';
+import { exportReportWithNotice } from '../../../utils/reportExport';
 
 const svgToDataUrl = (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 const DEFAULT_CATEGORY_IMAGE = svgToDataUrl(
@@ -1312,34 +1312,27 @@ const ProductCatalog = ({ setHeaderActions }) => {
     const rows = filteredList.map((product) => [
       product.name || '',
       product.sku || '',
-      product.barcode || '',
       product.category || '',
       product.supplierName || product.suppliers?.[0]?.name || product.suppliers?.[0] || '',
       resolveStatus(product),
       Number(product.stock ?? 0),
-      Number(product.cost ?? 0).toFixed(2),
-      Number(product.price ?? 0).toFixed(2)
+      Number(product.cost ?? 0),
+      Number(product.price ?? 0),
+      Number(product.stock ?? 0) * Number(product.cost ?? 0)
     ]);
 
-    const csvContent = [
-      ['Product Name', 'SKU', 'Barcode', 'Category', 'Supplier', 'Stock Status', 'Stock', 'Cost', 'Price'],
-      ...rows
-    ]
-      .map((row) => csvRows([row]))
-      .join('\n');
-
-    const timestamp = new Date().toISOString().slice(0, 10);
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `product-catalog-${timestamp}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-
-    notify.success(`Exported ${filteredList.length} product${filteredList.length === 1 ? '' : 's'}.`);
+    exportReportWithNotice({
+      filename: 'product-catalog',
+      title: 'Product Catalog',
+      details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+      columns: [
+        { header: 'Product Name' }, { header: 'Product Code' }, { header: 'Category' }, { header: 'Supplier' },
+        { header: 'Stock Status' }, { header: 'Stock', type: 'number', total: true },
+        { header: 'Cost (PHP)', type: 'money' }, { header: 'Selling Price (PHP)', type: 'money' },
+        { header: 'Stock Value at Cost (PHP)', type: 'money', total: true }
+      ],
+      rows
+    }, `Exported ${filteredList.length} product${filteredList.length === 1 ? '' : 's'}.`);
   };
 
   useEffect(() => {

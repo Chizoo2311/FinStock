@@ -57,7 +57,7 @@ import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '..
 import { useLocation, useNavigate } from 'react-router-dom';
 import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton } from '../../../components/SystemState';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
-import { csvRows } from '../../../utils/csvExport';
+import { exportReportWithNotice } from '../../../utils/reportExport';
 import SupplierPayments from './SupplierPayments';
 import PaymentArrangementSelect from '../../../components/PaymentArrangementSelect';
 import { buildPurchaseOrderWatch } from '../../../utils/purchaseOrderWatch.mjs';
@@ -1617,46 +1617,29 @@ const SupplierManagement = ({ setHeaderActions }) => {
     setVisibleReceivingCount(10);
   }, [receiveSearchQuery]);
 
-  const downloadCsv = (filename, headers, rows) => {
-    const csvContent = [headers, ...rows]
-      .map((row) => csvRows([row]))
-      .join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-  };
-
   const handleExportActiveTab = () => {
-    const stamp = new Date().toISOString().slice(0, 10);
-
     if (activeTab === 'suppliers') {
       if (!filteredSuppliers.length) {
         notify.info('No suppliers to export.');
         return;
       }
-
-      const rows = filteredSuppliers.map((supplier) => [
-        supplier.company || '',
-        supplier.contactPerson || '',
-        supplier.phone || '',
-        supplier.email || '',
-        (supplier.categories || []).join(', '),
-        supplier.status || ''
-      ]);
-
-      downloadCsv(
-        `suppliers-${stamp}.csv`,
-        ['Company', 'Contact Person', 'Phone', 'Email', 'Categories', 'Status'],
-        rows
-      );
-      notify.success(`Exported ${filteredSuppliers.length} supplier${filteredSuppliers.length === 1 ? '' : 's'}.`);
+      exportReportWithNotice({
+        filename: 'suppliers',
+        title: 'Suppliers',
+        details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+        columns: [
+          { header: 'Company' }, { header: 'Contact Person' }, { header: 'Phone' }, { header: 'Email' },
+          { header: 'Categories' }, { header: 'Status' }
+        ],
+        rows: filteredSuppliers.map((supplier) => [
+          supplier.company || '',
+          supplier.contactPerson || '',
+          supplier.phone || '',
+          supplier.email || '',
+          (supplier.categories || []).join(', '),
+          supplier.status || ''
+        ])
+      }, `Exported ${filteredSuppliers.length} supplier${filteredSuppliers.length === 1 ? '' : 's'}.`);
       return;
     }
 
@@ -1665,22 +1648,23 @@ const SupplierManagement = ({ setHeaderActions }) => {
         notify.info('No purchase orders to export.');
         return;
       }
-
-      const rows = filteredPurchaseOrders.map((po) => [
-        po.poNumber || po.id || '',
-        po.supplier || '',
-        po.items || po.itemDetails?.length || 0,
-        Number(po.total || 0).toFixed(2),
-        po.expectedDelivery ? new Date(po.expectedDelivery).toLocaleDateString('en-CA') : '',
-        po.status || ''
-      ]);
-
-      downloadCsv(
-        `purchase-orders-${stamp}.csv`,
-        ['PO Number', 'Supplier', 'Items', 'Total', 'Expected Delivery', 'Status'],
-        rows
-      );
-      notify.success(`Exported ${filteredPurchaseOrders.length} purchase order${filteredPurchaseOrders.length === 1 ? '' : 's'}.`);
+      exportReportWithNotice({
+        filename: 'purchase-orders',
+        title: 'Purchase Orders',
+        details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+        columns: [
+          { header: 'PO Number' }, { header: 'Supplier' }, { header: 'Items', type: 'number' },
+          { header: 'Total (PHP)', type: 'money', total: true }, { header: 'Expected Delivery' }, { header: 'Status' }
+        ],
+        rows: filteredPurchaseOrders.map((po) => [
+          po.poNumber || po.id || '',
+          po.supplier || '',
+          po.items || po.itemDetails?.length || 0,
+          Number(po.total || 0),
+          po.expectedDelivery ? new Date(po.expectedDelivery).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '',
+          po.status || ''
+        ])
+      }, `Exported ${filteredPurchaseOrders.length} purchase order${filteredPurchaseOrders.length === 1 ? '' : 's'}.`);
       return;
     }
 
@@ -1688,21 +1672,23 @@ const SupplierManagement = ({ setHeaderActions }) => {
       notify.info('No receiving history to export.');
       return;
     }
-
-    const rows = filteredReceivingHistory.map((row) => [
-      row.poNumber || row.id || '',
-      row.receivedDate ? formatReceivingDateTime(row.receivedDate) : '',
-      row.receivedBy || '',
-      row.receivedItems?.map((item) => `${item.productName} x${item.quantity}`).join('; ') || '',
-      row.notes || ''
-    ]);
-
-    downloadCsv(
-      `receiving-history-${stamp}.csv`,
-      ['PO Number', 'Received Date', 'Received By', 'Items Received', 'Notes'],
-      rows
-    );
-    notify.success(`Exported ${filteredReceivingHistory.length} receiving record${filteredReceivingHistory.length === 1 ? '' : 's'}.`);
+    exportReportWithNotice({
+      filename: 'receiving-history',
+      title: 'Receiving History',
+      details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+      columns: [
+        { header: 'PO Number' }, { header: 'Received Date' }, { header: 'Received By' },
+        { header: 'Items Received', width: 48 }, { header: 'Notes' }
+      ],
+      rows: filteredReceivingHistory.map((row) => [
+        row.poNumber || row.id || '',
+        row.receivedDate ? formatReceivingDateTime(row.receivedDate) : '',
+        row.receivedBy || '',
+        // One item per line inside the cell.
+        row.receivedItems?.map((item) => `${item.productName} x${item.quantity ?? item.receivedQty ?? ''}`).join('\n') || '',
+        row.notes || ''
+      ])
+    }, `Exported ${filteredReceivingHistory.length} receiving record${filteredReceivingHistory.length === 1 ? '' : 's'}.`);
   };
 
   useEffect(() => {

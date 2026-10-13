@@ -34,7 +34,7 @@ import { notify, confirmAction } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, normalizeSearchQuery, sanitizeSearchInput } from '../../../utils/searchValidation';
 import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { createRequestKey, getErrorMessage, hasActiveFilters } from '../../../utils/errorMessages';
-import { csvRows } from '../../../utils/csvExport';
+import { exportReportWithNotice } from '../../../utils/reportExport';
 
 // Make sure to import your CSS file with the correct path
 // import '../CSS/StockManagement.css';
@@ -678,27 +678,29 @@ const StockManagement = ({ setHeaderActions }) => {
       return;
     }
 
-    const headers = ['Type', 'Product', 'SKU', 'Quantity', 'Reason', 'PerformedBy', 'Date', 'Notes', 'CurrentStock'];
     const rows = stockMovements.map(m => [
+      m.date || '',
       m.type,
       m.product || '',
       m.sku || '',
       m.quantity,
+      m.currentStock ?? '',
       m.reason || '',
       m.performedBy || '',
-      m.date || '',
-      m.notes || '',
-      m.currentStock || ''
+      m.notes || ''
     ]);
 
-    const csv = csvRows([headers, ...rows]);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `stock-movements-${new Date().toISOString().slice(0,10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    exportReportWithNotice({
+      filename: 'stock-movements',
+      title: 'Stock Movements',
+      details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+      columns: [
+        { header: 'Date' }, { header: 'Type' }, { header: 'Product' }, { header: 'Product Code' },
+        { header: 'Quantity', type: 'number' }, { header: 'Stock After', type: 'number' },
+        { header: 'Reason' }, { header: 'Performed By' }, { header: 'Notes' }
+      ],
+      rows
+    }, `Exported ${rows.length} stock movement${rows.length === 1 ? '' : 's'}.`);
   };
 
   useEffect(() => {

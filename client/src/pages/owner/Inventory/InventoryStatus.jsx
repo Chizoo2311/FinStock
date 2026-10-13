@@ -37,7 +37,7 @@ import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchVal
 import { useLocation, useNavigate } from 'react-router-dom';
 import SystemState, { LoadingSkeleton } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
-import { csvRows } from '../../../utils/csvExport';
+import { exportReportWithNotice } from '../../../utils/reportExport';
 
 
 const InventoryStatus = ({ setHeaderActions }) => {
@@ -320,10 +320,6 @@ const InventoryStatus = ({ setHeaderActions }) => {
   });
 
   const handleExportInventoryStatus = () => {
-    let csvContent = '';
-    let filename = `inventory-status-${new Date().toISOString().slice(0, 10)}.csv`;
-    let exportCount = 0;
-
     if (isReplacementTab) {
       if (!filteredReplacementEntries.length) {
         notify.info(`No ${activeTab.toLowerCase()} records to export.`);
@@ -340,55 +336,46 @@ const InventoryStatus = ({ setHeaderActions }) => {
         entry.customerName || '',
         entry.returnReason || ''
       ]);
-      csvContent = [
-        ['Date', 'Original SKU', 'Original Product', 'Category', 'Replacement Qty', 'Replacement Value', 'Status', 'Customer', 'Replacement Reason'],
-        ...rows
-      ]
-        .map((row) => csvRows([row]))
-        .join('\n');
-      filename = `item-replacement-history-${new Date().toISOString().slice(0, 10)}.csv`;
-      exportCount = filteredReplacementEntries.length;
-    } else {
-      if (!filteredProducts.length) {
-        notify.info('No inventory status records to export.');
-        return;
-      }
-      const rows = filteredProducts.map((product) => {
-        const status = getStockStatus(product.quantity, product.reorderPoint, product.maxLevel);
-        const condition = getCondition(product);
-
-        return [
-          product.productId || '',
-          product.productName || '',
-          product.category || '',
-          product.quantity ?? 0,
-          product.unit || 'pcs',
-          product.reorderPoint,
-          status,
-          condition,
-          Number(product.unitPrice || 0).toFixed(2)
-        ];
-      });
-
-      csvContent = [
-        ['SKU', 'Product Name', 'Category', 'Quantity', 'Unit', 'Reorder Level', 'Status', 'Condition', 'Unit Price'],
-        ...rows
-      ]
-        .map((row) => csvRows([row]))
-        .join('\n');
-      exportCount = filteredProducts.length;
+      exportReportWithNotice({
+        filename: 'item-replacement-history',
+        title: 'Item Replacement History',
+        details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+        columns: [
+          { header: 'Date' }, { header: 'Original Product Code' }, { header: 'Original Product' }, { header: 'Category' },
+          { header: 'Replacement Qty', type: 'number', total: true }, { header: 'Replacement Value (PHP)', type: 'money', total: true },
+          { header: 'Status' }, { header: 'Customer' }, { header: 'Replacement Reason' }
+        ],
+        rows
+      }, `Exported ${rows.length} record${rows.length === 1 ? '' : 's'}.`);
+      return;
     }
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-    notify.success(`Exported ${exportCount} record${exportCount === 1 ? '' : 's'}.`);
+    if (!filteredProducts.length) {
+      notify.info('No inventory status records to export.');
+      return;
+    }
+    const rows = filteredProducts.map((product) => [
+      product.productId || '',
+      product.productName || '',
+      product.category || '',
+      product.quantity ?? 0,
+      product.unit || 'pcs',
+      product.reorderPoint,
+      getStockStatus(product.quantity, product.reorderPoint, product.maxLevel),
+      getCondition(product),
+      Number(product.unitPrice || 0)
+    ]);
+    exportReportWithNotice({
+      filename: 'inventory-status',
+      title: 'Inventory Status',
+      details: [['Scope', 'The records shown on screen when exported, with the current search and filters']],
+      columns: [
+        { header: 'Product Code' }, { header: 'Product Name' }, { header: 'Category' },
+        { header: 'Quantity', type: 'number', total: true }, { header: 'Unit' }, { header: 'Reorder Level', type: 'number' },
+        { header: 'Status' }, { header: 'Condition' }, { header: 'Unit Price (PHP)', type: 'money' }
+      ],
+      rows
+    }, `Exported ${rows.length} record${rows.length === 1 ? '' : 's'}.`);
   };
 
   const activeRecords = isReplacementTab ? filteredReplacementEntries : filteredProducts;

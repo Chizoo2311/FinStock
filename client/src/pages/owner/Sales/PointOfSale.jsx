@@ -21,7 +21,7 @@ import {
   DEFAULT_TAX_RATE, calculateSalePricing, formatDiscountLabel, validateDiscount
 } from '../../../utils/salePricing';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
-import { sanitizePrintableHtml } from '../../../utils/printHtml';
+import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
 
 const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#071c42"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/></svg>')}`;
 
@@ -758,7 +758,8 @@ const PointOfSale = () => {
       @page{size:58mm auto;margin:0}
       *{margin:0;padding:0;box-sizing:border-box}
       html,body{width:58mm;margin:0;background:#fff}
-      body{font-family:Consolas,'Courier New',monospace;width:48mm;margin:0 auto;padding:2mm 1mm 10mm;color:#000!important;font-size:11px;font-weight:600;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:.08px #000}
+      /* Placed and sized to the area this computer's printer can reach (see receiptBodyBox). */
+      body{font-family:Consolas,'Courier New',monospace;${receiptBodyBox()}color:#000!important;font-size:11px;font-weight:600;line-height:1.32;-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;-webkit-text-stroke:.08px #000}
       .modal-body,.modal-body *{color:#000!important;font-weight:600!important;text-shadow:none!important}
       .modal-footer{display:none!important}
       .receipt-brand{text-align:center;margin-bottom:8px}
