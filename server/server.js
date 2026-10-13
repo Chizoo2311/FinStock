@@ -237,7 +237,7 @@ const warnIfTransactionsUnavailable = async () => {
 
 mongoose.connection.once('open', async () => {
   try { await require('./utils/transactionsView').ensureTransactionsView(mongoose.connection.db); }
-  catch (error) { logger.error('Transactions view setup failed; the transaction endpoint will retry.'); }
+  catch (error) { logger.error('Transactions view setup failed; the transaction endpoint will retry.', { reason: error.codeName || error.name, code: error.code ?? null, message: String(error.message || '').slice(0, 200) }); }
 
   try {
     const collection = mongoose.connection.collection('auditlogs');
