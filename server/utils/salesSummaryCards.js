@@ -82,4 +82,30 @@ function resolveCards(actionSentence, facts) {
   return { cards, source: 'gemini' };
 }
 
-module.exports = { weeklyTrend, salesFacts, calculatedCards, resolveCards };
+// A selling action worked out from the figures alone, used when the AI wording is not available so the
+// Recommended Action column is never empty. It talks about selling (display, price, promotion); how much
+// to order stays in Inventory Insights. It is labelled 'calculated', never as AI advice.
+function calculatedSalesAction(facts, demandLevel) {
+  const days = facts.forecastDays;
+  const expected = facts.expectedUnits;
+  const stock = facts.inStock;
+  if (expected <= 0) {
+    return `No sales are expected in the next ${days} days. Check whether it is displayed where customers can see it, or consider a discount to move the stock.`;
+  }
+  if (stock !== null && stock < expected) {
+    return `Sales may be held back by stock: only ${units(stock)} in stock against about ${units(expected)} expected in the next ${days} days. Check Inventory Insights for the order to place.`;
+  }
+  const covered = stock === null ? '' : ` The ${units(stock)} in stock cover the next ${days} days.`;
+  if (stock !== null && stock >= expected * 4 && String(demandLevel).toLowerCase() === 'low') {
+    return `This item sells slowly: about ${units(expected)} expected in the next ${days} days against ${units(stock)} in stock. Hold off on reordering and consider a promotion or a bundle with a related item.`;
+  }
+  if (facts.trend === 'rising') {
+    return `Demand is rising. Keep it well displayed and easy for staff to find, and keep the price as it is.${covered}`;
+  }
+  if (facts.trend === 'falling') {
+    return `Sales are slowing down. Consider a small promotion or a bundle with a related item to keep it moving.${covered}`;
+  }
+  return `Sales are steady. Keep the current price and display.${covered}`;
+}
+
+module.exports = { weeklyTrend, salesFacts, calculatedCards, resolveCards, calculatedSalesAction };

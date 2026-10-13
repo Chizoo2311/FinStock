@@ -80,7 +80,7 @@ test('Vercel accepts a Gemini response after the previous 20-second cutoff', asy
   expect(res.json.mock.calls[0][0].source).toBe('gemini');
 });
 
-test('Vercel recovers using the fallback model after two primary failures', async () => {
+test('Vercel recovers using the fallback model after the primary model is unavailable', async () => {
   mockGenerateContent.mockRejectedValueOnce(Object.assign(new Error('busy'), { status: 503 }))
     .mockRejectedValueOnce(Object.assign(new Error('busy'), { status: 503 }))
     .mockResolvedValue({ response: { text: () => '{"items":[]}' } });
@@ -89,7 +89,8 @@ test('Vercel recovers using the fallback model after two primary failures', asyn
   await done;
   expect(mockGenerateContent).toHaveBeenCalledTimes(3);
   expect(mockGetModel.mock.calls.map(([config]) => config.model)).toEqual([
-    'gemini-3.5-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'
+    // A 503 from the main model sends every later attempt to the fallback model.
+    'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite'
   ]);
   expect(res.json.mock.calls[0][0].source).toBe('gemini');
 });
@@ -270,8 +271,9 @@ test('authenticated sales and inventory use identical authoritative demand and i
   expect(results[0].expectedTotal).toBe(results[1].forecastDemand);
   expect(results[0].trend).toEqual(results[1].trend);
   expect(results[0].stockoutProbability).toBe(results[1].probability);
-  // Sales keeps the Gemini-or-unavailable label; inventory falls back to the server's calculated words.
-  expect(results[0].recommendationSource).toBe('unavailable');
+  // Neither is left empty or presented as AI advice: both fall back to words worked out from the figures.
+  expect(results[0].recommendationSource).toBe('calculated');
+  expect(results[0].recommendation).not.toMatch(/unavailable/i);
   expect(results[1]).toMatchObject({ recommendationSource: 'calculated', explanationSource: 'calculated', actionCode: expect.any(String) });
   expect(results[1].recommendation).not.toMatch(/unavailable/i);
 });

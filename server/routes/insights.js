@@ -7,7 +7,7 @@ const router = express.Router();
 const inventoryEvidence = require('../utils/inventoryEvidence');
 const { decideInventoryAction, compareUrgency, summarizeActionMix } = require('../utils/inventoryDecision');
 const { explanationSchema, factsFor, buildPrompt, resolveExplanations, calculatedExplanation, numbersAreAllowed } = require('../utils/inventoryExplanation');
-const { weeklyTrend, salesFacts, resolveCards } = require('../utils/salesSummaryCards');
+const { weeklyTrend, salesFacts, resolveCards, calculatedSalesAction } = require('../utils/salesSummaryCards');
 const forecastCaveats = require('../utils/forecastCaveats');
 const forecastEvidenceLabel = require('../utils/forecastEvidenceLabel');
 const applyLocalInsightDemo = require('../utils/localInsightDemo');
@@ -158,7 +158,9 @@ const generateContentWithRetry = async (prompt, schema = forecastSchema) => {
       if ((!isRetryableGeminiError(error) && !unavailableModel && !timedOut && !(error instanceof SyntaxError)) || attempt === GEMINI_RETRY_DELAYS_MS.length) {
         throw error;
       }
-      if (unavailableModel || timedOut || error instanceof SyntaxError) useFallbackModel = true;
+      // 503 means this model is overloaded or temporarily switched off. Asking the same model again a second
+      // later rarely helps, so the next attempt goes to the fallback model.
+      if (unavailableModel || timedOut || Number(error?.status) === 503 || error instanceof SyntaxError) useFallbackModel = true;
       if (deadline - Date.now() <= GEMINI_RETRY_DELAYS_MS[attempt]) throw error;
       await sleep(GEMINI_RETRY_DELAYS_MS[attempt]);
     }
@@ -990,10 +992,14 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         const aiRecommendation = validText(rawRecommendation) ? rawRecommendation.trim() : null;
         const mentionedOrders = [...(aiRecommendation || '').matchAll(/(?:order|replenish|purchase)\s+(?:of\s+)?([\d,]+)\s*(?:units?|pcs)/gi)];
         const quantityMatches = mentionedOrders.every(match => Number(match[1].replace(/,/g, '')) === Number(item.recommendedUnits));
-        item.recommendation = aiRecommendation && quantityMatches
-          ? aiRecommendation
-          : 'AI recommendation unavailable. Generate insights again to retry.';
-        item.recommendationSource = aiRecommendation && quantityMatches ? 'gemini' : 'unavailable';
+        const aiUsable = Boolean(aiRecommendation && quantityMatches);
+        // Sales with a usable estimate falls back to an action worked out from its own figures, so the
+        // column is still useful when the AI service does not answer. It keeps its own label.
+        const calculated = !aiUsable && type === 'sales' && source?.sharedDemand && item.historySummary?.eligible && !item.spikeDominated
+          ? calculatedSalesAction(salesFacts(item, horizonNum), item.demandLevel) : null;
+        item.recommendation = aiUsable ? aiRecommendation
+          : calculated || 'AI recommendation unavailable. Generate insights again to retry.';
+        item.recommendationSource = aiUsable ? 'gemini' : calculated ? 'calculated' : 'unavailable';
       }
       // Sales summary cards: calculated figures, plus the action sentence of the checked recommendation.
       if (type === 'sales' && source?.sharedDemand && item.historySummary?.eligible && !item.spikeDominated) {
