@@ -155,7 +155,7 @@ const generateContentWithRetry = async (prompt, schema = forecastSchema) => {
   // Long decimals are shortened for the key only: the same figures can differ in their last digit from one
   // run to the next (the order the sales rows are added up in), and that is not a different request.
   const answerKey = crypto.createHash('sha256')
-    .update(`${schema === forecastSchema ? 'forecast' : 'explanation'}\n${prompt.replace(/(\d+\.\d{6})\d+/g, '$1')}`).digest('hex');
+    .update(`${schema === forecastSchema ? 'forecast' : 'explanation'}\n${GEMINI_MODEL_CHAIN.join(',')}\n${prompt.replace(/(\d+\.\d{6})\d+/g, '$1')}`).digest('hex');
   const saved = await readAiAnswer(answerKey);
   if (saved?.response && Date.now() - new Date(saved.savedAt).getTime() < AI_ANSWER_FRESH_MS) return saved.response;
   try {
@@ -938,10 +938,14 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         (c) sales are falling: suggest one way to bring sales back;
         (d) stock is many times larger than expected sales: name one concrete way to sell what is there, for example
             a bundle, a discount, a better display spot or offering it to contractors;
-        (e) steady sales and enough stock: advise keeping the current routine.
+        (e) steady sales and enough stock: nothing needs fixing, so give one small, specific idea that suits this kind
+            of product and keeps it selling, for example pairing it with a related item, a clear price label, a spot near
+            the counter, a mention to contractors, or keeping the display clean and full. Give a different idea to each
+            product in this situation.
       - Sales recommendations are about selling. Do not tell the owner to buy, order, pause or stop purchases, and do
         not give order quantities; ordering is decided in Inventory Insights.
       - No two products may share the same first sentence. Use a different verb and a different suggestion for each product.
+      - At most two recommendations may begin with the same word. Do not begin them all with "Keep".
       - Write "1 unit", never "1 units".
       - Use only numbers found in the data for that product. Do not copy wording between products.
 
@@ -1046,7 +1050,12 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
         const aiRecommendation = validText(rawRecommendation) ? rawRecommendation.trim() : null;
         const mentionedOrders = [...(aiRecommendation || '').matchAll(/(?:order|replenish|purchase)\s+(?:of\s+)?([\d,]+)\s*(?:units?|pcs)/gi)];
         const quantityMatches = mentionedOrders.every(match => Number(match[1].replace(/,/g, '')) === Number(item.recommendedUnits));
-        const aiUsable = Boolean(aiRecommendation && quantityMatches);
+        // The wording must not contradict the figures beside it: a product with enough stock for the expected
+        // sales is never described as running short. When it does, the calculated action is used instead.
+        const stockNow = Number.isFinite(Number(item.currentStock)) && item.currentStock !== null ? Number(item.currentStock) : null;
+        const saysShort = /run(?:s|ning)? (?:short|out)|not enough stock|shortage|short of stock/i.test(aiRecommendation || '');
+        const contradictsStock = type === 'sales' && saysShort && stockNow !== null && stockNow >= (Number(item.expectedTotal) || 0);
+        const aiUsable = Boolean(aiRecommendation && quantityMatches && !contradictsStock);
         // Sales with a usable estimate falls back to an action worked out from its own figures, so the
         // column is still useful when the AI service does not answer. It keeps its own label.
         const calculated = !aiUsable && type === 'sales' && source?.sharedDemand && item.historySummary?.eligible && !item.spikeDominated
