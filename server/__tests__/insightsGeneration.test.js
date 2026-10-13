@@ -89,8 +89,8 @@ test('Vercel recovers using the fallback model after the primary model is unavai
   await done;
   expect(mockGenerateContent).toHaveBeenCalledTimes(3);
   expect(mockGetModel.mock.calls.map(([config]) => config.model)).toEqual([
-    // A 503 from the main model sends every later attempt to the fallback model.
-    'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite'
+    // Each 503 moves on to the next model in the list instead of asking a busy model again.
+    'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'
   ]);
   expect(res.json.mock.calls[0][0].source).toBe('gemini');
 });
@@ -100,8 +100,10 @@ test('retries share a single two-minute deadline', async () => {
   const { res, done } = generate();
   await jest.advanceTimersByTimeAsync(120000);
   await done;
-  expect(mockGenerateContent).toHaveBeenCalledTimes(2);
-  expect(mockGenerateContent.mock.calls[1][1].timeout).toBe(59500);
+  // A model that never answers gets a share of the two minutes, so the models after it still get a turn.
+  expect(mockGenerateContent).toHaveBeenCalledTimes(3);
+  expect(mockGenerateContent.mock.calls[1][1].timeout).toBe(30000);
+  expect(mockGenerateContent.mock.calls[2][1].timeout).toBe(28500);
   expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
 });
 
@@ -177,7 +179,7 @@ test('slow primary response succeeds beyond the old 40-second cutoff', async () 
 test('abort diagnostics identify timeout without an HTTP status', async () => {
   mockGenerateContent.mockRejectedValue(new Error('This operation was aborted'));
   const { res, done } = generate();
-  await jest.advanceTimersByTimeAsync(1500);
+  await jest.advanceTimersByTimeAsync(2500);
   await done;
   expect(res.json.mock.calls[0][0].source).toBe('local-fallback');
   expect(console.warn).toHaveBeenCalledWith('Gemini insight attempt failed', expect.objectContaining({

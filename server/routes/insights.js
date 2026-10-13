@@ -1,5 +1,7 @@
 // backend/routes/insights.js
 const express = require('express');
+const crypto = require('crypto');
+const mongoose = require('mongoose');
 const { GoogleGenerativeAI, SchemaType } = require('@google/generative-ai'); // Added SchemaType
 const loadDemandInputs = require('../utils/loadDemandInputs');
 const { generateSalesTrend, calculateInventoryRisk } = require('../utils/forecasting');
@@ -22,6 +24,14 @@ const GEMINI_EXPLAIN_LIMIT = 25;
 const GEMINI_RETRY_DELAYS_MS = [500, 1000];
 const GEMINI_MODEL = String(process.env.GEMINI_MODEL || '').trim() || 'gemini-3.5-flash';
 const GEMINI_FALLBACK_MODEL = String(process.env.GEMINI_FALLBACK_MODEL || '').trim() || 'gemini-3.5-flash-lite';
+// Models tried in order. The service often reports one model as overloaded (503) while another answers,
+// so a busy or retired model no longer means no AI wording. GEMINI_EXTRA_MODELS adds to or replaces the last ones.
+const GEMINI_EXTRA_MODELS = String(process.env.GEMINI_EXTRA_MODELS || 'gemini-2.5-flash,gemini-flash-lite-latest')
+  .split(',').map((name) => name.trim()).filter(Boolean);
+const GEMINI_MODEL_CHAIN = [...new Set([GEMINI_MODEL, GEMINI_FALLBACK_MODEL, ...GEMINI_EXTRA_MODELS])];
+// An identical request (same products, same figures) gets the saved answer for this long without asking again.
+const AI_ANSWER_FRESH_MS = 12 * 60 * 60 * 1000;
+const AI_ANSWER_KEEP_MS = 3 * 24 * 60 * 60 * 1000;
 const configuredTimeout = Number(process.env.GEMINI_REQUEST_TIMEOUT_MS);
 const validTimeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0
   ? configuredTimeout
@@ -124,15 +134,57 @@ const geminiFailureDetails = error => ({
   status: error?.status || error?.response?.status || null
 });
 
+// The AI's answer to one exact request, kept in the database. The request text holds every figure the
+// wording is based on, so a saved answer is only ever reused for the same products with the same numbers.
+// It serves two purposes: an identical request is answered at once, and when the service does not answer
+// at all, the last answer to that same request is used instead of no AI wording.
+const aiAnswers = () => (mongoose.connection.readyState === 1 ? mongoose.connection.collection('insightaianswers') : null);
+const readAiAnswer = async (key) => {
+  try { return await aiAnswers()?.findOne({ _id: key }) || null; } catch { return null; }
+};
+const saveAiAnswer = async (key, response, model) => {
+  try {
+    const answers = aiAnswers();
+    if (!answers) return;
+    await answers.updateOne({ _id: key }, { $set: { response, model, savedAt: new Date() } }, { upsert: true });
+    await answers.deleteMany({ savedAt: { $lt: new Date(Date.now() - AI_ANSWER_KEEP_MS) } });
+  } catch { /* Saving is a convenience; the answer is still returned. */ }
+};
+
 const generateContentWithRetry = async (prompt, schema = forecastSchema) => {
+  // Long decimals are shortened for the key only: the same figures can differ in their last digit from one
+  // run to the next (the order the sales rows are added up in), and that is not a different request.
+  const answerKey = crypto.createHash('sha256')
+    .update(`${schema === forecastSchema ? 'forecast' : 'explanation'}\n${prompt.replace(/(\d+\.\d{6})\d+/g, '$1')}`).digest('hex');
+  const saved = await readAiAnswer(answerKey);
+  if (saved?.response && Date.now() - new Date(saved.savedAt).getTime() < AI_ANSWER_FRESH_MS) return saved.response;
+  try {
+    const { response, model } = await requestGemini(prompt, schema);
+    await saveAiAnswer(answerKey, response, model);
+    return response;
+  } catch (error) {
+    if (saved?.response) {
+      console.warn('Gemini did not answer; using the saved answer to the same request', geminiFailureDetails(error));
+      return saved.response;
+    }
+    throw error;
+  }
+};
+
+const requestGemini = async (prompt, schema) => {
   const deadline = Date.now() + GEMINI_REQUEST_TIMEOUT_MS;
-  let useFallbackModel = false;
-  for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
+  const lastModel = GEMINI_MODEL_CHAIN.length - 1;
+  let modelIndex = 0;
+  for (let attempt = 0; ; attempt += 1) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw Object.assign(new Error('Gemini insight generation budget exhausted'), { code: 'ETIMEDOUT' });
-    const modelName = useFallbackModel || attempt === GEMINI_RETRY_DELAYS_MS.length
-      ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL;
-    const attemptTimeout = useFallbackModel ? remaining : Math.min(60000, remaining);
+    // The last regular attempt never repeats the first model.
+    if (attempt === GEMINI_RETRY_DELAYS_MS.length && modelIndex === 0 && lastModel > 0) modelIndex = 1;
+    const modelName = GEMINI_MODEL_CHAIN[modelIndex];
+    const useFallbackModel = modelIndex > 0;
+    // A later model with others still behind it gets a share of the time left, not all of it.
+    const attemptTimeout = !useFallbackModel ? Math.min(60000, remaining)
+      : modelIndex < lastModel ? Math.min(remaining, Math.max(30000, Math.floor(remaining / (lastModel - modelIndex + 1)))) : remaining;
     const startedAt = Date.now();
     const model = genAI.getGenerativeModel({
       model: modelName,
@@ -149,23 +201,25 @@ const generateContentWithRetry = async (prompt, schema = forecastSchema) => {
         attemptTimeout,
         'Gemini insight generation'
       );
-      return JSON.parse(result.response.text());
+      return { response: JSON.parse(result.response.text()), model: modelName };
     } catch (error) {
       const unavailableModel = Number(error?.status) === 404;
       const timedOut = isGeminiTimeout(error);
       console.warn('Gemini insight attempt failed', { model: modelName, attempt: attempt + 1,
         ...geminiFailureDetails(error), elapsedMs: Date.now() - startedAt, timeoutMs: attemptTimeout });
-      if ((!isRetryableGeminiError(error) && !unavailableModel && !timedOut && !(error instanceof SyntaxError)) || attempt === GEMINI_RETRY_DELAYS_MS.length) {
+      // 503 means this model is overloaded or temporarily switched off. Asking the same model again a second
+      // later rarely helps, so the next attempt goes to the next model in the list.
+      const tryNextModel = unavailableModel || timedOut || Number(error?.status) === 503 || error instanceof SyntaxError;
+      const lastRegularAttempt = attempt >= GEMINI_RETRY_DELAYS_MS.length;
+      if ((!isRetryableGeminiError(error) && !tryNextModel) || (lastRegularAttempt && !(tryNextModel && modelIndex < lastModel))) {
         throw error;
       }
-      // 503 means this model is overloaded or temporarily switched off. Asking the same model again a second
-      // later rarely helps, so the next attempt goes to the fallback model.
-      if (unavailableModel || timedOut || Number(error?.status) === 503 || error instanceof SyntaxError) useFallbackModel = true;
-      if (deadline - Date.now() <= GEMINI_RETRY_DELAYS_MS[attempt]) throw error;
-      await sleep(GEMINI_RETRY_DELAYS_MS[attempt]);
+      if (tryNextModel && modelIndex < lastModel) modelIndex += 1;
+      const delay = GEMINI_RETRY_DELAYS_MS[attempt] ?? 500;
+      if (deadline - Date.now() <= delay) throw error;
+      await sleep(delay);
     }
   }
-
 };
 
 const buildBufferUnits = ({ baseDemand, demandLevel, volatilityScore, probability }) => {
