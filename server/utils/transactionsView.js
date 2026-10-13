@@ -41,6 +41,8 @@ const pipeline = [
   , { $match: { $nor: [{ kind: { $in: ['purchase-order', 'supplier-payment'] }, code: { $in: hiddenPoReferences } }] } }
 ];
 
+const isNotAllowed = (error) => error?.code === 13 || error?.code === 8000 || /not allowed|not authorized/i.test(error?.message || '');
+
 const ensureTransactionsView = async (db) => {
   const existing = await db.listCollections({ name: 'transactions' }).next();
   if (existing) {
@@ -49,7 +51,17 @@ const ensureTransactionsView = async (db) => {
       throw new Error('transactions already exists and is not the expected view. No data was changed.');
     }
     if (JSON.stringify(existing.options.pipeline) !== JSON.stringify(pipeline)) {
-      await db.command({ collMod: 'transactions', viewOn: 'sales', pipeline });
+      try {
+        await db.command({ collMod: 'transactions', viewOn: 'sales', pipeline });
+      } catch (error) {
+        // A database user with read and write access may not change a view in place (hosted clusters refuse
+        // collMod), but may drop and create one. The view holds no data of its own, so it is rebuilt instead.
+        if (!isNotAllowed(error)) throw error;
+        await db.collection('transactions').drop().catch((dropError) => { if (dropError.code !== 26) throw dropError; });
+        try { await db.createCollection('transactions', { viewOn: 'sales', pipeline }); }
+        // Another server instance rebuilt it at the same moment.
+        catch (createError) { if (createError.code !== 48) throw createError; }
+      }
     }
     return;
   }
