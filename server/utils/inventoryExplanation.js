@@ -143,7 +143,7 @@ function buildPrompt(factsList, mixFacts) {
 The system has already decided each product's action. Do not change it or add numbers.
 For each product write three short fields:
 - reason: one sentence on why this action, using the stock and how many days it lasts. At most 20 words.
-- recommendation: exactly two short sentences, 16 to 34 words in total. Sentence 1 says what to do. Sentence 2 says why, quoting the units in stock and how many days they last (or the units already on order). It must make sense on its own without the reason field. Shape: "No need to order yet. The <inStock> units in stock will last about <daysStockLasts> days." If orderQuantity is above 0 and the action is an order, say "Order N units". A recommendation without a number from the facts, or a vague line such as "Keep an eye on this item" or "No action is needed right now", will be rejected.
+- recommendation: exactly two short sentences, 16 to 34 words in total. Sentence 1 says what to do in natural words and says what the product is in plain words (for example "these tiles", "this door", "the floor drain"); for ORDER_NOW and ORDER_SOON it must state the orderQuantity. Sentence 2 says why, quoting the units in stock and how many days they last (or the units already on order). It must make sense on its own without the reason field. Shape: "No need to order yet. The <inStock> units in stock will last about <daysStockLasts> days." If orderQuantity is above 0 and the action is an order, say "Order N units". A recommendation without a number from the facts, or a vague line such as "Keep an eye on this item" or "No action is needed right now", will be rejected.
 - watchOut: one sentence of at most 20 words, only if something needs attention (a recent jump in sales, a single big sales day, an unknown supplier delivery time, a late delivery). Otherwise an empty string.
 Rules:
 - Only use numbers that appear in the product facts. Never invent or recalculate numbers, dates, prices or delivery times.
@@ -152,6 +152,9 @@ Rules:
 - Avoid jargon such as weighted, baseline, threshold, provisional, intermittent, forecast, accuracy or probability.
 - Do not repeat the same sentence across fields or products. Do not talk about forecast accuracy.
 - actionCode must be copied exactly from the facts.
+- Sentence 1 of each recommendation is an instruction to the owner in everyday store words, such as: order, reorder, restock, top up, hold off on ordering, no need to order yet, wait for the delivery, sell down the extra stock, run a promo. Do not use formal or unusual verbs (secure, retain, preserve, procure, maintain, purchase). For OVERSTOCK say not to order and suggest one way to sell the extra stock. Vary the wording so that the same opening is not used for more than two products, and never use the pattern "Order now. Order N units because".
+- Never copy a number from the product name (sizes such as 60x60 or model numbers); describe the product in words only.
+- If inStock is 0, say the product is out of stock; do not say that 0 units will last 0 days.
 - Say "now" only when actionCode is ORDER_NOW. For ORDER_SOON say "soon". Write "1 unit" and "1 day", never "1 units" or "1 days".
 - summary: one or two sentences about the whole catalog using only these totals: ${JSON.stringify(mixFacts)}.
 Return JSON for exactly ${factsList.length} products, in the same order.
