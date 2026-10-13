@@ -349,10 +349,11 @@ const SalesReport = () => {
   }, { rising: 0, steady: 0, falling: 0 });
   const totalExpectedUnits = salesInsightRows.reduce((sum, item) => sum + Number(item.expectedTotal || 0), 0);
   const maxDemandBucketCount = Math.max(1, salesInsightCounts.high, salesInsightCounts.medium, salesInsightCounts.low);
+  // The rule text mirrors the server's demand bands (server/utils/inventoryEvidence.js).
   const salesDemandBuckets = [
-    { key: 'high', label: 'High Demand', count: salesInsightCounts.high, tone: 'danger' },
-    { key: 'medium', label: 'Medium Demand', count: salesInsightCounts.medium, tone: 'warning' },
-    { key: 'low', label: 'Low Demand', count: salesInsightCounts.low, tone: 'stable' }
+    { key: 'high', label: 'High Demand', rule: '10 or more units a day', count: salesInsightCounts.high, tone: 'danger' },
+    { key: 'medium', label: 'Medium Demand', rule: '5 to under 10 units a day', count: salesInsightCounts.medium, tone: 'warning' },
+    { key: 'low', label: 'Low Demand', rule: 'Under 5 units a day', count: salesInsightCounts.low, tone: 'stable' }
   ];
   const salesInsightFilterOptions = [
     { key: 'all', label: 'All', count: salesInsightCounts.all },
@@ -1021,6 +1022,7 @@ const SalesReport = () => {
                   <strong>{selectedForecastLabel}</strong>
                 </div>
               </div>
+              <p className="sales-demand-basis">Products are grouped by how many units each is expected to sell per day.</p>
               <div className="sales-demand-bars by-demand">
                 {salesDemandBuckets.map((bucket) => (
                   <button
@@ -1030,7 +1032,7 @@ const SalesReport = () => {
                     onClick={() => setSalesInsightFilter(bucket.key)}
                   >
                     <div>
-                      <span>{bucket.label}</span>
+                      <span>{bucket.label}<small className="sales-demand-rule">{bucket.rule}</small></span>
                       <strong>{bucket.count}</strong>
                     </div>
                     <div className="sales-demand-track">

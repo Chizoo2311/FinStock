@@ -7,6 +7,10 @@ import { getErrorMessage } from '../utils/errorMessages';
 import { idleState, idleLimit, WARNING_SECONDS } from '../utils/idleSession.mjs';
 import './IdleSessionGuard.css';
 
+// Pages a signed-out visitor may read. An expired session is ended quietly
+// here instead of locking the page and sending the visitor to the login form.
+const PUBLIC_PATHS = ['/', '/features', '/forgot-password', '/DoctorX', '/get-started'];
+
 export default function IdleSessionGuard() {
   const { pathname } = useLocation();
   let user = null;
@@ -14,9 +18,11 @@ export default function IdleSessionGuard() {
   const id = user?._id || user?.id;
   const role = user?.role;
   const active = Boolean(id) && pathname !== '/login';
+  const isPublic = PUBLIC_PATHS.includes(pathname);
   const dialog = useRef(null);
   const controls = useRef({});
   const [view, setView] = useState(null);
+  const [, setSignedOut] = useState(0);
   const { run, processing, error } = useAsyncAction();
 
   useEffect(() => {
@@ -25,6 +31,8 @@ export default function IdleSessionGuard() {
     let locked = false;
     let attempted = false;
     let stopped = false;
+    // Stays quiet on public pages unless sign out fails and needs a retry.
+    let quiet = isPublic;
     let memory = Date.now();
     const read = () => { try { return Number(localStorage.getItem(key)) || memory; } catch { return memory; } };
     const write = value => { memory = value; try { localStorage.setItem(key, String(value)); } catch { /* Local timer still works. */ } };
@@ -33,27 +41,36 @@ export default function IdleSessionGuard() {
       localStorage.removeItem('user');
       sessionStorage.removeItem('user');
       localStorage.removeItem(key);
+      if (isPublic) {
+        setView(null);
+        setSignedOut(count => count + 1);
+        return;
+      }
       window.location.replace('/login');
     };
     const end = async () => {
       locked = true;
       attempted = true;
       write(Date.now() - idleLimit(role) - WARNING_SECONDS * 1000);
-      setView({ expired: true, seconds: 0 });
+      if (!quiet) setView({ expired: true, seconds: 0 });
       try {
         await run(async () => {
           try { await authAPI.logout(); }
           catch (failure) { if (failure.response?.status !== 401) throw failure; }
           finish();
         });
-      } catch { /* Keep the screen locked with a recovery action. */ }
+      } catch {
+        // Keep the screen locked with a recovery action.
+        quiet = false;
+        setView({ expired: true, seconds: 0 });
+      }
     };
     const tick = () => {
       if (stopped) return;
       const state = idleState(read(), role);
       if (state.expired || locked) {
         locked = true;
-        setView({ expired: true, seconds: 0 });
+        if (!quiet) setView({ expired: true, seconds: 0 });
         if (!attempted) void end();
       } else setView(state.warning ? state : null);
     };
@@ -70,7 +87,11 @@ export default function IdleSessionGuard() {
       setView(null);
     };
     const storage = event => {
-      if (event.key === 'user' && !event.newValue) { window.location.replace('/login'); return; }
+      if (event.key === 'user' && !event.newValue) {
+        if (isPublic) setSignedOut(count => count + 1);
+        else window.location.replace('/login');
+        return;
+      }
       if (event.key === key) tick();
     };
     const online = () => { if (locked) void end(); else tick(); };
@@ -91,7 +112,7 @@ export default function IdleSessionGuard() {
       window.removeEventListener('online', online);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [active, id, role, run]);
+  }, [active, id, isPublic, role, run]);
 
   useEffect(() => {
     if (active && view && !dialog.current?.open) dialog.current?.showModal();

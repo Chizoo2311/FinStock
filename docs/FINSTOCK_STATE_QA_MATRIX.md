@@ -2388,3 +2388,31 @@ Update (2026-10-12): restore-backup.js gained --as <new database name>, which re
 - Edge: the panel still scrolls as a fallback on screens shorter than about 610px, or when both the Insufficient Amount notice and a completion error are showing on a short screen.
 - Automated verification: client build. No server tests apply.
 - Manual checks pending: the dialog at 1366x768 and 1920x1080 at 100% and 125% zoom, with and without the Insufficient Amount notice, and with a long order summary.
+
+## Idle session: quiet sign-out on public pages (2026-10-13)
+
+- Impact: client idle-session guard only. When a signed-in browser opens a public page (landing, features, forgot password, registration) after the idle limit has passed, the session is now ended in the background: no "Session locked" window and no redirect to the login page. The same applies if the limit passes while the user is sitting on a public page. Protected pages are unchanged: they still lock, sign out and go to the login page. Idle limits (5 minutes owner, 10 minutes staff, 60-second warning), the server sign-out, token revocation and the Logout audit entry are unchanged.
+- Error/recovery: if the background sign-out cannot be confirmed (offline or server error), the existing locked window appears with Retry Sign Out, so a stale session is never left signed in silently.
+- Edge: a sign-out in another tab no longer redirects a tab that is on a public page; it stays where it is, signed out. Opening a protected page while the background sign-out is still running shows the usual lock.
+- Automated verification: client lint, build and the idle-session unit tests. No server tests apply.
+- Manual checks pending: open the deployed landing page after more than 6 minutes away (owner) with the tab closed, the same while offline, a bookmarked dashboard link after expiry, and two tabs (one public, one protected) when the limit passes.
+
+## Product Catalog: supplier step shows all suppliers as selectable cards (2026-10-13)
+
+- Impact: display and selection only, Supplier step of the add/edit product form. The dropdown and its search box are removed. Every active supplier that serves the product's category is shown as a card straight away; clicking a card selects or deselects it. Selected cards are filled and outlined and carry an X button that removes the selection. A Select all checkbox selects every listed supplier, shows a partial state when only some are selected, and clears the selection when unticked. A count shows how many are selected.
+- Saved data is unchanged: the form still stores the same supplier list (id, name, contact, phone, cost) and the product save request, validation, stock, purchase orders and audit entries are untouched.
+- Empty: a category with no suppliers shows the empty state with Add supplier. Loading and error states for the supplier list are unchanged.
+- Edge: when editing, a supplier already linked to the product but no longer serving the category still appears as a selected card so it can be removed; Select all does not add such suppliers back. Cards are keyboard-operable (Tab, then Space or Enter).
+- Automated verification: client lint and build. No server tests apply.
+- Manual checks pending: add and edit a product with none, some and all suppliers selected, a category with many suppliers (grid scrolling inside the form), a category with none, keyboard selection, and narrow layouts.
+
+## Sales Insights: demand group rules shown on Demand Distribution (2026-10-13)
+
+- Impact: display only. Each bar in Demand Distribution now states its rule next to the label: High Demand 10 or more units a day, Medium Demand 5 to under 10 units a day, Low Demand under 5 units a day, with one line above explaining that products are grouped by expected units per day. The wording mirrors the server's existing demand bands; no classification, forecast, count or filter behavior changes.
+- Automated verification: client lint and build. No server tests apply.
+- Manual checks pending: the card at desktop and narrow widths (the rule text wrapping beside the label), and with a 14-day and 30-day horizon.
+
+
+Update (2026-10-13): in Receive Items, choosing an hour that has not started yet now says so and names the latest hour that can be chosen (for example 7 PM at 7:50 PM), instead of only saying the time cannot be in the future. Rule unchanged. Client lint and build pass; not checked in the browser.
+
+Update (2026-10-13): POS showed 'The sale was saved, but current inventory could not be refreshed' when nothing had failed. The product refresh after a sale reported failure whenever a newer refresh (tab focus, reconnect, timer, sync) took over from it. A superseded refresh now reports neither success nor failure, so the warning appears only when the refresh really failed. Sale saving is unchanged. Client lint and build pass. Untested manually: completing a sale on the live site and confirming the warning no longer appears while stock on the product cards updates; the cause was found by reading the code, not reproduced.

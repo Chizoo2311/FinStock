@@ -99,9 +99,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const [_newBrandName, _setNewBrandName] = useState('');
   const [newAttributeName, setNewAttributeName] = useState('');
   const [newAttributeValue, setNewAttributeValue] = useState('');
-  const [showSupplierDropdown, setShowSupplierDropdown] = useState(false);
   const [showSupplierCreateModal, setShowSupplierCreateModal] = useState(false);
-  const [supplierQuery, setSupplierQuery] = useState('');
   
   const [isEditingWizard, setIsEditingWizard] = useState(false);
   const [editWizardProductId, setEditWizardProductId] = useState(null);
@@ -921,8 +919,6 @@ const ProductCatalog = ({ setHeaderActions }) => {
     setNewAttributeName('');
     setNewAttributeValue('');
     setProductImageName('');
-    setShowSupplierDropdown(false);
-    setSupplierQuery('');
     resetCategoryCreateForm();
     setFormData({
       productType: null,
@@ -2093,138 +2089,110 @@ const ProductCatalog = ({ setHeaderActions }) => {
       {(() => {
         const selectedSuppliers = Array.isArray(formData.suppliers) ? formData.suppliers : [];
         const getSupplierName = (supplier) => supplier?.name || supplier;
-        const getSupplierNames = () =>
-          selectedSuppliers.map((supplier) => getSupplierName(supplier)).filter(Boolean);
-        const selectedNames = getSupplierNames();
+        const selectedNames = selectedSuppliers.map((supplier) => getSupplierName(supplier)).filter(Boolean);
         const matchingSupplierOptions = supplierOptions.filter((supplier) => supplierSupportsCategory(supplier, formData.category));
-        const filteredSupplierOptions = matchingSupplierOptions.filter((supplier) =>
-          supplier.company.toLowerCase().includes(supplierQuery.toLowerCase())
-        );
-
-        const goToAddSupplier = () => {
-          setShowSupplierDropdown(false);
-          setSupplierQuery('');
-          setShowSupplierCreateModal(true);
-        };
+        const toSelection = (supplier) => ({
+          supplierId: supplier._id,
+          name: supplier.company,
+          contact: supplier.contactPerson || '',
+          phone: supplier.phone || '',
+          cost: Math.max(0, Number(formData.cost) || 0)
+        });
+        // A supplier already linked to this product stays visible even when it no
+        // longer serves the category, so it can still be removed.
+        const linkedOnly = selectedSuppliers
+          .filter((supplier) => !matchingSupplierOptions.some((option) => option.company === getSupplierName(supplier)))
+          .map((supplier) => {
+            const name = getSupplierName(supplier);
+            const record = supplierOptions.find((option) => (
+              (supplier?.supplierId && String(option._id) === String(supplier.supplierId))
+              || String(option.company || '').toLowerCase() === String(name || '').toLowerCase()
+            )) || {};
+            return { _id: record._id || supplier?.supplierId || name, company: name, contactPerson: record.contactPerson || supplier?.contact || '', phone: record.phone || supplier?.phone || '', email: record.email || '' };
+          });
+        const supplierCards = [...matchingSupplierOptions, ...linkedOnly];
+        const selectableNames = matchingSupplierOptions.map((supplier) => supplier.company);
+        const allSelected = selectableNames.length > 0 && selectableNames.every((name) => selectedNames.includes(name));
+        const someSelected = selectedNames.length > 0 && !allSelected;
 
         const removeSupplier = (name) => {
-          const updatedSuppliers = selectedSuppliers.filter((supplier) => getSupplierName(supplier) !== name);
-          setFormData({ ...formData, suppliers: updatedSuppliers });
+          setFormData({ ...formData, suppliers: selectedSuppliers.filter((supplier) => getSupplierName(supplier) !== name) });
+        };
+        const addSupplier = (supplier) => {
+          if (!supplier?.company || selectedNames.includes(supplier.company)) return;
+          setFormData({ ...formData, suppliers: [...selectedSuppliers, toSelection(supplier)] });
+        };
+        const toggleSupplier = (supplier) => (
+          selectedNames.includes(supplier.company) ? removeSupplier(supplier.company) : addSupplier(supplier)
+        );
+        const toggleAll = () => {
+          if (allSelected) {
+            setFormData({ ...formData, suppliers: [] });
+            return;
+          }
+          const missing = matchingSupplierOptions.filter((supplier) => !selectedNames.includes(supplier.company));
+          setFormData({ ...formData, suppliers: [...selectedSuppliers, ...missing.map(toSelection)] });
         };
 
-        const addSupplier = (supplier) => {
-          if (!supplier?.company) return;
-          if (selectedNames.includes(supplier.company)) return;
-          setFormData({
-            ...formData,
-            suppliers: [
-              ...selectedSuppliers,
-              {
-                supplierId: supplier._id,
-                name: supplier.company,
-                contact: supplier.contactPerson || '',
-                phone: supplier.phone || '',
-                cost: Math.max(0, Number(formData.cost) || 0)
-              }
-            ]
-          });
-          setSupplierQuery('');
-        };
+        if (!supplierCards.length) {
+          if (suppliersRead.loading || suppliersRead.error) return null;
+          return <SystemState state="empty" compact icon={Package} title="No suppliers for this category" message={`No active suppliers provide ${formData.category || 'this category'} yet. Add a supplier to link it to this product.`} actionLabel="Add supplier" onAction={() => setShowSupplierCreateModal(true)} actionIcon={Plus} />;
+        }
 
         return (
       <div className="supplier-section">
-        <div className="supplier-select">
-          <button
-            type="button"
-            className="supplier-select-trigger"
-            onClick={() => setShowSupplierDropdown(!showSupplierDropdown)}
-          >
-            <span>
-              {selectedNames.length
-                ? `${selectedNames.length} supplier${selectedNames.length > 1 ? 's' : ''} selected`
-                : 'Search and select supplier...'}
-            </span>
-            <ChevronDown size={18} className={showSupplierDropdown ? 'supplier-chevron open' : 'supplier-chevron'} />
-          </button>
-
-          {showSupplierDropdown && (
-            <div className="supplier-dropdown">
-              <div className="supplier-search">
-                <Search size={16} />
-                <input
-                  type="text"
-                  className="form-input wizard-input"
-                  placeholder="Search and select supplier..."
-                  value={supplierQuery}
-                  onChange={(e) => setSupplierQuery(sanitizeSearchInput(e.target.value))}
-                  maxLength={SEARCH_MAX_LENGTH}
-                />
-              </div>
-              <div className="supplier-options">
-                {filteredSupplierOptions.length ? (
-                  filteredSupplierOptions.map((supplier) => {
-                    const isSelected = selectedNames.includes(supplier.company);
-                    return (
-                      <button
-                        key={supplier._id}
-                        type="button"
-                        className={`supplier-option ${isSelected ? 'selected' : ''}`}
-                        onClick={() => {
-                          if (isSelected) {
-                            removeSupplier(supplier.company);
-                          } else {
-                            addSupplier(supplier);
-                          }
-                        }}
-                      >
-                        <span>{supplier.company}</span>
-                        <span className="supplier-option-status">
-                          {isSelected ? 'Selected' : 'Select'}
-                        </span>
-                      </button>
-                    );
-                  })
-                ) : (
-                  <InlineEmptyState icon={Package} title={matchingSupplierOptions.length ? 'No suppliers match this search' : 'No suppliers for this category'} message={matchingSupplierOptions.length ? 'Try another supplier name.' : `No active suppliers provide ${formData.category}.`} />
-                )}
-              </div>
-            </div>
-          )}
+        <div className="apw-supplier-toolbar">
+          <label className="apw-supplier-select-all">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              ref={(input) => { if (input) input.indeterminate = someSelected; }}
+              onChange={toggleAll}
+              disabled={!selectableNames.length}
+            />
+            <span>Select all</span>
+          </label>
+          <span className="apw-supplier-count" aria-live="polite">{selectedNames.length} of {supplierCards.length} selected</span>
         </div>
 
-        {selectedSuppliers.length > 0 ? (
-          <div className="supplier-cards">
-            {selectedSuppliers.map((supplier) => (
-              (() => {
-                const name = getSupplierName(supplier);
-                const record = supplierOptions.find((option) => (
-                  (supplier?.supplierId && String(option._id) === String(supplier.supplierId))
-                  || String(option.company || '').toLowerCase() === String(name || '').toLowerCase()
-                )) || {};
-                const contact = record.contactPerson || supplier?.contact || '';
-                const phone = record.phone || supplier?.phone || '';
-                const email = record.email || '';
-                return (
-                  <div key={name} className="supplier-card apw-supplier">
-                    <span className="apw-supplier-avatar" aria-hidden="true">{String(name || '?').trim().charAt(0).toUpperCase()}</span>
-                    <div className="apw-supplier-body">
-                      <h5>{name}</h5>
-                      {contact && <p><Users size={13} />{contact}</p>}
-                      {phone && <p><Phone size={13} />{phone}</p>}
-                      {email && <p><Mail size={13} />{email}</p>}
-                      {!contact && !phone && !email && <p>No contact details saved</p>}
-                    </div>
-                    <button type="button" className="apw-supplier-remove" onClick={() => removeSupplier(name)} aria-label={`Remove ${name}`}>
-                      <X size={16} />
-                    </button>
-                  </div>
-                );
-              })()
-            ))}
-          </div>
-        ) : (
-          <SystemState state="empty" compact icon={Package} title="No suppliers assigned yet" message="Search above to link an existing supplier, or add a new supplier." actionLabel="Add supplier" onAction={goToAddSupplier} actionIcon={Plus} />
-        )}
+        <div className="supplier-cards" role="group" aria-label="Suppliers">
+          {supplierCards.map((supplier) => {
+            const name = supplier.company;
+            const isSelected = selectedNames.includes(name);
+            const contact = supplier.contactPerson || '';
+            const phone = supplier.phone || '';
+            const email = supplier.email || '';
+            return (
+              <div
+                key={supplier._id || name}
+                className={`supplier-card apw-supplier apw-supplier-choice ${isSelected ? 'selected' : ''}`}
+                role="checkbox"
+                aria-checked={isSelected}
+                aria-label={name}
+                tabIndex={0}
+                onClick={() => toggleSupplier(supplier)}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); toggleSupplier(supplier); }
+                }}
+              >
+                <span className="apw-supplier-avatar" aria-hidden="true">{String(name || '?').trim().charAt(0).toUpperCase()}</span>
+                <div className="apw-supplier-body">
+                  <h5 title={name}>{name}</h5>
+                  {contact && <p><Users size={13} />{contact}</p>}
+                  {phone && <p><Phone size={13} />{phone}</p>}
+                  {email && <p><Mail size={13} />{email}</p>}
+                  {!contact && !phone && !email && <p>No contact details saved</p>}
+                </div>
+                {isSelected && (
+                  <button type="button" className="apw-supplier-remove" onClick={(event) => { event.stopPropagation(); removeSupplier(name); }} aria-label={`Remove ${name}`}>
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
         );
       })()}

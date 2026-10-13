@@ -5424,6 +5424,9 @@
 .sales-report-container .sales-demand-bars.by-demand .sales-demand-bar.demand-high .sales-demand-track i { background: #16a34a !important; }
 .sales-report-container .sales-demand-bars.by-demand .sales-demand-bar.demand-medium .sales-demand-track i { background: #f59e0b !important; }
 .sales-report-container .sales-demand-bars.by-demand .sales-demand-bar.demand-low .sales-demand-track i { background: #ef4444 !important; }
+/* Shows the units-per-day rule behind each demand group. */
+.sales-report-container .sales-demand-bar .sales-demand-rule { margin-left: 8px; color: #64748b; font-size: 0.8em; font-weight: 500; white-space: nowrap; }
+.sales-report-container .sales-demand-basis { margin: 0 0 10px; color: #64748b; font-size: 12px; line-height: 1.4; }
 .sales-report-container .sales-insight-footnote {
   display: block;
   margin-top: 12px;

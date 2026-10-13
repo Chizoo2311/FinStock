@@ -2007,7 +2007,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
       return;
     }
     if (!receivedDateTime || new Date(receivedDateTime).getTime() > Date.now()) {
-      notify.warning('Received date and time cannot be in the future.');
+      notify.warning(`That hour has not started yet. Choose ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', hour12: true })} or earlier; the hour means any time within it.`);
       return;
     }
     if (!receivingMinDate) {

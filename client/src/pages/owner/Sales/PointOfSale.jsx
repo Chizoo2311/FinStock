@@ -194,12 +194,14 @@ const PointOfSale = () => {
     return Boolean(value) && value !== DEFAULT_PRODUCT_IMAGE;
   };
 
+  // Resolves true when products were refreshed, false when the refresh failed, and null when a newer
+  // refresh took over (that one reports its own result, so this one is neither a success nor a failure).
   const loadProducts = useCallback(async () => {
     const requestId = ++productRequestRef.current;
     setProductLoadError('');
     try {
       let state = await readPos(scope);
-      if (requestId !== productRequestRef.current) return false;
+      if (requestId !== productRequestRef.current) return null;
       if (state.catalog && !sessionExpiredRef.current) {
         setOfflineState(state);
         setProducts(availableProducts(state));
@@ -211,7 +213,7 @@ const PointOfSale = () => {
       const verifiesSession = navigator.onLine && !pendingSales(state).length;
       try {
         state = await preparePos(scope);
-        if (requestId !== productRequestRef.current) return false;
+        if (requestId !== productRequestRef.current) return null;
         if (verifiesSession) sessionExpiredRef.current = false;
         setSyncMessage('');
       }
@@ -220,7 +222,7 @@ const PointOfSale = () => {
         if (!state.catalog || error.response?.status === 401 || error.response?.status === 403) throw error;
         setSyncMessage('Using saved products. Server could not be reached; check sync status.');
       }
-      if (requestId !== productRequestRef.current) return false;
+      if (requestId !== productRequestRef.current) return null;
       if (sessionExpiredRef.current) {
         setProducts([]);
         setProductLoadError('Your session has expired. Log in again before loading products. Saved sales remain on this device.');
@@ -232,7 +234,7 @@ const PointOfSale = () => {
       return true;
     } catch (error) {
       console.error('Failed to load products for POS', error);
-      if (requestId !== productRequestRef.current) return false;
+      if (requestId !== productRequestRef.current) return null;
       if ([401, 403].includes(error.response?.status)) {
         setProducts([]);
         sessionExpiredRef.current = true;
@@ -685,7 +687,7 @@ const PointOfSale = () => {
       } else {
         inventoryRefreshed = await loadProducts();
       }
-      if (!inventoryRefreshed) {
+      if (inventoryRefreshed === false) {
         notify.warning('The sale was saved, but current inventory could not be refreshed. Use Retry in the product panel before starting the next order.');
       }
     } catch (error) {
