@@ -35,6 +35,7 @@ import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
 import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
+import { useReceiptHeader } from '../../../hooks/useReceiptHeader';
 import '../CSS/ReplacementWorkspace.css';
 
 const STEPS = [
@@ -838,6 +839,7 @@ const ActionDialog = ({ action, replacement, onClose, onSaved }) => {
 // payments, cash ledger entries, or sales. The line and settlement derivation
 // is shared with the Transactions exchange view.
 export const ReplacementReceipt = ({ replacement, onClose }) => {
+  const receiptHeader = useReceiptHeader();
   const receiptBodyRef = useRef(null);
   const { original, replacementItems, originalValue, replacementValue } = useMemo(() => exchangeReceiptLines(replacement), [replacement]);
   const { difference, direction, amount: settlementAmount, settlementLabel } = exchangeSettlement(replacement);
@@ -888,7 +890,7 @@ export const ReplacementReceipt = ({ replacement, onClose }) => {
         <button type="button" className="ir-receipt-close" onClick={onClose} aria-label="Close replacement receipt"><X size={20} /></button>
       </header>
       <div className="ir-receipt-body" ref={receiptBodyRef}>
-        <div className="ir-receipt-brand"><strong>David&apos;s Home Finishing Center</strong><span>Official Replacement Receipt</span></div>
+        <div className="ir-receipt-brand"><strong>David&apos;s Home Finishing Center</strong>{receiptHeader.tin && <span>TIN: {receiptHeader.tin}</span>}<span>Official Replacement Receipt</span></div>
         <div className="ir-receipt-divider" />
         <div className="ir-receipt-meta"><strong>{replacement.code}</strong><span>{receiptDateTimeLabel(replacement.completedAt || replacement.updatedAt)}</span></div>
         <div className="ir-receipt-divider" />

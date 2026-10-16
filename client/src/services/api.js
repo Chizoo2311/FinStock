@@ -413,6 +413,7 @@ export const settingsAPI = {
     const response = await api.get('/settings');
     return response.data.settings || null;
   },
+  receiptHeader: async () => (await api.get('/settings/receipt-header')).data.header || {},
   requestEditOtp: async () => {
     const response = await api.post('/settings/edit-access/request-otp');
     return response.data;

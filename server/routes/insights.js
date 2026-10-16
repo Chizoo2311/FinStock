@@ -679,7 +679,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       const computed = mergeForecastItems(type, enrichedData, [], horizonNum, SALES_THRESHOLDS);
       for (const item of computed) {
         const source = enrichedData.find(row => String(row.productId) === String(item.productId));
-        for (const field of ['historySummary', 'supply', 'sharedDemand', 'forecastMethod', 'forecastStartDate']) item[field] = source[field];
+        for (const field of ['historySummary', 'supply', 'sharedDemand', 'forecastMethod', 'forecastStartDate', 'seasonality', 'quality']) item[field] = source[field];
         Object.assign(item, forecastCaveats(item));
       }
       const eligible = computed.filter(item => item.historySummary?.eligible).sort(compareUrgency);
@@ -1000,7 +1000,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
     for (const item of mergedItems) {
       const source = enrichedData.find(row => String(row.productId) === String(item.productId));
       if (source?.sharedDemand) {
-        for (const field of ['historySummary', 'supply', 'sharedDemand', 'forecastMethod', 'forecastStartDate']) item[field] = source[field];
+        for (const field of ['historySummary', 'supply', 'sharedDemand', 'forecastMethod', 'forecastStartDate', 'seasonality', 'quality']) item[field] = source[field];
       }
 
       const generated = !usedFallback && (parsedData?.items || []).find(ai => String(ai.productId || ai.sku) === String(item.productId || item.sku));

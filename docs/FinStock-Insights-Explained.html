@@ -50,7 +50,7 @@
   <li>Where the data comes from</li>
   <li>Which products are included</li>
   <li>Inventory Insights: priorities, the Stock column, suggested orders and the product window</li>
-  <li>Sales Insights: expected units, demand, trend, confidence and the product window</li>
+  <li>Sales Insights: expected units, demand, trend, confidence, seasonal pattern, replacements and damage, and the product window</li>
   <li>What the AI does and does not do</li>
   <li>Limits you should know about</li>
   <li>Security features and how to test them</li>
@@ -217,9 +217,51 @@
   <tr><td>AI Insight Summary</td><td><strong>Demand is rising / steady / falling</strong>: last week compared with the week before, and what is expected next week. <strong>Best selling day</strong>: the day of the week that usually sells most and least, and last week's biggest day. <strong>What this means</strong>: expected units and revenue, plus one suggested selling action.</td></tr>
   <tr><td>Demand Forecast</td><td>Bars are actual sales for the last 7 days. The dotted line is the estimate for each coming day.</td></tr>
   <tr><td>Forecast Confidence</td><td>The confidence percentage, how many past periods were tested, and the most recent test (estimated against sold).</td></tr>
-  <tr><td>Stock Check</td><td>How many of the forecast days the current stock covers. Ordering itself is handled in Inventory Insights.</td></tr>
+  <tr><td>Stock Check</td><td>How many of the forecast days the current stock covers. Ordering itself is handled in Inventory Insights. Below it, the <strong>Seasonal Pattern</strong> for the product's category (section 4.10).</td></tr>
   <tr><td>Forecast Details</td><td>Expected units, likely range, expected revenue, selling price, average per day, best selling day, units sold in the last 14 days and trend.</td></tr>
 </table>
+
+<h3>4.10 Seasonal pattern</h3>
+<p>A seasonal pattern is a rise or fall in sales that repeats on the calendar. FinStock looks for it per <strong>category</strong>, not per product, because a single product rarely sells enough to show a pattern on its own. It uses the category's whole sales history, starting from its first recorded sale, not the period chosen on the page.</p>
+<p>There are three levels. Each one appears only when there is enough history to support it:</p>
+<table>
+  <tr><th style="width:20%">Level</th><th style="width:18%">Needs</th><th>What it shows</th><th style="width:16%">Changes the forecast?</th></tr>
+  <tr><td>Payday pattern</td><td>90 days of sales</td><td>Whether sales are higher or lower around paydays: the 15th to 17th, and the last day of the month to the 2nd.</td><td>Yes, when proven</td></tr>
+  <tr><td>Busiest and slowest month</td><td>6 months of sales</td><td>The months that sold the most and the least so far.</td><td>No, information only</td></tr>
+  <tr><td>Yearly season</td><td>12 months of sales</td><td>Months that usually sell more or less, for example "about 30% more in March and April".</td><td>Yes, when proven</td></tr>
+</table>
+<p><strong>When a pattern counts as proven:</strong></p>
+<ul>
+  <li><strong>Payday:</strong> the difference is at least 15%, it was checked over at least 3 months, and at least 3 out of 4 of those months agree. The category must also sell regularly, on at least 30% of days and on at least 30 days in total, because a payday pattern cannot be judged for something that sells only now and then.</li>
+  <li><strong>Yearly:</strong> the same month was at least 10% above (or below) a typical month in at least two different years. One good March is not a season.</li>
+</ul>
+<p><strong>How it is calculated:</strong></p>
+<ul>
+  <li>Very large days, such as a bulk order, are capped at three times a normal selling day first, so a few big sales cannot create a pattern.</li>
+  <li>Payday effect = average daily sales on payday days &divide; average daily sales on other days.</li>
+  <li>Yearly effect for a month = that month's average daily sales &divide; the average daily sales of a typical (median) month.</li>
+  <li>Before a pattern changes the forecast, it is pulled part of the way toward "no effect", because a few months of evidence is a small sample. No day is ever raised above double or lowered below half.</li>
+</ul>
+<p><strong>How it changes the forecast:</strong> each coming day gets a weight. A payday gets a little more, other days a little less, so that over a whole month the total stays the same. Expected units become the average per day multiplied by the sum of those weights, instead of by the number of days. The same weights are used for the order cover in Inventory Insights, so both reports always agree.</p>
+<p><strong>Example:</strong> Tiles sell 25% more around paydays, seen in 6 of 7 months. A 7-day forecast that includes the 15th to 17th expects slightly more than a week without a payday.</p>
+<p><strong>When there is not enough history</strong>, the window says so plainly, for example: "Not enough history yet. Seasonal patterns need 90 days of sales; this category has 40." A line at the top of Sales Insights gives the same status for the whole store. The AI does not write or decide anything about seasonal patterns; all of it is calculated.</p>
+
+<h3>4.11 Replacements and damage</h3>
+<p>This shows how often a product comes back from customers or gets damaged in the store, so the owner can check its handling or raise it with the supplier before ordering more. It appears in the product window of <strong>both</strong> Sales Insights and Inventory Insights, and as a badge under the product name in both tables.</p>
+<table>
+  <tr><th style="width:24%">What is counted</th><th>Where it comes from</th><th style="width:30%">Compared with</th></tr>
+  <tr><td>Replaced units</td><td>Item Replacements that are pending, approved or completed. Rejected and cancelled requests are left out.</td><td>Units sold in the same 90 days</td></tr>
+  <tr><td>Damaged units</td><td>Stock Out records in Stock Management with the reason Damage.</td><td>Units that went out: sold plus damaged</td></tr>
+</table>
+<div class="formula">replacement rate = units replaced &divide; units sold, over the last 90 completed days</div>
+<p>Example: 40 units sold, 4 replaced, so 10%. The most common reasons are listed too, for example "mostly for Damaged Item".</p>
+<table>
+  <tr><th style="width:24%">Badge</th><th>When</th></tr>
+  <tr><td>Often replaced / Often damaged</td><td>5% or more</td></tr>
+  <tr><td>Same badge, in red</td><td>10% or more</td></tr>
+  <tr><td>No badge</td><td>Below 5%, or not enough evidence: fewer than 2 cases, or fewer than 10 units sold. One return, or one big write-off, is shown in the window but not called a pattern.</td></tr>
+</table>
+<p>It is information and advice only; it does not change the forecast or the suggested order. The Sales Summary also has a <strong>Most Replaced Products</strong> list: the top 5 products by units replaced in the period chosen on the page, with the share of units sold in that same period.</p>
 
 <h2 class="page-break">5. What the AI does and does not do</h2>
 <table>

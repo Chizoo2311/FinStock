@@ -3,16 +3,24 @@ jest.mock('../models/Sale', () => ({ aggregate: jest.fn() }));
 jest.mock('../models/PurchaseOrder', () => ({ find: jest.fn() }));
 jest.mock('../models/Receiving', () => ({ find: jest.fn() }));
 jest.mock('../models/Supplier', () => ({ find: jest.fn() }));
+jest.mock('../models/Replacement', () => ({ aggregate: jest.fn() }));
+jest.mock('../models/StockMovement', () => ({ find: jest.fn() }));
 const Supplier = require('../models/Supplier');
 const Product = require('../models/Product');
 const Sale = require('../models/Sale');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const Receiving = require('../models/Receiving');
+const Replacement = require('../models/Replacement');
+const StockMovement = require('../models/StockMovement');
 const loadDemandInputs = require('../utils/loadDemandInputs');
 const owner = '507f1f77bcf86cd799439011';
 const query = rows => ({ select: () => ({ lean: async () => rows }), lean: async () => rows });
 
-beforeEach(() => Supplier.find.mockReturnValue(query([])));
+beforeEach(() => {
+  Supplier.find.mockReturnValue(query([]));
+  Replacement.aggregate.mockResolvedValue([]);
+  StockMovement.find.mockReturnValue(query([]));
+});
 
 test('server loads all products, isolates same-name SKUs and deducts only outstanding due receipts', async () => {
   Product.find.mockReturnValue(query(['A', 'B', 'C'].map(sku => ({ _id: sku, sku, name: 'Same tiles', createdAt: '2026-09-01', stock: 0, reorderLevel: 25 }))));
@@ -58,4 +66,30 @@ test('supplier lead time beats receiving history, which beats unknown', async ()
   Supplier.find.mockReturnValue(query([{ _id: supplierId, company: 'Acme', leadTimeDays: 9 }]));
   const rows = await loadDemandInputs(owner, 7, new Date('2026-10-08T04:00:00Z'));
   expect(rows.map(r => [r.supply.leadTimeDays, r.supply.leadTimeSource])).toEqual([[9, 'supplier'], [4, 'history'], [null, 'unknown']]);
+});
+
+test('replacements and damaged stock over the last 90 days are counted per product', async () => {
+  Product.find.mockReturnValue(query([{ _id: 'pA', sku: 'A', name: 'Tiles', createdAt: '2026-06-01', stock: 50, reorderLevel: 5 }, { _id: 'pB', sku: 'B', name: 'Door', createdAt: '2026-06-01', stock: 5, reorderLevel: 1 }]));
+  Sale.aggregate.mockReturnValue({ allowDiskUse: async () => [
+    ...Array.from({ length: 20 }, (_, i) => ({ _id: { sku: 'A', day: `2026-09-${String(i + 1).padStart(2, '0')}` }, units: 2 })),
+    { _id: { sku: 'A', day: '2026-05-01' }, units: 500 }
+  ] });
+  PurchaseOrder.find.mockReturnValue(query([]));
+  Receiving.find.mockReturnValue(query([]));
+  Replacement.aggregate.mockResolvedValue([
+    { product: 'pA', sku: 'A', units: 2, reason: 'Damaged' }, { product: 'pA', sku: 'A', units: 1, reason: 'Damaged' }, { product: 'pA', sku: 'A', units: 1, reason: 'Wrong size' },
+    { product: 'pB', sku: 'B', units: 1, reason: 'Defective' }
+  ]);
+  StockMovement.find.mockReturnValue(query([{ product: 'pA', quantity: 3 }]));
+  const [tiles, door] = await loadDemandInputs(owner, 7, new Date('2026-10-08T04:00:00Z'));
+  // 40 units sold in the window (the old 500-unit day is outside it); 4 replaced = 10%.
+  expect(tiles.quality).toMatchObject({ unitsSold: 40, replacementCases: 3, replacedUnits: 4, replacementRate: 10, replacementFlag: 'high',
+    topReasons: [{ reason: 'Damaged', units: 3 }, { reason: 'Wrong size', units: 1 }], damageRecords: 1, damagedUnits: 3, damageFlag: 'too-few', flag: 'high' });
+  expect(door.quality).toMatchObject({ replacementCases: 1, replacementFlag: 'too-few', flag: 'none' });
+  // Only requests that were not rejected or cancelled, and only damage write-offs, for this owner.
+  const match = Replacement.aggregate.mock.calls[0][0][0].$match;
+  expect(String(match.userId)).toBe(owner);
+  expect(match.status.$in).toEqual(['Pending', 'Approved', 'Completed']);
+  expect(StockMovement.find.mock.calls[0][0]).toMatchObject({ type: 'Stock Out' });
+  expect(StockMovement.find.mock.calls[0][0].reason.test('Damage - dropped')).toBe(true);
 });

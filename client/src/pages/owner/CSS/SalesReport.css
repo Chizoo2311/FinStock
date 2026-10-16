@@ -5530,3 +5530,38 @@
   #root .sales-report-container .sales-overview-actions .sales-summary-export { font-size: 12.5px !important; gap: 5px !important; padding-inline: 6px !important; }
   #root .sales-report-container .sales-overview-actions .sales-summary-export svg { width: 15px; height: 15px; }
 }
+
+/* Segmented tabs (Sales Performance Day/Week/Month, Sales by Category Top 5/10/15) use the same look as
+   the Payments & Cash tabs: a light track, plain inactive tabs, and a white raised active tab. */
+#root .sales-report-container .sales-report-segmented-toggle {
+  display: inline-flex; align-items: center; gap: 3px; width: fit-content; max-width: 100%;
+  padding: 4px; border: 0 !important; border-radius: 999px !important; background: #eef3f8 !important;
+  box-shadow: inset 0 0 0 1px #e3eaf2 !important;
+}
+#root .sales-report-container .sales-report-segmented-toggle .tab-btn {
+  height: 36px; min-height: 36px !important; padding: 0 18px !important; border: 0 !important; border-radius: 999px !important;
+  background: transparent !important; color: #52637a !important; font-size: 14px; font-weight: 500 !important;
+  box-shadow: none !important; transform: none !important;
+}
+#root .sales-report-container .sales-report-segmented-toggle .tab-btn:hover { background: rgba(255, 255, 255, .62) !important; color: #10213d !important; }
+#root .sales-report-container .sales-report-segmented-toggle .tab-btn.active {
+  background: #fff !important; color: #071b39 !important; font-weight: 600 !important; box-shadow: 0 2px 8px rgba(15, 35, 64, .07) !important;
+}
+
+/* Seasonal patterns line in the Forecast Summary panel. */
+#root .sales-report-container .sales-insight-seasonal { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #f1f6fd; color: #1e3a5f; font-size: 13px; line-height: 1.45; }
+
+/* "Often replaced" / "Often damaged" badge under the product in the insight tables. */
+#root .product-cell .insight-quality-badge { display: inline-flex; align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+#root .product-cell .insight-quality-badge.often { background: #fef3c7; color: #92400e; }
+#root .product-cell .insight-quality-badge.high { background: #fee4e2; color: #b42318; }
+
+/* Most Replaced Products in the Sales Summary. */
+#root .most-replaced-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+#root .most-replaced-list li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e3e9f2; border-radius: 10px; background: #fbfcfe; }
+#root .most-replaced-rank { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #e6f0fd; color: #1a5fae; font-weight: 700; font-size: 13px; }
+#root .most-replaced-main, #root .most-replaced-figures { display: grid; gap: 2px; min-width: 0; }
+#root .most-replaced-main strong { color: #16324f; overflow-wrap: anywhere; }
+#root .most-replaced-figures { text-align: right; }
+#root .most-replaced-list small { color: #64748b; font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 640px) { #root .most-replaced-list li { grid-template-columns: 26px minmax(0, 1fr); } #root .most-replaced-figures { grid-column: 2; text-align: left; } }

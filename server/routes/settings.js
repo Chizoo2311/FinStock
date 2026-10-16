@@ -40,6 +40,10 @@ const companySchema = z.object({
     .max(64, 'Business Email must be 64 characters or less.')
     .refine((value) => value === '' || noWhitespaceRegex.test(value), 'Business Email must not contain spaces.')
     .refine((value) => value === '' || emailSchema.safeParse(value).success, 'Business Email must be a valid email address.'),
+  // Philippine TIN: 9 digits, optionally followed by a 3 to 5 digit branch code, written with dashes.
+  tin: z.string().trim().max(20)
+    .refine((value) => value === '' || /^\d{3}-\d{3}-\d{3}(-\d{3,5})?$/.test(value), 'TIN must look like 123-456-789-000.')
+    .optional(),
   address: optionalTrimmedString().optional(),
   phone: z.string().optional(),
   email: z.string().optional()
@@ -61,6 +65,8 @@ const settingsWriteLimiter = rateLimit({
 
 // ===== ROUTES =====
 
+// Printed at the top of receipts, so anyone signed in to the business may read it, including cashiers.
+router.get('/receipt-header', settingsController.getReceiptHeader);
 router.get('/', requireBusinessSettingsAccess, settingsController.getSettings);
 router.post('/edit-access/request-otp', requireBusinessSettingsAccess, settingsWriteLimiter, settingsController.requestSettingsEditOtp);
 router.post('/edit-access/verify-otp', requireBusinessSettingsAccess, settingsWriteLimiter, validateBody(z.object({

@@ -47,7 +47,8 @@ const companyValues = (data) => ({
     businessType: data?.company?.businessType || '',
     businessAddress: data?.company?.businessAddress || data?.company?.address || '',
     contactNumber: data?.company?.contactNumber || data?.company?.phone || '',
-    businessEmail: data?.company?.businessEmail || data?.company?.email || ''
+    businessEmail: data?.company?.businessEmail || data?.company?.email || '',
+    tin: data?.company?.tin || ''
   });
 
 const Settings = () => {
@@ -173,6 +174,10 @@ const Settings = () => {
       errors.contactNumber = 'Business Contact Number must not contain spaces.';
     } else if (contactNumber && !DIGITS_ONLY_REGEX.test(contactNumber)) {
       errors.contactNumber = 'Business Contact Number must contain numbers only.';
+    }
+
+    if (values.tin && !/^\d{3}-\d{3}-\d{3}(-\d{3,5})?$/.test(values.tin)) {
+      errors.tin = 'TIN must look like 123-456-789-000 (9 digits, then the branch code).';
     }
 
     if (businessEmail.length > 64) {
@@ -348,6 +353,12 @@ const Settings = () => {
       nextValue = nextValue.slice(0, 11);
     }
 
+    if (field === 'tin') {
+      // Typed as digits; dashes are added as 123-456-789-000.
+      const digits = nextValue.replace(/\D/g, '').slice(0, 14);
+      nextValue = [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6, 9), digits.slice(9)].filter(Boolean).join('-');
+    }
+
     if (field === 'businessEmail') {
       if (/\s/.test(nextValue)) return;
       nextValue = nextValue.slice(0, 64);
@@ -421,7 +432,8 @@ const Settings = () => {
         businessType: data?.company?.businessType || '',
         businessAddress: data?.company?.businessAddress || data?.company?.address || '',
         contactNumber: data?.company?.contactNumber || data?.company?.phone || '',
-        businessEmail: data?.company?.businessEmail || data?.company?.email || ''
+        businessEmail: data?.company?.businessEmail || data?.company?.email || '',
+        tin: data?.company?.tin || ''
       });
       setBrandingForm({ logoUrl: data?.branding?.logoUrl || '' });
       emitCompanyLogoUpdated(data?.branding?.logoUrl || '');

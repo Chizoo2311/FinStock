@@ -22,6 +22,7 @@ import {
 } from '../../../utils/salePricing';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
+import { useReceiptHeader } from '../../../hooks/useReceiptHeader';
 
 const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#071c42"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/></svg>')}`;
 
@@ -50,6 +51,7 @@ const getStoredUser = () => {
 };
 
 const PointOfSale = () => {
+  const receiptHeader = useReceiptHeader();
   const CUSTOMER_FIELD_MAX_LENGTH = 64;
   const DELIVERY_ADDRESS_MAX_LENGTH = 160;
   const MONEY_FIELD_MAX_LENGTH = 12;
@@ -1165,7 +1167,7 @@ const PointOfSale = () => {
           <section className="transaction-modal pos-receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
             <div className="modal-header"><div className="modal-title-section"><div className="modal-icon receipt-icon"><CheckCircle size={22} /></div><h2 id="receipt-title">Payment Successful</h2></div><button type="button" className="modal-close-btn5" onClick={() => setIsReceiptOpen(false)} title="Close" disabled={isPrintingReceipt}><X size={20} /></button></div>
             <div className="modal-body" ref={posReceiptRef}>
-              <div className="receipt-brand"><div className="receipt-brand-title">David's Home Finishing Center</div><div className="receipt-brand-subtitle">{completedSale.pendingSync ? 'Cash received — pending sync' : 'Official Receipt'}</div></div>
+              <div className="receipt-brand"><div className="receipt-brand-title">David's Home Finishing Center</div>{receiptHeader.tin && <div className="receipt-brand-subtitle">TIN: {receiptHeader.tin}</div>}<div className="receipt-brand-subtitle">{completedSale.pendingSync ? 'Cash received — pending sync' : 'Official Receipt'}</div></div>
               <div className="receipt-divider" />
               <div className="receipt-meta"><div className="receipt-value">{completedSale.pendingSync ? 'Pending server reference' : `TXN-${new Date(completedSale.createdAt || Date.now()).getFullYear()}-${String(completedSale._id || '').slice(-4).toUpperCase()}`}</div><div className="receipt-muted">{new Date(completedSale.createdAt || Date.now()).toLocaleString()}</div></div>
               <div className="receipt-divider dashed" />

@@ -133,12 +133,16 @@ function summarizeHistory(rows, createdAt, asOf) {
   };
 }
 
-function sharedForecast(summary, stock, reorder, horizon, supply = {}) {
+// seasonalFactors: optional, one factor per day after the history ends (see utils/seasonality.js). Without it,
+// or for days it does not cover, every day counts as an ordinary day.
+function sharedForecast(summary, stock, reorder, horizon, supply = {}, seasonalFactors = null) {
   const daily = summary.forecastDailyDemand ?? summary.weightedDailyDemand;
-  const total = Math.round(daily * horizon);
+  const seasonal = (i) => (Array.isArray(seasonalFactors) && Number.isFinite(seasonalFactors[i]) ? seasonalFactors[i] : 1);
+  const dayWeight = (days) => Array.from({ length: days }, (_, i) => seasonal(i)).reduce((sum, value) => sum + value, 0);
+  const total = Math.round(daily * dayWeight(horizon));
   const lead = supply.leadTimeDays;
   const coverageDays = Math.max(horizon, lead || 0);
-  const coverageDemand = Math.ceil(daily * coverageDays);
+  const coverageDemand = Math.ceil(daily * dayWeight(coverageDays));
   const due = supply.dueUnits || 0;
   // A policy floor, not an invented confidence-based safety buffer.
   const target = Math.max(reorder, coverageDemand);
@@ -153,12 +157,12 @@ function sharedForecast(summary, stock, reorder, horizon, supply = {}) {
   const weights = Array.from({ length: horizon }, (_, i) => {
     const position = center ? (i - center) / center : 0;
     const weekday = weekdays ? weekdays[new Date(`${shiftDay(summary.endDate, i + 1)}T00:00:00Z`).getUTCDay()] : 1;
-    return Math.max(0, (1 + factor * position) * weekday);
+    return Math.max(0, (1 + factor * position) * weekday * seasonal(i));
   });
   const weightSum = weights.reduce((sum, value) => sum + value, 0);
   const dailyForecast = !weightSum ? Array(horizon).fill(total / horizon)
     : weights.map(value => Number((total * value / weightSum).toFixed(6)));
-  if ((factor || weekdays) && dailyForecast.length) {
+  if ((factor || weekdays || seasonalFactors) && dailyForecast.length) {
     const remainder = total - dailyForecast.reduce((sum, value) => sum + value, 0);
     if (Math.abs(remainder) > 1e-9) dailyForecast[dailyForecast.length - 1] += remainder;
   }

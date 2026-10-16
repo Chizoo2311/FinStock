@@ -25,12 +25,14 @@ import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components
 import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replacementReceipt';
 import { exportReportWithNotice } from '../../../utils/reportExport';
 import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
+import { useReceiptHeader } from '../../../hooks/useReceiptHeader';
 
 // The customer-facing exchange receipt. It reuses the POS receipt-* classes so
 // the existing 58mm print routine renders it without a second print system,
 // and it reads purely from the completed replacement - opening or printing it
 // creates no cash, inventory, sale, or transaction record.
 const ExchangeReceiptBody = ({ transaction }) => {
+  const receiptHeader = useReceiptHeader();
   const replacement = transaction.replacement || {};
   const { original, replacementItems, originalValue, replacementValue } = exchangeReceiptLines(replacement);
   const { amount, resultLabel } = exchangeSettlement(replacement);
@@ -49,6 +51,7 @@ const ExchangeReceiptBody = ({ transaction }) => {
     <>
       <div className="receipt-brand">
         <div className="receipt-brand-title">David's Home Finishing Center</div>
+        {receiptHeader.tin && <div className="receipt-brand-subtitle">TIN: {receiptHeader.tin}</div>}
         <div className="receipt-brand-subtitle">Replacement / Exchange Receipt</div>
       </div>
 
@@ -129,6 +132,7 @@ const PurchaseTransactionBody = ({ transaction }) => {
 };
 
 const Transactions = ({ setHeaderActions }) => {
+  const receiptHeader = useReceiptHeader();
   const location = useLocation();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -891,6 +895,7 @@ const Transactions = ({ setHeaderActions }) => {
               {isPurchaseTransaction ? <PurchaseTransactionBody transaction={selectedTransaction} /> : selectedTransaction.kind === 'exchange' ? <ExchangeReceiptBody transaction={selectedTransaction} /> : <>
               <div className="receipt-brand">
                 <div className="receipt-brand-title">David's Home Finishing Center</div>
+                {receiptHeader.tin && <div className="receipt-brand-subtitle">TIN: {receiptHeader.tin}</div>}
                 <div className="receipt-brand-subtitle">Official Receipt</div>
               </div>
 

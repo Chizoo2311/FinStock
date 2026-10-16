@@ -67,6 +67,8 @@ import './SalesSummary.css';
 import { cashAPI, productAPI, replacementAPI, salesAPI, insightsAPI } from '../../../services/api';
 import SystemState, { InlineEmptyState, InsightLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { exportReportWithNotice } from '../../../utils/reportExport';
+import { seasonalSummaryLine } from '../../../utils/seasonalPattern.mjs';
+import { mostReplacedProducts, qualityBadge } from '../../../utils/productQuality.mjs';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { loadAllReplacements } from '../../../utils/reportSources';
 
@@ -139,6 +141,8 @@ const SalesReport = () => {
   const navigate = useNavigate();
   const [summaryTrendView, setSummaryTrendView] = useUrlTab('day', ['day', 'week', 'month'], 'trendTab');
   const [showAllRecentTransactions, setShowAllRecentTransactions] = useState(false);
+  // Sales by Category shows the highest-earning categories first: top 5, 10 or 15.
+  const [categoryLimit, setCategoryLimit] = useState(5);
   const [caseType, setCaseType] = useState('All');
   const [caseStatus, setCaseStatus] = useState('All');
   const [showAllReplacementRecords, setShowAllReplacementRecords] = useState(false);
@@ -866,6 +870,7 @@ const SalesReport = () => {
         topRevenueProduct: productRanking[0] || null
       },
       replacementsByReason: summarizeReplacementReasons(replacementRecords),
+      mostReplaced: mostReplacedProducts(replacementRecords, productRanking),
       replacementRecords,
       replacementActivity,
       replacementStatusCounts,
@@ -1047,6 +1052,7 @@ const SalesReport = () => {
                 </div>
               </div>
               <p>{forecastData.aiSummary || `${salesInsightItems.length} ${salesInsightItems.length === 1 ? 'product is' : 'products are'} included in the ${forecastData.forecastDays || forecastHorizon}-day sales forecast. Estimated demand is divided into ${salesInsightCounts.high} high-demand, ${salesInsightCounts.medium} moderate-demand, and ${salesInsightCounts.low} low-demand products, with a total of ${totalExpectedUnits.toLocaleString()} units. Use this forecast to plan stock and sales actions, but do not treat it as guaranteed sales.${allGeneratedInsights.length > salesInsightItems.length ? ` ${allGeneratedInsights.length - salesInsightItems.length} ${allGeneratedInsights.length - salesInsightItems.length === 1 ? 'product was' : 'products were'} excluded because they still need more sales data.` : ''}`}</p>
+              {seasonalSummaryLine(salesInsightItems) && <p className="sales-insight-seasonal">{seasonalSummaryLine(salesInsightItems)}</p>}
               <div className="sales-insight-trend-counts">
                 <span className="rising">Rising <b>{salesTrendCounts.rising}</b></span>
                 <span>Steady <b>{salesTrendCounts.steady}</b></span>
@@ -1097,6 +1103,7 @@ const SalesReport = () => {
                           <div className="product-cell">
                             <span className="product-name">{item.productName}{item.demoForecast ? ' (LOCAL DEMO)' : ''}</span>
                             <span className="sku-text">{item.sku || 'N/A'}</span>
+                            {qualityBadge(item.quality) && <span className={`insight-quality-badge ${qualityBadge(item.quality).tone}`} title="Replacements or damaged stock in the last 90 days; open the product for details">{qualityBadge(item.quality).label}</span>}
                           </div>
                         </td>
                         <td>
@@ -1250,15 +1257,29 @@ const SalesReport = () => {
             <div className="sr-panel-header">
               <div>
                 <h3>Sales by Category</h3>
-                <p>Where recorded sales revenue is coming from.</p>
+                <p>{reportData.categoryData.length > categoryLimit
+                  ? `Top ${categoryLimit} of ${reportData.categoryData.length} categories by net sales.`
+                  : 'Where recorded sales revenue is coming from.'}</p>
+              </div>
+              <div className="sales-report-segmented-toggle" role="group" aria-label="Number of categories shown">
+                {[5, 10, 15].map((limit) => (
+                  <button key={limit} type="button" className={`tab-btn ${categoryLimit === limit ? 'active' : ''}`} onClick={() => setCategoryLimit(limit)} aria-pressed={categoryLimit === limit}>
+                    Top {limit}
+                  </button>
+                ))}
               </div>
             </div>
             {reportData.categoryData.length ? <div className="summary-category-chart">
               <ResponsiveContainer debounce={50} width="100%" height="100%" minWidth={0}>
-                <BarChart data={reportData.categoryData} margin={{ top: 12, right: 18, bottom: 8, left: 8 }}>
+                <BarChart data={[...reportData.categoryData].sort((a, b) => b.amount - a.amount).slice(0, categoryLimit)} margin={{ top: 12, right: 18, bottom: 8, left: 8 }}>
                   <CartesianGrid stroke="#d7e1ec" strokeDasharray="4 4" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} interval={0} />
-                  <YAxis tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} />
+                  {/* Names are tilted and shortened when there are many bars or the screen is narrow, so they do not run into each other. */}
+                  <XAxis dataKey="name" tickLine={false} axisLine={{ stroke: '#d7e1ec' }} interval={0}
+                    {...(Math.min(categoryLimit, reportData.categoryData.length) > 5 || window.innerWidth < 640
+                      ? { angle: -35, textAnchor: 'end', height: 72, tick: { fill: '#6b7b93', fontSize: 11 } }
+                      : { tick: { fill: '#6b7b93', fontSize: 12 } })}
+                    tickFormatter={(name) => (String(name).length > 14 ? `${String(name).slice(0, 13)}…` : name)} />
+                  <YAxis width={88} tick={{ fill: '#6b7b93', fontSize: 12 }} tickLine={false} axisLine={{ stroke: '#d7e1ec' }} tickFormatter={(value) => formatCurrency(value).replace('.00', '')} />
                   <RechartsTooltip cursor={false} formatter={(value) => [formatCurrency(value), 'Net Sales']} />
                   <Bar dataKey="amount" radius={[6, 6, 0, 0]} fill="#0754b8" maxBarSize={48} />
                 </BarChart>
@@ -1350,6 +1371,19 @@ const SalesReport = () => {
                 {reportData.replacementsByReason.reduce((sum, item) => sum + item.count, 0) > reportData.replacementRecords.length && <p className="replacement-reasons-note">A case may have multiple reasons. Percentages show the share of cases and may total more than 100%.</p>}
               </div>
             </div> : <SystemState state="empty" compact icon={ClipboardList} title="No replacement reasons in this range" message="Choose another report period or reset the type and status filters to find recorded case reasons." />}
+          </section>)}
+          {access.reasons && (<section className="ir-summary-panel most-replaced-panel">
+            <div className="sr-panel-header"><div><h3>Most Replaced Products</h3><p>Units replaced in this period, compared with units sold in the same period. Rejected and cancelled requests are not counted.</p></div></div>
+            {reportData.mostReplaced.length ? <ol className="most-replaced-list">
+              {reportData.mostReplaced.map((row, index) => (
+                <li key={`${row.sku}-${row.name}`}>
+                  <span className="most-replaced-rank">{index + 1}</span>
+                  <div className="most-replaced-main"><strong>{row.name}</strong><small>{row.sku || 'No SKU'} · {row.cases} {row.cases === 1 ? 'case' : 'cases'}{row.topReason ? ` · mostly "${row.topReason}"` : ''}</small></div>
+                  <div className="most-replaced-figures"><strong>{formatCount(row.units)} {row.units === 1 ? 'unit' : 'units'}</strong>
+                    <small>{row.rate === null ? 'none sold in this period' : `${row.rate}% of ${formatCount(row.unitsSold)} sold`}</small></div>
+                </li>
+              ))}
+            </ol> : <SystemState state="empty" compact icon={ClipboardList} title="No replaced products in this range" message="Choose another report period or reset the type and status filters to see replaced products." />}
           </section>)}
           {access.replacementRecords && (<details className="sales-summary-details sales-reference-records"><summary>Replacement and exchange records</summary>          <section className="ir-summary-panel ir-attention-panel sales-report-table-panel replacement-records-panel">
             <div className="sr-panel-header"><div><h3>Replacement & Exchange Records</h3><p>Cases synchronized with the replacement workflow.</p></div></div>

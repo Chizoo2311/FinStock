@@ -4,14 +4,20 @@ const Sale = require('../models/Sale');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const Receiving = require('../models/Receiving');
 const Supplier = require('../models/Supplier');
+const Replacement = require('../models/Replacement');
+const StockMovement = require('../models/StockMovement');
+const { WINDOW_DAYS: QUALITY_WINDOW_DAYS, productQuality } = require('./productQuality');
 const { skuKey, businessDay, shiftDay, summarizeHistory, sharedForecast, backtestConfidence } = require('./demandHistory');
+const { analyzeSeasonality, seasonalFactors, publicSeasonality } = require('./seasonality');
 
 async function loadDemandInputs(userId, horizon, now = new Date()) {
   const owner = new mongoose.Types.ObjectId(String(userId));
   const asOf = businessDay(now);
   const cutoff = new Date(`${asOf}T00:00:00+08:00`);
   // Both reports read the same owner-scoped records, never browser-provided sales/balances.
-  const [products, sales, orders, suppliers] = await Promise.all([
+  // Replacements and damaged stock are counted over the same last 90 completed days as the units sold.
+  const qualityFrom = new Date(cutoff.getTime() - QUALITY_WINDOW_DAYS * 86400000);
+  const [products, sales, orders, suppliers, replacementRows, damageRows] = await Promise.all([
     Product.find({ userId: owner, archived: { $ne: true } }).lean(),
     Sale.aggregate([
       { $match: { userId: owner, status: 'Completed' } },
@@ -23,7 +29,16 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
     ]).allowDiskUse(true),
     PurchaseOrder.find({ userId: owner, status: { $in: ['Pending', 'Partial', 'Received'] } })
       .select('supplier supplierId status itemDetails expectedDelivery actualReceivedDate createdAt archived').lean(),
-    Supplier.find({ userId: owner, archived: { $ne: true }, leadTimeDays: { $ne: null } }).select('company leadTimeDays').lean()
+    Supplier.find({ userId: owner, archived: { $ne: true }, leadTimeDays: { $ne: null } }).select('company leadTimeDays').lean(),
+    // Rejected and cancelled requests are left out: they were not accepted as a product problem.
+    Replacement.aggregate([
+      { $match: { userId: owner, status: { $in: ['Pending', 'Approved', 'Completed'] },
+        $expr: { $and: [{ $gte: [{ $ifNull: ['$issueReportedDate', '$createdAt'] }, qualityFrom] }, { $lt: [{ $ifNull: ['$issueReportedDate', '$createdAt'] }, cutoff] }] } } },
+      { $unwind: '$items' },
+      { $project: { _id: 0, product: '$items.product', sku: { $toUpper: { $trim: { input: { $ifNull: ['$items.sku', ''] } } } }, units: '$items.quantity', reason: '$items.reason' } }
+    ]),
+    StockMovement.find({ userId: owner, type: 'Stock Out', reason: /^\s*damage/i, date: { $gte: qualityFrom, $lt: cutoff } })
+      .select('product quantity').lean()
   ]);
   const configuredLead = new Map();
   for (const supplier of suppliers) {
@@ -48,9 +63,30 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
     if (!historyBySku.has(sku)) historyBySku.set(sku, []);
     historyBySku.get(sku).push({ day: row._id.day, units: row.units });
   }
+  // Seasonal patterns are found per category, where there are enough sales to see them, and for the whole store.
+  // A single product rarely sells enough in a month to show a season on its own.
+  const historyEnd = shiftDay(asOf, -1);
+  const categoryOf = (product) => String(product.category || '').trim() || 'Uncategorized';
+  const categoryRows = new Map();
+  for (const product of products) {
+    const key = categoryOf(product);
+    if (!categoryRows.has(key)) categoryRows.set(key, []);
+    categoryRows.get(key).push(...(historyBySku.get(skuKey(product.sku)) || []));
+  }
+  const categorySeasons = new Map([...categoryRows].map(([key, rows]) => [key, analyzeSeasonality(rows, historyEnd)]));
+  const storeSeason = analyzeSeasonality([...historyBySku.values()].flat(), historyEnd);
+  const storeSeasonPublic = publicSeasonality(storeSeason, 'store');
+  const qualityStart = shiftDay(asOf, -QUALITY_WINDOW_DAYS);
   return products.map(product => {
     const sku = skuKey(product.sku);
     const history = summarizeHistory(historyBySku.get(sku) || [], product.createdAt, asOf);
+    const season = categorySeasons.get(categoryOf(product));
+    const productIds = [String(product._id), String(product.productId || '')].filter(Boolean);
+    const quality = productQuality({
+      unitsSold: (historyBySku.get(sku) || []).filter(row => row.day >= qualityStart && row.day < asOf).reduce((sum, row) => sum + row.units, 0),
+      replacements: replacementRows.filter(row => productIds.includes(String(row.product)) || (sku && row.sku === sku)),
+      damage: damageRows.filter(row => productIds.includes(String(row.product))).map(row => ({ units: Math.abs(Number(row.quantity) || 0) }))
+    });
     const supplier = product.supplierName || product.suppliers?.[0]?.name || '';
     const leadSamples = orders.filter(order => order.status === 'Received'
       && (order.itemDetails || []).some(item => skuKey(item.sku) === sku)
@@ -88,7 +124,10 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
       category: product.category, productCreatedAt: product.createdAt, currentStock: stock, currentQty: stock, reorderLevel: reorder,
       cost: product.cost, price: product.price, supplier: supplier || 'Unknown', unit: product.unit, ...history, supply,
       backtest: history.historySummary.eligible ? backtestConfidence(historyBySku.get(sku) || [], product.createdAt, asOf, horizon) : null,
-      sharedDemand: sharedForecast(history.historySummary, stock, reorder, horizon, supply),
+      sharedDemand: sharedForecast(history.historySummary, stock, reorder, horizon, supply,
+        seasonalFactors(season, history.historySummary.endDate || historyEnd, Math.max(horizon, supply.leadTimeDays || 0))),
+      seasonality: { category: publicSeasonality(season, categoryOf(product)), store: storeSeasonPublic },
+      quality,
       forecastStartDate: asOf, forecastGeneratedAt: now.toISOString(), forecastMethod: 'All-history weighted daily demand (30-day half-life); recent evidence shapes sales daily points when supported' };
   });
 }

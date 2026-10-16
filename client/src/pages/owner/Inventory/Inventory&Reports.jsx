@@ -63,6 +63,7 @@ import { getErrorMessage } from '../../../utils/errorMessages';
 import { useInsightAction } from '../../../hooks/useInsightAction';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { exportReportWithNotice } from '../../../utils/reportExport';
+import { qualityBadge } from '../../../utils/productQuality.mjs';
 
 const INSIGHT_PRIORITIES = {
   Critical: { key: 'critical', label: 'Critical', tone: 'danger', rank: 0 },
@@ -779,6 +780,7 @@ const InventoryReports = () => {
                             <div className="product-cell">
                               <span className="product-name">{item.productName}</span>
                               <span className="sku-text">{item.sku || 'N/A'}</span>
+                              {qualityBadge(item.quality) && <span className={`insight-quality-badge ${qualityBadge(item.quality).tone}`} title="Replacements or damaged stock in the last 90 days; open the product for details">{qualityBadge(item.quality).label}</span>}
                             </div>
                           </td>
                           <td className="report-text">{item.category || 'Uncategorized'}</td>

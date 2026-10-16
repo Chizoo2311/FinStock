@@ -170,3 +170,18 @@
 .pi-dialog .pi-close { top: 14px; right: 14px; z-index: 2; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 50% !important; }
 .pi-dialog .pi-close:hover, .pi-dialog .pi-close:focus-visible { background: #eef2f8; color: #0f2f5e; }
 .pi-dialog .pi-close svg { width: 20px; height: 20px; }
+/* Seasonal pattern, under Stock Check in the Sales window. */
+.pi-dialog .pi-seasonal{margin-top:12px;padding-top:12px;border-top:1px dashed #dfe6f0}
+.pi-dialog .pi-seasonal h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;color:#0f2f5e;font-size:13px;font-weight:700}
+.pi-dialog .pi-seasonal h4 svg{flex:0 0 auto;color:#1a5fae}
+.pi-dialog .pi-seasonal p{margin:0 0 4px;color:#475569;font-size:13px;line-height:1.45}
+.pi-dialog .pi-seasonal p:last-child{margin-bottom:0}
+/* Replacements and damage, in both the Sales and the Inventory window. */
+.pi-dialog .pi-quality{margin-top:12px;padding:10px 12px;border-radius:10px;background:#f6f9fc;border:1px solid #e3e9f2}
+.pi-dialog .pi-quality.often{background:#fffaeb;border-color:#fde7a9}
+.pi-dialog .pi-quality.high{background:#fef3f2;border-color:#fbd0cb}
+.pi-dialog .pi-quality h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;color:#0f2f5e;font-size:13px;font-weight:700}
+.pi-dialog .pi-quality h4 svg{flex:0 0 auto;color:#64748b}
+.pi-dialog .pi-quality.often h4 svg{color:#b45309}.pi-dialog .pi-quality.high h4 svg{color:#b42318}
+.pi-dialog .pi-quality p{margin:0 0 4px;color:#475569;font-size:13px;line-height:1.45}
+.pi-dialog .pi-quality p:last-child{margin-bottom:0}

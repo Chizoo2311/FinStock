@@ -535,6 +535,9 @@ const SettingsHub = ({
           <Field label="Business Email" icon={Mail} error={companyErrors.businessEmail}>
             <input type="email" value={companyForm.businessEmail} onChange={onCompanyChange('businessEmail')} disabled={!isEditMode} maxLength={64} />
           </Field>
+          <Field label="TIN (printed on receipts)" error={companyErrors.tin}>
+            <input value={companyForm.tin || ''} onChange={onCompanyChange('tin')} disabled={!isEditMode} inputMode="numeric" maxLength={17} placeholder="123-456-789-000" />
+          </Field>
           <Field label="Business Address" error={companyErrors.businessAddress} className="settings-hub-span-full">
             <input value={companyForm.businessAddress} onChange={onCompanyChange('businessAddress')} disabled={!isEditMode} maxLength={100} />
           </Field>

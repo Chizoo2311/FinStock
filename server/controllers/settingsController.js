@@ -133,6 +133,21 @@ const getSettings = async (req, res, next) => {
   }
 };
 
+// Only the details that appear on a printed receipt; nothing here is private to the business owner.
+const getReceiptHeader = async (req, res, next) => {
+  try {
+    const userId = req.user.effectiveUserId;
+    const [settings, user] = await Promise.all([Settings.findOne({ userId }).lean(), User.findById(userId).lean()]);
+    const company = buildMergedSettings(settings, user, userId)?.company || {};
+    res.json({ success: true, header: {
+      businessName: company.businessName || '', businessAddress: company.businessAddress || '',
+      contactNumber: company.contactNumber || '', tin: company.tin || ''
+    } });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const requestSettingsEditOtp = async (req, res, next) => {
   try {
     const owner = await resolveSettingsOwner(req);
@@ -248,7 +263,8 @@ const updateSettings = async (req, res, next) => {
           businessEmail: company.businessEmail ?? company.email ?? existingCompany.businessEmail ?? existingCompany.email ?? '',
           address: company.businessAddress ?? company.address ?? existingCompany.businessAddress ?? existingCompany.address ?? '',
           phone: company.contactNumber ?? company.phone ?? existingCompany.contactNumber ?? existingCompany.phone ?? '',
-          email: company.businessEmail ?? company.email ?? existingCompany.businessEmail ?? existingCompany.email ?? ''
+          email: company.businessEmail ?? company.email ?? existingCompany.businessEmail ?? existingCompany.email ?? '',
+          tin: company.tin ?? existingCompany.tin ?? ''
         };
 
         normalizedPayload.company = normalizedCompany;
@@ -333,6 +349,7 @@ const updateSettings = async (req, res, next) => {
 
 // ===== EXPORTS =====
 module.exports = {
+  getReceiptHeader,
   getSettings,
   requestSettingsEditOtp,
   verifySettingsEditOtp,
