@@ -262,13 +262,6 @@ const buildInventoryUrgency = (probability) => {
   return 'Stable';
 };
 
-const buildSalesConfidence = (expectedTotal, thresholds) => {
-  const safeExpected = Math.max(0, Number(expectedTotal) || 0);
-  const highThreshold = Math.max(1, Number(thresholds?.high) || 1);
-  if (safeExpected <= 0) return 0;
-  return Math.max(1, Math.min(99, Math.round((safeExpected / highThreshold) * 100)));
-};
-
 
 const buildInventoryTrend = (probability, horizon) => {
   const length = Math.max(1, Number(horizon) || 7);
@@ -790,21 +783,6 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       - Preserve supplied demandLevel; it is based on weighted daily sales, not stockout probability.
       - Preserve supplied riskLevel separately. Risk never determines demand classification.
       - In the narrative, dynamically and naturally weave the forecast demand, current stock, and reorder levels into your explanation. Avoid robotic, repetitive phrasing. Explain the "why" behind the risk.
-      `;
-
-    const metricInstructions = isSalesReport
-      ? `
-            "expectedTotal": [USE THE EXACT "statisticalExpectedTotal" FROM RAW DATA],
-            "recommendedUnits": [USE THE EXACT "recommendedUnits" FROM RAW DATA],
-            "bufferUnits": [USE THE EXACT "bufferUnits" FROM RAW DATA],
-            "trend": [USE THE EXACT "statisticalTrend" ARRAY FROM RAW DATA]
-      `
-      : `
-            "forecastDemand": [USE THE EXACT "statisticalForecastDemand" FROM RAW DATA],
-            "probability": [USE THE EXACT "statisticalProbability" FROM RAW DATA],
-            "recommendedUnits": [USE THE EXACT "recommendedUnits" FROM RAW DATA],
-            "bufferUnits": [USE THE EXACT "bufferUnits" FROM RAW DATA],
-            "trend": []
       `;
 
     // --- RESTORED PROFESSIONAL ANALYTICAL PROMPT ---

@@ -27,6 +27,17 @@ function productQuality({ unitsSold = 0, replacements = [], damage = [] }) {
     reasons.set(reason, (reasons.get(reason) || 0) + (Number(r.units) || 0));
   }
   const topReasons = [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([reason, units]) => ({ reason, units }));
+  // Which supplier the replaced units came from (utils/replacementSuppliers.js); "likely" when not certain.
+  const bySupplier = new Map();
+  for (const r of replacements) {
+    if (!r.supplier?.name) continue;
+    const entry = bySupplier.get(r.supplier.name) || { name: r.supplier.name, units: 0, certainty: 'sure' };
+    entry.units += Number(r.units) || 0;
+    if (r.supplier.certainty !== 'sure') entry.certainty = 'likely';
+    bySupplier.set(r.supplier.name, entry);
+  }
+  const suppliers = [...bySupplier.values()].sort((a, b) => b.units - a.units);
+  const unknownSupplierUnits = replacements.filter((r) => !r.supplier?.name).reduce((sum, r) => sum + (Number(r.units) || 0), 0);
   // Replacements are compared with units sold; damage with every unit that went out (sold or damaged).
   const replacementFlag = flagFor(replacements.length, replacedUnits, unitsSold);
   const damageFlag = flagFor(damage.length, damagedUnits, unitsSold + damagedUnits);
@@ -39,6 +50,8 @@ function productQuality({ unitsSold = 0, replacements = [], damage = [] }) {
     replacedUnits,
     replacementRate: unitsSold > 0 ? round1((replacedUnits / unitsSold) * 100) : null,
     topReasons,
+    suppliers,
+    unknownSupplierUnits,
     replacementFlag,
     damageRecords: damage.length,
     damagedUnits,

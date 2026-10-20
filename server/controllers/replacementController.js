@@ -3,6 +3,7 @@ const Sale = require('../models/Sale');
 const Product = require('../models/Product');
 const Replacement = require('../models/Replacement');
 const { hasOwnerRole } = require('../middleware/auth');
+const { attributeSuppliers } = require('../utils/replacementSuppliers');
 const ExchangeSettlement = require('../models/ExchangeSettlement');
 const StockMovement = require('../models/StockMovement');
 const AuditLog = require('../models/AuditLog');
@@ -570,8 +571,27 @@ exports.list = handle(async (req, res) => {
     ])
   ]);
   const stats = statusCounts.reduce((result, entry) => ({ ...result, [entry._id]: entry.count }), {});
-  res.json({ replacements: await Promise.all(rows.map((row) => present(row, req))), total, page, limit, stats });
+  res.json({ replacements: await withSuppliers(req, await Promise.all(rows.map((row) => present(row, req)))), total, page, limit, stats });
 });
+
+// Adds the supplier each requested item most likely came from (see utils/replacementSuppliers.js).
+// A failure here never hides the records; they are returned without supplier details.
+const withSuppliers = async (req, presented) => {
+  try {
+    const entries = presented.flatMap((record) => (record.items || []).map((item) => ({
+      productId: item.product, sku: item.sku, soldAt: record.originalSale?.offlineOccurredAt || record.originalSale?.createdAt
+    })));
+    const suppliers = await attributeSuppliers(req.user.effectiveUserId, entries);
+    let index = 0;
+    for (const record of presented) for (const item of record.items || []) {
+      const supplier = suppliers[index++];
+      item.supplier = supplier?.name ? { name: supplier.name, certainty: supplier.certainty } : null;
+    }
+  } catch (error) {
+    console.warn('Replacement supplier lookup failed', error.message);
+  }
+  return presented;
+};
 
 exports.get = handle(async (req, res) => res.json({ replacement: await present(await record(req, req.params.id), req) }));
 

@@ -22,7 +22,6 @@ import {
   DollarSign,
   Grid,
   Layers,
-  AlertTriangle,
   CheckCircle,
   Info,
   Users,
@@ -35,11 +34,12 @@ import { confirmAction, notify } from '../../../services/notify';
 import '../CSS/ProductCatalog.css';
 import '../CSS/UserManagement.css';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
-import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, ProcessingButton, TableStateRow } from '../../../components/SystemState';
+import SystemState, { InlineLoader, LoadingSkeleton, ProcessingButton, TableStateRow } from '../../../components/SystemState';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { exportReportWithNotice } from '../../../utils/reportExport';
+import { formatPeso as formatPesoWithCents } from '../../../utils/money';
 
 const svgToDataUrl = (svg) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 const DEFAULT_CATEGORY_IMAGE = svgToDataUrl(
@@ -2195,7 +2195,7 @@ const ProductCatalog = ({ setHeaderActions }) => {
   const renderStep7ReviewSummary = () => {
     const cost = Number(formData.cost) || 0;
     const price = Number(formData.price) || 0;
-    const peso = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const peso = formatPesoWithCents;
     const qty = (value) => `${Number(value || 0).toLocaleString('en-PH')} ${Number(value) === 1 ? 'unit' : 'units'}`;
     const image = typeof formData.productImages?.[0] === 'string' ? formData.productImages[0] : '';
     const suppliers = Array.isArray(formData.suppliers) ? formData.suppliers : [];

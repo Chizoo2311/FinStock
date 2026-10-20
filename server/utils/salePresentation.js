@@ -24,7 +24,7 @@ const saleIdFromAudit = (log) => {
   return String(details?.sale?._id || details?.saleId || details?.transactionId || '').trim();
 };
 
-const escapeRegex = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('./querySafety');
 
 const resolveAccountNames = async (logs) => {
   const references = Array.from(new Set(

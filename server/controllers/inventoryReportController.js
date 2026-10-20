@@ -1,6 +1,7 @@
 const Product = require('../models/Product');
 const Sale = require('../models/Sale');
 const Replacement = require('../models/Replacement');
+const { attributeSuppliers, saleDates } = require('../utils/replacementSuppliers');
 const StockMovement = require('../models/StockMovement');
 const Supplier = require('../models/Supplier');
 const PurchaseOrder = require('../models/PurchaseOrder');
@@ -195,7 +196,7 @@ const getReport = async (req, res, next) => {
     const range = parseDateRange({ dateFilter, start, end });
     if (!range) return res.status(400).json({ message: 'Choose a valid start and end date in chronological order.' });
     range.end = new Date(range.end.getTime() - 1);
-    const cacheKey = `inventoryInsights:v9:${userId}:${dateFilter || ''}:${start || ''}:${end || ''}:${JSON.stringify([poSearch, poSupplier, poReceiving, poPayment])}`;
+    const cacheKey = `inventoryInsights:v10:${userId}:${dateFilter || ''}:${start || ''}:${end || ''}:${JSON.stringify([poSearch, poSupplier, poReceiving, poPayment])}`;
 
     // Try cache first
     if (redisClient) {
@@ -537,6 +538,31 @@ const getReport = async (req, res, next) => {
     const avgLeadTime = receivedLeadTimeCount > 0 ? (totalLeadTimeDays / receivedLeadTimeCount).toFixed(1) : 0;
     const spendingOverTime = Array.from(spendByDate.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([date, spend]) => ({ date, spend }));
     
+    // Replaced units in the period, by the supplier they most likely came from (utils/replacementSuppliers.js),
+    // compared with the units received from that supplier on the period's orders.
+    const replacedEntries = replacementRequests
+      .filter((record) => !['Rejected', 'Cancelled'].includes(record.status))
+      .flatMap((record) => (record.items || []).map((item) => ({ productId: item.product, sku: item.sku, units: Number(item.quantity) || 0, sale: record.sale })));
+    // The supplier columns are extra detail: if the lookup fails, the report is still returned without them.
+    if (replacedEntries.length) try {
+      const soldAt = await saleDates(userId, replacedEntries.map((entry) => entry.sale).filter(Boolean));
+      const attributed = await attributeSuppliers(userId, replacedEntries.map((entry) => ({ ...entry, soldAt: soldAt.get(String(entry.sale)) })));
+      replacedEntries.forEach((entry, index) => {
+        const supplier = attributed[index];
+        if (!supplier?.name || (poSupplier && supplier.name !== poSupplier)) return;
+        if (!supplierStats.has(supplier.name)) {
+          supplierStats.set(supplier.name, { supplier: supplier.name, orders: 0, spend: 0, received: 0, delayed: 0, totalLeadTime: 0, leadTimeCount: 0 });
+        }
+        const stat = supplierStats.get(supplier.name);
+        stat.replacedUnits = (stat.replacedUnits || 0) + entry.units;
+        if (supplier.certainty !== 'sure') stat.replacementLikely = true;
+      });
+    } catch (error) {
+      console.warn('Supplier lookup for replacements failed', error.message);
+    }
+    const receivedUnitsBySupplier = new Map();
+    orderReports.forEach((order) => receivedUnitsBySupplier.set(order.supplier || 'Unknown Supplier', (receivedUnitsBySupplier.get(order.supplier || 'Unknown Supplier') || 0) + (order.receivedQty || 0)));
+
     const supplierPerformance = Array.from(supplierStats.values()).map(s => {
       let performance = 'Insufficient data';
       if (s.delayed > 0) performance = 'Poor';
@@ -549,7 +575,12 @@ const getReport = async (req, res, next) => {
         received: s.received,
         delayed: s.delayed,
         avgLeadTime: s.leadTimeCount > 0 ? (s.totalLeadTime / s.leadTimeCount).toFixed(1) : null,
-        performance
+        performance,
+        replacedUnits: s.replacedUnits || 0,
+        receivedUnits: receivedUnitsBySupplier.get(s.supplier) || 0,
+        replacementRate: s.replacedUnits && receivedUnitsBySupplier.get(s.supplier)
+          ? Math.round((s.replacedUnits / receivedUnitsBySupplier.get(s.supplier)) * 1000) / 10 : null,
+        replacementLikely: Boolean(s.replacementLikely)
       };
     }).sort((a, b) => b.spend - a.spend); // Ranked by spend
 

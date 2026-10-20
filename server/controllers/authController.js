@@ -4,7 +4,6 @@ const crypto = require('crypto');
 const trustedDevices = require('../utils/trustedDevices');
 const { generateOtp, reserveOtpAttempt, consumeOtp } = require('../utils/otpSecurity');
 const mongoose = require('mongoose');
-const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const EmailVerification = require('../models/EmailVerification');
 const LoginOtp = require('../models/LoginOtp');
@@ -150,12 +149,17 @@ const resolveLoginEmail = (user) => {
   return user?.ownerEmailAddress || user?.businessEmail || '';
 };
 
+// Signing in and password recovery use the account's own login email. The Business Email set in Settings is a
+// company contact address that nobody verified as the owner's, so it is not accepted here: otherwise whoever reads
+// that inbox (for example a shared shop inbox) could reset the owner's password. Older accounts that have only a
+// business email keep using it, because for them it is the login email.
 const findUserByLoginEmail = (email) => {
   const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail) return User.findOne({ _id: null });
   return User.findOne({
     $or: [
       { ownerEmailAddress: normalizedEmail },
-      { businessEmail: normalizedEmail }
+      { businessEmail: normalizedEmail, ownerEmailAddress: { $in: [null, ''] } }
     ]
   });
 };
@@ -225,17 +229,6 @@ const invalidateExistingLoginSession = async (req, res) => {
   if (existingToken) await blacklistToken(existingToken);
   res.clearCookie('token', clearedCookieOptions);
   clearMfaChallenge(res);
-};
-
-const validate = (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({
-      message: 'Validation error',
-      errors: errors.array().map((err) => ({ field: err.param, message: err.msg }))
-    });
-  }
-  next();
 };
 
 const hashInviteToken = (token) =>
@@ -981,7 +974,8 @@ const forgotPassword = async (req, res, next) => {
     });
 
     try {
-      const deliveryId = await sendOtpEmail(email, otpCode, { expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS });
+      // Sent to the account's login email, never to whatever address was typed.
+      const deliveryId = await sendOtpEmail(resolveLoginEmail(user) || normalizedEmail, otpCode, { expiresInSeconds: PASSWORD_RESET_EXPIRATION_SECONDS });
       if (!deliveryId) throw new Error('The email provider did not confirm delivery');
       res.json({
         message: 'If this account can be recovered, a verification code has been sent.',

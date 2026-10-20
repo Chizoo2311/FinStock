@@ -3,7 +3,6 @@ const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const { authenticateToken, requireAnyPermission } = require('../middleware/auth');
 const { validateBody, validateQuery, validateParams } = require('../middleware/validation');
-const { validateInternalServiceToken } = require('../middleware/internalServiceAuth');
 const salesController = require('../controllers/salesController');
 const replacementController = require('../controllers/replacementController');
 const router = express.Router();
@@ -136,42 +135,6 @@ const saleCreateSchema = z.object({
   notes: z.string().trim().max(500).optional()
 });
 
-const saleReturnSchema = z.object({
-  reason: z.string().trim().max(200, 'Return reason must be 200 characters or less').optional(),
-  customerRemarks: z.string().trim().max(500).optional(),
-  proofOfPurchaseVerified: z.boolean().optional(),
-  verificationMethod: z.enum(['Original Receipt Presented', 'System Transaction Record']).optional(),
-  assessmentCondition: z.string().trim().max(120).optional(),
-  assessmentFindings: z.string().trim().max(500).optional(),
-  overrideReason: z.string().trim().max(300).optional(),
-  rejectionReason: z.string().trim().max(300).optional(),
-  cancellationReason: z.string().trim().max(300).optional(),
-  returnedItemDisposition: z.enum(['Defective', 'Damaged', 'Non-Sellable', 'For Supplier Return', 'For Inspection', 'Sellable / Returned to Stock']).optional(),
-  replacementItems: z.array(z.object({
-    productId: z.string().optional(),
-    product: z.string().optional(),
-    _id: z.string().optional(),
-    originalLineIndex: z.number().int().nonnegative().optional(),
-    name: z.string().optional(),
-    productName: z.string().optional(),
-    sku: z.string().optional(),
-    price: z.number().optional(),
-    quantity: z.number().int().nonnegative(),
-    total: z.number().optional()
-  })).optional(),
-  issuedReplacementItems: z.array(z.object({
-    productId: z.string().optional(),
-    product: z.string().optional(),
-    _id: z.string().optional(),
-    name: z.string().optional(),
-    productName: z.string().optional(),
-    sku: z.string().optional(),
-    price: z.number().optional(),
-    quantity: z.number().int().positive().max(99999),
-    total: z.number().optional()
-  })).optional()
-});
-
 const saleEmailReceiptSchema = z.object({
   email: z.preprocess(
     (value) => {
@@ -186,7 +149,10 @@ const salesQuerySchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   status: z.string().optional(),
-  search: z.string().optional()
+  search: z.string().optional(),
+  // Also return sales that carry an old embedded replacement, whatever their date (Sales Reports counts
+  // those by their replacement date, which can fall in a period the sale itself is outside of).
+  includeReplacementHistory: z.enum(['true', 'false']).optional()
 });
 
 

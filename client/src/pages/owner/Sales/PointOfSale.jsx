@@ -23,6 +23,7 @@ import {
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
 import { useReceiptHeader } from '../../../hooks/useReceiptHeader';
+import { formatPeso as money } from '../../../utils/money';
 
 const DEFAULT_PRODUCT_IMAGE = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect width="240" height="180" rx="24" fill="#F8FAFC"/><rect x="42" y="34" width="156" height="112" rx="18" fill="#E2E8F0"/><path d="M78 62h84l18 18v38a12 12 0 0 1-12 12H78a12 12 0 0 1-12-12V74a12 12 0 0 1 12-12Z" fill="#071c42"/><path d="M78 62l42 24 42-24" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linejoin="round"/><path d="M120 86v44" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round"/></svg>')}`;
 
@@ -36,10 +37,6 @@ const SYNC_STATUS_LABELS = {
   synced: 'Synced'
 };
 
-const money = (value) => `₱${Number(value || 0).toLocaleString('en-PH', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
-})}`;
 
 const getStoredUser = () => {
   try {
@@ -674,6 +671,8 @@ const PointOfSale = () => {
       // client request id, queue id or database id is shown anywhere here.
       if (sale.pendingSync) {
         notify.success('Sale saved offline. Sync pending.');
+      } else if (sale.cartMismatch) {
+        notify.warning(sale.cartMismatchMessage || 'This sale was already completed earlier with different items. The receipt shows what was recorded; the changed items were not charged.');
       } else {
         notify.success('Transaction completed successfully.');
       }

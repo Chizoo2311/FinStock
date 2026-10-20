@@ -44,7 +44,7 @@ const permissionFilterFor = (user) => {
 
 const activeAccount = (user) => Boolean(user && user.isActive !== false && user.archived !== true);
 const legacyContentFilter = { description: { $ne: 'A relevant system update was recorded.' } };
-const escapeRegex = (value) => String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/querySafety');
 
 const rangeFilter = (range) => {
   if (!range || range === 'all') return null;

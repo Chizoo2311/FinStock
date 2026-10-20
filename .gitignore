@@ -7,3 +7,8 @@ cookies.txt
 *.pem
 *.key
 service-account*.json
+
+# Local database files, debug output and one-off helper scripts are not part of the project.
+server/.mongodb/
+.mongodb/
+tmp_*.js

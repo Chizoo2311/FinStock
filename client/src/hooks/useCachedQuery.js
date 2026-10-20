@@ -31,6 +31,8 @@ export const useCachedQuery = (resource, params, fetchData, options = {}) => {
     hasData: data !== undefined,
     loading: config.enabled && query.isPending && query.fetchStatus !== 'paused',
     refreshing: query.isFetching && data !== undefined,
+    // True while `placeholderData` keeps the previous request's data on screen for a new request.
+    placeholder: Boolean(query.isPlaceholderData),
     error: query.error ? getErrorMessage(query.error, errorMessage || 'Could not refresh this data. Previously loaded values may be out of date. Try again.')
       : config.enabled && query.fetchStatus === 'paused' ? 'You are offline. Reconnect to refresh this data.' : '',
     failure: query.error,

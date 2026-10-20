@@ -3,7 +3,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Menu,
   X,
-  Bell,
   Package,
   ShoppingCart,
   Users,
@@ -18,7 +17,7 @@ import {
   Boxes,
   ClipboardList,
   AlertTriangle,
-  Truck,
+  Truck
 } from 'lucide-react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import PageAccess from '../../../components/PageAccess';

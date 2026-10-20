@@ -7,6 +7,7 @@ const Supplier = require('../models/Supplier');
 const Replacement = require('../models/Replacement');
 const StockMovement = require('../models/StockMovement');
 const { WINDOW_DAYS: QUALITY_WINDOW_DAYS, productQuality } = require('./productQuality');
+const { attributeSuppliers, saleDates } = require('./replacementSuppliers');
 const { skuKey, businessDay, shiftDay, summarizeHistory, sharedForecast, backtestConfidence } = require('./demandHistory');
 const { analyzeSeasonality, seasonalFactors, publicSeasonality } = require('./seasonality');
 
@@ -35,7 +36,7 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
       { $match: { userId: owner, status: { $in: ['Pending', 'Approved', 'Completed'] },
         $expr: { $and: [{ $gte: [{ $ifNull: ['$issueReportedDate', '$createdAt'] }, qualityFrom] }, { $lt: [{ $ifNull: ['$issueReportedDate', '$createdAt'] }, cutoff] }] } } },
       { $unwind: '$items' },
-      { $project: { _id: 0, product: '$items.product', sku: { $toUpper: { $trim: { input: { $ifNull: ['$items.sku', ''] } } } }, units: '$items.quantity', reason: '$items.reason' } }
+      { $project: { _id: 0, sale: 1, product: '$items.product', sku: { $toUpper: { $trim: { input: { $ifNull: ['$items.sku', ''] } } } }, units: '$items.quantity', reason: '$items.reason' } }
     ]),
     StockMovement.find({ userId: owner, type: 'Stock Out', reason: /^\s*damage/i, date: { $gte: qualityFrom, $lt: cutoff } })
       .select('product quantity').lean()
@@ -77,6 +78,11 @@ async function loadDemandInputs(userId, horizon, now = new Date()) {
   const storeSeason = analyzeSeasonality([...historyBySku.values()].flat(), historyEnd);
   const storeSeasonPublic = publicSeasonality(storeSeason, 'store');
   const qualityStart = shiftDay(asOf, -QUALITY_WINDOW_DAYS);
+  if (replacementRows.length) {
+    const soldAt = await saleDates(userId, replacementRows.map(row => row.sale).filter(Boolean));
+    const suppliers = await attributeSuppliers(userId, replacementRows.map(row => ({ productId: row.product, sku: row.sku, soldAt: soldAt.get(String(row.sale)) })));
+    replacementRows.forEach((row, index) => { row.supplier = suppliers[index]; });
+  }
   return products.map(product => {
     const sku = skuKey(product.sku);
     const history = summarizeHistory(historyBySku.get(sku) || [], product.createdAt, asOf);

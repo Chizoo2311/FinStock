@@ -6,8 +6,8 @@ import { notify, confirmAction } from '../../../services/notify';
 import SystemState, { InlineLoader, ProcessingButton } from '../../../components/SystemState';
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
+import { formatPeso as money } from '../../../utils/money';
 
-const money = (value) => `PHP ${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function SupplierPayments({ order, onPaid }) {
   const storageKey = `finstock:supplier-payment:${order._id}`;

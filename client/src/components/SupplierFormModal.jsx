@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { Building2, User, Phone, Mail, MapPin, Tag, Check, X, Plus, FileText } from 'lucide-react';
+import { Building2, User, Phone, Mail, MapPin, Tag, Check, X, Plus, FileText, Edit } from 'lucide-react';
 import SystemState, { ProcessingButton } from './SystemState';
 import '../pages/owner/CSS/Supplier.css';
 import './SupplierCreateModal.css';
 
-export default function SupplierFormModal({ formData, setFormData, handleInputChange, handleCategoryChange, handleAddCustomCategory, handleDeleteCustomCategory, handleCloseModal, handleSubmit, categoryOptions, categoryPickerOptions, defaultCategoryOptions, OTHER_CATEGORY_OPTION, SUPPLIER_FIELD_LIMITS, processing = false, error = '', nativeDialog = true }) {
+// One form for adding and editing a supplier, so fields and limits are defined once.
+export default function SupplierFormModal({ formData, setFormData, handleInputChange, handleCategoryChange, handleAddCustomCategory, handleDeleteCustomCategory, handleCloseModal, handleSubmit, categoryOptions, categoryPickerOptions, defaultCategoryOptions, OTHER_CATEGORY_OPTION, SUPPLIER_FIELD_LIMITS, processing = false, error = '', nativeDialog = true, mode = 'add', subtitle = '' }) {
+  const editing = mode === 'edit';
   const dialogRef = useRef(null);
   useEffect(() => {
     if (!nativeDialog) return;
@@ -22,16 +24,16 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
     <Container ref={dialogRef} className={nativeDialog ? 'supplier-management-page supplier-form-dialog' : 'um-modal-overlay'} aria-labelledby="supplier-form-title"
       role="dialog" aria-modal="true" onClick={() => { if (!nativeDialog && !processing) handleCloseModal(); }}
       onCancel={(event) => { event.preventDefault(); if (!processing) handleCloseModal(); }}>
-          <div className="sa-modal supplier-form-modal add-supplier-modal" onClick={(e) => e.stopPropagation()}>
+          <div className={`sa-modal supplier-form-modal ${editing ? 'edit-supplier-modal' : 'add-supplier-modal'}`} onClick={(e) => e.stopPropagation()}>
             {/* Header with icon */}
             <div className="sa-modal-header">
               <div className="sa-modal-header-left">
-                <div className="sa-modal-icon">
-                  <Building2 size={22} />
+                <div className={editing ? 'sa-modal-icon sa-modal-icon-edit' : 'sa-modal-icon'}>
+                  {editing ? <Edit size={22} /> : <Building2 size={22} />}
                 </div>
                 <div>
-                  <h2 id="supplier-form-title" className="sa-modal-title">Add New Supplier</h2>
-                  <p className="sa-modal-subtitle">Fill in the details to register a new supplier</p>
+                  <h2 id="supplier-form-title" className="sa-modal-title">{editing ? 'Edit Supplier' : 'Add New Supplier'}</h2>
+                  <p className="sa-modal-subtitle">{subtitle || (editing ? 'Update the supplier details' : 'Fill in the details to register a new supplier')}</p>
                 </div>
               </div>
               <button 
@@ -45,7 +47,7 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
 
             <form onSubmit={handleSubmit} className="sa-modal-body">
               <div className="supplier-form-scroll">
-              {error && <SystemState state="error" compact title="Supplier not saved" message={error} />}
+              {error && <SystemState state="error" compact title={editing ? 'Changes not saved' : 'Supplier not saved'} message={error} />}
               <fieldset disabled={processing} className="supplier-form-fields">
              <div className="sa-modal-columns">
               <div className="sa-modal-column">
@@ -228,12 +230,12 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
                   </div>
                   {formData.categories.includes(OTHER_CATEGORY_OPTION) && (
                     <div className="sa-other-category-field">
-                      <label className="sa-other-category-label" htmlFor="create-supplier-other-category">
+                      <label className="sa-other-category-label" htmlFor={editing ? 'supplier-other-category' : 'create-supplier-other-category'}>
                         Specify other category
                       </label>
                       <div className="sa-other-category-row">
                         <input
-                          id="create-supplier-other-category"
+                          id={editing ? 'supplier-other-category' : 'create-supplier-other-category'}
                           type="text"
                           name="customCategory"
                           className="sa-other-category-input"
@@ -297,9 +299,9 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
                 <button type="button" className="sa-btn-cancel" disabled={processing} onClick={handleCloseModal}>
                   Cancel
                 </button>
-                <ProcessingButton type="submit" className="sa-btn-submit" processing={processing} processingLabel="Adding supplier...">
-                  <Plus size={16} />
-                  Add Supplier
+                <ProcessingButton type="submit" className={editing ? 'sa-btn-submit sa-btn-submit-edit' : 'sa-btn-submit'} processing={processing} processingLabel={editing ? 'Saving changes...' : 'Adding supplier...'}>
+                  {editing ? <Check size={16} /> : <Plus size={16} />}
+                  {editing ? 'Save Changes' : 'Add Supplier'}
                 </ProcessingButton>
               </div>
             </form>

@@ -8,6 +8,8 @@ const serializeDoc = (doc) => {
 };
 const { actorFromRequest, createForAuthorizedUsers } = require('../utils/notifications');
 const { normalizeRole } = require('./authController');
+const { hasOwnerRole } = require('../middleware/auth');
+const { canReport } = require('../utils/reportPermissions');
 
 const NAME_REGEX = /^[A-Za-z\s]+$/;
 const REQUIRED_ACCOUNT_PERMISSION = 'settingsAccountsSecurity';
@@ -15,6 +17,29 @@ const withRequiredAccountPermission = (permissions = {}) => ({
   ...require('../utils/reportPermissions').normalizeReportPermissions(permissions),
   [REQUIRED_ACCOUNT_PERMISSION]: true
 });
+// A staff member who manages users may only hand out access they hold themselves, and may not name anyone
+// Manager or Supervisor, because those names allow approving item replacements. The owner is not limited.
+// Access the account already had (given earlier by the owner) is not a new grant and stays allowed.
+const APPROVER_ROLE_NAMES = ['manager', 'supervisor'];
+const delegationProblem = (req, permissions, customRoleName, existing = null) => {
+  if (hasOwnerRole(req.user)) return null;
+  const own = req.user?.permissions || {};
+  const before = existing?.permissions || {};
+  const extra = Object.keys(permissions || {})
+    .filter((key) => key !== REQUIRED_ACCOUNT_PERMISSION && permissions[key] === true && own[key] !== true && before[key] !== true);
+  for (const [report, sections] of Object.entries(permissions?.reportAccess || {})) {
+    for (const [section, enabled] of Object.entries(sections || {})) {
+      if (enabled === true && !canReport(req.user, report, section) && before.reportAccess?.[report]?.[section] !== true) extra.push(`${report}.${section}`);
+    }
+  }
+  if (extra.length) return `You can only give access that you have yourself. Not allowed: ${[...new Set(extra)].join(', ')}. Nothing was changed.`;
+  const name = String(customRoleName ?? '').trim().toLowerCase();
+  if (customRoleName !== undefined && APPROVER_ROLE_NAMES.includes(name) && String(existing?.customRoleName || '').trim().toLowerCase() !== name) {
+    return 'Only the owner can make a staff member a Manager or Supervisor. Nothing was changed.';
+  }
+  return null;
+};
+
 const hasAnyPermissionEnabled = (permissions) => (
   permissions
   && typeof permissions === 'object'
@@ -113,6 +138,8 @@ const createUser = async (req, res, next) => {
     if (!hasAnyPermissionEnabled(resolvedPermissions)) {
       return res.status(400).json({ message: 'At least one permission module is required' });
     }
+    const createProblem = delegationProblem(req, resolvedPermissions, customRoleName);
+    if (createProblem) return res.status(403).json({ message: createProblem });
 
     // Generate secure random password
     function generatePassword(length = 10) {
@@ -263,6 +290,11 @@ const updateUser = async (req, res, next) => {
     // Nobody changes their own role, permissions or status here; another authorized user must do it.
     if (String(req.params.id) === String(req.user.id || req.user._id || '')) {
       return res.status(403).json({ message: 'You cannot change your own account access. Ask the owner or another administrator. Nothing was changed.' });
+    }
+    if (resolvedPermissions !== undefined || customRoleName !== undefined) {
+      const target = await User.findOne({ _id: req.params.id, ownerId: owner._id }).select('permissions customRoleName').lean();
+      const editProblem = target ? delegationProblem(req, resolvedPermissions || {}, customRoleName, target) : null;
+      if (editProblem) return res.status(403).json({ message: editProblem });
     }
     const normalizedEmail = email === undefined ? undefined : String(email).trim().toLowerCase();
     if (normalizedEmail !== undefined) {
@@ -572,6 +604,7 @@ const restoreUser = async (req, res, next) => {
 };
 
 module.exports = {
+  _test: { delegationProblem },
   getAllUsers,
   getArchivedUsers,
   createUser,

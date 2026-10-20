@@ -1,7 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const { authenticateToken, requirePermission } = require('../middleware/auth');
-const { validateBody, validateQuery } = require('../middleware/validation');
+const { validateQuery } = require('../middleware/validation');
 const inventoryReportController = require('../controllers/inventoryReportController');
 
 const router = express.Router();

@@ -26,7 +26,6 @@ import {
   Package,
   FileText,
   Clock,
-  Globe,
   Tag,
   User,
   AlertCircle,
@@ -37,7 +36,6 @@ import {
   CircleCheck,
   ClipboardList,
   Truck,
-  Hash,
   Upload,
   ChevronRight,
   ArrowLeft,
@@ -46,7 +44,7 @@ import {
   Pencil,
   PackageOpen,
   ArrowUpDown,
-  ArrowRight,
+  ArrowRight
 } from 'lucide-react';
 import '../CSS/Supplier.css';
 import '../CSS/UserManagement.css';
@@ -131,6 +129,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [editProcessing, setEditProcessing] = useState(false);
+  const [editError, setEditError] = useState('');
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [isSavingPO, setIsSavingPO] = useState(false);
@@ -1066,6 +1066,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
   };
 
   const handleCloseEditModal = () => {
+    setEditError('');
     setShowEditModal(false);
     setSelectedSupplier(null);
     setFormData({
@@ -2113,6 +2114,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
   const handleEditSubmit = (e) => {
     e.preventDefault();
+    // One save at a time: a second click while saving is ignored.
+    if (editProcessing) return;
 
     if (!validateSupplierForm()) {
       return;
@@ -2120,6 +2123,8 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
     if (selectedSupplier) {
       const updateSupplier = async () => {
+        setEditError('');
+        setEditProcessing(true);
         try {
           const updated = await supplierAPI.update(selectedSupplier._id, {
             company: formData.companyName.trim(),
@@ -2132,7 +2137,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
             leadTimeDays: parseLeadTime(formData.leadTimeDays),
           });
 
-          setSuppliers(suppliers.map(s =>
+          setSuppliers((current) => current.map(s =>
             s._id === selectedSupplier._id
               ? { ...s, ...updated }
               : s
@@ -2142,7 +2147,10 @@ const SupplierManagement = ({ setHeaderActions }) => {
           setTimeout(() => setSuccessMessage(''), 3000);
         } catch (error) {
           console.error('Error updating supplier:', error);
-          notify.error('Failed to update supplier. Please try again.');
+          // The form stays open with everything typed so the save can be retried.
+          setEditError(getErrorMessage(error, 'The supplier could not be updated. Nothing was changed; your edits are still here. Check the connection and try again.'));
+        } finally {
+          setEditProcessing(false);
         }
       };
 
@@ -2344,6 +2352,7 @@ const SupplierManagement = ({ setHeaderActions }) => {
                           <button
                             type="button"
                             className={`um-more-btn ${activeMenu === supplier._id ? 'active' : ''}`}
+                            aria-label={`Actions for ${supplier.company}`}
                             aria-haspopup="menu"
                             aria-expanded={activeMenu === supplier._id}
                             onClick={(event) => {
@@ -2979,287 +2988,26 @@ const SupplierManagement = ({ setHeaderActions }) => {
 
       {/* Edit Supplier Modal */}
       {showEditModal && selectedSupplier && (
-        <div className="um-modal-overlay" onClick={handleCloseEditModal}>
-          <div className="sa-modal supplier-form-modal edit-supplier-modal" onClick={(e) => e.stopPropagation()}>
-            {/* Header with icon */}
-            <div className="sa-modal-header">
-              <div className="sa-modal-header-left">
-                <div className="sa-modal-icon sa-modal-icon-edit">
-                  <Edit size={22} />
-                </div>
-                <div>
-                  <h2 className="sa-modal-title">Edit Supplier</h2>
-                  <p className="sa-modal-subtitle">Editing {selectedSupplier.company}</p>
-                </div>
-              </div>
-              <button 
-                className="modal-close-btn5"
-                onClick={handleCloseEditModal}
-                aria-label="Close modal"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleEditSubmit} className="sa-modal-body">
-              <div className="supplier-form-scroll">
-              <div className="sa-modal-columns">
-                <div className="sa-modal-column">
-              {/* Company Section */}
-              <div className="sa-section">
-                <div className="sa-section-label">
-                  <Building2 size={14} />
-                  <span>Company Information</span>
-                </div>
-                <div className="sa-form-group">
-                  <label className="sa-form-label">
-                    Company Name <span className="sa-required">*</span>
-                  </label>
-                  <div className="sa-input-wrap">
-                    <Building2 size={16} className="sa-input-icon" />
-                    <input
-                      type="text"
-                      name="companyName"
-                      className="sa-form-input has-icon"
-                      placeholder="Enter company name"
-                      value={formData.companyName}
-                      onChange={handleInputChange}
-                      maxLength={SUPPLIER_FIELD_LIMITS.companyName}
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Contact Section */}
-              <div className="sa-section">
-                <div className="sa-section-label">
-                  <User size={14} />
-                  <span>Contact Details</span>
-                </div>
-                <div className="sa-form-row">
-                  <div className="sa-form-group">
-                    <label className="sa-form-label">
-                      Contact Person <span className="sa-required">*</span>
-                    </label>
-                    <div className="sa-input-wrap">
-                      <User size={16} className="sa-input-icon" />
-                      <input
-                        type="text"
-                        name="contactPerson"
-                        className="sa-form-input has-icon"
-                        placeholder="Enter contact name"
-                        value={formData.contactPerson}
-                        onChange={handleInputChange}
-                        maxLength={SUPPLIER_FIELD_LIMITS.contactPerson}
-                        required
-                      />
-                    </div>
-                  </div>
-                  <div className="sa-form-group">
-                    <label className="sa-form-label">
-                      Phone <span className="sa-required">*</span>
-                    </label>
-                    <div className="sa-input-wrap sa-phone-input-wrap">
-                      <Phone size={16} className="sa-input-icon" />
-                      <span className="sa-phone-prefix" aria-hidden="true">+63</span>
-                      <input
-                        type="tel"
-                        name="phone"
-                        className="sa-form-input has-icon sa-phone-input"
-                        placeholder="9XXXXXXXXX"
-                        value={formData.phone}
-                        onChange={handleInputChange}
-                        inputMode="numeric"
-                        pattern="9[0-9]{9}"
-                        maxLength={SUPPLIER_FIELD_LIMITS.phone}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="sa-form-group">
-                  <label className="sa-form-label">
-                    Email <span className="sa-required">*</span>
-                  </label>
-                  <div className="sa-input-wrap">
-                    <Mail size={16} className="sa-input-icon" />
-                    <input
-                      type="email"
-                      name="email"
-                      className="sa-form-input has-icon"
-                      placeholder="email@company.com"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      maxLength={SUPPLIER_FIELD_LIMITS.email}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="sa-form-group">
-                  <label className="sa-form-label">Address</label>
-                  <div className="sa-input-wrap sa-address-wrap">
-                    <MapPin size={16} className="sa-input-icon" />
-                    <textarea
-                      name="address"
-                      className="sa-form-input has-icon sa-address-input"
-                      placeholder="Enter full address"
-                      rows={3}
-                      value={formData.address}
-                      onChange={handleInputChange}
-                      maxLength={SUPPLIER_FIELD_LIMITS.address}
-                    />
-                  </div>
-                </div>
-
-              </div>
-                </div>
-
-                <div className="sa-modal-column">
-              {/* Categories Section */}
-              <div className="sa-section">
-                <div className="sa-section-label sa-section-label-split">
-                  <span className="sa-section-label-main">
-                    <Tag size={14} />
-                    <span>Supplied Categories <span className="sa-required">*</span></span>
-                  </span>
-                  <span className="sa-category-count">
-                    {formData.categories.filter((category) => categoryOptions.includes(category)).length}/{categoryOptions.length} selected
-                  </span>
-                </div>
-                <div className="sa-categories-wrap">
-                  <label className="sa-category-select-all">
-                    <input
-                      type="checkbox"
-                      className="sa-checkbox"
-                      checked={categoryOptions.every((c) => formData.categories.includes(c))}
-                      onChange={() => {
-                        const allChecked = categoryOptions.every((c) => formData.categories.includes(c));
-                        setFormData((prev) => {
-                          const preservedCategories = prev.categories.filter((category) => !categoryOptions.includes(category));
-                          return {
-                            ...prev,
-                            categories: allChecked
-                              ? preservedCategories
-                              : Array.from(new Set([...categoryOptions, ...preservedCategories])),
-                          };
-                        });
-                      }}
-                    />
-                    <span>Select All</span>
-                  </label>
-                  <div className="sa-categories-grid">
-                    {categoryPickerOptions.map((category) => (
-                      <label
-                        key={category}
-                        className={`sa-category-chip ${formData.categories.includes(category) ? 'selected' : ''} ${!defaultCategoryOptions.includes(category) && category !== OTHER_CATEGORY_OPTION ? 'custom' : ''}`}
-                      >
-                        <input 
-                          type="checkbox" 
-                          className="sa-checkbox-hidden"
-                          checked={formData.categories.includes(category)}
-                          onChange={() => handleCategoryChange(category)}
-                        />
-                        {formData.categories.includes(category) && <Check size={12} />}
-                        <span>{category}</span>
-                        {!defaultCategoryOptions.includes(category) && category !== OTHER_CATEGORY_OPTION && (
-                          <button
-                            type="button"
-                            className="sa-category-delete"
-                            aria-label={`Delete ${category} category`}
-                            title={`Delete ${category}`}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              handleDeleteCustomCategory(category);
-                            }}
-                          >
-                            <X size={12} />
-                          </button>
-                        )}
-                      </label>
-                    ))}
-                  </div>
-                  {formData.categories.includes(OTHER_CATEGORY_OPTION) && (
-                    <div className="sa-other-category-field">
-                      <label className="sa-other-category-label" htmlFor="supplier-other-category">
-                        Specify other category
-                      </label>
-                      <div className="sa-other-category-row">
-                        <input
-                          id="supplier-other-category"
-                          type="text"
-                          name="customCategory"
-                          className="sa-other-category-input"
-                          placeholder="Enter supplied category"
-                          value={formData.customCategory}
-                          onChange={handleInputChange}
-                          autoComplete="off"
-                          spellCheck="false"
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
-                              event.preventDefault();
-                              handleAddCustomCategory();
-                            }
-                          }}
-                          maxLength={SUPPLIER_FIELD_LIMITS.customCategory}
-                        />
-                        <button
-                          type="button"
-                          className="sa-other-category-add"
-                          onClick={handleAddCustomCategory}
-                          disabled={!formData.customCategory.trim()}
-                        >
-                          <Plus size={15} />
-                          Add
-                        </button>
-                      </div>
-                      <span className="sa-other-category-hint">
-                        {formData.customCategory.length}/{SUPPLIER_FIELD_LIMITS.customCategory}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Notes */}
-              <div className="sa-section">
-                <div className="sa-section-label">
-                  <FileText size={14} />
-                  <span>Additional Notes (Optional)</span>
-                </div>
-                <div className="sa-form-group sa-notes-field">
-                  <textarea
-                    name="notes"
-                    className="sa-form-textarea supplier-notes-field owner-notes-field"
-                    placeholder="Add any notes, payment terms, or other details..."
-                    rows={3}
-                    value={formData.notes}
-                    onChange={handleInputChange}
-                    maxLength={SUPPLIER_FIELD_LIMITS.notes}
-                  />
-                  <small className="sa-notes-count">{formData.notes.length}/{SUPPLIER_FIELD_LIMITS.notes}</small>
-                </div>
-              </div>
-                </div>
-              </div>
-
-              {/* Footer */}
-              </div>
-              <div className="sa-modal-footer">
-                <button type="button" className="sa-btn-cancel" onClick={handleCloseEditModal}>
-                  Cancel
-                </button>
-                <button type="submit" className="sa-btn-submit sa-btn-submit-edit">
-                  <Check size={16} />
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <SupplierFormModal
+          mode="edit"
+          subtitle={`Editing ${selectedSupplier.company}`}
+          nativeDialog={false}
+          formData={formData}
+          setFormData={setFormData}
+          handleInputChange={handleInputChange}
+          handleCategoryChange={handleCategoryChange}
+          handleAddCustomCategory={handleAddCustomCategory}
+          handleDeleteCustomCategory={handleDeleteCustomCategory}
+          handleCloseModal={handleCloseEditModal}
+          handleSubmit={handleEditSubmit}
+          processing={editProcessing}
+          error={editError}
+          categoryOptions={categoryOptions}
+          categoryPickerOptions={categoryPickerOptions}
+          defaultCategoryOptions={defaultCategoryOptions}
+          OTHER_CATEGORY_OPTION={OTHER_CATEGORY_OPTION}
+          SUPPLIER_FIELD_LIMITS={SUPPLIER_FIELD_LIMITS}
+        />
       )}
 
       {/* Add Supplier Modal */}

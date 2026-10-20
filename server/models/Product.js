@@ -91,11 +91,10 @@ const productSchema = new mongoose.Schema({
     default: ''
   },
 
-  // SKU and Barcode
+  // SKU and Barcode. Unique within one business (index below), not across businesses.
   sku: {
     type: String,
     required: true,
-    unique: true,
     trim: true,
     uppercase: true
   },
@@ -238,7 +237,9 @@ productSchema.pre('save', function(next) {
 
 // Index for efficient queries
 productSchema.index({ userId: 1, archived: 1 });
-productSchema.index({ sku: 1, userId: 1 });
+// One SKU per business, archived products included. Existing databases move from the old system-wide
+// `sku_1` index with scripts/migrate-sku-per-business.js.
+productSchema.index({ userId: 1, sku: 1 }, { unique: true, name: 'unique_sku_per_business' });
 productSchema.index({ category: 1, userId: 1 });
 
 module.exports = mongoose.model('Product', productSchema);

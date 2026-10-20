@@ -3,12 +3,35 @@ import ScrollRevealHeader from '../../components/ScrollRevealHeader';
 import { useQueries } from '@tanstack/react-query';
 import { businessQueryOptions, readableQueryData } from '../../services/queryCache';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
-  Menu, X, Bell, TrendingUp, Package, Users, ShoppingCart, DollarSign, 
-  AlertTriangle, Sparkles, ChevronDown, FileText, User,
-  Grid, Settings, Tag, ClipboardList, Boxes, Truck, RotateCcw, RefreshCw,
-  CreditCard, BarChart, CheckCheck, SlidersHorizontal,
-  Activity as ActivityIcon, ArrowRight, CheckCircle2, Clock, Layers, Zap, Warehouse
+import {
+  Menu,
+  X,
+  Bell,
+  TrendingUp,
+  Package,
+  Users,
+  ShoppingCart,
+  AlertTriangle,
+  ChevronDown,
+  FileText,
+  Grid,
+  Settings,
+  Tag,
+  ClipboardList,
+  Boxes,
+  Truck,
+  RotateCcw,
+  RefreshCw,
+  CreditCard,
+  BarChart,
+  SlidersHorizontal,
+  Activity as ActivityIcon,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Layers,
+  Zap,
+  Warehouse
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -34,8 +57,6 @@ import { useSidebarCollapse } from '../../hooks/useSidebarCollapse';
 import SystemState, { LoadingSkeleton } from '../../components/SystemState';
 import { getErrorMessage } from '../../utils/errorMessages';
 import './CSS/CSS.css';
-
-const WEEK_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const formatCurrency = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { maximumFractionDigits: 0 })}`;
 const formatPesoAxis = (value) => {
@@ -83,19 +104,6 @@ const relativeTime = (value) => {
   if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`;
   return date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
 };
-
-const ChartCard = ({ title, subtitle, actionText = 'View Details', onAction, children, className = '' }) => (
-  <div className={`dashboard-chart ${className}`.trim()}>
-    <div className="chart-header">
-      <div>
-        <h3 className="chart-title">{title}</h3>
-        {subtitle && <p className="chart-subtitle">{subtitle}</p>}
-      </div>
-      <button className="chart-action" onClick={onAction}>{actionText}</button>
-    </div>
-    <div className="chart-container">{children}</div>
-  </div>
-);
 
 const WeeklyTooltip = ({ active, payload, label }) => {
   if (!active || !payload || !payload.length) return null;
@@ -319,6 +327,7 @@ const Dashboard = () => {
   };
 
   const salesParams = { startDate: shiftedBusinessKey(-62) };
+  const movementParams = { startDate: shiftedBusinessKey(-1) };
   const definitions = [
     ['products', {}, productAPI.getAll, sources.inventory, 'inventory'],
     ['sales', salesParams, () => salesAPI.getAll(salesParams), sources.sales, 'sales'],
@@ -327,7 +336,9 @@ const Dashboard = () => {
     ['replacements', { limit: 100 }, () => replacementAPI.list({ limit: 100 }), sources.replacements, 'replacements'],
     ['audit', { limit: 12 }, () => auditLogAPI.getEntries({ limit: 12 }), sources.activity, 'activity'],
     ['cashSummary', {}, () => cashAPI.getSummary({}), sources.cash, 'cash'],
-    ['stockMovements', { limit: 100 }, () => stockAPI.getAll({ limit: 100 }), sources.inventory, 'movements'],
+    // Only today's count is shown, so only movements dated from yesterday on are read (the server never
+    // applied a `limit`, so the whole history used to be downloaded here).
+    ['stockMovements', movementParams, () => stockAPI.getAll(movementParams), sources.inventory, 'movements'],
   ];
   const queries = useQueries({ queries: definitions.map(([resource, params, queryFn, allowed]) =>
     businessQueryOptions(resource, params, queryFn, { enabled: allowed, refetchInterval: 60_000 })) });

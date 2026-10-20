@@ -19,7 +19,7 @@ const getStartOfToday = () => {
   return today;
 };
 
-const roundCurrency = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+const { roundCurrency } = require('../utils/salePricing');
 
 // ===== GET ALL PURCHASE ORDERS =====
 const getAllPurchaseOrders = async (req, res, next) => {

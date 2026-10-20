@@ -62,6 +62,16 @@ test('a wrong action code or an invented number falls back to calculated text pe
   expect(byId.b.recommendation).not.toMatch(/999/);
 });
 
+// The wording guard once held backspace characters instead of word boundaries and matched nothing.
+test('AI text that writes "1 units" falls back to the calculated wording; the singular is accepted', async () => {
+  const text = (unit) => ({ productId: 'a', actionCode: 'ORDER_NOW', reason: 'Only 20 units left, enough for about 7 days, and delivery takes about 7 days.',
+    recommendation: `Order 1 ${unit} now. Only 20 units are left, which will last about 7 days.`, watchOut: '' });
+  const wrong = await run([source({ id: 'a', stock: 20 })], { summary: 'Checked 1 product.', items: [text('units')] });
+  expect(wrong.items[0]).toMatchObject({ explanationSource: 'calculated', recommendation: 'Order 1 unit now. Only 20 units are left, which will last about 7 days.' });
+  const right = await run([source({ id: 'a', stock: 20 })], { summary: 'Checked 1 product.', items: [text('unit')] });
+  expect(right.items[0].explanationSource).toBe('gemini');
+});
+
 test('when Gemini is down every product still shows the calculated action', async () => {
   const body = await run([source({ id: 'a', stock: 20 }), source({ id: 'b', stock: 500 })], new Error('boom'));
   expect(body.source).toBe('local-fallback');

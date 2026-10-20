@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom';
 import {
   Menu,
   X,
-  Bell,
   Package,
   ShoppingCart,
   Users,
@@ -29,12 +28,10 @@ import {
   Mail,
   Shield,
   MoreHorizontal,
-  Phone,
-  Plus,
   Power,
   Edit,
   Archive,
-  Check,
+  Check
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { userAPI } from '../../services/api';
@@ -1162,8 +1159,12 @@ const UserManagement = () => {
     setVisibleUserCount(10);
   }, [searchQuery, roleFilter, statusFilter]);
   const selectedNewUserPermissionsCount = permissionModules.filter((module) => Boolean(newUser.permissions[module.key])).length;
+  // Staff who manage users can only give access they have themselves (the server enforces the same rule);
+  // access the account already has stays visible and can still be removed.
+  const cannotGrant = (key, permissions) => !isAdminUser && userPermissions[key] !== true && !permissions[key];
   const renderPermissionGroups = (permissions, onChange) => (
     <div className="um-permission-groups">
+      {!isAdminUser && <p className="um-permission-limit-note">You can only give access that you have yourself. Options you cannot give are greyed out.</p>}
       {permissionGroupsConfig.map((group) => {
         const selectedCount = group.permissions.filter((permission) => Boolean(permissions[permission.key])).length;
 
@@ -1175,7 +1176,7 @@ const UserManagement = () => {
             </div>
             <div className="um-permissions-grid">
               {group.permissions.map((module) => reports[module.key] ? (
-                <button type="button" key={module.key} className="um-permission-chip" onClick={() => onChange(module.key)} aria-haspopup="dialog">
+                <button type="button" key={module.key} className="um-permission-chip" onClick={() => onChange(module.key)} aria-haspopup="dialog" disabled={cannotGrant(module.key, permissions)} title={cannotGrant(module.key, permissions) ? 'You do not have this access, so you cannot give it.' : undefined}>
                   {permissions[module.key] ? <Check size={15} /> : <BarChart size={15} />}
                   <span>{module.label}</span><small>{Object.values(reportSections(permissions, module.key)).filter(Boolean).length} selected</small>
                 </button>
@@ -1189,7 +1190,8 @@ const UserManagement = () => {
                     className="um-checkbox"
                     checked={Boolean(permissions[module.key])}
                     onChange={() => onChange(module.key)}
-                    disabled={module.required}
+                    disabled={module.required || cannotGrant(module.key, permissions)}
+                    title={cannotGrant(module.key, permissions) ? 'You do not have this access, so you cannot give it.' : undefined}
                   />
                   {Boolean(permissions[module.key]) && <Check size={12} className="um-permission-chip-check" />}
                   <span>{module.label}</span>
@@ -1777,7 +1779,7 @@ const UserManagement = () => {
                     </button>
                     {showAddRoleDD && (
                       <div className="filter-dropdown-menu">
-                        {[...roles, { id: 'other', name: 'Other', permissions: [] }].map(role => (
+                        {[...roles.filter(r => isAdminUser || !['Manager', 'Supervisor'].includes(r.name)), { id: 'other', name: 'Other', permissions: [] }].map(role => (
                           <button
                             type="button"
                             key={role.id}
@@ -1971,7 +1973,7 @@ const UserManagement = () => {
                   </button>
                   {showEditRoleDD && (
                     <div className="filter-dropdown-menu">
-                      {[...roles.filter(r => r.name !== 'Admin'), { id: 'other', name: 'Other', permissions: [] }].map(role => (
+                      {[...roles.filter(r => r.name !== 'Admin' && (isAdminUser || !['Manager', 'Supervisor'].includes(r.name) || editUser.role === r.name)), { id: 'other', name: 'Other', permissions: [] }].map(role => (
                         <button
                           type="button"
                           key={role.id}

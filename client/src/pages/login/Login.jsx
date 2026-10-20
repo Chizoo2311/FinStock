@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { returnToAfterSignIn } from '../../utils/publicPages';
 import { useAsyncAction } from '../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../utils/errorMessages';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
@@ -8,36 +9,10 @@ import { notify } from '../../services/notify';
 import AuthShowcase from './AuthShowcase';
 import OtpVerifyPanel from './OtpVerifyPanel';
 import './Login.css';
+import { getDefaultOwnerRoute } from '../../utils/defaultRoute';
 
 const EXPIRED_CODE_MESSAGE = 'This code has expired. Request a new code.';
 
-const getDefaultOwnerRoute = (user) => {
-  const normalizedRole = String(user?.role || '').toLowerCase();
-  if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-    return '/dashboard';
-  }
-
-  const permissions = user?.permissions || {};
-  const orderedRoutes = [
-    ['dashboard', '/dashboard'],
-    ['productCatalog', '/inventory/product-catalog'],
-    ['stockManagement', '/inventory/stock-management'],
-    ['inventoryStatus', '/inventory/inventory-status'],
-    ['supplyProcurement', '/inventory/supply-procurement'],
-    ['inventoryReports', '/inventory/inventory-reports'],
-    ['pointOfSale', '/sales/point-of-sale'],
-    ['transactions', '/sales/transactions'],
-    ['returnsRefunds', '/sales/returns-refunds'],
-    ['paymentsCash', '/sales/payments-cash'],
-    ['salesReports', '/sales/sales-reports'],
-    ['userManagement', '/user-management'],
-    ['settingsAccountsSecurity', '/settings?tab=account'],
-    ['settings', '/settings']
-  ];
-
-  const match = orderedRoutes.find(([permissionKey]) => Boolean(permissions[permissionKey]));
-  return match?.[1] || '/settings?tab=account';
-};
 
 const policyContent = {
   terms: {
@@ -257,9 +232,9 @@ export default function LoginPage() {
       localStorage.setItem(`finstock-idle:${response.user._id || response.user.id}`, String(Date.now()));
       notify.success(`Welcome back${response.user.fullName ? `, ${response.user.fullName}` : ''}.`);
 
-      const returnTo = sessionStorage.getItem('finstock:return-to');
+      const returnTo = returnToAfterSignIn(sessionStorage.getItem('finstock:return-to'));
       sessionStorage.removeItem('finstock:return-to');
-      navigate(returnTo?.startsWith('/') ? returnTo : getDefaultOwnerRoute(response.user));
+      navigate(returnTo || getDefaultOwnerRoute(response.user));
     } catch (err) {
       console.error('Login error:', err);
       const data = err.response?.data;

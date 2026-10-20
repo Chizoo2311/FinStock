@@ -1,6 +1,6 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
-const { MongoClient } = require('mongodb');
+const { MongoClient } = require('mongoose').mongo;
 
 // Reports whether the configured MongoDB deployment can run the multi-document
 // transactions that purchase orders, receiving, sales, stock movements and

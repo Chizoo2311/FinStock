@@ -4,13 +4,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Menu,
   X,
-  Bell,
   Package,
   ShoppingCart,
   Users,
   Grid,
   Settings,
-  User,
   ChevronDown,
   Boxes,
   ClipboardList,
@@ -20,7 +18,7 @@ import {
   Tag,
   RotateCcw,
   CreditCard,
-  BarChart,
+  BarChart
 } from 'lucide-react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import PageAccess from '../../../components/PageAccess';

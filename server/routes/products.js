@@ -1,12 +1,36 @@
 const express = require('express');
 const { z } = require('zod');
-const { authenticateToken, requirePermission, requireAnyPermission } = require('../middleware/auth');
+const { authenticateToken, requirePermission, requireAnyPermission, hasOwnerRole } = require('../middleware/auth');
 const { validateBody, validateQuery, validateParams } = require('../middleware/validation');
 const productController = require('../controllers/productController');
 const router = express.Router();
 router.use(authenticateToken);
 
 const requireProductReadAccess = requireAnyPermission(['productCatalog', 'pointOfSale', 'transactions', 'inventoryStatus', 'stockManagement', 'inventoryReports', 'salesReports', 'supplyProcurement']);
+
+// Staff who only sell (Point of Sale, Transactions, Sales Reports) see prices and stock but not what the store
+// paid: cost price is left out of product reads unless the person has an inventory or purchasing permission.
+const COST_PERMISSIONS = ['productCatalog', 'stockManagement', 'inventoryStatus', 'inventoryReports', 'supplyProcurement'];
+const withoutCost = (product) => {
+  if (!product || typeof product !== 'object') return product;
+  const { cost, ...rest } = product;
+  if (Array.isArray(rest.suppliers)) rest.suppliers = rest.suppliers.map((s) => (s && typeof s === 'object' ? (({ cost: _c, ...other }) => other)(s) : s));
+  return rest;
+};
+const hideCostForSalesStaff = (req, res, next) => {
+  const permissions = req.user?.permissions || {};
+  if (hasOwnerRole(req.user) || COST_PERMISSIONS.some((key) => permissions[key] === true)) return next();
+  const send = res.json.bind(res);
+  res.json = (body) => {
+    if (!body || typeof body !== 'object') return send(body);
+    const plain = JSON.parse(JSON.stringify(body));
+    for (const key of ['products', 'items']) if (Array.isArray(plain[key])) plain[key] = plain[key].map(withoutCost);
+    if (plain.product) plain.product = withoutCost(plain.product);
+    if (Array.isArray(plain)) return send(plain.map(withoutCost));
+    return send(plain);
+  };
+  return next();
+};
 
 const objectIdParam = z.object({
   id: z.string().regex(/^[0-9a-fA-F]{24}$/)
@@ -132,13 +156,13 @@ router.put('/categories/:id', requirePermission('productCatalog'), validateParam
 // DELETE saved product category
 router.delete('/categories/:id', requirePermission('productCatalog'), validateParams(objectIdParam), productController.deleteCategory);
 // GET all products
-router.get('/', requireProductReadAccess, validateQuery(listQuerySchema), productController.getAllProducts);
+router.get('/', requireProductReadAccess, hideCostForSalesStaff, validateQuery(listQuerySchema), productController.getAllProducts);
 
 // GET archived products
 router.get('/archived', requirePermission('productCatalog'), validateQuery(listQuerySchema), productController.getArchivedProducts);
 
 // GET single product
-router.get('/:id', requireProductReadAccess, validateParams(objectIdParam), productController.getProduct);
+router.get('/:id', requireProductReadAccess, hideCostForSalesStaff, validateParams(objectIdParam), productController.getProduct);
 
 // CREATE product
 router.post('/', requirePermission('productCatalog'), validateBody(productCreateSchema), productController.createProduct);
@@ -154,12 +178,13 @@ router.patch('/:id/restore', requirePermission('productCatalog'), validateParams
 
 
 // GET products by category
-router.get('/category/:category', requireProductReadAccess, validateParams(categoryParam), productController.getProductsByCategory);
+router.get('/category/:category', requireProductReadAccess, hideCostForSalesStaff, validateParams(categoryParam), productController.getProductsByCategory);
 
 // GET low stock products
-router.get('/stock/low', requireProductReadAccess, productController.getLowStockProducts);
+router.get('/stock/low', requireProductReadAccess, hideCostForSalesStaff, productController.getLowStockProducts);
 
 // GET out of stock products
-router.get('/stock/out', requireProductReadAccess, productController.getOutOfStockProducts);
+router.get('/stock/out', requireProductReadAccess, hideCostForSalesStaff, productController.getOutOfStockProducts);
 
+router._test = { hideCostForSalesStaff };
 module.exports = router;

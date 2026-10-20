@@ -5,11 +5,8 @@ import { useAsyncAction } from '../hooks/useAsyncAction';
 import SystemState from './SystemState';
 import { getErrorMessage } from '../utils/errorMessages';
 import { idleState, idleLimit, WARNING_SECONDS } from '../utils/idleSession.mjs';
+import { isPublicPage } from '../utils/publicPages';
 import './IdleSessionGuard.css';
-
-// Pages a signed-out visitor may read. An expired session is ended quietly
-// here instead of locking the page and sending the visitor to the login form.
-const PUBLIC_PATHS = ['/', '/features', '/forgot-password', '/DoctorX', '/get-started'];
 
 export default function IdleSessionGuard() {
   const { pathname } = useLocation();
@@ -18,7 +15,9 @@ export default function IdleSessionGuard() {
   const id = user?._id || user?.id;
   const role = user?.role;
   const active = Boolean(id) && pathname !== '/login';
-  const isPublic = PUBLIC_PATHS.includes(pathname);
+  // On a page a signed-out visitor may read, an expired session is ended quietly instead of
+  // locking the page and sending the visitor to the login form.
+  const isPublic = isPublicPage(pathname);
   const dialog = useRef(null);
   const controls = useRef({});
   const [view, setView] = useState(null);

@@ -3,13 +3,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Menu,
   X,
-  Bell,
   Package,
   ShoppingCart,
   Users,
   Grid,
   Settings as SettingsIcon,
-  User,
   ChevronDown,
   Tag,
   FileText,
@@ -19,7 +17,7 @@ import {
   Boxes,
   ClipboardList,
   AlertTriangle,
-  Truck,
+  Truck
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import './CSS/CSS.css';

@@ -70,6 +70,13 @@ const cashAdjustmentSchema = new mongoose.Schema({
 });
 
 cashAdjustmentSchema.index({ userId: 1, createdAt: -1 });
-cashAdjustmentSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, sparse: true });
+// Only adjustments that carry a request id take part. A sparse compound index would still index every
+// adjustment (userId is always set), so two adjustments without an id would collide, and on a database
+// that already had such adjustments the index could not be built at all. Existing databases move with
+// scripts/migrate-cash-adjustment-index.js.
+cashAdjustmentSchema.index(
+  { userId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } }, name: 'unique_cash_adjustment_request' }
+);
 
 module.exports = mongoose.model('CashAdjustment', cashAdjustmentSchema);

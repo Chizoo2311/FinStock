@@ -173,7 +173,7 @@ function resolveExplanations(items, aiResponse, actionMix, productCount = items.
     const watchOut = typeof ai?.watchOut === 'string' ? ai.watchOut.trim() : '';
     // An "order soon" decision must not be worded as "order now", and singular amounts must read correctly.
     const wording = `${ai?.reason || ''} ${ai?.recommendation || ''}`;
-    const misworded = (item.actionCode === 'ORDER_SOON' && /now/i.test(ai?.recommendation || '')) || /1 (units|days)/i.test(wording);
+    const misworded = (item.actionCode === 'ORDER_SOON' && /\bnow\b/i.test(ai?.recommendation || '')) || /\b1 (units|days)\b/i.test(wording);
     const ok = ai && !misworded && ai.actionCode === item.actionCode && validText(ai.reason) && specificText(ai.recommendation)
       && (watchOut === '' || validText(watchOut))
       && [ai.reason, ai.recommendation, watchOut].every(text => numbersAreAllowed(text, allowed));

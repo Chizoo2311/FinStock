@@ -5,7 +5,6 @@ import '../../../components/ReportHeaderActions.css';
 import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
 import { currentReportAccess } from '../../../utils/reportPermissions';
 import ViewIcon from '../../../components/ViewIcon';
-import StyledSelect from '../../../components/StyledSelect';
 import useOutsidePieTooltip from '../../../hooks/useOutsidePieTooltip';
 import { summarizeReplacementReasons } from '../../../utils/replacementReasons.mjs';
 import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
@@ -25,7 +24,6 @@ import {
   Cell,
   PieChart,
   Pie,
-  Legend,
   CartesianGrid,
   XAxis,
   YAxis,
@@ -33,20 +31,15 @@ import {
 } from 'recharts';
 import {
   Activity,
-  FileText,
-  Search,
-  Filter,
   ArrowUp,
   ArrowDown,
   Calendar,
   ChevronDown,
-  Upload,
   TrendingUp,
   TrendingDown,
   DollarSign,
   RotateCcw,
   Lightbulb,
-  AlertTriangle,
   BarChart3,
   Clock,
   Package,
@@ -55,7 +48,6 @@ import {
   Wallet,
   ClipboardList,
   Check,
-  CheckCircle2,
   ShoppingCart,
   Tags,
   ArrowLeftRight,
@@ -70,6 +62,7 @@ import { exportReportWithNotice } from '../../../utils/reportExport';
 import { seasonalSummaryLine } from '../../../utils/seasonalPattern.mjs';
 import { mostReplacedProducts, qualityBadge } from '../../../utils/productQuality.mjs';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
+import { keepPreviousData } from '@tanstack/react-query';
 import { loadAllReplacements } from '../../../utils/reportSources';
 
 function ReportCatalogFilter({ label, value, options, defaultValue, onChange }) {
@@ -126,6 +119,72 @@ const DATE_FILTER_OPTIONS = [
   'Last Year',
   'Custom Range'
 ];
+// The dates a report period covers. "All Time" starts at the earliest record loaded.
+const periodRange = (filter, customDateRange, earliestRecordTime) => {
+  const end = new Date();
+  end.setHours(23, 59, 59, 999);
+  const start = new Date(end);
+  const cleanStart = () => start.setHours(0, 0, 0, 0);
+
+  if (filter === 'Custom Range') {
+    const customStart = customDateRange.start ? new Date(`${customDateRange.start}T00:00:00`) : null;
+    const customEnd = customDateRange.end ? new Date(`${customDateRange.end}T23:59:59.999`) : null;
+    const hasValidCustomRange = customStart && customEnd
+      && !Number.isNaN(customStart.getTime())
+      && !Number.isNaN(customEnd.getTime())
+      && customStart <= customEnd;
+    if (hasValidCustomRange) return { start: customStart, end: customEnd };
+  }
+
+  switch (filter) {
+    case 'All Time':
+      if (Number.isFinite(earliestRecordTime)) start.setTime(earliestRecordTime);
+      cleanStart();
+      break;
+    case 'Last 7 Day Horizon':
+      start.setDate(end.getDate() - 6);
+      cleanStart();
+      break;
+    case 'Last 30 Day Horizon':
+      start.setDate(end.getDate() - 29);
+      cleanStart();
+      break;
+    case 'Last 3 Months':
+      start.setMonth(end.getMonth() - 2, 1);
+      cleanStart();
+      break;
+    case 'Last 6 Months':
+      start.setMonth(end.getMonth() - 5, 1);
+      cleanStart();
+      break;
+    case 'Last Year':
+      start.setMonth(end.getMonth() - 11, 1);
+      cleanStart();
+      break;
+    default:
+      start.setDate(end.getDate() - 29);
+      cleanStart();
+      break;
+  }
+
+  return { start, end };
+};
+
+// What the report asks the server for. A period needs its own sales and the equally long period before
+// it ("vs previous period"); one extra day on each side keeps the edges whole whatever the time zone.
+// Sales with an old embedded replacement always come along, because they are counted by their
+// replacement date. "All Time" still reads everything.
+const salesQueryFor = (filter, customDateRange) => {
+  if (filter === 'All Time') return {};
+  const { start, end } = periodRange(filter, customDateRange, Number.NaN);
+  const days = Math.floor((end - start) / 86400000) + 1;
+  const from = new Date(start);
+  from.setDate(from.getDate() - days - 1);
+  from.setHours(0, 0, 0, 0);
+  // Only a custom range has a fixed end. Other periods end "now", so no end date is sent and a page left
+  // open past midnight still receives the new day's sales.
+  return { startDate: from.toISOString(), ...(filter === 'Custom Range' ? { endDate: end.toISOString() } : {}), includeReplacementHistory: 'true' };
+};
 const isReplacementSale = (sale) => (
   (Array.isArray(sale?.replacementItems) && sale.replacementItems.length > 0)
   || (Array.isArray(sale?.issuedReplacementItems) && sale.issuedReplacementItems.length > 0)
@@ -163,7 +222,8 @@ const SalesReport = () => {
   const [showAllCashAdjustments, setShowAllCashAdjustments] = useState(false);
   const [selectedCashAdjustment, setSelectedCashAdjustment] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
-  const [dateFilter, setDateFilter] = useState('All Time');
+  // Opens on the last 30 days: "All Time" downloads every sale ever recorded.
+  const [dateFilter, setDateFilter] = useState('Last 30 Day Horizon');
   const [customDateRange, setCustomDateRange] = useState(() => {
     const end = new Date();
     const start = new Date(end);
@@ -177,7 +237,9 @@ const SalesReport = () => {
     return { start: toDateInputValue(start), end: toDateInputValue(end) };
   });
   const [isCustomRangeModalOpen, setIsCustomRangeModalOpen] = useState(false);
-  const salesRead = useCachedQuery('sales', {}, () => salesAPI.getAll(), { fallback: [] });
+  const salesQuery = useMemo(() => salesQueryFor(dateFilter, customDateRange), [dateFilter, customDateRange]);
+  // The previous period's sales stay in memory while the next period loads, but are never shown as its figures.
+  const salesRead = useCachedQuery('sales', salesQuery, () => salesAPI.getAll(salesQuery), { fallback: [], placeholderData: keepPreviousData });
   const productsRead = useCachedQuery('products', {}, () => productAPI.getAll(), { fallback: [] });
   const balanceRead = useCachedQuery('cash-balance', {}, () => cashAPI.getBalance());
   const adjustmentsRead = useCachedQuery('cash-adjustments', {}, () => cashAPI.getAdjustments(), { fallback: [] });
@@ -215,55 +277,7 @@ const SalesReport = () => {
     const time = new Date(record.createdAt).getTime();
     return Number.isFinite(time) ? Math.min(earliest, time) : earliest;
   }, Infinity);
-  const resolveRange = useCallback((filter) => {
-    const end = new Date();
-    end.setHours(23, 59, 59, 999);
-    const start = new Date(end);
-    const cleanStart = () => start.setHours(0, 0, 0, 0);
-
-    if (filter === 'Custom Range') {
-      const customStart = customDateRange.start ? new Date(`${customDateRange.start}T00:00:00`) : null;
-      const customEnd = customDateRange.end ? new Date(`${customDateRange.end}T23:59:59.999`) : null;
-      const hasValidCustomRange = customStart && customEnd
-        && !Number.isNaN(customStart.getTime())
-        && !Number.isNaN(customEnd.getTime())
-        && customStart <= customEnd;
-      if (hasValidCustomRange) return { start: customStart, end: customEnd };
-    }
-
-    switch (filter) {
-      case 'All Time':
-        if (Number.isFinite(earliestRecordTime)) start.setTime(earliestRecordTime);
-        cleanStart();
-        break;
-      case 'Last 7 Day Horizon':
-        start.setDate(end.getDate() - 6);
-        cleanStart();
-        break;
-      case 'Last 30 Day Horizon':
-        start.setDate(end.getDate() - 29);
-        cleanStart();
-        break;
-      case 'Last 3 Months':
-        start.setMonth(end.getMonth() - 2, 1);
-        cleanStart();
-        break;
-      case 'Last 6 Months':
-        start.setMonth(end.getMonth() - 5, 1);
-        cleanStart();
-        break;
-      case 'Last Year':
-        start.setMonth(end.getMonth() - 11, 1);
-        cleanStart();
-        break;
-      default:
-        start.setDate(end.getDate() - 29);
-        cleanStart();
-        break;
-    }
-
-    return { start, end };
-  }, [customDateRange.end, customDateRange.start, earliestRecordTime]);
+  const resolveRange = useCallback((filter) => periodRange(filter, customDateRange, earliestRecordTime), [customDateRange, earliestRecordTime]);
 
   const forecastOptions = [
     { value: '7', label: '7 Day Horizon' },
@@ -1184,7 +1198,7 @@ const SalesReport = () => {
       <ReportPeriodSelect label="Sales summary period" value={dateFilter} options={DATE_FILTER_OPTIONS}
         onChange={(option) => { if (option === 'Custom Range') { openCustomRangeModal(); return; } setDateFilter(option); }} />
       {access.export && (<button type="button" className="sales-summary-export" onClick={handleExportReport}
-        disabled={isLoading || !loadedSourceKeys.includes('Sales') || failedSources.includes('Sales')}>
+        disabled={isLoading || salesRead.placeholder || !loadedSourceKeys.includes('Sales') || failedSources.includes('Sales')}>
         <Download size={16} /> Export summary
       </button>)}
     </div></div>
@@ -1196,6 +1210,19 @@ const SalesReport = () => {
 
   const unavailable = (keys) => keys.some((key) => !loadedSourceKeys.includes(key));
   const unavailableSection = (title) => <SystemState state="error" compact title={title} message="Some required data could not be loaded. Other available sections are shown." actionLabel="Retry" onAction={reloadReport} />;
+
+  // A new period is loading: insights stay, the summary waits for its own sales.
+  if (salesRead.placeholder) {
+    return (
+      <div className="sales-report-container">
+        {access.insights && !unavailable(['Sales', 'Products']) && renderSalesInsights()}
+        <div className="sales-consolidated-summary sales-reference">
+          {summaryHeading}
+          <LoadingSkeleton rows={8} label={`Loading sales for ${dateFilter === 'Custom Range' ? 'the selected dates' : dateFilter.toLowerCase()}`} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="sales-report-container">
@@ -1285,7 +1312,7 @@ const SalesReport = () => {
                 </BarChart>
               </ResponsiveContainer>
             </div> : <InlineEmptyState title="No category sales in this period" message="Choose another report period to view category totals." />}
-          </section><section className="ir-summary-panel sales-top-categories"><h3>Top Categories by Net Sales</h3>{reportData.categoryData.length ? <ol className="sales-reference-ranking">{[...reportData.categoryData].sort((a, b) => b.amount - a.amount).slice(0, 5).map(row => <li key={row.name}><div><div className="sales-ranked-label"><span>{row.name}</span><strong>{formatCurrency(row.amount)}</strong></div><div className="sales-rank-track"><span style={{ width: `${Math.max(0, row.amount) / reportData.categoryData.reduce((max, item) => Math.max(max, item.amount), 1) * 100}%` }} /></div></div></li>)}</ol> : <InlineEmptyState title="No category sales in this period" message="Choose another report period to review categories." />}</section></div>)) : unavailableSection('Category sales unavailable')}
+          </section><section className="ir-summary-panel sales-top-categories"><h3>Top Categories by Net Sales</h3>{reportData.categoryData.length ? <ol className="sales-reference-ranking">{[...reportData.categoryData].sort((a, b) => b.amount - a.amount).slice(0, 5).map(row => <li key={row.name}><div><div className="sales-ranked-label"><span>{row.name}</span><strong>{formatCurrency(row.amount)}</strong></div><div className="sales-rank-track"><span style={{ width: `${Math.max(0, row.amount) / reportData.categoryData.reduce((max, item) => Math.max(max, item.amount), 1) * 100}%` }} /></div></div></li>)}</ol> : <InlineEmptyState title="No category sales in this period" message="Choose another report period to review categories." />}{reportData.categoryData.length > 0 && (() => { const total = reportData.categoryData.reduce((sum, item) => sum + Math.max(0, item.amount), 0); const top = [...reportData.categoryData].sort((a, b) => b.amount - a.amount).slice(0, 5); const topTotal = top.reduce((sum, item) => sum + Math.max(0, item.amount), 0); return <div className="sales-top-categories-footer"><div><span>Top {top.length} share</span><strong>{total ? Math.round(topTotal / total * 100) : 0}%</strong></div><div><span>All categories</span><strong>{formatCurrency(total)}</strong></div><p>{reportData.categoryData.length > top.length ? `${top.length} of ${reportData.categoryData.length} categories shown; the rest make up ${formatCurrency(total - topTotal)}.` : `All ${reportData.categoryData.length} ${reportData.categoryData.length === 1 ? 'category is' : 'categories are'} shown.`}</p></div>; })()}</section></div>)) : unavailableSection('Category sales unavailable')}
         {!unavailable(['Sales']) &&           (access.transactions && (<section className="ir-summary-panel ir-attention-panel sales-summary-panel sales-report-table-panel sales-reference-transactions">
             <div className="sr-panel-header">
               <div>
@@ -1378,7 +1405,7 @@ const SalesReport = () => {
               {reportData.mostReplaced.map((row, index) => (
                 <li key={`${row.sku}-${row.name}`}>
                   <span className="most-replaced-rank">{index + 1}</span>
-                  <div className="most-replaced-main"><strong>{row.name}</strong><small>{row.sku || 'No SKU'} · {row.cases} {row.cases === 1 ? 'case' : 'cases'}{row.topReason ? ` · mostly "${row.topReason}"` : ''}</small></div>
+                  <div className="most-replaced-main"><strong>{row.name}</strong><small>{row.sku || 'No SKU'} · {row.cases} {row.cases === 1 ? 'case' : 'cases'}{row.topReason ? ` · mostly "${row.topReason}"` : ''}</small>{row.supplier && <small className="most-replaced-supplier">Supplier: {row.supplier.name}{row.supplier.likely ? ' (likely)' : ''}{row.supplier.others > 0 ? ` and ${row.supplier.others} other${row.supplier.others === 1 ? '' : 's'}` : ''}</small>}</div>
                   <div className="most-replaced-figures"><strong>{formatCount(row.units)} {row.units === 1 ? 'unit' : 'units'}</strong>
                     <small>{row.rate === null ? 'none sold in this period' : `${row.rate}% of ${formatCount(row.unitsSold)} sold`}</small></div>
                 </li>

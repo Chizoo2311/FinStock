@@ -581,7 +581,7 @@ const createProduct = async (req, res, next) => {
     });
   } catch (error) {
     if (error.code === 11000) {
-      const dupKey = error.keyValue && Object.keys(error.keyValue)[0];
+      const dupKey = error.keyPattern?.sku ? 'sku' : error.keyValue && Object.keys(error.keyValue)[0];
       let message = 'Duplicate key error';
       if (dupKey === 'sku') message = 'SKU already exists, please use a different SKU';
       else if (dupKey === 'productId') message = 'Product identifier conflict, please try again';
@@ -713,7 +713,7 @@ const updateProduct = async (req, res, next) => {
     });
   } catch (error) {
     if (error.code === 11000) {
-      const dupKey = error.keyValue && Object.keys(error.keyValue)[0];
+      const dupKey = error.keyPattern?.sku ? 'sku' : error.keyValue && Object.keys(error.keyValue)[0];
       let message = 'Duplicate key error';
       if (dupKey === 'sku') message = 'SKU already exists, please use a different SKU';
       else if (dupKey === 'productId') message = 'Product identifier conflict, please try again';

@@ -18,14 +18,12 @@ import {
   Calendar,
   AlertCircle,
   Check,
-  Clock,
   ArrowRight,
   User,
   Hash,
   FileText,
   Truck,
-  ClipboardList,
-  BoxSelect,
+  ClipboardList
 } from 'lucide-react';
 import '../CSS/StockManagement.css';
 import '../CSS/Supplier.css';
@@ -36,12 +34,8 @@ import SystemState, { InlineEmptyState, InlineLoader, LoadingSkeleton, TableStat
 import { createRequestKey, getErrorMessage, hasActiveFilters } from '../../../utils/errorMessages';
 import { exportReportWithNotice } from '../../../utils/reportExport';
 
-// Make sure to import your CSS file with the correct path
-// import '../CSS/StockManagement.css';
-
 const STOCK_OUT_REASON_OPTIONS = ['Sale', 'Damage', 'Transfer', 'Expired', 'Other'];
 const STOCK_OUT_OTHER_REASON_MAX_LENGTH = 120;
-const STOCK_HISTORY_PAGE_SIZE = 10;
 
 const formatPerformerName = (movement) => {
   const value = movement?.performedByName

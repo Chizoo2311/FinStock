@@ -14,7 +14,7 @@ test.each([
   const text = calculatedSalesAction(input, demand);
   expect(text).toMatch(expected);
   // It never tells the owner how many to order, and never claims to be AI advice.
-  expect(text).not.toMatch(/order \d|AI|Gemini|unavailable/);
+  expect(text).not.toMatch(/order \d|\bAI\b|\bGemini\b|unavailable/);
 });
 
 test('one unit is written in the singular', () => {

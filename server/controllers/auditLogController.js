@@ -4,7 +4,7 @@ const resolveOwnerId = (req) => (
   req.user?.effectiveUserId || req.user?.id || req.user?._id || null
 );
 
-const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegex } = require('../utils/querySafety');
 
 const buildContainsRegex = (value) => new RegExp(escapeRegex(String(value || '').trim()), 'i');
 

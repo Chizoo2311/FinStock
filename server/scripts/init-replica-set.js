@@ -1,6 +1,6 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
-const { MongoClient } = require('mongodb');
+const { MongoClient } = require('mongoose').mongo;
 
 // One-time `rs.initiate()` for a local mongod that has already been restarted
 // with `replSetName: rs0` in mongod.cfg. Exists so the replica set can be

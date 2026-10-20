@@ -1,4 +1,5 @@
 // src/services/api.js
+import { isPublicPage, returnToAfterSignIn } from '../utils/publicPages';
 import axios from 'axios';
 import { emitNotificationSync } from '../utils/notificationSync';
 import { clearBusinessCache, publishBusinessChange } from './queryCache';
@@ -123,8 +124,10 @@ api.interceptors.response.use(
       if (!isPublicAuthRequest) {
         localStorage.removeItem('user');
         sessionStorage.removeItem('user');
-        const currentPath = `${window.location.pathname}${window.location.search}`;
-        if (currentPath.startsWith('/')) {
+        // On the landing or login page an old session simply ends; the visitor stays where they are.
+        if (isPublicPage(window.location.pathname)) return Promise.reject(error);
+        const currentPath = returnToAfterSignIn(`${window.location.pathname}${window.location.search}`);
+        if (currentPath) {
           sessionStorage.setItem('finstock:return-to', currentPath);
         }
         if (window.location.pathname.includes('/point-of-sale')) {
@@ -195,10 +198,6 @@ export const userAPI = {
   restore: async (id) => {
     const response = await api.patch(`/users/${id}/restore`);
     return response.data.user;
-  },
-  delete: async (id) => {
-    const response = await api.delete(`/users/${id}`);
-    return response.data;
   }
 };
 
@@ -227,10 +226,6 @@ export const productAPI = {
   getArchived: async (params) => {
     const response = await api.get('/products/archived', { params });
     return response.data.products || [];
-  },
-  getById: async (id) => {
-    const response = await api.get(`/products/${id}`);
-    return response.data.product;
   },
   create: async (productData) => {
     const response = await api.post('/products', productData);
@@ -261,10 +256,6 @@ export const stockAPI = {
   create: async (movement) => {
     const response = await api.post('/stock-movements', movement);
     return response.data.movement;
-  },
-  getById: async (id) => {
-    const response = await api.get(`/stock-movements/${id}`);
-    return response.data.movement;
   }
 };
 
@@ -291,33 +282,23 @@ export const transactionsAPI = {
 };
 export const salesAPI = {
   getInventoryReplacementHistory: async () => (await api.get('/sales/inventory-replacement-history')).data.sales,
-  getPurchaseOrderTransactions: async () => (await api.get('/sales/purchase-orders')).data.transactions,
   offlineCatalog: async () => (await api.get('/sales/offline-catalog', { timeout: 10000 })).data,
   getAll: async (params) => {
     const response = await api.get('/sales', { params });
     return response.data.sales || [];
   },
-  getForecast: async (params) => {
-    const response = await api.get('/sales/forecast', { params });
-    return response.data.forecast || null;
-  },
-  generateForecast: async (payload) => {
-    const response = await api.post('/sales/forecast', payload);
-    return response.data.forecast || null;
-  },
+  // `cartMismatch` (not saved anywhere) tells the POS that this request id already completed a sale with
+  // other items, so the receipt shown is the recorded sale and the edited cart was not charged.
   complete: async (salePayload) => {
     const response = await api.post('/sales/complete', salePayload, { timeout: SALE_TIMEOUT_MS });
-    return response.data.sale;
+    const sale = response.data.sale;
+    return response.data.cartMismatch && sale ? { ...sale, cartMismatch: true, cartMismatchMessage: response.data.message } : sale;
   },
   // Offline sync needs the whole envelope: `duplicate` marks a sale the server
   // already holds for this request id, which is a success, not a failure.
   completeForSync: async (salePayload) => {
     const response = await api.post('/sales/complete', salePayload, { timeout: SALE_TIMEOUT_MS });
     return { sale: response.data.sale, duplicate: Boolean(response.data.duplicate) };
-  },
-  emailReceipt: async (saleId, payload = {}) => {
-    const response = await api.post(`/sales/${saleId}/email-receipt`, payload);
-    return response.data;
   }
 };
 
@@ -357,10 +338,6 @@ export const cashAPI = {
     const response = await api.get('/cash/balance');
     return response.data.balance || { openingBalance: 0 };
   },
-  updateBalance: async (payload) => {
-    const response = await api.put('/cash/balance', payload);
-    return response.data.balance;
-  },
   setOpeningCash: async (payload) => {
     const response = await api.post('/cash/opening', payload);
     return response.data.balance;
@@ -377,10 +354,6 @@ export const cashAPI = {
     const response = await api.post('/cash/adjustments', payload);
     return response.data.adjustment;
   },
-  getLinkableTransactions: async (params) => {
-    const response = await api.get('/cash/transactions', { params });
-    return response.data.transactions || [];
-  },
   getReconciliations: async (params) => {
     const response = await api.get('/cash/reconciliations', { params });
     return response.data.reconciliations || [];
@@ -396,14 +369,6 @@ export const inventoryReportAPI = {
   getReport: async (params) => {
     const response = await api.get('/inventory-reports', { params });
     return response.data;
-  },
-  getForecast: async (params) => {
-    const response = await api.get('/inventory-reports/forecast', { params });
-    return response.data.forecast || null;
-  },
-  generateForecast: async (payload) => {
-    const response = await api.post('/inventory-reports/forecast', payload);
-    return response.data.forecast || null;
   }
 };
 
@@ -439,10 +404,6 @@ export const supplierAPI = {
   getArchived: async () => {
     const response = await api.get('/suppliers/archived');
     return response.data.suppliers || [];
-  },
-  getById: async (id) => {
-    const response = await api.get(`/suppliers/${id}`);
-    return response.data.supplier;
   },
   create: async (payload) => {
     const response = await api.post('/suppliers', payload);

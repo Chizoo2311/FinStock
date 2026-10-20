@@ -19,6 +19,7 @@ import OwnerSettings from './pages/owner/Settings';
 import Notifications from './pages/owner/Notifications';
 import SystemState, { PermissionDeniedState } from './components/SystemState';
 import { sanitizeFieldValue, isSanitizableTextField, stripEmoji } from './utils/emojiSanitizer';
+import { getDefaultOwnerRoute } from './utils/defaultRoute';
 
 const getStoredUser = () => {
   const raw = localStorage.getItem('user') || sessionStorage.getItem('user');
@@ -30,33 +31,6 @@ const getStoredUser = () => {
   }
 };
 
-const getDefaultOwnerRoute = (user) => {
-  const normalizedRole = String(user?.role || '').toLowerCase();
-  if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-    return '/dashboard';
-  }
-
-  const permissions = user?.permissions || {};
-  const orderedRoutes = [
-    ['dashboard', '/dashboard'],
-    ['productCatalog', '/inventory/product-catalog'],
-    ['stockManagement', '/inventory/stock-management'],
-    ['inventoryStatus', '/inventory/inventory-status'],
-    ['supplyProcurement', '/inventory/supply-procurement'],
-    ['inventoryReports', '/inventory/inventory-reports'],
-    ['pointOfSale', '/sales/point-of-sale'],
-    ['transactions', '/sales/transactions'],
-    ['returnsRefunds', '/sales/returns-refunds'],
-    ['paymentsCash', '/sales/payments-cash'],
-    ['salesReports', '/sales/sales-reports'],
-    ['userManagement', '/user-management'],
-    ['settingsAccountsSecurity', '/settings?tab=account'],
-    ['settings', '/settings']
-  ];
-
-  const match = orderedRoutes.find(([permissionKey]) => Boolean(permissions[permissionKey]));
-  return match?.[1] || '/settings?tab=account';
-};
 
 const PermissionRoute = ({ children, permissionKey }) => {
   const navigate = useNavigate();
@@ -193,9 +167,6 @@ function App() {
         />
         <Route path="/notifications" element={<PermissionRoute><Notifications /></PermissionRoute>} />
       
-        {/* Add these routes when you create the components */}
-        {/* <Route path="/manager/dashboard" element={<ManagerDashboard />} /> */}
-        {/* <Route path="/staff/dashboard" element={<StaffDashboard />} /> */}
         {/* Addresses used to start with /owner. Old bookmarks and saved notification links still work. */}
         <Route path="/owner/*" element={<LegacyOwnerRedirect />} />
         <Route path="*" element={<RouteFallback />} />

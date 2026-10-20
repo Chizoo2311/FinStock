@@ -4,31 +4,24 @@ import { useUrlTab } from '../../../hooks/useUrlTab';
 import { useQuery } from '@tanstack/react-query';
 import { businessQueryOptions, readableQueryData } from '../../../services/queryCache';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
-  Search, 
+import {
+  Search,
   ChevronDown,
   AlertTriangle,
   PackageX,
   Package,
-  AlertCircle,
   X,
   Check,
   Copy,
-  TrendingDown,
-  TrendingUp,
-  Clock,
-  ArrowRight,
-  DollarSign,
   Tag,
   BarChart3,
   Layers,
   Hash,
-  Info,
   Upload,
   Repeat,
   Siren,
   ExternalLink,
-  ShoppingCart,
+  ShoppingCart
 } from 'lucide-react';
 import '../CSS/InventoryStatus.css';
 import { productAPI, salesAPI } from '../../../services/api';

@@ -24,6 +24,10 @@ export const qualityLines = (quality) => {
       ? `${units(quality.replacedUnits)} of ${units(quality.unitsSold)} sold in the last ${days} days ${quality.replacedUnits === 1 ? 'was' : 'were'} replaced${rate}${reasonText(quality.topReasons)}.`
       : `${units(quality.replacedUnits)} replaced in the last ${days} days${reasonText(quality.topReasons)}, with no sales recorded in that time.`);
   }
+  if (quality.suppliers?.length) {
+    const named = quality.suppliers.map((s) => `${s.name} (${units(s.units)}${s.certainty === 'likely' ? ', likely' : ''})`).join(', ');
+    lines.push(`Replaced units came from: ${named}.`);
+  }
   if (quality.damageRecords > 0) {
     const rate = quality.damageRate === null ? '' : ` (${quality.damageRate}% of units that went out)`;
     lines.push(`${units(quality.damagedUnits)} written off as damaged in the store in the last ${days} days${rate}.`);
@@ -50,11 +54,17 @@ export const mostReplacedProducts = (records, productRanking, limit = 5) => {
     const seen = new Set();
     for (const item of record.requestedItems || []) {
       const key = String(item.sku || item.name || 'Unnamed');
-      const entry = byProduct.get(key) || { key, name: item.name || 'Unnamed', sku: item.sku || '', units: 0, cases: 0, reasons: new Map() };
+      const entry = byProduct.get(key) || { key, name: item.name || 'Unnamed', sku: item.sku || '', units: 0, cases: 0, reasons: new Map(), suppliers: new Map() };
       entry.units += Number(item.quantity) || 0;
       if (!seen.has(key)) { entry.cases += 1; seen.add(key); }
       const reason = String(item.reason || 'Not recorded');
       entry.reasons.set(reason, (entry.reasons.get(reason) || 0) + (Number(item.quantity) || 0));
+      if (item.supplier?.name) {
+        const current = entry.suppliers.get(item.supplier.name) || { units: 0, likely: false };
+        current.units += Number(item.quantity) || 0;
+        current.likely = current.likely || item.supplier.certainty !== 'sure';
+        entry.suppliers.set(item.supplier.name, current);
+      }
       byProduct.set(key, entry);
     }
   }
@@ -62,7 +72,9 @@ export const mostReplacedProducts = (records, productRanking, limit = 5) => {
     .map((entry) => {
       const unitsSold = sold.get(entry.key) || 0;
       const topReason = [...entry.reasons].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+      const [supplierName, supplierInfo] = [...entry.suppliers].sort((a, b) => b[1].units - a[1].units)[0] || [];
       return { name: entry.name, sku: entry.sku, units: entry.units, cases: entry.cases, unitsSold, topReason,
+        supplier: supplierName ? { name: supplierName, likely: supplierInfo.likely, others: entry.suppliers.size - 1 } : null,
         rate: unitsSold > 0 ? Math.round((entry.units / unitsSold) * 1000) / 10 : null };
     })
     .sort((a, b) => b.units - a.units || b.cases - a.cases || a.name.localeCompare(b.name))

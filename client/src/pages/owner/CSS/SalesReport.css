@@ -5565,3 +5565,15 @@
 #root .most-replaced-figures { text-align: right; }
 #root .most-replaced-list small { color: #64748b; font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { #root .most-replaced-list li { grid-template-columns: 26px minmax(0, 1fr); } #root .most-replaced-figures { grid-column: 2; text-align: left; } }
+
+/* Top Categories: the list spreads over the panel height and a short summary fills the bottom. */
+#root .sales-report-container .sales-top-categories { display: flex; flex-direction: column; }
+#root .sales-report-container .sales-top-categories .sales-reference-ranking { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-around; }
+#root .sales-report-container .sales-top-categories-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #e3e9f2; }
+#root .sales-report-container .sales-top-categories-footer div { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: #f4f7fb; }
+#root .sales-report-container .sales-top-categories-footer span { color: #64748b; font-size: 12px; }
+#root .sales-report-container .sales-top-categories-footer strong { color: #0f2f5e; font-size: 15px; }
+#root .sales-report-container .sales-top-categories-footer p { grid-column: 1 / -1; margin: 0; color: #64748b; font-size: 12.5px; }
+/* The category chart grows with the row, so neither panel beside the other is left with a gap. */
+#root .sales-report-container .sales-reference-categories > .sales-summary-panel { display: flex; flex-direction: column; }
+#root .sales-report-container .sales-reference-categories .summary-category-chart { flex: 1 1 auto; min-height: 250px; }

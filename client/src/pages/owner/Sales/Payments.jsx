@@ -23,6 +23,7 @@ import SystemState, { LoadingSkeleton, TableStateRow } from '../../../components
 import { useAsyncAction } from '../../../hooks/useAsyncAction';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { exportReportWithNotice } from '../../../utils/reportExport';
+import { formatPeso as peso } from '../../../utils/money';
 
 const LIMIT = 99999999;
 const PAGE_SIZE = 10;
@@ -36,7 +37,6 @@ const PRESETS = [
 ];
 const IN_REASONS = ['Additional cash for change', 'Additional float', 'Shortage correction', 'Other'];
 const OUT_REASONS = ['Petty cash', 'Cash withdrawal', 'Bank deposit', 'Store expense', 'Overage correction', 'Other'];
-const peso = (value) => `₱${Number(value || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const signedPeso = (value, showPlus = false) => {
   const amount = Number(value || 0);
   return `${amount < 0 ? '-' : showPlus && amount > 0 ? '+' : ''}${peso(Math.abs(amount))}`;

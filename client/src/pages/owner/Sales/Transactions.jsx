@@ -26,6 +26,7 @@ import { exchangeReceiptLines, exchangeSettlement } from '../../../utils/replace
 import { exportReportWithNotice } from '../../../utils/reportExport';
 import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
 import { useReceiptHeader } from '../../../hooks/useReceiptHeader';
+import { formatPeso } from '../../../utils/money';
 
 // The customer-facing exchange receipt. It reuses the POS receipt-* classes so
 // the existing 58mm print routine renders it without a second print system,
@@ -36,7 +37,7 @@ const ExchangeReceiptBody = ({ transaction }) => {
   const replacement = transaction.replacement || {};
   const { original, replacementItems, originalValue, replacementValue } = exchangeReceiptLines(replacement);
   const { amount, resultLabel } = exchangeSettlement(replacement);
-  const money = (value) => `₱${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const money = formatPeso;
   const lineRows = (lines) => lines.map((line) => (
     <div key={line.key} className="receipt-item">
       <div>

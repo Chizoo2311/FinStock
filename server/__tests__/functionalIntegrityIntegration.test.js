@@ -145,8 +145,16 @@ const { getBusinessDateKey } = require('../utils/businessTime');
     expect(replay.body.duplicate).toBe(true);
     expect(await PurchaseOrder.countDocuments()).toBe(1);
   });
-  test('zero supplier cost cannot fall back to another catalog price', async () => {
+  // Add Product no longer asks for a cost per supplier (it saves 0), so a supplier link without its own cost
+  // uses the product's catalog cost, never the selling price or another product's cost.
+  test('zero supplier cost uses the product catalog cost', async () => {
     await Product.updateOne({ _id: product._id }, { $set: { 'suppliers.0.cost': 0 } });
+    const result = await invoke(procurement.createPurchaseOrder, req(orderBody()));
+    expect(result.statusCode).toBe(201);
+    expect(result.body.purchaseOrder.itemDetails[0].unitCost).toBe(20);
+  });
+  test('a product with no positive cost anywhere cannot be ordered', async () => {
+    await Product.updateOne({ _id: product._id }, { $set: { 'suppliers.0.cost': 0, cost: 0 } });
     expect((await invoke(procurement.createPurchaseOrder, req(orderBody()))).statusCode).toBe(400);
     expect(await PurchaseOrder.countDocuments()).toBe(0);
   });

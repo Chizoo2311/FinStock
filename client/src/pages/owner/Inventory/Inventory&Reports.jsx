@@ -11,59 +11,27 @@ import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
 import ProductInsightDialog from '../../../components/ProductInsightDialog';
 // src/pages/owner/Inventory/InventoryReports.jsx
 import React, { useState } from 'react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  AreaChart,
-  Area,
-  PieChart,
-  Pie,
-  Cell,
-  LineChart as RechartsLineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip as RechartsTooltip,
-  Legend
-} from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import {
   Package,
-  DollarSign,
-  TrendingDown,
-  BarChart3,
-  Clock,
-  TrendingUp,
-  Upload,
   ChevronDown,
-  Search,
-  AlertCircle,
-  FileText,
-  Download,
   Lightbulb,
-  Activity,
   Check,
   X,
-  CheckCircle2,
-  AlertTriangle,
   Sparkles,
-  RefreshCw,
-  Wallet,
-  ClipboardList,
   Truck,
   SlidersHorizontal
 } from 'lucide-react';
 import '../CSS/Inventoryreports.css';
 import '../CSS/CompactReports.css';
 import { inventoryReportAPI, insightsAPI } from '../../../services/api';
-import SystemState, { InlineEmptyState, InsightLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import SystemState, { InsightLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
 import { getErrorMessage } from '../../../utils/errorMessages';
 import { useInsightAction } from '../../../hooks/useInsightAction';
 import { useCachedQuery } from '../../../hooks/useCachedQuery';
 import { exportReportWithNotice } from '../../../utils/reportExport';
 import { qualityBadge } from '../../../utils/productQuality.mjs';
+import { formatPeso } from '../../../utils/money';
 
 const INSIGHT_PRIORITIES = {
   Critical: { key: 'critical', label: 'Critical', tone: 'danger', rank: 0 },
@@ -81,17 +49,6 @@ const stockLastsLabel = (item) => {
   if (cover > 365) return 'Lasts over a year';
   if (cover < 1) return 'Lasts less than a day';
   return `Lasts about ${Math.round(cover).toLocaleString()} ${Math.round(cover) === 1 ? 'day' : 'days'}`;
-};
-
-const InventoryInsightTooltip = ({ active, payload, label, valueFormatter }) => {
-  if (!active || !payload || !payload.length) return null;
-  const value = Number(payload[0].value || 0);
-  return (
-    <div className="dashboard-tooltip weekly-tooltip inventory-insight-tooltip">
-      <div className="dashboard-tooltip-title">{label}</div>
-      <div className="dashboard-tooltip-row orange">{valueFormatter(value)}</div>
-    </div>
-  );
 };
 
 const InventoryReports = () => {
@@ -136,7 +93,8 @@ const InventoryReports = () => {
 
 
 
-  const formatCurrency = (value) => `\u20B1${Number(value || 0).toLocaleString()}`;
+  // Same peso format as the rest of the system (two decimals); it used to show 1,234.5 next to 1,234.50.
+  const formatCurrency = formatPeso;
 
   const formatMovementDate = (value) => {
     if (!value) return 'N/A';

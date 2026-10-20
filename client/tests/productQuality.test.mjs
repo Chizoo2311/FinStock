@@ -35,6 +35,17 @@ test('most replaced products leave out rejected requests and compare with units 
     { status: 'Rejected', requestedItems: [{ sku: 'B', name: 'Door', quantity: 9, reason: 'Defective' }] }
   ];
   const list = mostReplacedProducts(records, [{ sku: 'A', product: 'Tiles', unitsSold: 30 }]);
-  assert.deepEqual(list[0], { name: 'Tiles', sku: 'A', units: 3, cases: 1, unitsSold: 30, topReason: 'Damaged', rate: 10 });
-  assert.deepEqual(list[1], { name: 'Door', sku: 'B', units: 1, cases: 1, unitsSold: 0, topReason: 'Defective', rate: null });
+  assert.deepEqual(list[0], { name: 'Tiles', sku: 'A', units: 3, cases: 1, unitsSold: 30, topReason: 'Damaged', supplier: null, rate: 10 });
+  assert.deepEqual(list[1], { name: 'Door', sku: 'B', units: 1, cases: 1, unitsSold: 0, topReason: 'Defective', supplier: null, rate: null });
+});
+
+test('the supplier of replaced units is shown, marked likely when not certain', () => {
+  const records = [{ status: 'Completed', requestedItems: [
+    { sku: 'A', name: 'Tiles', quantity: 2, reason: 'Damaged', supplier: { name: 'Alpha Trading', certainty: 'sure' } },
+    { sku: 'A', name: 'Tiles', quantity: 1, reason: 'Damaged', supplier: { name: 'Beta Supply', certainty: 'likely' } }] }];
+  assert.deepEqual(mostReplacedProducts(records, [])[0].supplier, { name: 'Alpha Trading', likely: false, others: 1 });
+  const lines = qualityLines({ windowDays: 90, unitsSold: 40, replacementCases: 2, replacedUnits: 3, replacementRate: 7.5, topReasons: [],
+    suppliers: [{ name: 'Alpha Trading', units: 2, certainty: 'sure' }, { name: 'Beta Supply', units: 1, certainty: 'likely' }],
+    replacementFlag: 'often', damageRecords: 0, damageFlag: 'none', flag: 'often' }).lines;
+  assert.ok(lines.includes('Replaced units came from: Alpha Trading (2 units), Beta Supply (1 unit, likely).'));
 });

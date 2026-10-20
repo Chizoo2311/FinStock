@@ -1,5 +1,5 @@
 // Run only after enabling replication on the local MongoDB Windows service.
-const { MongoClient } = require('mongodb');
+const { MongoClient } = require('mongoose').mongo;
 const client = new MongoClient('mongodb://127.0.0.1:27017/admin?directConnection=true', { serverSelectionTimeoutMS: 10000 });
 (async () => {
   try {
