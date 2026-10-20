@@ -196,7 +196,7 @@ const getReport = async (req, res, next) => {
     const range = parseDateRange({ dateFilter, start, end });
     if (!range) return res.status(400).json({ message: 'Choose a valid start and end date in chronological order.' });
     range.end = new Date(range.end.getTime() - 1);
-    const cacheKey = `inventoryInsights:v10:${userId}:${dateFilter || ''}:${start || ''}:${end || ''}:${JSON.stringify([poSearch, poSupplier, poReceiving, poPayment])}`;
+    const cacheKey = `inventoryInsights:v12:${userId}:${dateFilter || ''}:${start || ''}:${end || ''}:${JSON.stringify([poSearch, poSupplier, poReceiving, poPayment])}`;
 
     // Try cache first
     if (redisClient) {
@@ -376,7 +376,7 @@ const getReport = async (req, res, next) => {
       Replacement.find({
         userId,
         createdAt: { $gte: range.start, $lte: range.end }
-      }).select('sale status items policy').lean()
+      }).select('sale status items policy createdAt').lean()
     ]);
     const newSaleIds = new Set(replacementRequests.map((request) => String(request.sale)));
     const replacementRecords = [
@@ -542,7 +542,11 @@ const getReport = async (req, res, next) => {
     // compared with the units received from that supplier on the period's orders.
     const replacedEntries = replacementRequests
       .filter((record) => !['Rejected', 'Cancelled'].includes(record.status))
-      .flatMap((record) => (record.items || []).map((item) => ({ productId: item.product, sku: item.sku, units: Number(item.quantity) || 0, sale: record.sale })));
+      .flatMap((record) => (record.items || []).map((item) => ({
+        productId: item.product, sku: item.sku, name: item.name, units: Number(item.quantity) || 0, sale: record.sale,
+        caseId: String(record._id), caseDate: record.createdAt, caseStatus: record.status,
+        reason: item.reason || '', type: item.resolution === 'exchange' ? 'Exchange' : 'Replacement'
+      })));
     // The supplier columns are extra detail: if the lookup fails, the report is still returned without them.
     if (replacedEntries.length) try {
       const soldAt = await saleDates(userId, replacedEntries.map((entry) => entry.sale).filter(Boolean));
@@ -556,6 +560,20 @@ const getReport = async (req, res, next) => {
         const stat = supplierStats.get(supplier.name);
         stat.replacedUnits = (stat.replacedUnits || 0) + entry.units;
         if (supplier.certainty !== 'sure') stat.replacementLikely = true;
+        // Per product and case type, for the expandable supplier row on Inventory Reports.
+        stat.items = stat.items || new Map();
+        const key = `${entry.type}|${entry.productId || entry.sku || entry.name}`;
+        const item = stat.items.get(key) || { product: entry.name || entry.sku || 'Unnamed product', sku: entry.sku || '', type: entry.type, units: 0, cases: new Set(), caseList: new Map(), reasons: new Map(), likely: false };
+        item.units += entry.units;
+        item.cases.add(entry.caseId);
+        // The cases behind the numbers, for the View dialog (one line per case, units added up per case).
+        const listed = item.caseList.get(entry.caseId) || { id: entry.caseId, code: `REP-${new Date(entry.caseDate || Date.now()).getFullYear()}-${entry.caseId.slice(-4).toUpperCase()}`, date: entry.caseDate || null, status: entry.caseStatus || '', type: entry.type, units: 0, reasons: [] };
+        listed.units += entry.units;
+        if (entry.reason && !listed.reasons.includes(entry.reason)) listed.reasons.push(entry.reason);
+        item.caseList.set(entry.caseId, listed);
+        if (entry.reason) item.reasons.set(entry.reason, (item.reasons.get(entry.reason) || 0) + entry.units);
+        if (supplier.certainty !== 'sure') item.likely = true;
+        stat.items.set(key, item);
       });
     } catch (error) {
       console.warn('Supplier lookup for replacements failed', error.message);
@@ -580,7 +598,12 @@ const getReport = async (req, res, next) => {
         receivedUnits: receivedUnitsBySupplier.get(s.supplier) || 0,
         replacementRate: s.replacedUnits && receivedUnitsBySupplier.get(s.supplier)
           ? Math.round((s.replacedUnits / receivedUnitsBySupplier.get(s.supplier)) * 1000) / 10 : null,
-        replacementLikely: Boolean(s.replacementLikely)
+        replacementLikely: Boolean(s.replacementLikely),
+        replacedItems: Array.from((s.items || new Map()).values()).map((item) => ({
+          product: item.product, sku: item.sku, type: item.type, units: item.units, cases: item.cases.size, likely: item.likely,
+          caseList: [...item.caseList.values()].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0)),
+          mainReason: [...item.reasons.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || ''
+        })).sort((a, b) => b.units - a.units || a.product.localeCompare(b.product))
       };
     }).sort((a, b) => b.spend - a.spend); // Ranked by spend
 

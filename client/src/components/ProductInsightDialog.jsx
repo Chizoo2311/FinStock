@@ -4,7 +4,6 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianG
 import { X, CalendarClock, Sparkles, TrendingUp, Package, Lightbulb, ShieldCheck, AlertTriangle, FileText, ShoppingCart, ChevronDown, Tag, Layers, Store, Truck } from 'lucide-react';
 import SystemState from './SystemState';
 import { useAsyncAction } from '../hooks/useAsyncAction';
-import { getErrorMessage } from '../utils/errorMessages';
 import { FIELD_COLUMNS, exportReport as exportWorkbook } from '../utils/reportExport';
 import { seasonalPatternLines } from '../utils/seasonalPattern.mjs';
 import { qualityLines } from '../utils/productQuality.mjs';
@@ -13,6 +12,7 @@ import { insightNextStep, runInsightNextStep } from '../utils/insightNextStep.mj
 import { inventoryInsightCards } from '../utils/inventoryInsightCards.mjs';
 import styles from './ProductInsightDialog.css?inline';
 import './ProductInsightDialog.css';
+import { useErrorToast } from '../hooks/useErrorToast';
 
 const numericRevenue = value => value !== null && value !== undefined && Number.isFinite(Number(value));
 
@@ -32,6 +32,7 @@ export default function ProductInsightDialog({ insight, product, type, days, pri
   const [exportMenu, setExportMenu] = useState(false);
   const [format, setFormat] = useState('html');
   const exporting = useAsyncAction();
+  useErrorToast(exporting.error, 'The report could not be exported. Your insight is still available; try exporting again.');
   useLayoutEffect(() => {
     const fit = () => {
       const dialog = root.current;
@@ -241,7 +242,6 @@ export default function ProductInsightDialog({ insight, product, type, days, pri
       </div>}
       <footer className="pi-footer" data-no-export><div className="pi-export-control">{canExport && <><button aria-expanded={exportMenu} disabled={exporting.processing} onClick={() => setExportMenu(!exportMenu)}><FileText size={21} />{exporting.processing ? 'Preparing report...' : 'Export Report'}<ChevronDown size={18} /></button>{exportMenu && <div className="pi-export-menu"><button onClick={() => exportReport('html')}>Report with graph (HTML / Print to PDF)</button><button onClick={() => exportReport('csv')}>Data spreadsheet (Excel)</button></div>}</>}</div><div><button onClick={onClose}>Close</button>{type === 'inventory' && action.kind !== 'movement' && <button className="pi-primary" disabled={!available || (typeof navigator !== 'undefined' && !navigator.onLine)} title={insight.demoForecast ? 'Demo forecast cannot create a real order' : !available ? 'Product access or permission is required' : ''} onClick={() => runInsightNextStep(navigate, action, product, insight)}><ShoppingCart size={19} />{action.label}{action.kind === 'purchase' ? ` (${num(action.quantity)} units)` : ''}</button>}</div></footer>
       {message && <p className="pi-status" role="status" data-no-export>{message}</p>}
-      {exporting.error && <div data-no-export><SystemState compact state="error" title="Report could not be exported" message={getErrorMessage(exporting.error, 'Your insight is still available. Try exporting again.')} actionLabel="Retry export" onAction={() => exportReport()} /></div>}
     </article>
   </div></div>, document.body);
 }

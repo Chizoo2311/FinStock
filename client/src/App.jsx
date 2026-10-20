@@ -4,19 +4,19 @@ import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import OfflinePosSync from './components/OfflinePosSync.jsx';
 import GlobalStatus from './components/GlobalStatus.jsx';
-import LandingPage from './pages/landing page/LandingPage';
-import FeaturesPage from './pages/landing page/FeaturesPage';
-import LoginPage from './pages/login/Login';
-import DoctorX from './pages/login/DoctorX';
-import ForgotPassword from './pages/login/ForgotPassword';
+import LandingPage from './pages/public/LandingPage';
+import FeaturesPage from './pages/public/FeaturesPage';
+import LoginPage from './pages/auth/Login';
+import RegisterInvite from './pages/auth/RegisterInvite';
+import ForgotPassword from './pages/auth/ForgotPassword';
 
 // Owner imports
-import OwnerDashboard from './pages/owner/Dashboard';
-import OwnerInventory from './pages/owner/Inventory/Inventory';
-import OwnerSales from './pages/owner/Sales/Sales';
-import OwnerUserManagement from './pages/owner/UserManagement';
-import OwnerSettings from './pages/owner/Settings';
-import Notifications from './pages/owner/Notifications';
+import OwnerDashboard from './pages/app/dashboard/Dashboard';
+import OwnerInventory from './pages/app/inventory/InventoryLayout';
+import OwnerSales from './pages/app/sales/SalesLayout';
+import OwnerUserManagement from './pages/app/users/UserManagement';
+import OwnerSettings from './pages/app/settings/Settings';
+import Notifications from './pages/app/notifications/Notifications';
 import SystemState, { PermissionDeniedState } from './components/SystemState';
 import { sanitizeFieldValue, isSanitizableTextField, stripEmoji } from './utils/emojiSanitizer';
 import { getDefaultOwnerRoute } from './utils/defaultRoute';
@@ -141,8 +141,8 @@ function App() {
         <Route path="/features" element={<FeaturesPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/DoctorX" element={<DoctorX />} />
-        <Route path="/get-started" element={<DoctorX />} />
+        <Route path="/DoctorX" element={<RegisterInvite />} />
+        <Route path="/get-started" element={<RegisterInvite />} />
 
         {/* System pages, for the owner and staff alike; permissions decide what each person can open. */}
         <Route

@@ -3,6 +3,7 @@ import SupplierFormModal from './SupplierFormModal';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { supplierAPI } from '../services/api';
 import { getErrorMessage } from '../utils/errorMessages';
+import { notify } from '../services/notify';
 
 const SUPPLIER_FIELD_LIMITS = { companyName: 64, contactPerson: 64, phone: 10, email: 254, address: 200, notes: 500, leadTimeDays: 3, customCategory: 64 };
 const OTHER_CATEGORY_OPTION = 'Other';
@@ -10,7 +11,8 @@ const OTHER_CATEGORY_OPTION = 'Other';
 export default function SupplierCreateModal({ category, availableCategories, onCreated, onClose }) {
   const action = useAsyncAction();
   const [formData, setFormData] = useState({ companyName: '', contactPerson: '', phone: '', email: '', address: '', notes: '', leadTimeDays: '', categories: category ? [category] : [], customCategory: '' });
-  const [error, setError] = useState('');
+  // Errors show as a toast (top right); the form stays open with what was typed.
+  const setError = (message) => { if (message) notify.error(message); };
   const [hiddenCategories, setHiddenCategories] = useState([]);
   const defaultCategoryOptions = availableCategories;
   const categoryOptions = [...new Set([...availableCategories, ...formData.categories])]
@@ -81,6 +83,6 @@ export default function SupplierCreateModal({ category, availableCategories, onC
     formData, setFormData, handleInputChange, handleCategoryChange, handleAddCustomCategory,
     handleDeleteCustomCategory, handleSubmit, categoryOptions, defaultCategoryOptions,
     categoryPickerOptions: [...categoryOptions, OTHER_CATEGORY_OPTION], OTHER_CATEGORY_OPTION,
-    SUPPLIER_FIELD_LIMITS, handleCloseModal: onClose, processing: action.processing, error, nativeDialog: true
+    SUPPLIER_FIELD_LIMITS, handleCloseModal: onClose, processing: action.processing, nativeDialog: true
   }} />;
 }

@@ -4,6 +4,7 @@ import { useAsyncAction } from '../hooks/useAsyncAction';
 import { getErrorMessage } from '../utils/errorMessages';
 import SystemState, { InlineLoader, ProcessingButton } from './SystemState';
 import './TrustedDevices.css';
+import { notify } from '../services/notify';
 
 export default function TrustedDevices() {
   const [devices, setDevices] = useState(null);
@@ -48,7 +49,7 @@ export default function TrustedDevices() {
       setSuccess(`${device.label} removed. Its next login will require verification.`);
     } catch (failure) {
       if ([401, 403].includes(failure.response?.status)) setDevices(null);
-      setError(getErrorMessage(failure, 'Device removal could not be confirmed. Refresh the list and retry if it is still shown.'));
+      notify.error(getErrorMessage(failure, 'Device removal could not be confirmed. Refresh the list and retry if it is still shown.'));
     } finally { setRemoving(null); }
   });
 

@@ -1,6 +1,6 @@
 # Unused code report
 
-Method: an import graph built from the client entry (`client/src/main.jsx`) and the server entries (`server.js`, `app.js`, `api/index.js`, `index.js`), then every candidate checked by name across the whole repository (including dynamic imports, route files, tests, scripts, docs and deployment files) and its git history read. Nothing was removed on a static warning alone. Removed files were deleted with `git rm`, so each can be restored with `git checkout <commit before removal> -- <path>`.
+Method: an import graph built from the client entry (`client/src/main.jsx`) and the server entries (`server.js`, `app.js`, `api/index.js`, `index.js`), then every candidate checked by name across the whole repository (including dynamic imports, route files, tests, scripts, docs and deployment files) and its git history read. Nothing was removed on a static warning alone. Paths of removed files are given as they were before the folder reorganisation. Removed files were deleted with `git rm`, so each can be restored with `git checkout <commit before removal> -- <path>`.
 
 ## Removed
 
@@ -31,13 +31,13 @@ Method: an import graph built from the client entry (`client/src/main.jsx`) and 
 | U-20 | `Dockerfile`, `render.yaml`, `.dockerignore` | Deployment files for the planned Render move. | VERIFIED (keep) |
 | U-21 | `api/index.js` (repository root) | A serverless entry inside the client Vercel project. It would only answer `/api` or `/api/index` (other `/api/*` paths are rewritten to the API project) and its server dependencies are not installed there. Removing it is a deployment change. | NEEDS MANUAL VERIFICATION (check the client project's Functions tab on Vercel; if nothing is listed or it is never called, remove it) |
 | U-22 | `server/index.js` | Local start entry (`node index.js`). | VERIFIED |
-| U-23 | `markdown/client/*.md` | Design guides; documentation, not code. | VERIFIED |
+| U-23 | `docs/guides/client/*.md` | Design guides; documentation, not code. | VERIFIED |
 | U-24 | `server/scripts/*` | Operational scripts (registration invite, reorder levels, restore backup, migrations, replica set setup). | VERIFIED |
 
 ## Still unused, not removed yet
 
 | ID | Severity | Path | Notes | Status |
 |---|---|---|---|---|
-| U-30 | LOW | `shared/salesReportData.mjs` | Not imported anywhere, and its imports point to `../../client/...`, outside the repository, so it cannot load. Sales Reports builds its report inside `SalesReport.jsx`. Remove, or fix and use it if the report moves to the server (REFACTORING_PLAN.md step 1). | OPEN (decide together with step 1) |
-| U-31 | LOW | CSS: about 1,594 of 5,022 class names (32%) in the stylesheets are never mentioned in any script or HTML file. The largest are `Inventoryreports.css` (247), `SalesReport.css` (176), `CSS.css` (169), `Supplier.css` (169), `CompactReports.css` (130), `responsive-utilities.css` (80 of 89). | This is an estimate: class names built at run time can be missed. Removing CSS changed screens during this audit (see FRONTEND_OPTIMIZATION.md), so it needs screenshot comparison per screen. | OPEN |
+| U-30 | LOW | `shared/salesReportData.mjs` | Not imported anywhere, and its imports point to `../../client/...`, outside the repository, so it cannot load. Sales Reports builds its report inside `SalesReports.jsx`. Remove, or fix and use it if the report moves to the server (REFACTORING_PLAN.md step 1). | OPEN (decide together with step 1) |
+| U-31 | LOW | CSS: about 1,594 of 5,022 class names (32%) in the stylesheets are never mentioned in any script or HTML file. The largest are `InventoryReports.css` (247), `SalesReports.css` (176), `AppLayout.css` (169), `SupplyProcurement.css` (169), `CompactReports.css` (130), `responsive-utilities.css` (80 of 89). | This is an estimate: class names built at run time can be missed. Removing CSS changed screens during this audit (see FRONTEND_OPTIMIZATION.md), so it needs screenshot comparison per screen. | OPEN |
 | U-32 | INFORMATIONAL | Legacy MongoDB collections in the development database without a model: `stocks`, `staff`, `payments`, `purchase_orders`, `transactions_empty_backup_*`, `forecastdatasets`, `forecastdatasetbackups`, `salesforecasts`, `inventoryforecasts`, `returns_refunds`, `deletedpurchaseorders`, `smartcontractpermissions`, `auditlogverifies`, `batches`, `inventory_status`, `adjustments`. (`transactions` is the combined view; `insightaianswers` is used by Gemini saved answers.) | Data, not code. Check which exist on Atlas. Never dropped without the owner's approval and a backup. | NEEDS MANUAL VERIFICATION |

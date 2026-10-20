@@ -2554,3 +2554,50 @@ Deeper check of the client: every export and import (Babel scope analysis, which
 Verified: 17 screens pixel-identical to the previous build in headless Edge; Edit Supplier driven in headless Edge (title, prefilled fields, saving state with one request on a double click, success banner, failure keeps edits and shows the reason); client lint clean, build ok, unit 61 passed (new money.test.mjs), offline POS 28 passed; npm audit 0 vulnerabilities.
 
 Not changed on purpose: the module layout copied in five screens (about 2,600 lines) and duplicated CSS (968 lines between Inventoryreports.css and SalesReport.css, 5.4% overall). The screens depend on CSS order, so these wait for the CSS cleanup.
+
+
+## Folder reorganisation (2026-10-20)
+
+Paths only; no code, import order or styles changed.
+
+- Client pages: pages/landing page -> pages/public, pages/login -> pages/auth (DoctorX.jsx -> RegisterInvite.jsx; the /DoctorX and /get-started addresses are unchanged), pages/owner -> pages/app/{dashboard, inventory, sales, users, settings, notifications}. Files with & or unclear names renamed: Supply&Procurement -> SupplyProcurement, Inventory&Reports -> InventoryReports, Return&Refund -> ItemReplacements, Payments -> PaymentsCash, SalesReport -> SalesReports, Inventory.jsx -> InventoryLayout, Sales.jsx -> SalesLayout.
+- Styles: the 8 app-wide stylesheets -> styles/global, every page stylesheet -> styles/pages (CSS.css -> AppLayout.css, Inventoryreports.css -> InventoryReports.css, Supplier.css -> SupplyProcurement.css, ReturnRefund.css -> ItemReplacements.css, SalesReport.css -> SalesReports.css, Inventory.css -> InventoryLayout.css). Component stylesheets stay next to their components.
+- Server: securityTable.test.js -> __tests__/; the two skipped demonstration timing tables and their logger -> __tests__/demo/. Jest now only looks in __tests__.
+- Docs: markdown/ -> docs/guides/. Removed the leftover tmp_*.js, debug.log and server/cookies.txt (all ignored, still in git history). README rewritten with the folder map.
+- 65 client files moved with git mv (history kept), 127 imports rewritten by a script that resolves each import before and after the move. No rename differs only in letter case (would break on Vercel's case-sensitive file system), and every import matches its file's exact case.
+
+Verified: the production build is byte-identical to the build of the previous commit (JavaScript and CSS compared file by file; same asset list). Client lint clean, build ok, unit 61 passed, offline POS 28 passed, modal layout browser test passed at 390-1440 px (its stylesheet list now names the moved files in their previous order). Server lint clean, 530 passed, 10 skipped (the demo tables). Not tested: a Vercel preview deployment (do this before promoting to production).
+
+
+## Reasons filter and supplier quality items (2026-10-20)
+
+- Sales Reports, Replacement & Exchange Reasons: All / Replacements / Exchanges tabs at the top right filter the chart, the case count in its centre and the reason list. Changing the section's Type filter or Reset filters returns the tabs to All so the two never contradict; a type with no cases shows an empty state with "Show all cases".
+- Inventory Reports, Supplier quality: a supplier with replaced or exchanged units can be opened (several at once) to list the products involved, one line per product with "Replaced: N units (N cases)" and "Exchanged: N units (N cases)", the recorded reasons and the "likely supplier" note. The server adds replacedItems per supplier (per product and case type; rejected and cancelled cases excluded, same supplier matching as the units column); report cache key moved to v11.
+
+Checked: client and server lint clean, client build ok, unit tests 61 passed, related server tests passed. Not yet checked in a browser by the developer: the reasons tabs; the supplier list was reviewed by the owner on the dev server and reworked into one line per product.
+
+
+## Action errors as toasts only (2026-10-20)
+
+Owner preference: when an action fails, show the reason once as a toast at the top right; no banner on the page and no "not saved" box inside the dialog. Shared hook client/src/hooks/useErrorToast.js.
+
+- Changed: Product Catalog add/edit/archive (page banner and "Product not saved" removed), Add/Edit Supplier, supplier PO payment, insight report export, Settings archive actions, signing out a session, removing a trusted device, POS "sale result could not be confirmed", Generate Insights (Sales and Inventory), Login verification-code errors (each already had a toast; the inline copy is hidden), Forgot Password, invite registration form errors.
+- Unchanged on purpose: "could not be loaded" states with a Retry button that stand in for a page's content (a toast alone would leave an empty table that looks like "no records"), the invalid-invite explanation on the registration page, the idle-session lock dialog, and small per-field hints under inputs.
+- In every changed case the dialog or form stays open with what was entered, and buttons keep their saving/disabled states.
+
+Checked: client lint clean, build ok, unit 61 and offline POS 28 passed. Not checked in a browser: each changed error path.
+
+
+## Item Replacements: fully replaced sales in "Select a Transaction" (2026-10-20)
+
+The picker listed every completed sale from the last month and only checked the 7-day period, so a sale whose items were all replaced (or all covered by an open request) could still be selected; the item step then showed nothing available. GET /api/sales/replacements/transactions now adds replacementAvailability per listed sale ({ remaining, state: available | fully-replaced | request-open }), counted like the item step (pending, approved and completed requests plus legacy replacements stored on the sale; rejected and cancelled ignored), with one query per page. Such sales stay listed for reference with a "Fully replaced" or "Request open" badge, cannot be selected, and show the reason on hover. Sales with units left are unchanged.
+
+Checked: replacementPickerAvailability.test.js (fully replaced, open request covering the rest, partial, rejected-only), 88 existing replacement tests, lint and build. Not checked in a browser.
+
+
+## Sales Summary layout (2026-10-20)
+
+- The Sales Summary heading, period, export and the five KPI cards now sit in one card, like Inventory Summary.
+- Below it, section tabs show one part at a time: Overview (Sales Performance, Sales by Category, Top Categories, product highlights and the notes), Transactions (Recent Transactions), Replacements (Replacement & Exchange Analysis) and Cash (Cash overview). Overview opens first. Only sections the person may see are offered; with one section the tabs are hidden. Figures, filters and Export are unchanged (Export still covers the whole report).
+
+Checked: lint, build, unit tests. Not checked in a browser.

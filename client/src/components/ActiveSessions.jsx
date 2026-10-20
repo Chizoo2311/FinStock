@@ -6,6 +6,7 @@ import { useAsyncAction } from '../hooks/useAsyncAction';
 import { getErrorMessage } from '../utils/errorMessages';
 import SystemState, { InlineLoader, ProcessingButton } from './SystemState';
 import './ActiveSessions.css';
+import { notify } from '../services/notify';
 
 export default function ActiveSessions() {
   const [sessions, setSessions] = useState(null);
@@ -44,7 +45,7 @@ export default function ActiveSessions() {
       setConfirm(null); setSuccess('The selected session has been signed out.');
     } catch (failure) {
       if ([401, 403].includes(failure.response?.status)) setSessions(null);
-      setError(getErrorMessage(failure, 'Sign-out could not be confirmed. Refresh the list before retrying.'));
+      notify.error(getErrorMessage(failure, 'Sign-out could not be confirmed. Refresh the list before retrying.'));
     } finally { setPending(null); }
   });
   return <section className="settings-hub-panel active-sessions" aria-labelledby="active-sessions-heading">

@@ -41,7 +41,7 @@ Removed tests: `client/tests/forecastSku.test.mjs` and `inventoryInsightView.tes
 
 | Check | Why |
 |---|---|
-| `server/performance.test.js`, `server/performanceTable.test.js` (the 10 skipped tests) | Opt-in performance suites; the list endpoints were timed directly instead (36 MB / 19 MB results in BACKEND_OPTIMIZATION.md). |
+| `server/__tests__/demo/performance.test.js`, `server/__tests__/demo/performanceTable.test.js` (the 10 skipped tests) | Opt-in performance suites; the list endpoints were timed directly instead (36 MB / 19 MB results in BACKEND_OPTIMIZATION.md). |
 | Index migrations on Atlas | Owner runs them after a backup (DATABASE_OPTIMIZATION.md). |
 | Real phones, real thermal printer, offline mode with the network switched off on a device | Need the physical devices. |
 | Two devices selling at the same time on the live site | Needs the live site; covered on a throwaway database by the business audit. |

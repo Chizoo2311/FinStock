@@ -253,6 +253,47 @@ const quantities = async (sale, session) => {
   return { completed, reserved };
 };
 
+// For the transaction picker: how many units of each listed sale can still be replaced, using the same
+// counting as quantities() (open and completed requests, plus legacy replacements stored on the sale),
+// with one query for the whole page.
+const replacementAvailability = async (sales, userId) => {
+  if (!sales.length) return new Map();
+  const requests = await Replacement.find({
+    sale: { $in: sales.map((sale) => sale._id) },
+    userId,
+    status: { $in: ['Pending', 'Approved', 'Completed'] }
+  }).select('sale status items.originalLineIndex items.quantity legacySale').lean();
+  const bySale = new Map();
+  for (const request of requests) {
+    const key = String(request.sale);
+    if (!bySale.has(key)) bySale.set(key, []);
+    bySale.get(key).push(request);
+  }
+  const result = new Map();
+  for (const sale of sales) {
+    const saleRequests = bySale.get(String(sale._id)) || [];
+    const completed = {};
+    const reserved = {};
+    for (const request of saleRequests) {
+      for (const line of request.items || []) {
+        const target = request.status === 'Completed' ? completed : reserved;
+        target[line.originalLineIndex] = (target[line.originalLineIndex] || 0) + Number(line.quantity || 0);
+      }
+    }
+    if (!saleRequests.some((request) => request.legacySale)
+      && (sale.returnStockAppliedAt || ['Returned', 'Partial Return'].includes(sale.status))) {
+      for (const line of sale.replacementItems || []) {
+        const index = line.originalLineIndex ?? (sale.items || []).findIndex((item) => String(item.product) === String(line.product));
+        if (index >= 0) completed[index] = (completed[index] || 0) + Number(line.quantity || 0);
+      }
+    }
+    const remaining = (sale.items || []).reduce((sum, item, index) => sum + availableReplacementQuantity(item.quantity, completed[index], reserved[index]), 0);
+    const reservedTotal = Object.values(reserved).reduce((sum, value) => sum + value, 0);
+    result.set(String(sale._id), { remaining, state: remaining > 0 ? 'available' : reservedTotal > 0 ? 'request-open' : 'fully-replaced' });
+  }
+  return result;
+};
+
 const quote = async (req, session, lock = false) => {
   const sale = await loadSale(req, session, lock);
   const verificationMethod = normalizeVerificationMethod(req.body.verificationMethod);
@@ -419,12 +460,24 @@ exports.findTransactions = handle(async (req, res) => {
   const [result] = await Sale.aggregate(pipeline);
   const reportDate = req.query.reportedDate ? getBusinessDayBoundsFromKey(req.query.reportedDate)?.start : new Date();
   const salesWithCashiers = await enrichSalesWithRecordedCashiers(result.rows, req.user.effectiveUserId);
+  const availability = await replacementAvailability(result.rows, req.user.effectiveUserId);
   res.json({
-    sales: salesWithCashiers.map((sale) => ({
-      ...sale,
-      paymentMethod: sale.paymentMethod || 'Cash',
-      policy: buildReplacementPolicySnapshot({ sale, requestDate: reportDate })
-    })),
+    sales: salesWithCashiers.map((sale) => {
+      const policy = buildReplacementPolicySnapshot({ sale, requestDate: reportDate });
+      const replacementAvailabilityState = availability.get(String(sale._id)) || { remaining: null, state: 'available' };
+      // A sale with nothing left to replace stays listed for reference but cannot be selected.
+      const blocked = replacementAvailabilityState.state === 'fully-replaced'
+        ? 'Every item on this transaction has already been replaced.'
+        : replacementAvailabilityState.state === 'request-open'
+          ? 'A replacement request already covers every remaining item on this transaction.'
+          : '';
+      return {
+        ...sale,
+        paymentMethod: sale.paymentMethod || 'Cash',
+        replacementAvailability: replacementAvailabilityState,
+        policy: blocked ? { ...policy, eligible: false, status: blocked } : policy
+      };
+    }),
     total: result.count[0]?.total || 0,
     page,
     limit

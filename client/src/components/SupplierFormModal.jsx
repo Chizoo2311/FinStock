@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { Building2, User, Phone, Mail, MapPin, Tag, Check, X, Plus, FileText, Edit } from 'lucide-react';
-import SystemState, { ProcessingButton } from './SystemState';
-import '../pages/owner/CSS/Supplier.css';
+import { ProcessingButton } from './SystemState';
+import '../styles/pages/SupplyProcurement.css';
 import './SupplierCreateModal.css';
 
 // One form for adding and editing a supplier, so fields and limits are defined once.
-export default function SupplierFormModal({ formData, setFormData, handleInputChange, handleCategoryChange, handleAddCustomCategory, handleDeleteCustomCategory, handleCloseModal, handleSubmit, categoryOptions, categoryPickerOptions, defaultCategoryOptions, OTHER_CATEGORY_OPTION, SUPPLIER_FIELD_LIMITS, processing = false, error = '', nativeDialog = true, mode = 'add', subtitle = '' }) {
+export default function SupplierFormModal({ formData, setFormData, handleInputChange, handleCategoryChange, handleAddCustomCategory, handleDeleteCustomCategory, handleCloseModal, handleSubmit, categoryOptions, categoryPickerOptions, defaultCategoryOptions, OTHER_CATEGORY_OPTION, SUPPLIER_FIELD_LIMITS, processing = false, nativeDialog = true, mode = 'add', subtitle = '' }) {
   const editing = mode === 'edit';
   const dialogRef = useRef(null);
   useEffect(() => {
@@ -47,7 +47,7 @@ export default function SupplierFormModal({ formData, setFormData, handleInputCh
 
             <form onSubmit={handleSubmit} className="sa-modal-body">
               <div className="supplier-form-scroll">
-              {error && <SystemState state="error" compact title={editing ? 'Changes not saved' : 'Supplier not saved'} message={error} />}
+              
               <fieldset disabled={processing} className="supplier-form-fields">
              <div className="sa-modal-columns">
               <div className="sa-modal-column">

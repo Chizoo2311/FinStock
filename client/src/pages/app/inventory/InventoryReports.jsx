@@ -1,0 +1,903 @@
+import InsightCoverage from '../../../components/InsightCoverage';
+import { insightExclusionReason } from '../../../utils/insightEligibility.mjs';
+import { useInsightSnapshot } from '../../../hooks/useInsightSnapshot';
+import '../../../components/ReportHeaderActions.css';
+import { currentReportAccess } from '../../../utils/reportPermissions';
+import ReportPeriodSelect from '../../../components/ReportPeriodSelect';
+import InventorySummary from './InventorySummary';
+import ViewIcon from '../../../components/ViewIcon';
+import PurchaseOrderReportDialog from '../../../components/PurchaseOrderReportDialog';
+import useInsightScrollLock from '../../../hooks/useInsightScrollLock';
+import ProductInsightDialog from '../../../components/ProductInsightDialog';
+// src/pages/owner/Inventory/InventoryReports.jsx
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Package,
+  ChevronDown,
+  Lightbulb,
+  Check,
+  X,
+  Sparkles,
+  Truck,
+  SlidersHorizontal
+} from 'lucide-react';
+import '../../../styles/pages/InventoryReports.css';
+import '../../../styles/pages/CompactReports.css';
+import { inventoryReportAPI, insightsAPI } from '../../../services/api';
+import SystemState, { InsightLoader, LoadingSkeleton, TableStateRow } from '../../../components/SystemState';
+import { getErrorMessage } from '../../../utils/errorMessages';
+import { useInsightAction } from '../../../hooks/useInsightAction';
+import { useCachedQuery } from '../../../hooks/useCachedQuery';
+import { exportReportWithNotice } from '../../../utils/reportExport';
+import { qualityBadge } from '../../../utils/productQuality.mjs';
+import { formatPeso } from '../../../utils/money';
+import { useErrorToast } from '../../../hooks/useErrorToast';
+
+const INSIGHT_PRIORITIES = {
+  Critical: { key: 'critical', label: 'Critical', tone: 'danger', rank: 0 },
+  Warning: { key: 'warning', label: 'Warning', tone: 'warning', rank: 1 },
+  Review: { key: 'review', label: 'Review', tone: 'opportunity', rank: 2 },
+  Stable: { key: 'stable', label: 'Stable', tone: 'stable', rank: 3 },
+  Overstock: { key: 'overstock', label: 'Slow-moving', tone: 'opportunity', rank: 4 }
+};
+
+// How long the stock on hand lasts, from the server decision; older snapshots have no days of cover.
+const stockLastsLabel = (item) => {
+  if (Number(item.currentStock) <= 0) return 'Out of stock';
+  const cover = item.daysOfCover === null || item.daysOfCover === undefined ? null : Number(item.daysOfCover);
+  if (cover === null || !Number.isFinite(cover)) return item.dailyDemand === undefined ? 'Not available' : item.dailyDemand === null ? 'Not enough sales data' : 'Lasts a long time';
+  if (cover > 365) return 'Lasts over a year';
+  if (cover < 1) return 'Lasts less than a day';
+  return `Lasts about ${Math.round(cover).toLocaleString()} ${Math.round(cover) === 1 ? 'day' : 'days'}`;
+};
+
+const InventoryReports = () => {
+  const [access] = useState(() => currentReportAccess('inventoryReports'));
+  const navigate = useNavigate();
+  const [dateFilter, setDateFilter] = useState('All Time');
+  const [customDates, setCustomDates] = useState({ start: '', end: '' });
+  const [appliedDates, setAppliedDates] = useState({});
+  const reportPeriodLabel = dateFilter === 'Custom'
+    ? (appliedDates.start ? `${appliedDates.start} to ${appliedDates.end}` : 'Last 30 Days (custom dates not applied)')
+    : dateFilter;
+  const { data: forecastData, setData: setForecastData, horizon: insightHorizon, setHorizon: setInsightHorizon } = useInsightSnapshot('inventory');
+  const [isForecastMenuOpen, setIsForecastMenuOpen] = useState(false);
+  const { processing: forecastLoading, cooldown: insightCooldown, run: runForecast } = useInsightAction();
+  const [forecastError, setForecastError] = useState('');
+  // Generate Insights errors show as a toast; the panel keeps its usual empty or last-generated view.
+  useErrorToast(forecastError);
+  const [selectedInsight, setSelectedInsight] = useState(null);
+  useInsightScrollLock(Boolean(selectedInsight));
+  const [insightVisibleCount, setInsightVisibleCount] = useState(10);
+  const [insightPriorityFilter, setInsightPriorityFilterValue] = useState('all');
+  const setInsightPriorityFilter = (value) => { setInsightPriorityFilterValue(value); setInsightVisibleCount(10); };
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedOrder, setSelectedOrder] = useState(null);
+
+  const reportRead = useCachedQuery('inventory-report', { dateFilter, ...appliedDates }, () => inventoryReportAPI.getReport({ dateFilter, ...appliedDates }), { fallback: {
+    summary: {
+      totalInventoryValue: 0,
+      totalSkus: 0,
+      lowStockItems: 0,
+      categories: 0
+    },
+    insights: [],
+    insightItems: [],
+    lowStockItems: [],
+    supplierData: [],
+    categoryValueData: [],
+    stockDistribution: [],
+    movementHistory: []
+  } });
+  const reportData = reportRead.data;
+  const isLoading = reportRead.loading;
+  const loadError = reportRead.error;
+
+
+
+  // Same peso format as the rest of the system (two decimals); it used to show 1,234.5 next to 1,234.50.
+  const formatCurrency = formatPeso;
+
+  const formatMovementDate = (value) => {
+    if (!value) return 'N/A';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return 'N/A';
+    return parsed.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+  };
+
+  const _getTrendSeries = (item) => {
+    const length = Number(insightHorizon) || 7;
+    const existingTrend = Array.isArray(item?.trend) ? item.trend : [];
+    if (existingTrend.length >= length) return existingTrend.slice(0, length);
+
+    return Array.from({ length }, (_, idx) => {
+      const drift = item?.demandLevel === 'High' ? 0.8 : item?.demandLevel === 'Low' ? -0.2 : 0.35;
+      const wave = Math.sin((idx / Math.max(length - 1, 1)) * Math.PI * 2) * 2;
+      const base = Number(item?.probability || 50);
+      const value = Math.max(1, Math.min(99, Math.round(base + (idx - length / 2) * drift + wave)));
+      return value;
+    });
+  };
+
+  const _getTrendBarClass = (value) => {
+    if (value >= 80) return 'critical';
+    if (value >= 60) return 'elevated';
+    return 'stable';
+  };
+
+  const _getTrendTooltipText = (value, index) => {
+    const safeValue = Math.round(Number(value) || 0);
+    const band = safeValue >= 80
+      ? 'Critical risk'
+      : safeValue >= 60
+        ? 'Elevated risk'
+        : 'Stable to lower risk';
+    return `Day ${index + 1}: ${safeValue}% - ${band}`;
+  };
+
+  const parseNumericQuantity = (raw) => {
+    const value = Number(String(raw ?? 0).replace(/[^0-9.-]/g, ''));
+    return Number.isFinite(value) ? value : 0;
+  };
+
+  const getInsightRecommendation = (item) => {
+    return item?.recommendation || 'AI recommendation unavailable. Generate insights again to retry.';
+  };
+
+
+
+  const periodControls = <>
+    <div className="inventory-report-period">
+      <ReportPeriodSelect label="Inventory summary period" value={dateFilter}
+        options={['All Time', 'Last 7 Days', 'Last 30 Days', 'Last 90 Days', 'This Year', 'Custom']}
+        onChange={(value) => { setDateFilter(value); setAppliedDates({}); }} />
+    </div>
+    {dateFilter === 'Custom' && <div className="inventory-report-period">
+      <label>From <input type="date" value={customDates.start} onChange={(event) => setCustomDates((dates) => ({ ...dates, start: event.target.value }))} /></label>
+      <label>To <input type="date" value={customDates.end} onChange={(event) => setCustomDates((dates) => ({ ...dates, end: event.target.value }))} /></label>
+      <button type="button" disabled={!customDates.start || !customDates.end || customDates.start > customDates.end} onClick={() => setAppliedDates({ ...customDates })}>Apply dates</button>
+      <span>{appliedDates.start ? reportPeriodLabel : 'Choose dates and apply. Showing last 30 days until applied.'}</span>
+    </div>}
+  </>;
+
+
+
+  const normalizeForecast = (forecast) => {
+    if (!forecast) return null;
+    if (forecast.groups) return forecast;
+    const items = Array.isArray(forecast.items) ? forecast.items : [];
+    const groups = {
+      highDemandStockoutRisk: [],
+      mediumDemandMonitor: [],
+      lowDemandStable: []
+    };
+    items.forEach((item) => {
+      const demandLevel = String(item?.demandLevel || '').toLowerCase();
+      if (demandLevel === 'high') groups.highDemandStockoutRisk.push(item);
+      else if (demandLevel === 'low') groups.lowDemandStable.push(item);
+      else groups.mediumDemandMonitor.push(item);
+    });
+    return { ...forecast, groups };
+  };
+
+  const normalizeText = (value) => String(value ?? '').toLowerCase();
+
+  const getCatalogSnapshot = (item) => {
+    const lookupSku = normalizeText(item?.sku);
+    const lookupId = normalizeText(item?.catalogProductId || item?.productId);
+    const sourceItems = Array.isArray(reportData?.insightItems) ? reportData.insightItems : [];
+
+    return sourceItems.find((entry) => {
+      const entrySku = normalizeText(entry?.sku);
+      const entryId = normalizeText(entry?.catalogProductId || entry?.productId);
+      return (lookupSku && entrySku === lookupSku) || (lookupId && entryId === lookupId);
+    }) || null;
+  };
+
+  const filteredMovementHistory = Array.isArray(reportData.movementHistory) ? reportData.movementHistory : [];
+
+  const forecastOptions = [
+    { value: '7', label: 'Stock up for 7 days' },
+    { value: '14', label: 'Stock up for 14 days' },
+    { value: '30', label: 'Stock up for 30 days' }
+  ];
+  const selectedForecastLabel =
+    forecastOptions.find((option) => option.value === insightHorizon)?.label || 'Stock up for 7 days';
+  const hasSelectedForecast = Boolean(insightHorizon);
+  const inventoryItems = Array.isArray(reportData?.insightItems) ? reportData.insightItems : [];
+  const reportMovementHistory = Array.isArray(reportData?.movementHistory) ? reportData.movementHistory : [];
+  const allGeneratedInsights = Array.isArray(forecastData?.items) ? forecastData.items : [];
+  const generatedInsightItems = allGeneratedInsights.filter(item => !insightExclusionReason(item));
+  // Priority is decided by the server; this only maps it to a badge. Snapshots
+  // saved before the decision engine have no priority and get a Review badge; Review has no bucket or filter of its own.
+  const getInsightPriority = (item) => (item?.priority && typeof item.priority === 'object' ? item.priority : INSIGHT_PRIORITIES[item?.priority]) || INSIGHT_PRIORITIES.Review;
+  const insightDashboardRows = generatedInsightItems
+    .map((item) => {
+      const priority = getInsightPriority(item);
+      const currentStock = Math.max(0, Number(item?.currentStock ?? item?.currentQty ?? 0));
+      const reorderLevel = Math.max(0, Number(item?.reorderLevel ?? 0));
+      const probability = item?.probability == null ? null : Math.round(Number(item.probability));
+      const recommendation = getInsightRecommendation(item);
+      const summary = item.evidenceReason || item?.subtitle || `${item?.demandLevel || 'Moderate'} demand; risk ${probability == null ? 'unavailable' : `${probability}% estimated`}`;
+
+      return {
+        ...item,
+        currentStock,
+        reorderLevel,
+        probability,
+        recommendation,
+        insightSummary: summary,
+        priority
+      };
+    })
+    .sort((a, b) => {
+      if (a.priority.rank !== b.priority.rank) return a.priority.rank - b.priority.rank;
+      return (a.daysOfCover ?? Infinity) - (b.daysOfCover ?? Infinity);
+    });
+  const filteredInsightRows = insightPriorityFilter === 'all'
+    ? insightDashboardRows
+    : insightDashboardRows.filter((item) => item.priority.key === insightPriorityFilter);
+  const insightCounts = insightDashboardRows.reduce((counts, item) => {
+    counts[item.priority.key] = (counts[item.priority.key] || 0) + 1;
+    return counts;
+  }, { all: insightDashboardRows.length, critical: 0, warning: 0, overstock: 0, review: 0, stable: 0 });
+  const mostUrgentInsight = insightDashboardRows[0] || null;
+  const totalSuggestedReorder = insightDashboardRows.reduce((sum, item) => (
+    sum + Math.max(0, Number(item.suggestedReorderQty ?? item.orderQuantity ?? 0))
+  ), 0);
+  const insightRiskBuckets = ['Critical', 'Warning', 'Overstock', 'Stable'].map((name) => ({
+    ...INSIGHT_PRIORITIES[name], count: insightCounts[INSIGHT_PRIORITIES[name].key]
+  }));
+  const maxRiskBucketCount = Math.max(1, ...insightRiskBuckets.map((bucket) => bucket.count));
+  const insightFilterOptions = [
+    { key: 'all', label: 'All', count: insightCounts.all },
+    ...insightRiskBuckets
+  ];
+  const getInventoryStatus = (item) => {
+    const currentStock = Math.max(0, Number(item?.currentQty ?? item?.currentStock ?? 0));
+    const minimumLevel = Math.max(0, Number(item?.reorderLevel ?? 0));
+
+    if (currentStock === 0) return { label: 'Out of Stock', tone: 'out' };
+    if (currentStock <= minimumLevel) return { label: 'Low Stock', tone: 'low' };
+    return { label: 'Sufficient', tone: 'good' };
+  };
+
+  const stockStatusCounts = inventoryItems.reduce((counts, item) => {
+    const { tone } = getInventoryStatus(item);
+    return {
+      ...counts,
+      [tone]: counts[tone] + 1
+    };
+  }, { good: 0, low: 0, out: 0 });
+
+  const attentionItems = inventoryItems
+    .map((item) => {
+      const currentStock = Math.max(0, Number(item.currentQty ?? item.currentStock ?? 0));
+      const minimumLevel = Math.max(0, Number(item.reorderLevel || 0));
+      const maximumLevel = Math.max(0, Number(item.maxStock || item.reorderQuantity || 0));
+      const unitCost = Number(item.cost || 0);
+      const status = getInventoryStatus(item);
+      const pendingPurchaseOrderQty = Math.max(0, Number(item.pendingPurchaseOrderQty || 0));
+      const pendingPurchaseOrderCount = Math.max(0, Number(item.pendingPurchaseOrderCount || 0));
+
+      return {
+        ...item,
+        currentStock,
+        minimumLevel,
+        maximumLevel,
+        unitCost,
+        pendingPurchaseOrderQty,
+        pendingPurchaseOrderCount,
+        inventoryValue: currentStock * unitCost,
+        statusLabel: status.label,
+        statusTone: status.tone
+      };
+    })
+    .filter((item) => item.currentStock <= item.minimumLevel)
+    .sort((a, b) => {
+      if (a.statusTone !== b.statusTone) return a.statusTone === 'out' ? -1 : 1;
+      if (a.currentStock !== b.currentStock) return a.currentStock - b.currentStock;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
+  const getProductActionReason = (product) => {
+    if (!product) return 'No selected product.';
+    const currentStock = Math.max(0, Number(product.currentStock || 0));
+    const minimumLevel = Math.max(0, Number(product.minimumLevel || 0));
+    if (currentStock <= 0) return 'This product is out of stock and cannot fulfill new demand until stock is received or adjusted.';
+    if (currentStock <= minimumLevel) return `Current stock is at or below the reorder level by ${Math.max(0, minimumLevel - currentStock).toLocaleString()} unit${Math.max(0, minimumLevel - currentStock) === 1 ? '' : 's'}.`;
+    if (typeof product.idleDays === 'number') return 'This product has limited recent movement in the selected report window.';
+    return 'This product is included for review based on the selected report context.';
+  };
+
+  const getSuggestedReorderQuantity = (product) => {
+    if (!product) return 0;
+    const currentStock = Math.max(0, Number(product.currentStock || 0));
+    const minimumLevel = Math.max(0, Number(product.minimumLevel || 0));
+    const maximumLevel = Math.max(0, Number(product.maximumLevel || 0));
+    const targetLevel = maximumLevel > minimumLevel ? maximumLevel : minimumLevel;
+    return Math.max(1, targetLevel - currentStock);
+  };
+
+  const getRecentMovementForProduct = (product) => {
+    if (!product) return null;
+    const keys = [product.sku, product.catalogProductId, product.productId, product.name].filter(Boolean).map((value) => String(value).trim().toLowerCase());
+    return reportMovementHistory.find((movement) => keys.some((key) => (
+      String(movement.code || '').trim().toLowerCase() === key
+      || String(movement.product || '').trim().toLowerCase() === key
+    ))) || null;
+  };
+
+  const handleCreatePOForProduct = (product) => {
+    if (!product) return;
+    navigate('/inventory/supply-procurement', {
+      state: {
+        createPurchaseOrder: {
+          requestKey: `${product.productId || product.catalogProductId || product.sku || product.name}-${Date.now()}`,
+          productId: product.productId || product.catalogProductId,
+          quantity: getSuggestedReorderQuantity(product)
+        }
+      }
+    });
+  };
+
+  const handleAdjustStockForProduct = (product) => {
+    navigate('/inventory/stock-management', { state: { quickAction: 'stock-adjustment', productId: product?.productId || product?.catalogProductId || null } });
+  };
+
+  const movementPeriod = reportData?.reportPeriod;
+  const movementDateWindow = movementPeriod ? Math.max(1, Math.round((new Date(movementPeriod.endKey) - new Date(movementPeriod.startKey)) / 86400000) + 1) : 0;
+  const normalizedMovementRecords = filteredMovementHistory.map((movement, index) => {
+    const quantityValue = Math.abs(parseNumericQuantity(movement?.quantity));
+    const parsedDate = movement?.date ? new Date(movement.date) : null;
+    const validDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
+    const productName = String(movement?.product || 'Unknown Product').trim() || 'Unknown Product';
+    const sku = String(movement?.code || '').trim();
+    const movementType = String(movement?.type || '').trim();
+    const movementKey = String(movement?.id || `${productName}-${sku}-${movement?.date || index}-${movementType}`);
+
+    return {
+      ...movement,
+      id: movementKey,
+      quantityValue,
+      dateObject: validDate,
+      dateKey: movement.dateKey || (validDate ? validDate.toISOString().slice(0, 10) : ''),
+      productName,
+      sku,
+      movementType
+    };
+  });
+
+  const filteredNormalizedMovementRecords = normalizedMovementRecords;
+
+  const movementSummary = filteredNormalizedMovementRecords.reduce((summary, movement) => {
+    const normalizedType = normalizeText(movement.movementType);
+    const quantityValue = Math.abs(Number(movement.quantityValue || 0));
+
+    if (normalizedType === 'stock in') {
+      summary.stockInUnits += quantityValue;
+      summary.stockInCount += 1;
+    } else if (normalizedType === 'stock out') {
+      summary.stockOutUnits += quantityValue;
+      summary.stockOutCount += 1;
+    } else if (normalizedType === 'adjustment') {
+      summary.adjustmentUnits += quantityValue;
+      summary.adjustmentCount += 1;
+    }
+
+    summary.activeProductKeys.add(movement.productId || `${normalizeText(movement.productName)}|${normalizeText(movement.sku)}`);
+    return summary;
+  }, {
+    stockInUnits: 0,
+    stockOutUnits: 0,
+    adjustmentUnits: 0,
+    stockInCount: 0,
+    stockOutCount: 0,
+    adjustmentCount: 0,
+    activeProductKeys: new Set()
+  });
+
+  const movementDateBuckets = new Map();
+  const movementChartDates = dateFilter === 'All Time' || movementDateWindow > 366
+    ? [...new Set(filteredNormalizedMovementRecords.map((movement) => movement.dateKey).filter(Boolean))].sort()
+    : Array.from({ length: movementDateWindow }, (_, index) => {
+      const date = new Date(`${movementPeriod.startKey}T12:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + index);
+      return date.toISOString().slice(0, 10);
+    });
+  movementChartDates.forEach((key) => {
+    const date = new Date(`${key}T12:00:00`);
+    movementDateBuckets.set(key, {
+      key,
+      label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' }),
+      stockIn: 0, stockOut: 0, adjustment: 0
+    });
+  });
+
+  filteredNormalizedMovementRecords.forEach((movement) => {
+    if (!movement.dateKey || !movementDateBuckets.has(movement.dateKey)) return;
+    const bucket = movementDateBuckets.get(movement.dateKey);
+    const normalizedType = normalizeText(movement.movementType);
+    if (normalizedType === 'stock in') bucket.stockIn += movement.quantityValue;
+    if (normalizedType === 'stock out') bucket.stockOut += movement.quantityValue;
+    if (normalizedType === 'adjustment') bucket.adjustment += movement.quantityValue;
+  });
+
+  const movementTrendData = Array.from(movementDateBuckets.values());
+  const productMovementMap = filteredNormalizedMovementRecords.reduce((groups, movement) => {
+    const groupKey = movement.productId || `${normalizeText(movement.productName)}|${normalizeText(movement.sku)}`;
+    const current = groups.get(groupKey) || {
+      key: groupKey,
+      product: movement.productName,
+      sku: movement.sku || 'N/A',
+      category: inventoryItems.find((item) => (
+        normalizeText(item?.name) === normalizeText(movement.productName)
+        || (movement.sku && normalizeText(item?.sku) === normalizeText(movement.sku))
+      ))?.category || 'Uncategorized',
+      stockIn: 0,
+      stockOut: 0,
+      adjustment: 0,
+      total: 0,
+      recordCount: 0,
+      lastMovementDate: null,
+      onHand: Number(
+        inventoryItems.find((item) => (
+          normalizeText(item?.name) === normalizeText(movement.productName)
+          || (movement.sku && normalizeText(item?.sku) === normalizeText(movement.sku))
+        ))?.currentQty
+        ?? inventoryItems.find((item) => (
+          normalizeText(item?.name) === normalizeText(movement.productName)
+          || (movement.sku && normalizeText(item?.sku) === normalizeText(movement.sku))
+        ))?.currentStock
+        ?? 0
+      )
+    };
+
+    const normalizedType = normalizeText(movement.movementType);
+    if (normalizedType === 'stock in') current.stockIn += movement.quantityValue;
+    if (normalizedType === 'stock out') current.stockOut += movement.quantityValue;
+    if (normalizedType === 'adjustment') current.adjustment += movement.quantityValue;
+    current.recordCount += 1;
+    if (normalizedType !== 'adjustment') current.total += movement.quantityValue;
+
+    if (!current.lastMovementDate || (movement.dateObject && movement.dateObject > current.lastMovementDate)) {
+      current.lastMovementDate = movement.dateObject;
+    }
+
+    groups.set(groupKey, current);
+    return groups;
+  }, new Map());
+
+  const rankedMovementProducts = Array.from(productMovementMap.values()).filter((item) => item.stockOut > 0)
+    .sort((a, b) => {
+      if (b.stockOut !== a.stockOut) return b.stockOut - a.stockOut;
+      return a.product.localeCompare(b.product);
+    });
+
+  const inventoryValueProducts = inventoryItems
+    .map((item) => {
+      const currentStock = Math.max(0, Number(item.currentQty ?? item.currentStock ?? 0));
+      const unitCost = Math.max(0, Number(item.cost ?? 0));
+      const minimumLevel = Math.max(0, Number(item.reorderLevel ?? 0));
+      const maximumLevel = Math.max(0, Number(item.maxStock ?? item.reorderQuantity ?? 0));
+      const inventoryValue = currentStock * unitCost;
+      const status = getInventoryStatus(item);
+
+      return {
+        ...item,
+        currentStock,
+        unitCost,
+        minimumLevel,
+        maximumLevel,
+        inventoryValue,
+        statusLabel: status.label,
+        statusTone: status.tone,
+        category: item.category || 'Uncategorized'
+      };
+    })
+    .sort((a, b) => {
+      if (b.inventoryValue !== a.inventoryValue) return b.inventoryValue - a.inventoryValue;
+      if (b.currentStock !== a.currentStock) return b.currentStock - a.currentStock;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
+  const totalInventoryValue = inventoryValueProducts.reduce((sum, item) => sum + Number(item.inventoryValue || 0), 0);
+  const inventoryValueByCategory = Array.from(
+    inventoryValueProducts.reduce((groups, item) => {
+      const key = item.category || 'Uncategorized';
+      const current = groups.get(key) || { category: key, units: 0, value: 0 };
+      current.units += Number(item.currentStock || 0);
+      current.value += Number(item.inventoryValue || 0);
+      groups.set(key, current);
+      return groups;
+    }, new Map()).values()
+  )
+    .map((item) => ({
+      ...item,
+      share: totalInventoryValue ? (Number(item.value || 0) / totalInventoryValue) * 100 : 0
+    }))
+    .sort((a, b) => {
+      if (b.value !== a.value) return b.value - a.value;
+      return String(a.category || '').localeCompare(String(b.category || ''));
+    });
+
+  const handleGenerateForecast = () => runForecast(async () => {
+    if (!access.insights) return;
+    if (isLoading || loadError) return;
+    if (!insightHorizon) {
+      setForecastError('Choose how many days of stock an order should cover.');
+      return;
+    }
+
+    setForecastError('');
+
+    try {
+      const rawData = await insightsAPI.generate({
+        horizon: insightHorizon,
+        type: 'inventory',
+        reportData: []
+      });
+
+      const processedForecast = normalizeForecast(rawData);
+      if (!Array.isArray(processedForecast?.items)) {
+        throw new Error('The insights response was empty. Please try generating again.');
+      }
+      setForecastData(processedForecast);
+      setInsightVisibleCount(10);
+      setInsightPriorityFilter('all');
+    } catch (error) {
+      console.error("AI Insight Error:", error);
+      const message = getErrorMessage(error, 'Failed to generate insights. Please check your connection and try again.');
+      setForecastError(message);
+    }
+  });
+
+
+  return (
+    <div className="inventory-reports-container">
+      {/* Smart Insights */}
+      {access.insights && (<div className="smart-insights-section sales-insights-overview">
+        <div className="insights-header">
+          <div className="insights-title-row">
+            <div className="insights-title">
+              <Lightbulb size={20} />
+              Inventory Insights
+            </div>
+          </div>
+          <p className="insights-subtitle">
+            Inventory analysis and recommendations for the selected horizon.
+          </p>
+          <div className="insights-toolbar insights-controls">
+            <div className={`insights-dropdown ${isForecastMenuOpen ? 'open' : ''} ${insightHorizon !== '7' || isForecastMenuOpen ? 'active' : ''}`}>
+              <button
+                type="button"
+                className="insights-dropdown-trigger"
+                title="How many days of sales a suggested order should cover after it is delivered. It does not change the priority."
+                onClick={() => setIsForecastMenuOpen((prev) => !prev)}
+              >
+                <span>{selectedForecastLabel}</span>
+                <ChevronDown size={16} />
+              </button>
+              {isForecastMenuOpen && (
+                <div className="insights-dropdown-menu">
+                  {forecastOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={`insights-dropdown-item ${
+                        option.value === insightHorizon ? 'active' : ''
+                      }`}
+                      onClick={() => {
+                        setInsightHorizon(option.value);
+                        setIsForecastMenuOpen(false);
+                      }}
+                    >
+                      {option.value === insightHorizon && (
+                        <Check size={16} className="insights-dropdown-check" />
+                      )}
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className={`insights-generate-btn ${hasSelectedForecast ? 'active' : ''}`}
+              disabled={!hasSelectedForecast || forecastLoading || insightCooldown > 0 || isLoading || Boolean(loadError)}
+              onClick={handleGenerateForecast}
+            >
+              <Sparkles size={16} />
+              {isLoading ? 'Loading inventory...' : forecastLoading ? 'Generating...' : insightCooldown > 0 ? `Try again in ${insightCooldown}s` : 'Generate Insights'}
+            </button>
+          </div>
+        </div>
+
+
+        {isLoading ? (
+          <LoadingSkeleton rows={3} label="Loading inventory for insights" />
+        ) : loadError && !reportRead.hasData ? (
+          <SystemState state="error" title="Inventory data is not ready" message={loadError} actionLabel="Retry report" onAction={() => reportRead.reload()} />
+        ) : forecastLoading ? (
+          <InsightLoader subject="inventory" />
+        ) : forecastData ? (
+          <div className="insight-dashboard sales-insight-dashboard">
+            <InsightCoverage items={allGeneratedInsights} />
+            <div className="insight-executive-grid sales-insight-kpis">
+              <div className="insight-kpi sales-insight-kpi">
+                <span>Products Analyzed</span>
+                <strong>{insightCounts.all.toLocaleString()}</strong>
+              </div>
+              <div className="insight-kpi sales-insight-kpi danger">
+                <span>Need Urgent Action</span>
+                <strong>{insightCounts.critical.toLocaleString()}</strong>
+              </div>
+              <div className="insight-kpi sales-insight-kpi">
+                <span>Most Urgent</span>
+                <strong>{mostUrgentInsight?.productName || 'N/A'}</strong>
+              </div>
+              <div className="insight-kpi sales-insight-kpi">
+                <span>Suggested Reorder</span>
+                <strong>{totalSuggestedReorder.toLocaleString()}</strong>
+              </div>
+            </div>
+
+            <div className="insight-visual-row sales-insight-visual-row">
+              <section className="insight-visual-panel sales-insight-panel">
+                <div className="insight-panel-head sales-insight-panel-head">
+                  <div>
+                    <span>Priority Breakdown</span>
+                    <strong>{insightCounts.all.toLocaleString()} {insightCounts.all === 1 ? 'product' : 'products'}</strong>
+                  </div>
+                </div>
+                <div className="insight-risk-bars sales-demand-bars">
+                  {insightRiskBuckets.map((bucket) => (
+                    <button
+                      key={bucket.key}
+                      type="button"
+                      className={`insight-risk-bar sales-demand-bar ${bucket.tone} ${insightPriorityFilter === bucket.key ? 'active' : ''}`}
+                      onClick={() => setInsightPriorityFilter(bucket.key)}
+                    >
+                      <div>
+                        <span>{bucket.label}</span>
+                        <strong>{bucket.count}</strong>
+                      </div>
+                      <div className="sales-demand-track">
+                        <i style={{ width: bucket.count > 0 ? `${Math.max(8, (bucket.count / maxRiskBucketCount) * 100)}%` : 0 }} />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="insight-visual-panel sales-insight-panel highlight">
+                <div className="insight-panel-head sales-insight-panel-head">
+                  <div>
+                    <span>Action Mix</span>
+                    <strong>{totalSuggestedReorder.toLocaleString()} units</strong>
+                  </div>
+                </div>
+                <p>{`${generatedInsightItems.length} ${generatedInsightItems.length === 1 ? 'product is' : 'products are'} included in the inventory insights. ${insightCounts.critical} need urgent attention and ${insightCounts.warning} should be watched, with a suggested reorder total of ${totalSuggestedReorder.toLocaleString()} units. Check your current stock and incoming deliveries before ordering; these are suggestions based on your sales records.${allGeneratedInsights.length > generatedInsightItems.length ? ` ${allGeneratedInsights.length - generatedInsightItems.length} ${allGeneratedInsights.length - generatedInsightItems.length === 1 ? 'product was' : 'products were'} excluded because they still need more sales data; they still appear in regular reports and stock alerts.` : ''}`}</p>
+                <div className="insight-action-meter sales-insight-action-mix">
+                  {insightRiskBuckets.map((bucket) => (
+                    <span
+                      key={bucket.key}
+                      className={bucket.tone}
+                      style={{ flexGrow: Math.max(bucket.count, 0.35) }}
+                      title={`${bucket.label}: ${bucket.count}`}
+                    />
+                  ))}
+                </div>
+                <div className="insight-action-legend sales-insight-action-legend">
+                  {insightRiskBuckets.map((bucket) => (
+                    <span key={bucket.key}><i className={bucket.tone} />{bucket.label}</span>
+                  ))}
+                </div>
+              </section>
+            </div>
+
+            <div className="insight-table-panel sales-insight-table-panel">
+              <div className="insight-table-toolbar sales-insight-table-head">
+                <div>
+                  <h4>Prioritized Product Insights</h4>
+                  <p>Showing {Math.min(insightVisibleCount, filteredInsightRows.length)} of {filteredInsightRows.length} insights</p>
+                </div>
+                <div className="insight-filter-pills sales-insight-filter-pills">
+                  {insightFilterOptions.map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      className={insightPriorityFilter === option.key ? 'active' : ''}
+                      onClick={() => setInsightPriorityFilter(option.key)}
+                    >
+                      {option.label}
+                      <span>{option.count}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="insight-table-wrap reports-table-wrapper">
+                <table className="reports-table insight-priority-table sales-insight-table">
+                  <thead>
+                    <tr>
+                      <th className="report-text">Product</th>
+                      <th className="report-text">Category</th>
+                      <th className="report-text">Stock</th>
+                      <th className="report-text">Recommended Action</th>
+                      <th className="report-text text-center">Priority</th>
+                      <th className="report-action text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredInsightRows.length ? (
+                      filteredInsightRows.slice(0, insightVisibleCount).map((item) => (
+                        <tr key={item.productId || item.sku || item.productName}>
+                          <td className="report-text">
+                            <div className="product-cell">
+                              <span className="product-name">{item.productName}</span>
+                              <span className="sku-text">{item.sku || 'N/A'}</span>
+                              {qualityBadge(item.quality) && <span className={`insight-quality-badge ${qualityBadge(item.quality).tone}`} title="Replacements or damaged stock in the last 90 days; open the product for details">{qualityBadge(item.quality).label}</span>}
+                            </div>
+                          </td>
+                          <td className="report-text">{item.category || 'Uncategorized'}</td>
+                          <td className="report-text">
+                            <div className="insight-key-metric sales-insight-confidence">
+                              <strong>{stockLastsLabel(item)}</strong>
+                              <span>{Number(item.currentStock).toLocaleString()} in stock · reorder at {Number(item.reorderLevel).toLocaleString()}</span>
+                            </div>
+                          </td>
+                          <td className="report-text">
+                            <span className="insight-row-action sales-insight-row-action">{item.recommendation}</span>
+                          </td>
+                          <td className="report-text text-center">
+                            <span className={`insight-priority-badge ${item.priority.tone}`}>
+                              {item.priority.label}
+                            </span>
+                          </td>
+                          <td className="report-action text-center">
+                            <div className="sales-insight-row-actions">
+                              <button data-view-icon-only="true"
+                                type="button"
+                                className="action-icon-btn view-btn"
+                                onClick={() => setSelectedInsight(item)}
+                                aria-label={`View ${item.productName}`}
+                                title={`View ${item.productName}`}
+                              >
+                                <ViewIcon />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <TableStateRow colSpan={6} state="empty" icon={Lightbulb} title={generatedInsightItems.length ? "No insights match this priority" : "No eligible products"} message={generatedInsightItems.length ? "View all priorities to return to the complete insight list." : "Review the excluded products and their reasons above, then regenerate after updating sales history."} actionLabel="View all priorities" onAction={() => setInsightPriorityFilter('all')} actionIcon={X} />
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            <div className="ir-attention-footer insight-display-footer">
+              <span aria-live="polite">Showing {Math.min(insightVisibleCount, filteredInsightRows.length)} of {filteredInsightRows.length} insights</span>
+              {insightVisibleCount < filteredInsightRows.length && <button type="button" onClick={() => setInsightVisibleCount((count) => count + 10)}>See More</button>}
+            </div>
+            </div>
+          </div>
+        ) : (
+          <SystemState
+            state="empty"
+            icon={Lightbulb}
+            title="Generate inventory insights for each product"
+            message="Choose how many days to plan for and select Generate Insights to see each product's stock status, stockout risk and recommended reorder quantity."
+            supportingTitle="Product insights vs. the reports below"
+            supportingMessage="Insights help you plan what to stock next for each product using current stock and sales history. The reports below summarize recorded inventory, movements and purchases for your selected period. Products with insufficient history are identified."
+            supportingIcon={Package}
+          />
+        )}
+      </div>)}
+
+      {access.insights && forecastData && selectedInsight && <ProductInsightDialog
+        insight={selectedInsight} product={getCatalogSnapshot(selectedInsight)} type="inventory"
+        days={forecastData?.forecastDays || insightHorizon} priority={getInsightPriority(selectedInsight)}
+        canExport={access.export} navigate={navigate} onClose={() => setSelectedInsight(null)}
+      />}
+
+      {(access.attention || access.highlights) && selectedProduct && (
+        <div className="insight-modal-overlay" onClick={() => setSelectedProduct(null)}>
+          <div className="insight-modal ir-product-modal ir-product-modal-shell" onClick={(event) => event.stopPropagation()}>
+            <div className="ir-product-modal-scroll">
+            <div className="insight-modal-header">
+              <div>
+                <h3>{selectedProduct.name}</h3>
+                <p>{selectedProduct.sku || selectedProduct.catalogProductId || 'No SKU'} · {selectedProduct.category || 'Uncategorized'}</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn5"
+                title="Close"
+                onClick={() => setSelectedProduct(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {(() => {
+              const recentMovement = getRecentMovementForProduct(selectedProduct);
+              const suggestedReorderQty = getSuggestedReorderQuantity(selectedProduct);
+              const pendingPOQty = Math.max(0, Number(selectedProduct.pendingPurchaseOrderQty || 0));
+              return (
+                <>
+                  <div className="ir-product-action-summary">
+                    <span className={`ir-attention-badge ${selectedProduct.statusTone || 'low'}`}>{selectedProduct.statusLabel || selectedProduct.status || 'Review'}</span>
+                    <p>{getProductActionReason(selectedProduct)}</p>
+                  </div>
+                  <div className="ir-product-detail-grid">
+                    <div><span>Current stock</span><strong>{Number(selectedProduct.currentStock || 0).toLocaleString()}</strong></div>
+                    <div><span>Stock status</span><strong>{selectedProduct.statusLabel || selectedProduct.status || 'Review'}</strong></div>
+                    <div><span>Reorder level</span><strong>{Number(selectedProduct.minimumLevel || 0).toLocaleString()}</strong></div>
+                    <div><span>Suggested reorder</span><strong>{suggestedReorderQty.toLocaleString()}</strong></div>
+                    <div><span>Pending PO quantity</span><strong>{pendingPOQty ? `${pendingPOQty.toLocaleString()} unit${pendingPOQty === 1 ? '' : 's'}${selectedProduct.pendingPurchaseOrderCount ? ` across ${selectedProduct.pendingPurchaseOrderCount} PO${selectedProduct.pendingPurchaseOrderCount === 1 ? '' : 's'}` : ''}` : 'None'}</strong></div>
+                    {typeof selectedProduct.idleDays === 'number' && <div><span>Days since last movement</span><strong>{selectedProduct.idleDays.toLocaleString()}</strong></div>}
+                    {typeof selectedProduct.reportWindow === 'number' && <div><span>Data window</span><strong>Last {selectedProduct.reportWindow} days</strong></div>}
+                    <div><span>Recent movement</span><strong>{recentMovement ? `${recentMovement.type} ${recentMovement.quantity} · ${formatMovementDate(recentMovement.date)}` : 'No movement in report period'}</strong></div>
+                    <div><span>Unit cost</span><strong>{formatCurrency(selectedProduct.unitCost)}</strong></div>
+                    <div><span>Inventory value</span><strong>{formatCurrency(selectedProduct.inventoryValue)}</strong></div>
+                    <div><span>Supplier</span><strong>{selectedProduct.supplier || 'Unknown'}</strong></div>
+                  </div>
+                  <div className="ir-product-next-actions">
+                    <button type="button" className="forecast-btn" onClick={() => handleCreatePOForProduct(selectedProduct)}><Truck size={15} />Create Purchase Order</button>
+                    <button type="button" className="forecast-btn ghost" onClick={() => handleAdjustStockForProduct(selectedProduct)}><SlidersHorizontal size={15} />Adjust Stock</button>
+                  </div>
+                </>
+              );
+            })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {access.procurement && selectedOrder && <PurchaseOrderReportDialog order={selectedOrder} onClose={() => setSelectedOrder(null)} formatCurrency={formatCurrency} />}
+
+      {/* Inventory summary */}
+      <div className="tab-content">
+        {(isLoading || (loadError && !reportRead.hasData)) && <div className="report-header-actions report-heading-actions report-heading-actions-alone"><div className="inventory-summary-actions">{periodControls}</div></div>}
+        {loadError && reportRead.hasData && <SystemState state="error" compact title="Inventory report may be out of date" message={loadError} actionLabel="Retry report" onAction={reportRead.reload} />}
+        {isLoading ? (
+          <LoadingSkeleton rows={8} label="Loading inventory report" />
+        ) : loadError && !reportRead.hasData ? (
+          <SystemState state="error" title="Inventory report could not be loaded" message={loadError} actionLabel="Retry report" onAction={() => reportRead.reload()} />
+        ) : (
+          <>
+        <InventorySummary access={access}
+          items={inventoryItems} value={totalInventoryValue} health={stockStatusCounts}
+          categories={inventoryValueByCategory} attention={attentionItems}
+          movement={movementSummary} trend={movementTrendData} fastest={rankedMovementProducts}
+          valueProducts={inventoryValueProducts} procurement={reportData.procurementData}
+          period={reportPeriodLabel} periodControls={periodControls}
+          onProduct={setSelectedProduct} onOrder={setSelectedOrder}
+          onExport={() => exportReportWithNotice({
+            filename: 'inventory-summary',
+            title: 'Inventory Summary',
+            details: [['Report period', reportPeriodLabel]],
+            columns: [{ header: 'Measure', width: 34 }, { header: 'Value', type: 'auto', width: 20 }, { header: 'What it covers', width: 48 }],
+            rows: [
+              ['Inventory value at cost (PHP)', { value: totalInventoryValue, type: 'money' }, 'Current stock'],
+              ['Active products', inventoryItems.length, 'Current stock'],
+              ['Low stock products', stockStatusCounts.low, 'Current stock'],
+              ['Out of stock products', stockStatusCounts.out, 'Current stock'],
+              ['Units stocked in', movementSummary.stockInUnits, 'Selected period'],
+              ['Units stocked out', movementSummary.stockOutUnits, 'Selected period'],
+              ['Adjustment records', movementSummary.adjustmentCount, 'Selected period'],
+              ['Committed procurement spend (PHP)', { value: reportData.procurementData?.procurementSpend ?? 'Unavailable', type: 'money' }, 'Orders created in the selected period'],
+              ['Outstanding orders', reportData.procurementData?.orderReports?.filter((po) => po.outstanding).length ?? 'Unavailable', 'Orders created in the selected period; status as of now'],
+              ['Delayed orders', reportData.procurementData?.orderReports?.filter((po) => po.outstanding && po.delayed).length ?? 'Unavailable', 'Orders created in the selected period; status as of now']
+            ]
+          }, 'Inventory summary exported.')}
+        />
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default InventoryReports;

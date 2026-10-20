@@ -10,10 +10,10 @@ Order is by risk to the business first, then by effort. Each step is one reviewa
 | 2 Lint | Client ESLint covers `.mjs`; server ESLint added; fixed the inventory AI wording guard (B-03). | Revert `client/eslint.config.js`, `server/eslint.config.js`, `server/package.json`. The B-03 fix should not be rolled back. |
 | 3 Cash adjustment index | Partial index in `server/models/CashAdjustment.js` + migration script. | Restore the old index line; on a database already migrated, drop `unique_cash_adjustment_request` (the old index could not be built where adjustments without an id exist anyway). |
 | 4 Pricing parity | Test that the browser and server pricing agree. | Test only. |
-| 5 Dashboard movements | Dashboard reads movements from yesterday on. | Revert `client/src/pages/owner/Dashboard.jsx` (two lines). |
+| 5 Dashboard movements | Dashboard reads movements from yesterday on. | Revert `client/src/pages/app/dashboard/Dashboard.jsx` (two lines). |
 | 6 Images | Smaller storefront photo and logo. | Restore the two files from git. |
 | 7 Shared default route | `client/src/utils/defaultRoute.js`. | Revert `App.jsx`, `Login.jsx`, remove the util. |
-| 8 Sales Reports by period | Opens on Last 30 days; reads the chosen period plus the previous one; `GET /api/sales?includeReplacementHistory=true`. | Revert `SalesReport.jsx`, `hooks/useCachedQuery.js` (one added field), and the parameter in `routes/sales.js` / `salesController.js` (unused when absent). |
+| 8 Sales Reports by period | Opens on Last 30 days; reads the chosen period plus the previous one; `GET /api/sales?includeReplacementHistory=true`. | Revert `SalesReports.jsx`, `hooks/useCachedQuery.js` (one added field), and the parameter in `routes/sales.js` / `salesController.js` (unused when absent). |
 | — | SKU per business (earlier in the same session), escapeRegex/roundCurrency reuse. | See DATABASE_OPTIMIZATION.md for the index. |
 | Tried, reverted | Lazy-loaded screens (FRONTEND_OPTIMIZATION.md F-01). | Already reverted; CSS byte-identical to before. |
 

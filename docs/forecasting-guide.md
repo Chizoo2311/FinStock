@@ -203,7 +203,7 @@ Relevant methods:
 
 File:
 
-- `client/src/pages/owner/Sales/SalesReport.jsx`
+- `client/src/pages/app/sales/SalesReports.jsx`
 
 What happens:
 

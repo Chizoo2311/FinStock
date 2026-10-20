@@ -21,7 +21,9 @@ const fixtures = [
   try {
     const page = await browser.newPage();
     await page.setContent('<div id="root"></div>');
-    const sheets = ['index.css', 'responsive-utilities.css', ...fs.readdirSync(path.join(source, 'pages/owner/CSS')).filter(f => f.endsWith('.css')).map(f => `pages/owner/CSS/${f}`), 'components/IdleSessionGuard.css', 'insight-modal-layout.css', 'dialog-layout.css'];
+    // The app stylesheets in their original cascade order (they used to be read from one folder listing).
+    const appSheets = ['AuditLog', 'CompactReports', 'AppLayout', 'ExportResponsive', 'InventoryLayout', 'InventoryReports', 'InventoryStatus', 'Notifications', 'OfflinePos', 'PaymentsCash', 'PointOfSale', 'ProductCatalog', 'ReplacementWorkspace', 'ItemReplacements', 'SalesReports', 'Settings', 'StockManagement', 'SupplyProcurement', 'Transactions', 'UserManagement'].map(name => `styles/pages/${name}.css`);
+    const sheets = ['styles/global/index.css', 'styles/global/responsive-utilities.css', ...appSheets, 'components/IdleSessionGuard.css', 'styles/global/insight-modal-layout.css', 'styles/global/dialog-layout.css'];
     for (const file of sheets) await page.addStyleTag({ content: fs.readFileSync(path.join(source, file), 'utf8') });
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 });
