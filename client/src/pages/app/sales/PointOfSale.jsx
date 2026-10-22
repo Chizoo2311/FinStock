@@ -18,7 +18,7 @@ import '../../../styles/pages/OfflinePos.css';
 import { confirmAction, notify } from '../../../services/notify';
 import { SEARCH_MAX_LENGTH, sanitizeSearchInput } from '../../../utils/searchValidation';
 import {
-  DEFAULT_TAX_RATE, calculateSalePricing, formatDiscountLabel, validateDiscount
+  DEFAULT_TAX_RATE, MAX_CHANGE, calculateSalePricing, formatDiscountLabel, validateDiscount
 } from '../../../utils/salePricing';
 import { createRequestKey, getErrorMessage } from '../../../utils/errorMessages';
 import { receiptBodyBox, sanitizePrintableHtml } from '../../../utils/printHtml';
@@ -176,6 +176,9 @@ const PointOfSale = () => {
   const changeAmount = Math.max(0, tenderedValue - pricing.total);
   const isInsufficient = !tenderedAmount || tenderedValue < pricing.total;
   const showInsufficientAlert = tenderedTouched && isInsufficient;
+  // Change must stay below the largest bill (PHP 1,000); more is almost always a typing mistake.
+  const maxTendered = Math.round((pricing.total + MAX_CHANGE) * 100) / 100 - 0.01;
+  const isTenderTooHigh = Boolean(tenderedAmount) && Math.round((tenderedValue - pricing.total) * 100) / 100 >= MAX_CHANGE;
 
   const draftError = validateDiscount({
     subtotal,
@@ -559,6 +562,10 @@ const PointOfSale = () => {
     if (/^\d*\.?\d{0,2}$/.test(value) && value.length <= MONEY_FIELD_MAX_LENGTH) setter(value);
   };
 
+  // Amount received never goes past the most that leaves less than PHP 1,000 in change; a larger entry
+  // is replaced by that maximum as it is typed.
+  const capTendered = (value) => (value !== '' && Number(value) > maxTendered ? maxTendered.toFixed(2) : value);
+
   const validateCustomerDetails = () => {
     const normalizedName = customerName.trim();
     const normalizedEmail = customerEmail.trim().toLowerCase();
@@ -599,6 +606,10 @@ const PointOfSale = () => {
     if (!validateCustomerDetails()) return;
     if (!tenderedAmount || !Number.isFinite(tenderedValue) || tenderedValue < pricing.total) {
       notify.error(`Insufficient amount. Remaining: ${money(remainingAmount)}.`);
+      return;
+    }
+    if (isTenderTooHigh) {
+      notify.error(`Change of ${money(changeAmount)} is too high. Change must be less than ${money(MAX_CHANGE)}; check the amount received.`);
       return;
     }
     try {
@@ -1098,7 +1109,7 @@ const PointOfSale = () => {
                 <div className="payment-money-fields">
                   <div className="pos-field-group">
                     <label className="pos-label" htmlFor="amount-received">Amount Received (Tendered)</label>
-                    <div className="pos-input-with-leading"><Banknote size={19} /><span>₱</span><input id="amount-received" type="number" min="0" step="0.01" value={tenderedAmount} onChange={(event) => { setTenderedTouched(true); updateMoneyInput(event.target.value, setTenderedAmount); }} placeholder="0.00" autoFocus /></div>
+                    <div className="pos-input-with-leading"><Banknote size={19} /><span>₱</span><input id="amount-received" type="number" min="0" max={maxTendered.toFixed(2)} step="0.01" value={tenderedAmount} onChange={(event) => { setTenderedTouched(true); updateMoneyInput(capTendered(event.target.value), setTenderedAmount); }} placeholder="0.00" autoFocus /></div>
                   </div>
                   <div className="pos-field-group">
                     <label className="pos-label" htmlFor="change-amount">Change</label>
@@ -1155,7 +1166,7 @@ const PointOfSale = () => {
 
             <footer className="pos-dialog-footer payment-footer">
               <button type="button" className="pos-btn secondary" onClick={() => setIsPaymentModalOpen(false)} disabled={isProcessingSale}>Cancel</button>
-              <button type="button" className="pos-btn primary" onClick={completeSale} disabled={isConfirmingSale || isProcessingSale || isInsufficient} aria-busy={isProcessingSale}>{isProcessingSale ? <><LoaderCircle className="pos-button-spinner" size={17} /> Saving sale…</> : isConfirmingSale ? 'Awaiting confirmation…' : 'Complete Sale'}</button>
+              <button type="button" className="pos-btn primary" onClick={completeSale} disabled={isConfirmingSale || isProcessingSale || isInsufficient || isTenderTooHigh} aria-busy={isProcessingSale}>{isProcessingSale ? <><LoaderCircle className="pos-button-spinner" size={17} /> Saving sale…</> : isConfirmingSale ? 'Awaiting confirmation…' : 'Complete Sale'}</button>
             </footer>
           </section>
         </div>

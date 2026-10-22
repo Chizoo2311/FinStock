@@ -126,7 +126,8 @@
 .pi-dialog .pi-stock-check p { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: #334e73; }
 .pi-dialog .pi-stock-check .pi-stock-note { color: #697183; font-size: 12px; }
 .pi-dialog .pi-forecast-details { display: flex; flex-direction: column; }
-.pi-dialog .pi-stats { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
+/* Cards keep their own height; a taller Stock Check beside them no longer stretches them. */
+.pi-dialog .pi-stats { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(68px, auto); align-content: start; gap: 8px; }
 .pi-dialog .pi-stats > div { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; padding: 10px 12px; border-radius: 8px; background: #f4f6fc; }
 .pi-dialog .pi-stats span { color: #778297; font-size: 12px; }
 .pi-dialog .pi-stats strong { color: #071a38; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }

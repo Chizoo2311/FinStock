@@ -15,6 +15,8 @@ import './styles/global/mobile-header.css'
 import './styles/global/insight-modal-layout.css'
 import './styles/global/view-actions.css'
 import './styles/global/dialog-layout.css'
+// Last on purpose: one look for every filter dropdown across modules.
+import './styles/global/filter-dropdowns.css'
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/pos-sw.js').catch(() => {

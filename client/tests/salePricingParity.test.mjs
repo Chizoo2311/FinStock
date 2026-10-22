@@ -31,6 +31,7 @@ test('browser and server pricing give the same figures for every valid cart', ()
     for (const field of FIELDS) assert.equal(fromClient[field], fromServer[field], `${field} for ${JSON.stringify(input)}`);
   }
   assert.equal(client.DEFAULT_TAX_RATE, server.DEFAULT_TAX_RATE);
+  assert.equal(client.MAX_CHANGE, server.MAX_CHANGE);
 });
 
 test('a discount the server refuses is also flagged by the browser before checkout', () => {

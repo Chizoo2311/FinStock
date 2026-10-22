@@ -3647,3 +3647,9 @@ input[type='number'] {
   #root .dashboard-container .stock-management-container .stock-history-actions { display: grid !important; grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: minmax(0, 1fr) !important; gap: 12px !important; width: 100% !important; }
   #root .dashboard-container .stock-management-container .stock-history-actions > * { width: 100% !important; min-width: 0 !important; }
 }
+
+/* Product picker in Stock in / Stock out / Adjustment: taller list, compact search that stays on top,
+   and no gap above it where scrolled products could show through. */
+.stock-management-container .sm-action-modal .filter-dropdown-menu:has(.stock-product-search) { padding-top: 0 !important; max-height: min(360px, 52vh) !important; overflow-y: auto; }
+.stock-management-container .sm-action-modal .filter-dropdown-menu .stock-product-search { top: 0; margin: 0; padding: 8px 10px; box-shadow: 0 1px 0 #e2e8f0; }
+.stock-management-container .sm-action-modal .filter-dropdown-menu .stock-product-search input { height: 36px !important; min-height: 36px !important; padding: 0 12px !important; border-radius: 18px !important; font-size: 14px !important; line-height: 36px !important; }

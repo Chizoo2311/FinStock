@@ -33,12 +33,7 @@ import { getErrorMessage } from '../../../utils/errorMessages';
 import { exportReportWithNotice } from '../../../utils/reportExport';
 
 
-const STOCK_VIEWS = [
-  { value: 'All Stock', icon: Package },
-  { value: 'Low Stock', icon: AlertTriangle },
-  { value: 'Out of Stock', icon: PackageX },
-  { value: 'Item Replacement History', icon: Repeat }
-];
+const STOCK_VIEWS = ['All Stock', 'Low Stock', 'Out of Stock', 'Item Replacement History'];
 
 // Which records the table shows; replaces the former tab bar. Same look as the category filter.
 function StockViewFilter({ value, onChange }) {
@@ -61,12 +56,11 @@ function StockViewFilter({ value, onChange }) {
       </button>
       {open && (
         <div className="filter-dropdown-menu" role="listbox">
-          {STOCK_VIEWS.map(({ value: option, icon: Icon }) => (
+          {STOCK_VIEWS.map((option) => (
             <button key={option} type="button" role="option" aria-selected={value === option}
               className={`filter-dropdown-item ${value === option ? 'active' : ''}`}
               onClick={() => { onChange(option); setOpen(false); }}>
               {value === option ? <span className="checkmark">✓</span> : null}
-              <Icon size={15} aria-hidden="true" />
               <span>{option}</span>
             </button>
           ))}
@@ -104,6 +98,15 @@ const InventoryStatus = ({ setHeaderActions }) => {
   const [activeTab, setActiveTab] = useUrlTab('All Stock', ['All Stock', 'Low Stock', 'Out of Stock', 'Item Replacement History']);
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
+  // The category menu closes on a click outside it or Escape, like the stock view menu beside it.
+  useEffect(() => {
+    if (!showCategoryDropdown) return undefined;
+    const close = (event) => { if (!event.target.closest?.('[data-category-filter]')) setShowCategoryDropdown(false); };
+    const escape = (event) => { if (event.key === 'Escape') setShowCategoryDropdown(false); };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape); };
+  }, [showCategoryDropdown]);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightKey, setHighlightKey] = useState('');
   const [acknowledgedAlertKeys, setAcknowledgedAlertKeys] = useState(() => new Set());
@@ -835,7 +838,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
             </div>
 
             <div className="filter-dropdowns">
-              <div className="filter-dropdown-container">
+              <div className="filter-dropdown-container" data-category-filter>
                 <button
                   className={`filter-dropdown-btn ${(selectedCategory !== 'All Categories' || showCategoryDropdown) ? 'active' : ''}`}
                   onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
@@ -1001,7 +1004,7 @@ const InventoryStatus = ({ setHeaderActions }) => {
                 )}
               </div>
 
-              <div className="filter-dropdown-container">
+              <div className="filter-dropdown-container" data-category-filter>
                 <button
                   className={`filter-dropdown-btn ${(selectedCategory !== 'All Categories' || showCategoryDropdown) ? 'active' : ''}`}
                   onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}

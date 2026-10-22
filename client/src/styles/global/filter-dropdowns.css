@@ -1,0 +1,84 @@
+/* One look for every filter dropdown, matching Product Catalog. Loaded last (main.jsx) so it settles the
+   differences that page stylesheets introduced: button, hover and open state, menu, selected item and
+   checkmark position. */
+
+/* Button */
+#root .filter-dropdown-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 10px 16px !important;
+  border: 1px solid #b8c7da !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  color: #10213d !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+#root .filter-dropdown-btn:hover { border-color: #2f3fb8 !important; }
+#root .filter-dropdown-btn:focus-visible { border-color: #2f3fb8 !important; box-shadow: 0 0 0 3px rgba(47, 63, 184, 0.14) !important; outline: none; }
+/* A filter in use, or a menu that is open, is highlighted the same way everywhere. */
+#root .filter-dropdown-btn.active,
+#root .filter-dropdown-btn[aria-expanded="true"],
+#root .filter-dropdown-container:has(> .filter-dropdown-menu) > .filter-dropdown-btn {
+  border-color: #2f3fb8 !important;
+  background: #eef2ff !important;
+  color: #1f3bb9 !important;
+  box-shadow: 0 0 0 3px rgba(36, 79, 128, 0.08) !important;
+}
+#root .filter-dropdown-btn .chevron-icon { color: currentColor; transition: transform 0.2s ease; }
+#root .filter-dropdown-container:has(> .filter-dropdown-menu) > .filter-dropdown-btn .chevron-icon { transform: rotate(180deg); }
+
+/* Menu */
+#root .filter-dropdown-menu {
+  min-width: 200px;
+  padding: 6px !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04) !important;
+  z-index: 1000;
+}
+/* The last filter in a row opens toward the left so its menu never runs into the screen edge. */
+#root .filter-dropdown-container:last-child > .filter-dropdown-menu { left: auto !important; right: 0 !important; }
+
+/* Items */
+#root .filter-dropdown-item {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: #10213d !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  text-align: left;
+}
+#root .filter-dropdown-item:hover { background: #f8fafc !important; }
+#root .filter-dropdown-item.active {
+  background: #fffbeb !important;
+  color: #b88f00 !important;
+  font-weight: 500 !important;
+}
+/* The checkmark always comes first, whatever order a screen wrote it in. */
+#root .filter-dropdown-item .checkmark { order: -1; margin: 0 !important; color: #eab308 !important; font-weight: 600; }
+
+/* Styled select (Payments quick filter and form selects): same selected look. */
+.fs-select-menu { border-radius: 12px !important; }
+.fs-select-option { justify-content: flex-start !important; border-radius: 999px; }
+.fs-select-option svg { order: -1; }
+.fs-select-option:hover, .fs-select-option.is-active:not([aria-selected="true"]) { background: #f8fafc !important; color: #10213d !important; }
+.fs-select-option[aria-selected="true"] { background: #fffbeb !important; color: #b88f00 !important; font-weight: 500; }
+.fs-select-option[aria-selected="true"] svg { color: #eab308; }
+
+/* Stock Management: the history card clipped open filter menus at its edge. */
+#root .stock-history-card { overflow: visible !important; }
+#root .stock-history-card > .stock-table-wrapper { overflow-x: auto; overflow-y: hidden; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }

@@ -2601,3 +2601,11 @@ Checked: replacementPickerAvailability.test.js (fully replaced, open request cov
 - Below it, section tabs show one part at a time: Overview (Sales Performance, Sales by Category, Top Categories, product highlights and the notes), Transactions (Recent Transactions), Replacements (Replacement & Exchange Analysis) and Cash (Cash overview). Overview opens first. Only sections the person may see are offered; with one section the tabs are hidden. Figures, filters and Export are unchanged (Export still covers the whole report).
 
 Checked: lint, build, unit tests. Not checked in a browser.
+
+### Sales Reports: shorter Forecast Summary (2026-10-22)
+
+- The AI Forecast Summary is now two short sentences (about 40 words): expected units and revenue, then the top product with its share and one focus. It no longer repeats the rising/steady/falling and high/medium/low counts, which the Demand Distribution card already shows. An AI answer longer than 350 characters is not shown; the calculated summary appears instead.
+- The calculated summary (no AI answer) is now one or two sentences: expected units, product count, period, and how many products still need more sales data.
+- The instructions are part of the saved-answer key, so the next Generate Insights asks the AI again instead of reusing an old, longer answer.
+
+Checked: lint, insight server tests (45 passed). Not checked in a browser.

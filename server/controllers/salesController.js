@@ -16,6 +16,7 @@ const { logSuspicious } = require('../utils/suspicious');
 const { sendEmail, isValidEmail } = require('../utils/mailer');
 const {
   DEFAULT_TAX_RATE,
+  MAX_CHANGE,
   calculateSalePricing,
   roundCurrency
 } = require('../utils/salePricing');
@@ -376,6 +377,9 @@ const buildSale = (productsMap, items, payload, userId, processedBy = '', proces
     throw new SaleError(`Insufficient amount tendered. Total is PHP ${total.toFixed(2)}.`, 400);
   }
   const changeAmount = roundCurrency(Math.max(0, amountTendered - total));
+  if (changeAmount >= MAX_CHANGE) {
+    throw new SaleError(`The amount received leaves PHP ${changeAmount.toFixed(2)} in change. Change must be less than PHP ${MAX_CHANGE.toLocaleString('en-PH')}.00; check the amount received. No sale was recorded.`, 400, 'SALE_TENDER_TOO_HIGH');
+  }
 
   return new Sale({
     ...(payload.offlineOccurredAt ? { createdAt: new Date(payload.offlineOccurredAt), offlineOccurredAt: new Date(payload.offlineOccurredAt), syncedAt: new Date() } : {}),

@@ -187,7 +187,7 @@ test('large cart uses one stock write batch and retains every movement', async (
   const docs = Array.from({ length: 120 }, (_, index) => ({ ...productDoc(30), _id: index.toString(16).padStart(24, '0'), sku: `SKU-${index}` }));
   Product.find.mockReturnValue({ session: jest.fn().mockResolvedValue(docs) });
   const session = {};
-  await processSale(request({ items: docs.map(doc => ({ productId: doc._id, quantity: 2 })), amountTendered: 50000 }), session);
+  await processSale(request({ items: docs.map(doc => ({ productId: doc._id, quantity: 2 })), amountTendered: undefined }), session);
   expect(Product.bulkWrite).toHaveBeenCalledTimes(1);
   expect(Product.bulkWrite.mock.calls[0][0]).toHaveLength(120);
   expect(Product.bulkWrite.mock.calls[0][1].session).toBe(session);

@@ -871,11 +871,10 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       one-liner such as "Monitor sales" or "No action needed".
       Return only the required item fields; do not return numerical metrics or trend arrays.
       Preserve the supplied demandLevel and urgencyLabel exactly.
-      Write the summary as three or four short sentences for the store owner, using these whole-catalog totals: ${JSON.stringify(catalogSummary)}.
+      Write the summary as exactly two short sentences for the store owner (40 words at most in total), using these whole-catalog totals: ${JSON.stringify(catalogSummary)}.
       Sentence 1: the total expected units and the expected revenue (a peso amount with the ₱ sign) for the next ${horizonNum} days.
-      Sentence 2: which product or products carry most of the units, with their expected units; for the first one also say it is topProductSharePercent% of all expected units (write it like "70% of all expected units").
-      Sentence 3: how many products are rising, steady and falling, and how many are high, medium and low demand.
-      Sentence 4: one practical thing the owner should focus on this period. No purchasing instructions.
+      Sentence 2: the product that carries most of the units and its share (write it like "70% of all expected units"), then one practical thing to focus on this period. No purchasing instructions.
+      Do not list how many products are rising, steady, falling, high, medium or low: the screen already shows those counts.
       Use only the numbers in those totals and write every count as digits ("5 products are rising", never "five").
       Do not mention days of the week, seasons, causes or anything not in the totals.
       Product details below cover only the highest-priority subset, not the whole catalog.
@@ -956,7 +955,7 @@ router.post('/generate', validateInsightRequest, authorizeInsightRequest, insigh
       const spelledCount = /\b(?:zero|no|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty)\b[^.]*\b(?:rising|steady|falling)\b/i.test(summaryFigures);
       const trendCountsMatch = [...summaryFigures.matchAll(/(\d+)\s+(?:\w+\s+){0,3}?(rising|steady|falling)\b/gi)]
         .every(match => Number(match[1]) === catalogSummary[match[2].toLowerCase()]);
-      parsedData.aiSummary = !usedFallback && rawSummary && rawSummary.length <= 700 && !spelledCount && trendCountsMatch
+      parsedData.aiSummary = !usedFallback && rawSummary && rawSummary.length <= 350 && !spelledCount && trendCountsMatch
         && numbersAreAllowed(summaryFigures, summaryNumbers) ? rawSummary : null;
       parsedData.summary = `${parsedData.summary || 'Sales and stock estimates are ready.'} AI explanations cover the top ${priorityData.length} priority products. ${eligibleItems.length} products are included; ${enrichedData.length - eligibleItems.length} were excluded because they still need more sales data.`;
       if (normalizedReportData.some(item => item.demoForecast)) parsedData.summary += ' LOCAL DEMO: FLOOR DRAIN uses synthetic sales history; no transactions or stock changed.';

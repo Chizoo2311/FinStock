@@ -1,4 +1,7 @@
 export const DEFAULT_TAX_RATE = 0.12;
+// Change must stay below the largest peso bill: an amount received that leaves PHP 1,000 or more in change
+// is almost always a typing mistake (for example 10000 instead of 1000), so the sale is not accepted.
+export const MAX_CHANGE = 1000;
 
 export const roundCurrency = (value) => (
   Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
