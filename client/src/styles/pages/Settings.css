@@ -4364,3 +4364,20 @@ input:checked + .slider:before {
   #root .settings-container .settings-archive-table :is(th, td):nth-child(2) { width: 16%; }
   #root .settings-container .settings-archive-table :is(th, td):nth-child(4) { width: 11%; }
 }
+
+/* Archive table, six columns: Status, Restore and delete sit together at the right edge in a column wide
+   enough for all three, and the module and type labels stay on one line. Loaded last, so it settles the older
+   seven-column widths above. */
+#root .settings-container .settings-archive-table :is(th, td):nth-child(1) { width: 17%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(2) { width: 15%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(3) { width: 18%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(4) { width: 11%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(5) { width: 13%; }
+#root .settings-container .settings-archive-table :is(th, td):nth-child(6) { width: 1%; padding-right: 20px !important; text-align: center !important; }
+/* Columns size to their content, so the table only scrolls sideways when it really does not fit. */
+#root .main-content:has(.settings-container) .settings-archive-panel .settings-archive-table { table-layout: auto !important; width: 100% !important; min-width: 0 !important; }
+#root .settings-container .settings-archive-table :is(.settings-module-pill, .settings-activity-pill) { white-space: nowrap; overflow-wrap: normal; }
+#root .settings-container .settings-archive-table :is(.settings-module-pill, .settings-activity-pill) svg { flex-shrink: 0; }
+#root .settings-container .settings-archive-table .settings-archive-row-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: nowrap; }
+#root .settings-container .settings-archive-table .settings-archive-action-pill { flex: 0 0 auto; white-space: nowrap; }
+#root .settings-container .settings-archive-table td:first-child small { max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }

@@ -10,6 +10,7 @@ import AuthShowcase from './AuthShowcase';
 import OtpVerifyPanel from './OtpVerifyPanel';
 import '../../styles/pages/Login.css';
 import { getDefaultOwnerRoute } from '../../utils/defaultRoute';
+import { passwordPolicyError } from '../../utils/passwordPolicy';
 
 const EXPIRED_CODE_MESSAGE = 'This code has expired. Request a new code.';
 
@@ -141,6 +142,12 @@ export default function LoginPage() {
   const mfaAction = useAsyncAction();
   const [activePolicy, setActivePolicy] = useState(null);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+  // Signed in with the temporary password from Add User: choose a new password before the sign-in continues.
+  const [passwordChange, setPasswordChange] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [settingPassword, setSettingPassword] = useState(false);
 
   // Errors are shown as toasts only (each error path calls notify); other messages stay next to the code.
   const showVerificationMessage = (text, tone = 'info') => {
@@ -187,6 +194,11 @@ export default function LoginPage() {
       return;
     }
 
+    if (passwordChange) {
+      await handleSetNewPassword();
+      return;
+    }
+
     showVerificationMessage('');
     showMfaMessage('');
 
@@ -202,12 +214,16 @@ export default function LoginPage() {
       return;
     }
 
+    await signIn(normalizedEmail, password);
+  };
+
+  const signIn = async (normalizedEmail, signInPassword) => {
     setLoading(true);
 
     try {
       const response = await authAPI.login({
         email: normalizedEmail,
-        password
+        password: signInPassword
       });
 
       if (response?.requiresMfa) {
@@ -240,6 +256,13 @@ export default function LoginPage() {
       console.error('Login error:', err);
       const data = err.response?.data;
       const status = err.response?.status;
+      if (data?.requiresPasswordChange) {
+        setPasswordChange({ email: data.email || normalizedEmail, expiresAt: data.expiresAt || null });
+        setNewPassword('');
+        setConfirmNewPassword('');
+        notify.info('Choose your own password to finish signing in.');
+        return;
+      }
       if (data?.requiresEmailVerification) {
         setRequiresVerification(true);
         setRequiresMfa(false);
@@ -261,6 +284,42 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // The temporary password is checked again by the server; on success the sign-in continues with the new
+  // password (sign-in code by email, as usual). On failure everything typed stays in place.
+  const handleSetNewPassword = async () => {
+    if (settingPassword) return;
+    const policyProblem = passwordPolicyError(newPassword);
+    if (policyProblem) { notify.warning(policyProblem); return; }
+    if (newPassword !== confirmNewPassword) { notify.warning('Passwords do not match.'); return; }
+    if (newPassword === password) { notify.warning('Your new password must be different from the temporary password.'); return; }
+    setSettingPassword(true);
+    try {
+      await authAPI.completeTemporaryPassword({ email: passwordChange.email, temporaryPassword: password, newPassword });
+      notify.success('Password set. Continuing sign-in with your new password.');
+      setPassword(newPassword);
+      setPasswordChange(null);
+      setNewPassword('');
+      setConfirmNewPassword('');
+      await signIn(passwordChange.email, newPassword);
+    } catch (err) {
+      const data = err.response?.data;
+      if (data?.temporaryPasswordExpired) {
+        setPasswordChange(null);
+        setPassword('');
+      }
+      notify.error(data?.message || getErrorMessage(err, 'Your password could not be set. Nothing changed. Please try again.'));
+    } finally {
+      setSettingPassword(false);
+    }
+  };
+
+  const cancelPasswordChange = () => {
+    setPasswordChange(null);
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setPassword('');
   };
 
   const handleVerifyEmail = async () => {
@@ -395,11 +454,13 @@ export default function LoginPage() {
 
   const currentPolicy = activePolicy ? policyContent[activePolicy] : null;
 
-  const submitting = loading || verifying || verifyingMfa || resendingMfa;
+  const submitting = loading || verifying || verifyingMfa || resendingMfa || settingPassword;
 
   const submitLabel = (() => {
     if (verifying || verifyingMfa) return 'Verifying...';
+    if (settingPassword) return 'Saving password...';
     if (loading) return 'Logging in...';
+    if (passwordChange) return 'Set Password and Log In';
     return 'Log In';
   })();
 
@@ -457,6 +518,7 @@ export default function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   className="login-input"
                   autoComplete="email"
+                  readOnly={Boolean(passwordChange)}
                   required
                 />
               </div>
@@ -474,6 +536,7 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   className="login-input"
                   autoComplete="current-password"
+                  readOnly={Boolean(passwordChange)}
                   required
                 />
                 <button
@@ -489,6 +552,40 @@ export default function LoginPage() {
                 Forgot Password?
               </Link>
             </div>
+
+            {passwordChange && (
+              <div className="login-password-change" role="group" aria-labelledby="login-password-change-title">
+                <h2 id="login-password-change-title" className="login-label">Set Your New Password</h2>
+                <p className="login-password-change-note">You signed in with a temporary password. Choose your own password to continue; the temporary password stops working once it is changed.</p>
+                <div className="login-form-group">
+                  <label className="login-label" htmlFor="login-new-password">New Password</label>
+                  <div className="login-password-wrapper">
+                    <Lock size={20} className="login-lock-icon" />
+                    <input id="login-new-password" type={showNewPassword ? 'text' : 'password'} className="login-input"
+                      placeholder="Min 8 chars with upper, lower, number, and symbol" value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value.replace(/\s+/g, '').slice(0, 128))}
+                      autoComplete="new-password" disabled={settingPassword} required autoFocus />
+                    <button type="button" onClick={() => setShowNewPassword((current) => !current)} className="login-eye-button"
+                      aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}>
+                      {showNewPassword ? <EyeOff size={20} color="#6b7280" /> : <Eye size={20} color="#6b7280" />}
+                    </button>
+                  </div>
+                  {newPassword && passwordPolicyError(newPassword) && <p className="login-password-change-hint">{passwordPolicyError(newPassword)}</p>}
+                </div>
+                <div className="login-form-group">
+                  <label className="login-label" htmlFor="login-confirm-password">Confirm Password</label>
+                  <div className="login-password-wrapper">
+                    <Lock size={20} className="login-lock-icon" />
+                    <input id="login-confirm-password" type={showNewPassword ? 'text' : 'password'} className="login-input"
+                      placeholder="Re-enter your new password" value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value.replace(/\s+/g, '').slice(0, 128))}
+                      autoComplete="new-password" disabled={settingPassword} required />
+                  </div>
+                  {confirmNewPassword && newPassword !== confirmNewPassword && <p className="login-password-change-hint is-error">Passwords do not match.</p>}
+                </div>
+                <button type="button" className="login-terms-link" onClick={cancelPasswordChange} disabled={settingPassword}>Use a different account</button>
+              </div>
+            )}
 
             {requiresVerification && (
               <OtpVerifyPanel

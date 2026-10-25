@@ -31,7 +31,7 @@ const logger = winston.createLogger({
   transports: [new winston.transports.Console()]
 });
 
-const PHONE_REGEX = /^\d{1,11}$/;
+const { PH_MOBILE_REGEX: PHONE_REGEX, PH_MOBILE_MESSAGE } = require('../utils/phone');
 const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
 
 const withPassword = async (query) => (
@@ -54,6 +54,8 @@ const PASSWORD_RESET_RESEND_SECONDS = 60;
 const PASSWORD_HISTORY_LIMIT = 5;
 const PASSWORD_REUSE_MESSAGE = 'Choose a password you have not used recently.';
 const PASSWORD_SAME_AS_CURRENT_MESSAGE = 'New password must be different from your current password.';
+const { temporaryPasswordExpired } = require('../utils/temporaryPassword');
+const TEMPORARY_PASSWORD_EXPIRED_MESSAGE = 'Your temporary password has expired. Choose Forgot Password to set your password, or ask your administrator for help.';
 const mfaChallengeCookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
@@ -406,13 +408,13 @@ const register = async (req, res, next) => {
       return res.status(400).json({ message: 'Passwords do not match' });
     }
     if (!PHONE_REGEX.test(String(contactNumber).trim())) {
-      return res.status(400).json({ message: 'Business contact number must contain digits only and be 11 digits or less' });
+      return res.status(400).json({ message: `Business contact number ${PH_MOBILE_MESSAGE}` });
     }
     if (!FULL_NAME_REGEX.test(String(fullName).trim())) {
       return res.status(400).json({ message: 'Full name must contain letters and spaces only' });
     }
     if (!PHONE_REGEX.test(String(ownerContactNumber).trim())) {
-      return res.status(400).json({ message: 'Contact number must contain digits only and be 11 digits or less' });
+      return res.status(400).json({ message: `Contact number ${PH_MOBILE_MESSAGE}` });
     }
 
     const existingUser = await User.findOne({
@@ -524,6 +526,19 @@ const login = async (req, res, next) => {
       if (normalizedRole !== userRole) {
         return res.status(401).json({ message: 'Invalid email or password' });
       }
+    }
+
+    // A temporary password from Add User never opens a session: it only leads to choosing a new password.
+    if (user.mustChangePassword) {
+      if (temporaryPasswordExpired(user)) {
+        return res.status(401).json({ message: TEMPORARY_PASSWORD_EXPIRED_MESSAGE, temporaryPasswordExpired: true });
+      }
+      return res.status(403).json({
+        message: 'Choose a new password to finish signing in.',
+        requiresPasswordChange: true,
+        email: resolveLoginEmail(user),
+        expiresAt: user.temporaryPasswordExpiresAt
+      });
     }
 
     // Replace any previous session only after validating primary credentials.
@@ -1027,6 +1042,57 @@ const verifyOtp = async (req, res, next) => {
   }
 };
 
+// First sign-in with a temporary password: check it again, then replace it with the person's own password.
+// Knowing the emailed password also proves the email, so the normal sign-in code follows with the new password.
+const completeTemporaryPassword = async (req, res, next) => {
+  try {
+    const { email, temporaryPassword, newPassword } = req.body;
+    const user = await withPassword(findUserByLoginEmail(email));
+    if (!user || !user.isActive || user.archived || !await user.comparePassword(temporaryPassword)) {
+      // A repeated submit after success: the new password is already in place.
+      if (user && !user.mustChangePassword && await user.comparePassword(newPassword)) {
+        return res.json({ message: 'Password set. Sign in with your new password.', passwordChanged: true });
+      }
+      return res.status(401).json({ message: 'Email or temporary password is incorrect. Nothing changed.' });
+    }
+    if (!user.mustChangePassword) {
+      return res.status(409).json({ message: 'This account already has its own password. Sign in with it.' });
+    }
+    if (temporaryPasswordExpired(user)) {
+      return res.status(401).json({ message: TEMPORARY_PASSWORD_EXPIRED_MESSAGE, temporaryPasswordExpired: true });
+    }
+    if (String(newPassword) === String(temporaryPassword)) {
+      return res.status(400).json({ message: PASSWORD_SAME_AS_CURRENT_MESSAGE });
+    }
+    await assertPasswordNotRecentlyUsed(user, newPassword);
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const changed = await User.updateOne({ _id: user._id, password: user.password, mustChangePassword: true, isActive: true, archived: { $ne: true } }, {
+      $set: {
+        password: passwordHash,
+        mustChangePassword: false,
+        temporaryPasswordExpiresAt: null,
+        ...(user.emailVerified ? {} : { emailVerified: true, emailVerifiedAt: new Date() })
+      },
+      $push: { passwordHistory: passwordHistoryPush(user) },
+      $inc: { sessionVersion: 1 }
+    });
+    if (!changed.modifiedCount) return res.status(409).json({ message: 'Your account changed. Sign in again. No password was changed.' });
+    await safeAuditLog({
+      ownerId: user.ownerId || user._id,
+      actorId: String(user._id),
+      actor: user.ownerEmailAddress || user.businessEmail || user.fullName || '',
+      entity: 'Auth',
+      action: 'Password Change',
+      details: { userId: String(user._id), replacedTemporaryPassword: true }
+    });
+    res.json({ message: 'Password set. Sign in with your new password.', passwordChanged: true });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    next(error);
+  }
+};
+
 const resetPassword = async (req, res, next) => {
   let session;
   try {
@@ -1088,7 +1154,7 @@ const resetPassword = async (req, res, next) => {
         isActive: true, archived: { $ne: true } }, {
         // The reset code was delivered to this same address, so finishing a reset also proves the email is the
         // user's. A new staff account then goes straight to the normal sign-in code, not a separate email check.
-        $set: { password: passwordHash, ...(user.emailVerified ? {} : { emailVerified: true, emailVerifiedAt: new Date() }) },
+        $set: { password: passwordHash, mustChangePassword: false, temporaryPasswordExpiresAt: null, ...(user.emailVerified ? {} : { emailVerified: true, emailVerifiedAt: new Date() }) },
         $push: { passwordHistory: passwordHistoryPush(user) },
         $inc: { sessionVersion: 1 }
       }, { session });
@@ -1133,6 +1199,7 @@ module.exports = {
   forgotPassword,
   verifyOtp,
   resetPassword,
+  completeTemporaryPassword,
   // Export helpers for use in routes
   isStrongPassword,
   buildAllPermissions,

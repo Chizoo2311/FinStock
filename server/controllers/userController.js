@@ -10,6 +10,8 @@ const { actorFromRequest, createForAuthorizedUsers } = require('../utils/notific
 const { normalizeRole } = require('./authController');
 const { hasOwnerRole } = require('../middleware/auth');
 const { canReport } = require('../utils/reportPermissions');
+const { releasedContactFields } = require('../utils/deletedAccounts');
+const { TEMPORARY_PASSWORD_HOURS, generateTemporaryPassword, temporaryPasswordExpiry } = require('../utils/temporaryPassword');
 
 const NAME_REGEX = /^[A-Za-z\s]+$/;
 const REQUIRED_ACCOUNT_PERMISSION = 'settingsAccountsSecurity';
@@ -110,7 +112,7 @@ const phoneTakenInBusiness = async (ownerId, number, excludeId) => {
   if (!value) return false;
   const scope = [{ $or: [{ _id: ownerId }, { ownerId }] }];
   if (excludeId) scope.push({ _id: { $ne: excludeId } });
-  return Boolean(await User.findOne({ ownerContactNumber: value, $and: scope }).select('_id').lean());
+  return Boolean(await User.findOne({ ownerContactNumber: value, archiveDeletedAt: null, $and: scope }).select('_id').lean());
 };
 
 // Create new staff user
@@ -121,7 +123,7 @@ const createUser = async (req, res, next) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const { fullName, email, role, permissions, ownerContactNumber, phone, customRoleName, password } = req.body;
+    const { fullName, email, role, permissions, ownerContactNumber, phone, customRoleName } = req.body;
     if (!['employee', 'staff'].includes(role)) {
       return res.status(400).json({ message: 'Staff accounts must use a staff role' });
     }
@@ -141,25 +143,8 @@ const createUser = async (req, res, next) => {
     const createProblem = delegationProblem(req, resolvedPermissions, customRoleName);
     if (createProblem) return res.status(403).json({ message: createProblem });
 
-    // Generate secure random password
-    function generatePassword(length = 10) {
-      const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-      const lower = 'abcdefghijkmnopqrstuvwxyz';
-      const digits = '23456789';
-      const symbols = '!@#$%';
-      const all = `${upper}${lower}${digits}${symbols}`;
-      const pick = (set) => set[crypto.randomInt(set.length)];
-      const passwordChars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
-      while (passwordChars.length < length) {
-        passwordChars.push(pick(all));
-      }
-      for (let i = passwordChars.length - 1; i > 0; i -= 1) {
-        const j = crypto.randomInt(i + 1);
-        [passwordChars[i], passwordChars[j]] = [passwordChars[j], passwordChars[i]];
-      }
-      return passwordChars.join('');
-    }
-    const temporaryPassword = String(password || '') || generatePassword(12);
+    // The server always makes the temporary password; a password sent by the browser is ignored.
+    const temporaryPassword = generateTemporaryPassword();
     const normalizedEmail = String(email).trim().toLowerCase();
 
     const existingUser = await User.findOne({
@@ -168,7 +153,13 @@ const createUser = async (req, res, next) => {
         { businessEmail: normalizedEmail }
       ]
     });
-    if (existingUser) {
+    if (existingUser?.archiveDeletedAt) {
+      // Deleted from the archive before deletions released the email: release it now (on its own this is the
+      // state a deletion leaves today, so it stays correct even if adding the new user fails below).
+      await User.updateOne({ _id: existingUser._id, archiveDeletedAt: { $ne: null } }, { $set: releasedContactFields(existingUser._id) });
+    } else if (existingUser?.archived && String(existingUser.ownerId) === String(owner._id)) {
+      return res.status(409).json({ message: 'This email belongs to an archived user. Restore them from Settings > Archive, or delete them there first. The user was not added.' });
+    } else if (existingUser) {
       return res.status(409).json({ message: 'User already exists with this email' });
     }
     if (await phoneTakenInBusiness(owner._id, ownerContactNumber || phone)) {
@@ -186,24 +177,30 @@ const createUser = async (req, res, next) => {
       accountType: 'staff',
       ownerId: owner._id,
       permissions: resolvedPermissions,
-      isActive: true
+      isActive: true,
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt: temporaryPasswordExpiry()
     });
 
     await user.save();
 
-    // Send setup instructions; never email passwords.
+    // The temporary password only lets the person choose their own password at the first sign-in, and expires.
     const { sendEmail } = require('../utils/mailer');
     const loginUrl = process.env.SYSTEM_LOGIN_URL || 'https://fin-stock-six.vercel.app/login';
     const subject = 'Your Account Has Been Created - David Home Finishing Center';
     const html = `
-      <div style="font-family:system-ui,Segoe UI,Roboto,Arial">
+      <div style="font-family:system-ui,Segoe UI,Roboto,Arial;color:#10213d;line-height:1.5">
         <h2>Hello ${fullName.split(' ')[0]},</h2>
         <p>Your staff account for the David Home Finishing Center System has been successfully created by the administrator.</p>
-        <p>Your sign-in email is <b>${normalizedEmail}</b>.</p>
-        <p>Open the login page and choose Forgot Password to securely set your own password using the code sent to your email.</p>
-        <p><a href="${loginUrl}" style="color:#2563eb;text-decoration:none;font-weight:600">Login here</a></p>
-        <br/>
-        <p>Welcome to the system.</p>
+        <p style="margin-bottom:4px"><b>Account Details</b></p>
+        <ul style="margin-top:0">
+          <li><b>Email:</b> ${normalizedEmail}</li>
+          <li><b>Temporary Password:</b> <code style="font-size:15px;background:#f1f5f9;padding:2px 6px;border-radius:4px">${temporaryPassword}</code></li>
+        </ul>
+        <p>You can now log in using the credentials provided above.</p>
+        <p>For your security, you will be asked to change this temporary password as soon as you log in. It expires in ${TEMPORARY_PASSWORD_HOURS} hours. Do not share your password with anyone.</p>
+        <p><a href="${loginUrl}" style="display:inline-block;background:#1f3bb9;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:8px">Login to Your Account</a></p>
+        <p>Welcome to the system! If you experience any login issues, please contact your system administrator for assistance.</p>
         <p>Best regards,<br/>David Home Finishing Center<br/>System Administration</p>
       </div>
     `;
@@ -244,7 +241,7 @@ const createUser = async (req, res, next) => {
     }).catch(() => null);
 
     res.status(201).json({
-      message: invitationDelivered ? 'User account created. Password setup instructions were emailed to the user.' : 'User account created, but the invitation email could not be sent. Ask the user to choose Forgot Password on the login page.',
+      message: invitationDelivered ? `User account created. A temporary password was emailed to the user; it expires in ${TEMPORARY_PASSWORD_HOURS} hours.` : 'User account created, but the email with the temporary password could not be sent. Ask the user to choose Forgot Password on the login page to set their password.',
       user: {
         id: user._id,
         fullName: user.fullName,

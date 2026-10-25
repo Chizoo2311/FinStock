@@ -584,3 +584,14 @@
 .login-trust-device { margin-top: 16px; text-align: left; }
 .login-trust-device label { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: #183f82; cursor: pointer; }
 .login-trust-device input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: #174ec1; }
+
+/* First sign-in with a temporary password: choose a new password. */
+.login-password-change { display: grid; gap: 12px; padding: 16px; border: 1px solid #dbe4f0; border-radius: 14px; background: #f8fafc; }
+.login-password-change h2 { margin: 0; font-size: 16px; }
+.login-password-change .login-form-group { margin: 0; }
+.login-password-change-note { margin: 0; color: #475569; font-size: 13px; line-height: 1.5; }
+.login-password-change-hint { margin: 6px 0 0; color: #64748b; font-size: 12px; }
+.login-password-change-hint.is-error { color: #b91c1c; }
+.login-password-change > .login-terms-link { justify-self: start; }
+.login-password-change input::-ms-reveal,
+.login-password-change input::-ms-clear { display: none; }

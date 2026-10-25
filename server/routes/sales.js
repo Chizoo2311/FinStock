@@ -1,3 +1,4 @@
+const { PH_MOBILE_REGEX, PH_MOBILE_MESSAGE } = require('../utils/phone');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
@@ -54,7 +55,7 @@ const saleCreateSchema = z.object({
       if (value === '' || value === null || value === undefined) return undefined;
       return typeof value === 'string' ? value.trim() : value;
     },
-    z.string().regex(/^\d+$/, 'Customer contact number must contain digits only').max(11, 'Customer contact number must be 11 digits or less').optional()
+    z.string().regex(PH_MOBILE_REGEX, `Customer contact number ${PH_MOBILE_MESSAGE}`).optional()
   ),
   customerAddress: z.preprocess(
     (value) => {

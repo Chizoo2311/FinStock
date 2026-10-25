@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { logAudit } = require('../utils/auditLog');
 const { requirePermission } = require('../middleware/auth');
+const { releasedContactFields } = require('../utils/deletedAccounts');
 
 const types = {
   product: ['Product', 'productCatalog'],
@@ -40,10 +41,14 @@ const deleteArchivedRecord = async (req, res) => {
       // Only this one field is written. Saving the whole document re-checked every field, so an older record
       // that no longer meets today's rules (a missing price or supplier, an old phone format) could not be deleted.
       record.archiveDeletedAt = new Date();
-      await Model.updateOne({ _id: record._id, ...scope, archived: true }, { $set: { archiveDeletedAt: record.archiveDeletedAt } }, { session });
+      // A deleted user also frees their email and phone so the same person can be added again.
+      const releasesContact = req.params.type === 'user';
+      await Model.updateOne({ _id: record._id, ...scope, archived: true }, { $set: {
+        archiveDeletedAt: record.archiveDeletedAt, ...(releasesContact ? releasedContactFields(record._id) : {}) } }, { session });
       await logAudit({ req, entity: config[0], action: 'Delete', session,
         details: { recordId: String(record._id), name: record.fullName || record.name || record.company || record.poNumber,
           archivedAt: record.archivedAt, archivedBy: record.archivedBy, archiveDeletedAt: record.archiveDeletedAt,
+          ...(releasesContact ? { email: record.ownerEmailAddress || record.businessEmail, emailReleased: true } : {}),
           historyRetained: true } });
     });
     return res.json({ success: true, id: req.params.id, message: 'Record deleted from archive. Historical references retained.' });

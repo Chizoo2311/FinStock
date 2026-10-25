@@ -2609,3 +2609,39 @@ Checked: lint, build, unit tests. Not checked in a browser.
 - The instructions are part of the saved-answer key, so the next Generate Insights asks the AI again instead of reusing an old, longer answer.
 
 Checked: lint, insight server tests (45 passed). Not checked in a browser.
+
+### User Management: re-adding a user deleted from the archive (2026-10-25)
+
+- Deleting an archived user (Settings > Archive) still keeps the record for sales, stock and audit history, but now releases their sign-in email and phone number (email becomes deleted+<id>@archive.invalid, account inactive) in the same transaction. The audit entry keeps the original email.
+- Add User with that email then creates a new account. Users deleted before this change are released the first time someone adds the same email.
+- Add User with the email of a user still in the archive is refused with: restore them from Settings > Archive, or delete them there first. Nothing is created.
+- The phone-number check ignores deleted users.
+
+Checked: lint, unit tests (deletedUserReAdd, archiveDeletion, delegatedUserScope, userSelfChangeGuard). Not checked in a browser or against a real database.
+
+### Settings > Archive table layout (2026-10-25)
+
+- Records are listed newest archived first across all modules (was grouped by module: products first).
+- The toolbar Clear button is removed; the empty-results state still offers Clear filters.
+- Status, Restore and delete share one centered column at the right; module and type labels stay on one line; a long email or contact stays on one line with an ellipsis and shows in full on hover.
+
+Checked: lint, build, mocked-data screenshots at 1600px and 1280px (table scrolls sideways below about 1240px). Not checked with real data.
+
+### Settings > Archive table layout (2026-10-25)
+
+- Records are listed newest archived first across all modules (was grouped by module: products first).
+- The toolbar Clear button is removed; the empty-results state still offers Clear filters.
+- Status, Restore and delete share one centered column; module and type labels stay on one line; a long email stays on one line with an ellipsis and shows in full on hover.
+- Columns size to their content, so the table scrolls sideways only when it does not fit (none at 1536px and wider; about 32px at 1366px).
+
+Checked: lint, build, mocked-data screenshots at 1366, 1536, 1600 and 1920px. Not checked with real data.
+
+### User Management: temporary password by email (2026-10-25)
+
+- Add User: the server makes a random 12-character temporary password (upper, lower, digit, symbol; any password sent by the browser is ignored) and emails it with the account details and a Login to Your Account button. It expires after 24 hours.
+- Signing in with it opens no session. The login page shows Set Your New Password (new + confirm, same password rules). The server checks the temporary password again, saves the new one, clears the temporary password, marks the email verified and signs out other sessions; the sign-in then continues with the new password (sign-in code by email). Once changed, the temporary password no longer works. A repeated submit returns the same success.
+- Expired temporary password: sign-in is refused with: choose Forgot Password, or ask the administrator. Forgot Password also clears the temporary password.
+- If the email cannot be sent, the admin is told to have the user choose Forgot Password.
+- Accounts created before this change are unaffected.
+
+Checked: lint, build, server tests (temporaryPassword, deletedUserReAdd; full suite 442 passed), mocked login flow in the browser (temporary password > new password > sign-in code). Not checked: a real email delivery and a real sign-in against the database.

@@ -415,7 +415,9 @@ const SettingsHub = ({
           : 'products';
       const matchesModule = archiveType === 'all' || module === archiveType;
       return matchesQuery && matchesModule;
-    });
+    })
+      // Newest archived first, whatever module it came from.
+      .sort((a, b) => (Date.parse(b.archivedAt || b.updatedAt) || 0) - (Date.parse(a.archivedAt || a.updatedAt) || 0));
   }, [archiveItems, archiveSearch, archiveType]);
   const activityFiltersActive = Object.values(activityFilters).some((value) => Boolean(String(value || '').trim()));
   const archiveFiltersActive = Boolean(archiveSearch.trim()) || archiveType !== 'all';
@@ -834,7 +836,6 @@ const SettingsHub = ({
                 setOpenArchiveFilter('');
               }}
             />
-                <button type="button" className="settings-hub-secondary-btn" onClick={() => { setArchiveSearch(''); setArchiveType('all'); }}><X size={16} /> Clear</button>
               </div>
             </div>
             {archiveError && <SystemState state="error" compact title="Archive could not be loaded" message={archiveError}
@@ -855,7 +856,7 @@ const SettingsHub = ({
             ) : (
               <div className="settings-table-scroll">
                 <table className="settings-hub-table settings-archive-table">
-                  <thead><tr><th>Record</th><th>Module</th><th>Type</th><th>Archived By</th><th>Date Archived</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+                  <thead><tr><th>Record</th><th>Module</th><th>Type</th><th>Archived By</th><th>Date Archived</th><th className="settings-archive-actions-head">Status</th></tr></thead>
                   <tbody>
                     {visibleArchiveItems.map((item) => {
                       const isUserRecord = item.archiveType === 'user';
@@ -885,13 +886,13 @@ const SettingsHub = ({
 
                       return (
                         <tr key={`${item.archiveType}-${recordId}`}>
-                          <td><strong>{name}</strong><small>{subtext}</small></td>
+                          <td><strong>{name}</strong><small title={subtext}>{subtext}</small></td>
                           <td><span className={`settings-module-pill ${moduleClass}`}><ModuleIcon size={13} />{moduleLabel}</span></td>
                           <td><span className="settings-activity-pill neutral"><Archive size={13} />{typeLabel}</span></td>
                           <td>{item.archivedBy || 'Unknown user'}</td>
                           <td style={{ whiteSpace: 'nowrap' }}>{formatShortDateTime(item.archivedAt || item.updatedAt)}</td>
-                          <td><span className="settings-archive-action-pill archived"><Archive size={14} /> Archived</span></td>
-                          <td><div className="settings-archive-row-actions"><button type="button" className="settings-archive-action-pill restore" disabled={archiveAction.processing} onClick={() => mutateArchivedItem(item)}><RotateCcw size={14} /> Restore</button>
+                          <td><div className="settings-archive-row-actions"><span className="settings-archive-action-pill archived"><Archive size={14} /> Archived</span>
+                            <button type="button" className="settings-archive-action-pill restore" disabled={archiveAction.processing} onClick={() => mutateArchivedItem(item)}><RotateCcw size={14} /> Restore</button>
                             <button type="button" className="settings-archive-action-pill delete" disabled={archiveAction.processing}
                               aria-label={`Delete ${item.fullName || item.name || item.company || item.poNumber || 'archived record'}`} title="Delete archived record"
                               onClick={() => mutateArchivedItem(item, true)}><Trash2 size={16} /></button>

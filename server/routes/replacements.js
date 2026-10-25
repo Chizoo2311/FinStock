@@ -1,3 +1,4 @@
+const { PH_MOBILE_MESSAGE, isBlankOrPhilippineMobile } = require('../utils/phone');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
@@ -21,7 +22,7 @@ const id = z.string().regex(/^[0-9a-fA-F]{24}$/);
 const deliveryContact = {
   deliveryAddress: z.string().trim().max(300).optional(),
   deliveryContactPerson: z.string().trim().max(120).optional(),
-  deliveryContactNumber: z.string().trim().regex(/^\d{0,11}$/, 'Contact number must contain digits only and be 11 digits or less').optional()
+  deliveryContactNumber: z.string().trim().refine(isBlankOrPhilippineMobile, `Contact number ${PH_MOBILE_MESSAGE}`).optional()
 };
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(
   (value) => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value,

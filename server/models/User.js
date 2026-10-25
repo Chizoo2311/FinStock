@@ -114,6 +114,9 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  // Set by Add User: the emailed temporary password only lets the person choose their own password, until it expires.
+  mustChangePassword: { type: Boolean, default: false },
+  temporaryPasswordExpiresAt: { type: Date, default: null },
   createdAt: {
     type: Date,
     default: Date.now

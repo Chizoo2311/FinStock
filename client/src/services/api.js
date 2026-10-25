@@ -162,6 +162,7 @@ export const authAPI = {
   forgotPassword: async (email) => (await api.post('/auth/forgot-password', { email })).data,
   verifyPasswordResetOtp: async (payload) => (await api.post('/auth/verify-otp', payload)).data,
   resetPassword: async (payload) => (await api.post('/auth/reset-password', payload)).data,
+  completeTemporaryPassword: async (payload) => (await api.post('/auth/complete-temporary-password', payload)).data,
   logout: async () => {
     const response = await api.post('/auth/logout');
     localStorage.removeItem('user');

@@ -6,7 +6,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { validateExpress } = require('../middleware/validation');
 const authController = require('../controllers/authController');
 const trustedDeviceController = require('../controllers/trustedDeviceController');
-const PHONE_REGEX = /^\d{1,11}$/;
+const { PH_MOBILE_REGEX: PHONE_REGEX, PH_MOBILE_MESSAGE, isBlankOrPhilippineMobile } = require('../utils/phone');
 const FULL_NAME_REGEX = /^[A-Za-z\s]+$/;
 
 // Register
@@ -15,10 +15,10 @@ router.post('/register', [
   body('businessName').trim().notEmpty().isLength({ max: 100 }),
   body('businessType').trim().notEmpty().isLength({ max: 100 }),
   body('businessAddress').trim().notEmpty().isLength({ max: 200 }),
-  body('contactNumber').trim().notEmpty().matches(PHONE_REGEX).withMessage('Business contact number must contain digits only and be 11 digits or less'),
+  body('contactNumber').trim().notEmpty().matches(PHONE_REGEX).withMessage(`Business contact number ${PH_MOBILE_MESSAGE}`),
   body('businessEmail').trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('fullName').trim().notEmpty().isLength({ max: 100 }).matches(FULL_NAME_REGEX).withMessage('Full name must contain letters and spaces only'),
-  body('ownerContactNumber').trim().notEmpty().matches(PHONE_REGEX).withMessage('Contact number must contain digits only and be 11 digits or less'),
+  body('ownerContactNumber').trim().notEmpty().matches(PHONE_REGEX).withMessage(`Contact number ${PH_MOBILE_MESSAGE}`),
   body('ownerEmailAddress').trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('password')
     .isLength({ min: 8, max: 128 })
@@ -77,10 +77,10 @@ router.put('/profile', authenticateToken, [
   body('businessName').optional().trim().isLength({ max: 100 }),
   body('businessType').optional().trim().isLength({ max: 100 }),
   body('businessAddress').optional().trim().isLength({ max: 200 }),
-  body('contactNumber').optional().trim().isLength({ max: 30 }),
+  body('contactNumber').optional().trim().custom(isBlankOrPhilippineMobile).withMessage(`Business contact number ${PH_MOBILE_MESSAGE}`),
   body('businessEmail').optional().trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body('fullName').optional().trim().isLength({ max: 100 }),
-  body('ownerContactNumber').optional().trim().isLength({ max: 30 }),
+  body('ownerContactNumber').optional().trim().custom(isBlankOrPhilippineMobile).withMessage(`Contact number ${PH_MOBILE_MESSAGE}`),
   body('ownerEmailAddress').optional().trim().isEmail().normalizeEmail().isLength({ max: 254 }),
   body().custom((value, { req }) => {
     const profileUpdateFields = [
@@ -104,6 +104,16 @@ router.post('/change-password', authenticateToken, [
     .custom(authController.isStrongPassword)
     .withMessage('Use a non-common password with 8+ characters, upper, lower, number and symbol; maximum 72 UTF-8 bytes')
 ], validateExpress, authThrottle('change-password', 10), authController.changePassword);
+
+// First sign-in with a temporary password from Add User
+router.post('/complete-temporary-password', [
+  body('email').trim().isEmail().normalizeEmail().isLength({ max: 64 }),
+  body('temporaryPassword').isString().isLength({ min: 6, max: 128 }),
+  body('newPassword')
+    .isLength({ min: 8, max: 128 })
+    .custom(authController.isStrongPassword)
+    .withMessage('Use a non-common password with 8+ characters, upper, lower, number and symbol; maximum 72 UTF-8 bytes')
+], validateExpress, authThrottle('temporary-password', 10), authController.completeTemporaryPassword);
 
 // Logout
 router.post('/logout', authenticateToken, authController.logout);

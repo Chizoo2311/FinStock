@@ -1,3 +1,4 @@
+const { PH_MOBILE_MESSAGE, isBlankOrPhilippineMobile } = require('../utils/phone');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
@@ -15,7 +16,6 @@ const requireBusinessSettingsAccess = requireAnyPermission([
 ]);
 
 const lettersAndSpacesRegex = /^[A-Za-z\s]+$/;
-const digitsOnlyRegex = /^\d+$/;
 const noWhitespaceRegex = /^\S+$/;
 const emailSchema = z.string().email();
 
@@ -32,10 +32,7 @@ const companySchema = z.object({
   businessAddress: optionalTrimmedString()
     .max(100, 'Business Address must be 100 characters or less.'),
   contactNumber: z.string()
-    .max(11, 'Business Contact Number must be 11 digits.')
-    .refine((value) => value === '' || noWhitespaceRegex.test(value), 'Business Contact Number must not contain spaces.')
-    .refine((value) => value === '' || digitsOnlyRegex.test(value), 'Business Contact Number must contain numbers only.')
-    .refine((value) => value === '' || value.length === 11, 'Business Contact Number must be 11 digits.'),
+    .refine(isBlankOrPhilippineMobile, `Business Contact Number ${PH_MOBILE_MESSAGE}.`),
   businessEmail: z.string()
     .max(64, 'Business Email must be 64 characters or less.')
     .refine((value) => value === '' || noWhitespaceRegex.test(value), 'Business Email must not contain spaces.')

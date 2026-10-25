@@ -59,35 +59,6 @@ const UserManagement = () => {
   const EMAIL_MAX_LENGTH = 64;
   const NAME_REGEX = /^[A-Za-z]+$/;
 
-  const generateTempPassword = (length = 10) => {
-    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    const lower = 'abcdefghijkmnopqrstuvwxyz';
-    const digits = '23456789';
-    const symbols = '!@#$%';
-    const all = `${upper}${lower}${digits}${symbols}`;
-    const randomIndex = (max) => {
-      const values = new Uint32Array(1);
-      const ceiling = Math.floor(0x100000000 / max) * max;
-      do { crypto.getRandomValues(values); } while (values[0] >= ceiling);
-      return values[0] % max;
-    };
-    const pick = (set) => set[randomIndex(set.length)];
-    const passwordChars = [
-      pick(upper),
-      pick(lower),
-      pick(digits),
-      pick(symbols),
-    ];
-    while (passwordChars.length < length) {
-      passwordChars.push(pick(all));
-    }
-    for (let i = passwordChars.length - 1; i > 0; i -= 1) {
-      const j = randomIndex(i + 1);
-      [passwordChars[i], passwordChars[j]] = [passwordChars[j], passwordChars[i]];
-    }
-    return passwordChars.join('');
-  };
-
   const permissionGroupsConfig = useMemo(() => [
     {
       id: 'general',
@@ -198,7 +169,6 @@ const UserManagement = () => {
     phone: '',
     role: '',
     customRoleName: '',
-    password: generateTempPassword(),
     permissions: buildDefaultPermissions(),
   });
 
@@ -531,7 +501,6 @@ const UserManagement = () => {
       phone: newUser.phone,
       role: getRoleValue(newUser.role),
       customRoleName: newUser.role === 'Other' ? trimmedCustomRoleName : newUser.role,
-      password: newUser.password,
       permissions: ensureRequiredPermissions(newUser.permissions)
     };
 
