@@ -79,7 +79,7 @@ test('the phone check ignores deleted users', async () => {
   expect(res.status).toHaveBeenCalledWith(201);
 });
 
-test('a new user gets a server-made temporary password by email that expires in 24 hours', async () => {
+test('a new user gets a server-made temporary password by email that expires in 7 days', async () => {
   const { sendEmail } = require('../utils/mailer');
   User.findOne.mockReset();
   User.findOne.mockResolvedValueOnce(null).mockReturnValue({ select: () => ({ lean: async () => null }) });
@@ -89,10 +89,11 @@ test('a new user gets a server-made temporary password by email that expires in 
   const created = mockUser.mock.calls[0][0];
   expect(created).toMatchObject({ mustChangePassword: true });
   expect(created.password).not.toBe('Browser#Pass1');
-  expect(created.temporaryPasswordExpiresAt.getTime() - Date.now()).toBeGreaterThan(23.9 * 3600e3);
+  expect(created.temporaryPasswordExpiresAt.getTime() - Date.now()).toBeGreaterThan(6.99 * 24 * 3600e3);
   const { html } = sendEmail.mock.calls[0][0];
   expect(html).toContain(created.password);
   expect(html).toMatch(/Temporary Password/);
+  expect(html).toMatch(/expires in 7 days/);
   expect(html).not.toMatch(/Forgot Password/);
   expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/temporary password was emailed/) }));
 });

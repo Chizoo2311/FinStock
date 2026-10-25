@@ -2,7 +2,8 @@ const crypto = require('crypto');
 
 // A new staff account gets a random temporary password by email. It expires after this many hours and only lets
 // the person choose their own password; it never opens a session on its own.
-const TEMPORARY_PASSWORD_HOURS = 24;
+const TEMPORARY_PASSWORD_HOURS = 7 * 24;
+const TEMPORARY_PASSWORD_VALIDITY = '7 days';
 
 // Letters and digits that are easy to tell apart when typed from an email (no I, l, O, 0, 1), plus symbols that
 // need no escaping in HTML.
@@ -29,4 +30,4 @@ const temporaryPasswordExpired = (user, now = Date.now()) => {
   return !expiresAt || expiresAt <= now;
 };
 
-module.exports = { TEMPORARY_PASSWORD_HOURS, generateTemporaryPassword, temporaryPasswordExpiry, temporaryPasswordExpired };
+module.exports = { TEMPORARY_PASSWORD_HOURS, TEMPORARY_PASSWORD_VALIDITY, generateTemporaryPassword, temporaryPasswordExpiry, temporaryPasswordExpired };

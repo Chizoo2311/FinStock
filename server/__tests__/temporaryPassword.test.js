@@ -32,7 +32,7 @@ describe('temporary password helper', () => {
   test(`expires after ${TEMPORARY_PASSWORD_HOURS} hours`, () => {
     const now = Date.parse('2026-10-25T00:00:00Z');
     const expiresAt = temporaryPasswordExpiry(now);
-    expect(expiresAt.toISOString()).toBe('2026-10-26T00:00:00.000Z');
+    expect(expiresAt.toISOString()).toBe('2026-11-01T00:00:00.000Z');
     expect(temporaryPasswordExpired({ temporaryPasswordExpiresAt: expiresAt }, now + 1)).toBe(false);
     expect(temporaryPasswordExpired({ temporaryPasswordExpiresAt: expiresAt }, expiresAt.getTime())).toBe(true);
     expect(temporaryPasswordExpired({})).toBe(true);

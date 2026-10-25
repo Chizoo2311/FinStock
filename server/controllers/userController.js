@@ -11,7 +11,7 @@ const { normalizeRole } = require('./authController');
 const { hasOwnerRole } = require('../middleware/auth');
 const { canReport } = require('../utils/reportPermissions');
 const { releasedContactFields } = require('../utils/deletedAccounts');
-const { TEMPORARY_PASSWORD_HOURS, generateTemporaryPassword, temporaryPasswordExpiry } = require('../utils/temporaryPassword');
+const { TEMPORARY_PASSWORD_VALIDITY, generateTemporaryPassword, temporaryPasswordExpiry } = require('../utils/temporaryPassword');
 
 const NAME_REGEX = /^[A-Za-z\s]+$/;
 const REQUIRED_ACCOUNT_PERMISSION = 'settingsAccountsSecurity';
@@ -198,7 +198,7 @@ const createUser = async (req, res, next) => {
           <li><b>Temporary Password:</b> <code style="font-size:15px;background:#f1f5f9;padding:2px 6px;border-radius:4px">${temporaryPassword}</code></li>
         </ul>
         <p>You can now log in using the credentials provided above.</p>
-        <p>For your security, you will be asked to change this temporary password as soon as you log in. It expires in ${TEMPORARY_PASSWORD_HOURS} hours. Do not share your password with anyone.</p>
+        <p>For your security, you will be asked to change this temporary password as soon as you log in. It expires in ${TEMPORARY_PASSWORD_VALIDITY}. Do not share your password with anyone.</p>
         <p><a href="${loginUrl}" style="display:inline-block;background:#1f3bb9;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:8px">Login to Your Account</a></p>
         <p>Welcome to the system! If you experience any login issues, please contact your system administrator for assistance.</p>
         <p>Best regards,<br/>David Home Finishing Center<br/>System Administration</p>
@@ -241,7 +241,7 @@ const createUser = async (req, res, next) => {
     }).catch(() => null);
 
     res.status(201).json({
-      message: invitationDelivered ? `User account created. A temporary password was emailed to the user; it expires in ${TEMPORARY_PASSWORD_HOURS} hours.` : 'User account created, but the email with the temporary password could not be sent. Ask the user to choose Forgot Password on the login page to set their password.',
+      message: invitationDelivered ? `User account created. A temporary password was emailed to the user; it expires in ${TEMPORARY_PASSWORD_VALIDITY}.` : 'User account created, but the email with the temporary password could not be sent. Ask the user to choose Forgot Password on the login page to set their password.',
       user: {
         id: user._id,
         fullName: user.fullName,

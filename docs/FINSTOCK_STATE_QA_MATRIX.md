@@ -2638,7 +2638,7 @@ Checked: lint, build, mocked-data screenshots at 1366, 1536, 1600 and 1920px. No
 
 ### User Management: temporary password by email (2026-10-25)
 
-- Add User: the server makes a random 12-character temporary password (upper, lower, digit, symbol; any password sent by the browser is ignored) and emails it with the account details and a Login to Your Account button. It expires after 24 hours.
+- Add User: the server makes a random 12-character temporary password (upper, lower, digit, symbol; any password sent by the browser is ignored) and emails it with the account details and a Login to Your Account button. It expires after 7 days (changed from 24 hours on 2026-10-25).
 - Signing in with it opens no session. The login page shows Set Your New Password (new + confirm, same password rules). The server checks the temporary password again, saves the new one, clears the temporary password, marks the email verified and signs out other sessions; the sign-in then continues with the new password (sign-in code by email). Once changed, the temporary password no longer works. A repeated submit returns the same success.
 - Expired temporary password: sign-in is refused with: choose Forgot Password, or ask the administrator. Forgot Password also clears the temporary password.
 - If the email cannot be sent, the admin is told to have the user choose Forgot Password.
