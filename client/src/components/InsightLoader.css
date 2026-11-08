@@ -31,7 +31,7 @@
   border-radius: 50%;
   animation: insight-loader-orbit 1.8s linear infinite;
 }
-.insight-loader .system-state__spinner {
+.insight-loader :is(.system-state__spinner, .system-state__pulse) {
   animation: insight-loader-glow 2s ease-in-out infinite;
 }
 .insight-loader .system-state__content h2 { font-size: clamp(18px, 3vw, 22px); }
@@ -58,6 +58,6 @@
 @keyframes insight-loader-sweep { from { transform: translateX(-100%); } to { transform: translateX(225%); } }
 @media (prefers-reduced-motion: reduce) {
   .insight-loader .system-state__icon::after,
-  .insight-loader .system-state__spinner,
+  .insight-loader :is(.system-state__spinner, .system-state__pulse),
   .insight-loader__track span { animation: none; }
 }

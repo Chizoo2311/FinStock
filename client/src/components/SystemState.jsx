@@ -60,7 +60,8 @@ const SystemState = ({
       aria-busy={state === 'processing'}
     >
       <span className="system-state__icon" aria-hidden="true">
-        <Icon className={state === 'processing' ? 'system-state__spinner' : ''} size={compact ? 21 : 28} />
+        {/* Only the round loader spins; a page's own icon (a bell, a box) pulses instead of turning over. */}
+        <Icon className={state !== 'processing' ? '' : Icon === LoaderCircle ? 'system-state__spinner' : 'system-state__pulse'} size={compact ? 21 : 28} />
       </span>
       <div className="system-state__content">
         <h2>{title || config.fallbackTitle}</h2>

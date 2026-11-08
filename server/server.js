@@ -228,7 +228,7 @@ const warnIfTransactionsUnavailable = async () => {
       'Creating purchase orders, receiving stock, recording sales, stock movements and replacements ' +
       'will be refused with a 503 until this is fixed. Convert the server to a single-node replica ' +
       'set: add a "replication: replSetName: rs0" block to mongod.cfg, restart the MongoDB service, ' +
-      'then run rs.initiate() once. See docs/mongodb-replica-set.md.'
+      'then run rs.initiate() once (or run scripts/enable-local-replica-set.ps1).'
     );
   } catch (err) {
     logger.warn(`Could not determine MongoDB transaction support: ${err.message}`);

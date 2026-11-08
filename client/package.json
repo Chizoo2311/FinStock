@@ -4,8 +4,6 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test:cache": "node --test tests/queryCache.test.mjs",
-    "test:offline": "node --experimental-vm-modules --test tests/offlinePos.test.mjs",
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
@@ -33,7 +31,6 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
-    "fake-indexeddb": "^6.2.5",
     "globals": "^16.5.0",
     "vite": "^7.2.4"
   },

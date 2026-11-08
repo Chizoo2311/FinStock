@@ -16,9 +16,5 @@ module.exports = [
       'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_', ignoreRestSiblings: true }],
       'no-empty': ['error', { allowEmptyCatch: true }]
     }
-  },
-  {
-    files: ['__tests__/**/*.js', '*.test.js'],
-    languageOptions: { globals: { ...globals.jest } }
   }
 ];

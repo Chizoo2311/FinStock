@@ -249,6 +249,10 @@
   animation: system-state-spin 850ms linear infinite;
 }
 
+.system-state__pulse {
+  animation: system-state-pulse 1.4s ease-in-out infinite;
+}
+
 .module-loader {
   display: flex;
   align-items: center;
@@ -488,11 +492,17 @@
   to { transform: rotate(360deg); }
 }
 
+@keyframes system-state-pulse {
+  50% { opacity: 0.45; transform: scale(0.9); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .system-state__spinner,
   .inline-loader__spinner {
     animation-duration: 2.5s;
   }
+
+  .system-state__pulse { animation: none; }
 
   .module-loader__track { animation: none; }
 }

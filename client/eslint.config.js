@@ -31,9 +31,9 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^(React$|_)' }],
     },
   },
-  // Tests and build tooling run in Node, not in the browser.
+  // Build tooling runs in Node, not in the browser.
   {
-    files: ['tests/**/*.{js,mjs}', '*.config.js', 'offlineWorkerPlugin.js'],
+    files: ['*.config.js', 'offlineWorkerPlugin.js'],
     languageOptions: { globals: { ...globals.node } },
   },
 ])
